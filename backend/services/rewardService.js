@@ -637,7 +637,12 @@ class RewardService {
       via,
       points: this.effectiveEarnRate(venue) + bonus,
       bonus: bonus || null,
-      idempotencyKey: `visit:${userId}:${venue.venueId}:${day}`, // 1/venue/day
+      // 1/venue/day. A marked test account (services/scanLocation
+      // isLocationExemptTester) earns once a minute instead, so a store's
+      // whole punch card can be tried in one sitting (Wes, 2026-11-28)
+      idempotencyKey: require('./scanLocation').isLocationExemptTester(userDoc.exists ? userDoc.data() : null) && !onDay
+        ? `visit:${userId}:${venue.venueId}:${now.slice(0, 16)}`
+        : `visit:${userId}:${venue.venueId}:${day}`,
       venueId: venue.venueId,
       venueName: venue.venueName,
       code: venue.registerCode,

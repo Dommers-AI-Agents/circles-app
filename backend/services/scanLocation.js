@@ -59,8 +59,9 @@ function scanLocationCheck(body, venue) {
 }
 
 /**
- * A test account allowed to earn away from the store, so a store's points can
- * be tried from a desk (Wes, 2026-11-28). Both flags, set by hand in
+ * A test account allowed to earn away from the store, and once a minute
+ * instead of once a day, so a store's whole punch card can be tried from a
+ * desk (Wes, 2026-11-28). Both flags, set by hand in
  * Firestore: `isTestAccount` (hidden everywhere) AND `scanLocationExempt`.
  * Never true for a real customer.
  */
