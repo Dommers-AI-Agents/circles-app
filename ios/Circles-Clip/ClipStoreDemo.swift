@@ -100,6 +100,24 @@ final class ClipStoreDemoStub: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
+    /// URLSession hands the body over as a stream, not httpBody
+    static func body(of request: URLRequest) -> [String: Any]? {
+        var data = request.httpBody
+        if data == nil, let stream = request.httpBodyStream {
+            stream.open()
+            var collected = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let read = stream.read(&buffer, maxLength: buffer.count)
+                if read <= 0 { break }
+                collected.append(buffer, count: read)
+            }
+            stream.close()
+            data = collected
+        }
+        return data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
     override func startLoading() {
         guard let url = request.url else { return }
         let path = url.path
@@ -113,6 +131,9 @@ final class ClipStoreDemoStub: URLProtocol {
             let sent = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             json(ClipStoreDemo.auth(email: sent?["email"] as? String ?? "guest@example.com"))
         } else if path.hasSuffix("/rewards/scan") {
+            // Joined on the welcome: the store already has their consent
+            let sent = ClipStoreDemoStub.body(of: request)
+            if sent?["shareWithStore"] as? Bool == true { ClipStoreDemo.shared = true }
             json(ClipStoreDemo.scan)
         } else if path.hasSuffix("/rewards/redeem-offer") {
             if ClipStoreDemo.shared {

@@ -22,7 +22,7 @@ final class ClipRewardTicketViewController: UIViewController {
     private let codeLabel = UILabel()
     private let countdownLabel = UILabel()
     private let instructionLabel = UILabel()
-    private let givenButton = ClipTheme.primaryButton("Given")
+    private let givenButton = ClipTheme.primaryButton("Given", arrow: false)
     private let doneButton = ClipTheme.linkButton("Done")
 
     init(voucher: ClipVoucher, session: ClipSession) {
@@ -166,12 +166,10 @@ final class ClipRewardTicketViewController: UIViewController {
     // MARK: - Given
 
     @objc private func givenTapped() {
-        let alert = UIAlertController(title: "Hand over \(voucher.offerTitle)?",
-                                      message: "For staff: this marks the reward as given. It can't be used again.",
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Given", style: .default) { [weak self] _ in self?.markGiven() })
-        present(alert, animated: true)
+        ClipPrompt.ask(on: self, symbol: "gift.fill", title: "Hand over \(voucher.offerTitle)?",
+                       message: "For staff: this marks the reward as given. It can't be used again.",
+                       primary: .init("Given") { [weak self] in self?.markGiven() },
+                       secondary: .init("Cancel"))
     }
 
     private func markGiven() {
@@ -186,9 +184,7 @@ final class ClipRewardTicketViewController: UIViewController {
                 showGiven()
             } catch {
                 givenButton.isEnabled = true
-                let alert = UIAlertController(title: "Couldn't mark it given", message: error.localizedDescription, preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "OK", style: .default))
-                present(alert, animated: true)
+                ClipPrompt.problem(on: self, title: "Couldn't mark it given", message: error.localizedDescription)
             }
         }
     }

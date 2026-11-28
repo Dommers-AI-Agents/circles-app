@@ -72,6 +72,17 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // A prompt hid the App Store banner (ClipPrompt): back once nothing is over this screen
+        NotificationCenter.default.addObserver(forName: .clipPromptClosed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.overlayPresented else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                    guard let self, self.presentedViewController == nil else { return }
+                    self.overlayPresented = false
+                    self.presentInstallOverlay(afterDelay: 0)
+                }
+            }
+        }
         view.backgroundColor = ClipTheme.ink
         navigationController?.setNavigationBarHidden(true, animated: false)
         setupUI()
@@ -236,9 +247,11 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
                 // so does a points sticker or Favvy (window code + its tag),
                 // which also pays the visit (2026-11-20)
                 let saves = preview.isStoreWindow || (invocation.tag != nil && !preview.isGeneric)
+                let consented = ClipRewardsConsent.agreed(code: code)
                 let result = try await ClipAPIClient.shared.redeemSticker(code: code, token: session.token, atStore: atStore,
                                                                           save: saves, ref: invocation.ref, coupon: invocation.coupon,
-                                                                          tag: invocation.tag)
+                                                                          tag: invocation.tag, shareWithStore: consented)
+                if consented { ClipRewardsConsent.sent(code: code) }
                 // Scan handled in-clip — tell the full app not to redeem it again
                 // A save that has to wait for the app goes through its own
                 // save flow, not a welcome sheet as well
@@ -517,13 +530,10 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
 
     private func confirmRedeem(_ offer: ClipOffer) {
         let name = preview.venueName
-        let alert = UIAlertController(
-            title: "Redeem \(offer.title)?",
-            message: "This uses \(offer.pointsCost) of your points at \(name) and opens a 15-minute ticket to show at the counter. If it isn't used in time, your points come back.",
-            preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Redeem", style: .default) { [weak self] _ in self?.redeemOffer(offer) })
-        present(alert, animated: true)
+        ClipPrompt.ask(on: self, symbol: "gift.fill", title: "Redeem \(offer.title)?",
+                       message: "This uses \(offer.pointsCost) of your points at \(name) and opens a 15-minute ticket to show at the counter. If it isn't used in time, your points come back.",
+                       primary: .init("Redeem") { [weak self] in self?.redeemOffer(offer) },
+                       secondary: .init("Cancel"))
     }
 
     private func redeemOffer(_ offer: ClipOffer) {
@@ -556,23 +566,21 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         // nobody is asked to add one (Wes, 2026-11-28)
         let hasName = !(session.displayName ?? "").trimmingCharacters(in: .whitespaces).isEmpty
         let what = hasName ? "name and email" : "email"
-        let alert = UIAlertController(
-            title: "Claim rewards by name",
-            message: "Rewards at \(name) are claimed by name, so the counter knows whose reward it is. You only do this once here.\n\nI agree to share my FavCircles \(what) with \(name).",
-            preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Not now", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Agree and claim", style: .default) { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in
-                do {
-                    try await ClipAPIClient.shared.shareWithStore(venueId: venueId, bearer: self.session.token)
-                    self.redeemOffer(offer)
-                } catch {
-                    self.showAlert("Couldn't share with \(name)", error.localizedDescription)
-                }
-            }
-        })
-        present(alert, animated: true)
+        // Only for someone who joined before the welcome said it (or in the
+        // app): joining from the clip's welcome is the consent now
+        ClipPrompt.ask(on: self, symbol: "person.crop.circle.badge.checkmark", title: "Claim rewards by name",
+                       message: "Rewards at \(name) are claimed by name, so the counter knows whose reward it is. You only do this once here.\n\nI agree to share my FavCircles \(what) with \(name).",
+                       primary: .init("Agree and claim") { [weak self] in
+                           guard let self else { return }
+                           Task { @MainActor in
+                               do {
+                                   try await ClipAPIClient.shared.shareWithStore(venueId: venueId, bearer: self.session.token)
+                                   self.redeemOffer(offer)
+                               } catch {
+                                   self.showAlert("Couldn't share with \(name)", error.localizedDescription)
+                               }
+                           }
+                       })
     }
 
     private func presentTicket(_ ticket: ClipVoucher) {
@@ -594,9 +602,7 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
     }
 
     private func showAlert(_ title: String, _ message: String) {
-        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        ClipPrompt.problem(on: self, title: title, message: message)
     }
 
     /// "Free croissant · 100 points" with a bar showing how close they are
@@ -825,6 +831,8 @@ extension ClipSuccessViewController {
             self.presentedViewController?.dismiss(animated: true) {
                 self.redeemOffer(offer)   // the store asks to share once
                 DispatchQueue.main.asyncAfter(deadline: .now() + pause) {
+                    // Straight to the ticket when they joined on the welcome
+                    guard self.presentedViewController is ClipPrompt else { return }
                     self.presentedViewController?.dismiss(animated: true) {
                         Task { @MainActor in
                             guard let venueId = self.rewardsVenueId else { return }

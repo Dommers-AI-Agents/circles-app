@@ -97,8 +97,11 @@ final class ClipAPIClient {
     /// `save`: a window code saves the store for them (2026-11-01)
     /// `tag`: the NFC sticker's tag (?t=). A points sticker or Favvy carries the
     /// window code plus its tag, and the server pays the visit for it (2026-11-20)
-    func redeemSticker(code: String, token: String, atStore: Bool?, save: Bool = false, ref: String? = nil, coupon: String? = nil, tag: String? = nil) async throws -> ScanResult {
+    func redeemSticker(code: String, token: String, atStore: Bool?, save: Bool = false, ref: String? = nil, coupon: String? = nil, tag: String? = nil,
+                       shareWithStore: Bool = false) async throws -> ScanResult {
         var body: [String: Any] = ["code": code]
+        // They joined the store's rewards on its welcome (ClipRewardsConsent)
+        if shareWithStore { body["shareWithStore"] = true }
         if let tag, !tag.isEmpty { body["t"] = tag }
         if let atStore { body["atStore"] = atStore }
         if save { body["save"] = true }

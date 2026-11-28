@@ -107,6 +107,12 @@ final class ClipStoreWelcomeViewController: UIViewController {
         saveButton.titleLabel?.adjustsFontSizeToFitWidth = true
         ClipTheme.pulse(saveButton)
         footLabel.text = "Free \u{00b7} no password \u{00b7} turn alerts off any time"
+        // Rewards are claimed by name: joining them here is the consent, so
+        // the counter never has to ask (Wes, 2026-11-28)
+        if preview.loyaltyLive == true {
+            footLabel.text = "Joining \(experience.shortName)\u{2019}s rewards shares your name and email with \(experience.shortName).\nFree \u{00b7} no password \u{00b7} turn alerts off any time"
+            footLabel.numberOfLines = 0
+        }
         footLabel.textColor = UIColor.white.withAlphaComponent(0.7)
         footLabel.textAlignment = .center
         let bottom = UIStackView(arrangedSubviews: [saveButton, footLabel])
@@ -226,6 +232,7 @@ final class ClipStoreWelcomeViewController: UIViewController {
 
     /// On to sign-in, over a second photo of the store
     @objc func saveTapped() {
+        if preview.loyaltyLive == true, let code = invocation.code { ClipRewardsConsent.agree(code: code) }
         let connect = ClipOfferViewController(invocation: invocation, connectingTo: preview)
         navigationController?.pushViewController(connect, animated: true)
     }

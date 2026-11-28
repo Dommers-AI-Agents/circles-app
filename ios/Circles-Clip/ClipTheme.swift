@@ -90,13 +90,15 @@ enum ClipTheme {
     /// 2026-11-28: "Save Port Coffee & stay connected … blends in"): bold
     /// words, an arrow, a capsule and a gold glow, so it never reads as one
     /// more card like the rows above it.
-    static func primaryButton(_ title: String) -> UIButton {
+    static func primaryButton(_ title: String, arrow: Bool = true) -> UIButton {
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = gold
         config.baseForegroundColor = ink
         config.cornerStyle = .capsule
         config.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: primaryFont]))
-        config.image = UIImage(systemName: "arrow.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .bold))
+        if arrow {
+            config.image = UIImage(systemName: "arrow.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .bold))
+        }
         config.imagePlacement = .trailing
         config.imagePadding = 10
         let button = UIButton(configuration: config)

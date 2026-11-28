@@ -303,6 +303,17 @@ struct ClipErrorBody: Decodable {
     let code: String?
 }
 
+/// The welcome's "Joining <store>'s rewards shares your name and email with
+/// <store>" under its button (Wes, 2026-11-28): tapping the button is the
+/// claim-by-name consent, sent with the scan after sign-in. Per store code;
+/// kept until that scan has gone through.
+enum ClipRewardsConsent {
+    private static func key(_ code: String) -> String { "clipRewardsConsent.\(code.uppercased())" }
+    static func agree(code: String) { UserDefaults.standard.set(true, forKey: key(code)) }
+    static func agreed(code: String) -> Bool { UserDefaults.standard.bool(forKey: key(code)) }
+    static func sent(code: String) { UserDefaults.standard.removeObject(forKey: key(code)) }
+}
+
 struct ClipSimpleResponse: Decodable {
     let success: Bool
 }

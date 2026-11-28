@@ -177,6 +177,14 @@ exports.scan = async (req, res) => {
       // rewards are live (Wes, 2026-11-01, superseding 2026-10-30's "the
       // window QR never pays"). Not live: saved, nothing said about points.
       const loyaltyLive = await isVenueLoyaltyActive(venue);
+      // The App Clip's welcome said, under its button, "Joining <store>'s
+      // rewards shares your name and email with <store>" and they tapped it
+      // (Wes, 2026-11-28): that's the claim-by-name consent, so redeeming
+      // later needs no prompt. Only where rewards are live; never fails a scan.
+      if (req.body.shareWithStore === true && loyaltyLive) {
+        await require('../../services/storeCustomers').shareWithStore(userId, venue)
+          .catch((e) => console.error('share with store at join failed', e.message));
+      }
       // Bring a friend (2026-11-09): the link carried ?ref=<inviter>; remember
       // who, so the friend's first purchase pays them both
       if (req.body.ref) {

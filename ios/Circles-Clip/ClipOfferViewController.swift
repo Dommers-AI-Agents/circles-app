@@ -311,17 +311,13 @@ final class ClipOfferViewController: UIViewController, UITextFieldDelegate {
 
     private func showLoadError(_ error: Error, code: String) {
         spinner.stopAnimating(); loadingLabel.isHidden = true
-        let alert = UIAlertController(title: "Couldn't load this store",
-                                      message: error.localizedDescription,
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Try Again", style: .default) { [weak self] _ in
-            self?.spinner.startAnimating(); self?.loadingLabel.isHidden = false
-            self?.loadPreview(code: code)
-        })
-        alert.addAction(UIAlertAction(title: "Get the App", style: .cancel) { [weak self] _ in
-            self?.openAppStore()
-        })
-        present(alert, animated: true)
+        ClipPrompt.ask(on: self, symbol: "wifi.exclamationmark", title: "Couldn't load this store",
+                       message: error.localizedDescription,
+                       primary: .init("Try again") { [weak self] in
+                           self?.spinner.startAnimating(); self?.loadingLabel.isHidden = false
+                           self?.loadPreview(code: code)
+                       },
+                       secondary: .init("Get the app") { [weak self] in self?.openAppStore() })
     }
 
     // MARK: - Actions
@@ -437,11 +433,7 @@ final class ClipOfferViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func showAuthError(_ error: Error) {
-        let alert = UIAlertController(title: "Couldn't sign you in",
-                                      message: error.localizedDescription,
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        ClipPrompt.problem(on: self, title: "Couldn't sign you in", message: error.localizedDescription)
     }
 
     private func setButtons(enabled: Bool) {
