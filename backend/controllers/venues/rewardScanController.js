@@ -219,6 +219,8 @@ exports.scan = async (req, res) => {
           loyaltyLive,
           saveBonusPoints: loyaltyLive ? rewardService.effectiveSavePoints(venue) : 0,
           ...(loyaltyLive ? { earnRate, nextReward: next, nextRewardLine: rewardProgress.nextRewardLine(next) } : {}),
+          // The store's card is already in Apple Wallet: the clip offers to open it
+          ...(loyaltyLive ? { inWallet: await require('../../services/wallet/walletPassService').isInWallet(userId, venue.venueId) } : {}),
           offers
         }
       });
@@ -341,7 +343,9 @@ exports.scan = async (req, res) => {
         offers,
         // The store's own terms: how far this balance is from the next reward
         nextReward: rewardProgress.nextReward(offers, venueBalance, earnRate),
-        nextRewardLine: rewardProgress.nextRewardLine(rewardProgress.nextReward(offers, venueBalance, earnRate))
+        nextRewardLine: rewardProgress.nextRewardLine(rewardProgress.nextReward(offers, venueBalance, earnRate)),
+        // The store's card is already in Apple Wallet: the clip offers to open it
+        inWallet: await require('../../services/wallet/walletPassService').isInWallet(userId, venue.venueId)
       }
     });
   } catch (error) {

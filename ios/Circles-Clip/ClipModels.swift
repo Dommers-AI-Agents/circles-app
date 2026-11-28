@@ -240,6 +240,9 @@ struct ScanResult: Decodable {
     let savePending: Bool?
     let savedPlace: SavedPlace?
     let loyaltyLive: Bool?
+    /// The store's card is already in Apple Wallet (the server knows from
+    /// Wallet's own registration): "View in Apple Wallet" instead of "Add"
+    var inWallet: Bool? = nil
     let offers: [ClipOffer]?
     /// The flyer's coupon: claimed on this scan, or why not (2026-11-14)
     var coupon: ClipCouponResult? = nil

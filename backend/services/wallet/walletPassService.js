@@ -373,6 +373,20 @@ async function pushUpdate(pushToken) {
   });
 }
 
+/// Is this customer's card for this store in Apple Wallet on some device?
+/// Wallet registers a card with us when it's added and unregisters it when
+/// it's deleted, so this is what's really there. The App Clip shows "View in
+/// Apple Wallet" instead of "Add" (Wes, 2026-11-28). Never throws.
+async function isInWallet(userId, venueId) {
+  if (!configured() || !userId || !venueId) return false;
+  try {
+    const regs = await db().collection(REGISTRATIONS).where('serial', '==', serialFor(userId, venueId)).limit(1).get();
+    return !regs.empty;
+  } catch (error) {
+    return false;
+  }
+}
+
 /// The customer's points at this store changed: bump the card and tell every
 /// device holding it. Fire and forget; never throws.
 async function balanceChanged(userId, venueId) {
@@ -395,6 +409,6 @@ async function balanceChanged(userId, venueId) {
 module.exports = {
   PASSES, REGISTRATIONS,
   configured, passTypeId, serialFor, passJson, manifestFor, signManifest, packagePass,
-  passForCustomer, authorizedPass, registerDevice, unregisterDevice, updatedSerials, latestPass, balanceChanged,
+  passForCustomer, authorizedPass, registerDevice, unregisterDevice, updatedSerials, latestPass, balanceChanged, isInWallet,
   _resetCredentials: () => passCertificate._resetCache()
 };

@@ -18,6 +18,8 @@ class ClipStepViewController: UIViewController {
     let detailLabel = ClipTheme.label(.systemFont(ofSize: 17), color: UIColor.white.withAlphaComponent(0.9))
     let errorLabel = ClipTheme.label(.systemFont(ofSize: 15, weight: .medium), color: UIColor(red: 1, green: 0.62, blue: 0.58, alpha: 1))
     let stack = UIStackView()
+    /// Holds `stack` between the header and the button; scrolls when it's taller
+    let contentScroll = UIScrollView()
     let primaryButton: UIButton
     private var primaryBottom: NSLayoutConstraint?
     private var keyboardLift: CGFloat = 0
@@ -49,7 +51,15 @@ class ClipStepViewController: UIViewController {
         stack.axis = .vertical
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        // Between the header and the button, scrolling when it doesn't fit:
+        // a long people list used to push the title up over the FavCircles
+        // header (Wes, 2026-11-28, "People who know the area")
+        contentScroll.translatesAutoresizingMaskIntoConstraints = false
+        contentScroll.showsVerticalScrollIndicator = false
+        contentScroll.alwaysBounceVertical = false
+        contentScroll.keyboardDismissMode = .interactive
+        view.addSubview(contentScroll)
+        contentScroll.addSubview(stack)
         hookLabel.adjustsFontSizeToFitWidth = true
         hookLabel.minimumScaleFactor = 0.7
         [stepLabel, hookLabel, detailLabel, errorLabel].forEach(ClipTheme.lift)
@@ -75,10 +85,11 @@ class ClipStepViewController: UIViewController {
 
         let bottom = primaryButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -18)
         primaryBottom = bottom
-        // With the keyboard up on a small phone the content can run out of room:
-        // it may then slide under the header instead of breaking the layout
-        let top = stack.topAnchor.constraint(greaterThanOrEqualTo: brandHeader.bottomAnchor, constant: 16)
-        top.priority = UILayoutPriority(500)
+        // Short content sits at the bottom, above the button, as before;
+        // taller content scrolls instead of running under the header
+        let frame = contentScroll.frameLayoutGuide
+        let content = contentScroll.contentLayoutGuide
+        let fill = content.heightAnchor.constraint(greaterThanOrEqualTo: frame.heightAnchor)
         NSLayoutConstraint.activate([
             backdrop.topAnchor.constraint(equalTo: view.topAnchor),
             backdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -91,10 +102,16 @@ class ClipStepViewController: UIViewController {
             brandHeader.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             brandHeader.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
             brandHeader.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
-            stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 26),
-            stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -26),
-            top,
-            stack.bottomAnchor.constraint(equalTo: primaryButton.topAnchor, constant: -20),
+            contentScroll.topAnchor.constraint(equalTo: brandHeader.bottomAnchor, constant: 12),
+            contentScroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            contentScroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            contentScroll.bottomAnchor.constraint(equalTo: primaryButton.topAnchor, constant: -20),
+            content.widthAnchor.constraint(equalTo: frame.widthAnchor),
+            fill,
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 26),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -26),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: content.topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             primaryButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 26),
             primaryButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -26),
             bottom

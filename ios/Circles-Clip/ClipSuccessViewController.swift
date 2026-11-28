@@ -31,10 +31,15 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
     /// The store's card in Apple Wallet, where its rewards are live (2026-11-26)
     private let walletButton = ClipTheme.glassButton("Add to Apple Wallet")
     private var walletVenueId: String?
+    /// The card is already in Wallet: the button opens it (2026-11-28)
+    private var walletHasCard = false
     private let signOutButton = ClipTheme.linkButton("")
     private let spinner = UIActivityIndicatorView(style: .large)
     private var overlayPresented = false
     private var stackBottom: NSLayoutConstraint?
+    /// The result between the header and the bottom: scrolls when the rewards
+    /// panel, Wallet and an open ticket make it taller than the screen
+    private let contentScroll = UIScrollView()
     /// "Rate it 0–10" under the saved-store result (their own save)
     private let rateStack = UIStackView()
     private let rateLabel = ClipTheme.label(.systemFont(ofSize: 15, weight: .semibold))
@@ -95,7 +100,10 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         stack.axis = .vertical
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        contentScroll.translatesAutoresizingMaskIntoConstraints = false
+        contentScroll.showsVerticalScrollIndicator = false
+        view.addSubview(contentScroll)
+        contentScroll.addSubview(stack)
 
         hookLabel.adjustsFontSizeToFitWidth = true
         hookLabel.minimumScaleFactor = 0.7
@@ -182,7 +190,7 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         spinner.startAnimating()
         view.addSubview(spinner)
 
-        let bottom = stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)
+        let bottom = contentScroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)
         stackBottom = bottom
         bottom.isActive = true
         NSLayoutConstraint.activate([
@@ -197,9 +205,16 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
             panelStack.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor, constant: -16),
             panelStack.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor, constant: 18),
             panelStack.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor, constant: -18),
-            stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 26),
-            stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -26),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: brandHeader.bottomAnchor, constant: 16),
+            contentScroll.topAnchor.constraint(equalTo: brandHeader.bottomAnchor, constant: 12),
+            contentScroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            contentScroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            contentScroll.contentLayoutGuide.widthAnchor.constraint(equalTo: contentScroll.frameLayoutGuide.widthAnchor),
+            // Short results sit at the bottom as before; taller ones scroll
+            contentScroll.contentLayoutGuide.heightAnchor.constraint(greaterThanOrEqualTo: contentScroll.frameLayoutGuide.heightAnchor),
+            stack.leadingAnchor.constraint(equalTo: contentScroll.contentLayoutGuide.leadingAnchor, constant: 26),
+            stack.trailingAnchor.constraint(equalTo: contentScroll.contentLayoutGuide.trailingAnchor, constant: -26),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: contentScroll.contentLayoutGuide.topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(equalTo: contentScroll.contentLayoutGuide.bottomAnchor),
             spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor)
         ])
@@ -300,6 +315,11 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         guard result.loyaltyLive == true, let venueId = result.venue?.venueId,
               PKAddPassesViewController.canAddPasses() else { return }
         walletVenueId = venueId
+        // Already there (Wes, 2026-11-28: a returning customer should see
+        // where their points are): open the card instead of adding it again
+        walletHasCard = result.inWallet == true
+        let title = walletHasCard ? "View in Apple Wallet" : "Add to Apple Wallet"
+        walletButton.configuration?.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)]))
         walletButton.isHidden = false
     }
 
@@ -429,6 +449,9 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
             do {
                 let data = try await ClipAPIClient.shared.walletPass(venueId: venueId, bearer: session.token)
                 let pass = try PKPass(data: data)
+                // In Wallet already: open that card where it is (Wallet
+                // shows the up-to-date points); the add sheet if that fails
+                if walletHasCard, let url = pass.passURL, await UIApplication.shared.open(url) { return }
                 if let sheet = PKAddPassesViewController(pass: pass) {
                     present(sheet, animated: true)
                 }
