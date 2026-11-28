@@ -7,7 +7,7 @@ const { COLLECTIONS } = require('../../models/FirestoreModels');
 const { sanitizeKeyPart, STICKER_COLLECTIONS } = require('../../models/StickerModels');
 const rewardService = require('../../services/rewardService');
 const { sendServiceError } = require('../../utils/serviceError');
-const { scanLocationCheck } = require('../../services/scanLocation');
+const { scanLocationCheck, isLocationExemptTester } = require('../../services/scanLocation');
 const { recordScanAttempt } = require('../../services/scanAttempts');
 const rewardProgress = require('../../services/rewardProgress');
 const nearbyEventsService = require('../../services/nearbyEventsService');
@@ -279,7 +279,22 @@ exports.scan = async (req, res) => {
     // Where the phone was (services/scanLocation): clearly away from the
     // store (the app's fix, or the App Clip's Apple check) earns nothing and
     // shows on the owner's Activity; location off still earns, marked
-    const location = scanLocationCheck(req.body, venue);
+    let location = scanLocationCheck(req.body, venue);
+    if (location === 'far') {
+      // A marked test account tries a store's points from a desk: labeled
+      // "location not checked" for the owner, like an old app's scan
+      // A failed read keeps the refusal
+      let scanner = null;
+      try {
+        scanner = (await db.collection(COLLECTIONS.USERS).doc(userId).get()).data();
+      } catch (error) {
+        scanner = null;
+      }
+      if (isLocationExemptTester(scanner)) {
+        console.info(`[loyalty-integrity] test account scan away from the store allowed venue=${venue.venueId} user=${userId}`);
+        location = 'unknown';
+      }
+    }
     const notAtStore = location === 'far';
     if (notAtStore) {
       console.warn(`[loyalty-integrity] register scan away from the store venue=${venue.venueId} user=${userId}`);

@@ -58,4 +58,12 @@ function scanLocationCheck(body, venue) {
   return 'unknown';
 }
 
-module.exports = { scanLocationCheck, pointOf, SCAN_RADIUS_M };
+/**
+ * A test account allowed to earn away from the store, so a store's points can
+ * be tried from a desk (Wes, 2026-11-28). Both flags, set by hand in
+ * Firestore: `isTestAccount` (hidden everywhere) AND `scanLocationExempt`.
+ * Never true for a real customer.
+ */
+const isLocationExemptTester = (user) => !!user && user.isTestAccount === true && user.scanLocationExempt === true;
+
+module.exports = { scanLocationCheck, isLocationExemptTester, pointOf, SCAN_RADIUS_M };

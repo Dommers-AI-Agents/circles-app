@@ -44,3 +44,14 @@ describe('scanLocationCheck', () => {
     expect(scanLocationCheck(at(0), { location: { type: 'Point', coordinates: [-80.8580, 35.2161] } })).toBe('near');
   });
 });
+
+describe('isLocationExemptTester (Wes, 2026-11-28: try a store\'s points from a desk)', () => {
+  const { isLocationExemptTester } = require('../scanLocation');
+  test('only a test account with the exemption flag', () => {
+    expect(isLocationExemptTester({ isTestAccount: true, scanLocationExempt: true })).toBe(true);
+    expect(isLocationExemptTester({ isTestAccount: true })).toBe(false);
+    expect(isLocationExemptTester({ scanLocationExempt: true })).toBe(false);
+    expect(isLocationExemptTester({ isTestAccount: 'true', scanLocationExempt: true })).toBe(false);
+    expect(isLocationExemptTester(null)).toBe(false);
+  });
+});

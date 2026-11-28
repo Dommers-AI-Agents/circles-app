@@ -287,8 +287,20 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         if earnsHere {
             fillRewardsPanel(balance: balance, earnRate: result.earnRate ?? preview.earnRate, nextLine: result.nextRewardLine)
         }
+        offerWallet(result)
         offerWaitlist(result)
         reveal(celebrate: result.awarded != nil)
+    }
+
+    /// The store's card in Apple Wallet wherever its rewards are live: the
+    /// welcome's "You're connected", a window scan, and every points scan, so
+    /// a customer who skipped it the first time gets it on the next visit
+    /// (Wes, 2026-11-28: "it didn't offer me to get the apple card")
+    private func offerWallet(_ result: ScanResult) {
+        guard result.loyaltyLive == true, let venueId = result.venue?.venueId,
+              PKAddPassesViewController.canAddPasses() else { return }
+        walletVenueId = venueId
+        walletButton.isHidden = false
     }
 
     /// The store takes a waitlist: join it right here, and the host's Notify pushes this phone
@@ -350,6 +362,7 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         if result.loyaltyLive == true, result.isOnTheirMap {
             fillRewardsPanel(balance: balance, earnRate: result.earnRate ?? preview.earnRate, nextLine: result.nextRewardLine)
         }
+        offerWallet(result)
         // On their map with their own save: a quick FavCircles rating
         // (Wes, 2026-11-09; the app asks the same way after a reward)
         if result.isOnTheirMap, let placeId = result.savedPlace?.placeId {
@@ -382,10 +395,7 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         if done.showRewards, result.loyaltyLive == true, result.isOnTheirMap {
             fillRewardsPanel(balance: balance, earnRate: result.earnRate ?? preview.earnRate, nextLine: result.nextRewardLine)
         }
-        if done.showWallet, result.loyaltyLive == true, let venueId = result.venue?.venueId, PKAddPassesViewController.canAddPasses() {
-            walletVenueId = venueId
-            walletButton.isHidden = false
-        }
+        if done.showWallet { offerWallet(result) }
         offerWaitlist(result)
         if result.isOnTheirMap, let placeId = result.venue?.globalPlaceId {
             connect(globalPlaceId: placeId)
