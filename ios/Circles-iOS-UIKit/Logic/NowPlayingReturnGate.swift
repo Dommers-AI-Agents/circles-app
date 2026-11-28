@@ -25,12 +25,16 @@ enum NowPlayingReturnGate {
         /// the middle of something there — a postcard draft, a bill split —
         /// that popping to root would throw away.
         var topWidgetId: String?
+        /// They came back by something that names its own destination: a
+        /// Home Screen shortcut or a link. That destination wins — the
+        /// Widgets shortcut used to open Sleep Sounds instead (2026-11-28).
+        var cameWithDestination: Bool = false
     }
 
     static let sleepSoundsId = "sleepsounds"
 
     static func shouldOpenSleepSounds(_ c: Context) -> Bool {
-        guard c.isPlaying, c.isSignedIn, !c.hasModal else { return false }
+        guard c.isPlaying, c.isSignedIn, !c.hasModal, !c.cameWithDestination else { return false }
         guard c.topWidgetId == nil || c.topWidgetId == sleepSoundsId else { return false }
         return c.topWidgetId != sleepSoundsId
     }

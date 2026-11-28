@@ -11,6 +11,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var authListenerId = "SceneDelegate"
 
     // Helpers this scene owns; each reads the window back through `host`
+    /// When a shortcut or a link last brought the app forward. iOS hands
+    /// those over around the same moment the scene comes to the foreground,
+    /// in either order.
+    private var explicitArrivalAt: Date?
     lazy var deepLinks = DeepLinkCoordinator(host: self)
     lazy var inviteLinks = InviteLinkHandler(host: self)
     lazy var firstSession = FirstSessionCoordinator(host: self)
@@ -185,6 +189,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         Logger.debug("📱 SceneDelegate: openURLContexts called with \(URLContexts.count) contexts")
+        explicitArrivalAt = Date()
         
         // Handle deep links when the app is already running
         if let url = URLContexts.first?.url {
@@ -226,6 +231,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // Handle Universal Links
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         Logger.debug("📱 SceneDelegate: continue userActivity called")
+        explicitArrivalAt = Date()
 
         // Spotlight result tapped: route into the normal place-detail flow
         if userActivity.activityType == CSSearchableItemActionType {
@@ -707,7 +713,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillEnterForeground(_ scene: UIScene) {
         // Called as the scene transitions from the background to the foreground.
-        returnToSleepSoundsIfPlaying()
+        // One turn of the run loop later, so a shortcut or link delivered
+        // with this return has been seen (it names where to go instead).
+        DispatchQueue.main.async { [weak self] in self?.returnToSleepSoundsIfPlaying() }
         topUpMotivationReminders()
 
         // Check authentication status and refresh token if needed
@@ -753,7 +761,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             isPlaying: SleepSoundEngine.shared.isPlaying,
             isSignedIn: AuthService.shared.isLoggedIn,
             hasModal: tabBar?.presentedViewController != nil,
-            topWidgetId: topWidget
+            topWidgetId: topWidget,
+            cameWithDestination: explicitArrivalAt.map { Date().timeIntervalSince($0) < 2 } ?? false
         )
         guard NowPlayingReturnGate.shouldOpenSleepSounds(context) else { return }
         deepLinks.navigateToWidget(id: NowPlayingReturnGate.sleepSoundsId)
@@ -778,8 +787,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             completionHandler(false)
             return
         }
+        explicitArrivalAt = Date()
         UserDefaults.standard.set(pending, forKey: "pendingDeepLink")
-        deepLinks.handlePendingDeepLink()
+        // The app is running: go there now, before it is back on screen
+        deepLinks.handlePendingDeepLink(immediately: window?.rootViewController is CirclesTabBarController)
         completionHandler(true)
     }
     

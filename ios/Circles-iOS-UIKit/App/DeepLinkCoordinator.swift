@@ -463,7 +463,13 @@ final class DeepLinkCoordinator: SceneCoordinator {
         nav.setViewControllers(stack, animated: true)
     }
 
-    func handlePendingDeepLink() {
+    /// `immediately` is for an app that is already running with its
+    /// interface up (a Home Screen shortcut tapped while the app sits in the
+    /// background): the destination is in place before the app is back on
+    /// screen, so the page it was left on never shows first (Wes,
+    /// 2026-11-23, the Workouts shortcut). A cold launch keeps the wait for
+    /// the interface to be installed.
+    func handlePendingDeepLink(immediately: Bool = false) {
         guard let pendingLink = UserDefaults.standard.string(forKey: "pendingDeepLink") else { return }
 
         // Clear the pending link
@@ -472,8 +478,7 @@ final class DeepLinkCoordinator: SceneCoordinator {
         // Malformed or unknown links navigate nowhere (see PendingLinkParser)
         guard let link = PendingLinkParser.parse(pendingLink) else { return }
 
-        // Add a delay to ensure the UI is fully loaded
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        let perform: () -> Void = {
             switch link {
             case .network: self.navigateToMyNetwork()
             case .dailySummary: self.navigateToDailySummary()
@@ -529,6 +534,20 @@ final class DeepLinkCoordinator: SceneCoordinator {
                 // The static "Check In" quick action: no place, the sheet's picker takes over
                 NotificationCenter.default.post(name: .navigateToCheckIn, object: nil)
             }
+        }
+        // A widget or a home tab is a place inside the tab bar, so once the
+        // tab bar is the root there is nothing left to wait for, cold launch
+        // included: the app opens on it, not on Home and then it.
+        var landsInTabBar = false
+        switch link {
+        case .widget, .homeTab: landsInTabBar = window?.rootViewController is CirclesTabBarController
+        default: break
+        }
+        if immediately || landsInTabBar {
+            perform()
+        } else {
+            // A cold launch: wait for the interface to be installed
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: perform)
         }
     }
 

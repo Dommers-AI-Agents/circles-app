@@ -24,6 +24,13 @@ struct NowPlayingReturnGateTests {
         #expect(!NowPlayingReturnGate.shouldOpenSleepSounds(playing(modal: true)))
     }
 
+    /// A Home Screen shortcut or a link says where to go. With rain playing,
+    /// the Widgets shortcut used to land on Sleep Sounds instead.
+    @Test func aShortcutOrLinkKeepsItsOwnDestination() {
+        var c = playing(); c.cameWithDestination = true
+        #expect(!NowPlayingReturnGate.shouldOpenSleepSounds(c))
+    }
+
     @Test func notWhenItIsAlreadyTheScreen() {
         #expect(!NowPlayingReturnGate.shouldOpenSleepSounds(playing(top: "sleepsounds")))
     }
