@@ -13,6 +13,10 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
     private let doneLabel = ClipTheme.label(.systemFont(ofSize: 17, weight: .semibold), color: ClipTheme.gold)
     private let geocoder = CLGeocoder()
     private var zipFieldShown = false
+    /// The store's zip and neighborhood, looked up as the screen opens so the
+    /// question can say where it means (Wes, 2026-11-28: "What neighborhood
+    /// are you asking is mine?")
+    private var storePlacemark: CLPlacemark?
     private var busy = false
 
     init(flow: ClipOnboardingFlow) {
@@ -24,9 +28,16 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
     override func viewDidLoad() {
         super.viewDidLoad()
         let storeName = flow.store?.name
-        if flow.store?.coordinate != nil, let storeName {
-            hookLabel.attributedText = ClipTheme.hookText("Is this your", "neighborhood?", size: 44)
-            detailLabel.text = "Your zip centers your map on home and finds people nearby who save places like \(storeName)."
+        if let spot = flow.store?.coordinate, let storeName {
+            hookLabel.attributedText = ClipTheme.hookText("Is \(storeName) in", "your neighborhood?", size: 40)
+            detailLabel.text = Self.storeLine(storeName, placemark: nil)
+            Task { @MainActor in
+                let placemark = try? await geocoder.reverseGeocodeLocation(CLLocation(latitude: spot.latitude, longitude: spot.longitude)).first
+                guard let placemark, let zip = placemark.postalCode, Self.isZip(zip) else { return }
+                storePlacemark = placemark
+                detailLabel.text = Self.storeLine(storeName, placemark: placemark)
+                if !zipFieldShown { setPrimaryTitle("Yes, I live near \(zip)") }
+            }
         } else {
             hookLabel.attributedText = ClipTheme.hookText("Where's home?", "Your map starts there.", size: 44)
             detailLabel.text = "Your zip centers your map and finds people nearby who save the places you'd love."
@@ -54,6 +65,7 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
             zipField.isHidden = true
             ClipTheme.animateIn([stepLabel, hookLabel, detailLabel, whyLabel, zipButton, primaryButton])
         }
+        ClipTheme.pulse(primaryButton)
         #if DEBUG
         ClipAutopilot.shared?.ready(self)
         #endif
@@ -82,6 +94,15 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
         setPrimaryEnabled(Self.isZip(zipField.text))
     }
 
+    /// "Port Coffee is in Dilworth, 28203. Say yes and your map …"
+    static func storeLine(_ storeName: String, placemark: CLPlacemark?) -> String {
+        let rest = "Say yes and your map centers there, with people nearby who save places like it."
+        guard let zip = placemark?.postalCode else { return "\(rest)" }
+        let area = [placemark?.subLocality, placemark?.locality].compactMap { $0 }.first
+        let place = area.map { "\($0), \(zip)" } ?? zip
+        return "\(storeName) is in \(place). \(rest)"
+    }
+
     static func isZip(_ text: String?) -> Bool {
         (text ?? "").range(of: "^[0-9]{5}$", options: .regularExpression) != nil
     }
@@ -101,6 +122,10 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
                 let placemark = try? await geocoder.geocodeAddressString(zip).first
                 await apply(zip: zip, placemark: placemark)
             }
+        } else if let placemark = storePlacemark, let zip = placemark.postalCode {
+            // Already looked up as the screen opened
+            setBusy(true)
+            Task { @MainActor in await apply(zip: zip, placemark: placemark) }
         } else if let spot = flow.store?.coordinate {
             setBusy(true)
             Task { @MainActor in

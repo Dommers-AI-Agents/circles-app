@@ -10,6 +10,7 @@ import Foundation
 //                                   the store's photos (file:// URLs in it)
 //   CLIP_STORE_DEMO_REWARDS=1       the store's rewards are live (points, Wallet)
 //   CLIP_STORE_DEMO_NAME=<name>     the store's full name (default Caffeena Coffee House)
+//   CLIP_STORE_DEMO_NEW_ACCOUNT=1   sign-in makes a new account (the steps after the save)
 //   CLIP_STORE_DEMO_BALANCE=<n>     points already there (default 0): 100+ makes
 //                                   the latte redeemable, to walk redeem → ticket → Given
 //
@@ -67,7 +68,7 @@ enum ClipStoreDemo {
 
     static func auth(email: String) -> [String: Any] {
         ["success": true, "token": "store-demo-token", "expiresIn": 2_592_000, "emailUnverified": true,
-         "newAccount": false, "user": ["_id": "store-demo-user", "email": email]]
+         "newAccount": env["CLIP_STORE_DEMO_NEW_ACCOUNT"] == "1", "user": ["_id": "store-demo-user", "email": email]]
     }
 
     static var scan: [String: Any] {

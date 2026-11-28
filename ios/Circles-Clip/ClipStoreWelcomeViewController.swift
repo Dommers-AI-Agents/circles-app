@@ -105,7 +105,9 @@ final class ClipStoreWelcomeViewController: UIViewController {
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         saveButton.accessibilityIdentifier = "clipSaveAndConnect"
         saveButton.titleLabel?.adjustsFontSizeToFitWidth = true
+        ClipTheme.pulse(saveButton)
         footLabel.text = "Free \u{00b7} no password \u{00b7} turn alerts off any time"
+        footLabel.textColor = UIColor.white.withAlphaComponent(0.7)
         footLabel.textAlignment = .center
         let bottom = UIStackView(arrangedSubviews: [saveButton, footLabel])
         bottom.axis = .vertical

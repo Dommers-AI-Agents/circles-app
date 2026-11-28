@@ -312,7 +312,7 @@ final class ClipSignupViewController: UIViewController, UITextFieldDelegate {
     // MARK: - Helpers
 
     private func setSubmitTitle(_ title: String) {
-        submitButton.configuration?.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)]))
+        submitButton.configuration?.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: ClipTheme.primaryFont]))
     }
 
     private func setBusy(_ busy: Bool) {

@@ -119,7 +119,7 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         signOutButton.addTarget(self, action: #selector(signOutTapped), for: .touchUpInside)
         if isNewAccount {
             // The steps come first; the app is the last of them
-            getAppButton.configuration?.attributedTitle = AttributedString("Keep going", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)]))
+            getAppButton.configuration?.attributedTitle = AttributedString("Keep going", attributes: AttributeContainer([.font: ClipTheme.primaryFont]))
             signOutButton.configuration?.attributedTitle = AttributedString("Skip to the app", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium)]))
             signOutButton.removeTarget(self, action: #selector(signOutTapped), for: .touchUpInside)
             signOutButton.addTarget(self, action: #selector(skipToAppTapped), for: .touchUpInside)
@@ -519,9 +519,13 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
     /// words as the app's ShareWithStoreViewController
     private func askToShare(then offer: ClipOffer, venueId: String) {
         let name = preview.venueName
+        // Only what the account already has: a clip account has no photo, and
+        // nobody is asked to add one (Wes, 2026-11-28)
+        let hasName = !(session.displayName ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        let what = hasName ? "name and email" : "email"
         let alert = UIAlertController(
             title: "Claim rewards by name",
-            message: "Rewards at \(name) are claimed by name, so the counter knows whose reward it is. You only do this once here.\n\nI agree to share my FavCircles name, photo and email with \(name).",
+            message: "Rewards at \(name) are claimed by name, so the counter knows whose reward it is. You only do this once here.\n\nI agree to share my FavCircles \(what) with \(name).",
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Not now", style: .cancel))
         alert.addAction(UIAlertAction(title: "Agree and claim", style: .default) { [weak self] _ in

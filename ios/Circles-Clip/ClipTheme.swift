@@ -83,17 +83,50 @@ enum ClipTheme {
         return header
     }
 
-    /// Gold call to action with dark words
+    /// The call to action's words
+    static let primaryFont = UIFont.systemFont(ofSize: 19, weight: .bold)
+
+    /// Gold call to action with dark words. Unmistakably THE button (Wes,
+    /// 2026-11-28: "Save Port Coffee & stay connected … blends in"): bold
+    /// words, an arrow, a capsule and a gold glow, so it never reads as one
+    /// more card like the rows above it.
     static func primaryButton(_ title: String) -> UIButton {
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = gold
         config.baseForegroundColor = ink
-        config.cornerStyle = .large
-        config.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)]))
+        config.cornerStyle = .capsule
+        config.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: primaryFont]))
+        config.image = UIImage(systemName: "arrow.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .bold))
+        config.imagePlacement = .trailing
+        config.imagePadding = 10
         let button = UIButton(configuration: config)
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.heightAnchor.constraint(equalToConstant: 54).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 60).isActive = true
+        setGlow(button, on: true)
         return button
+    }
+
+    /// The gold glow under the call to action (off while it can't be tapped)
+    static func setGlow(_ button: UIButton, on: Bool) {
+        button.layer.shadowColor = gold.cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 4)
+        button.layer.shadowRadius = 16
+        button.layer.shadowOpacity = on ? 0.6 : 0
+    }
+
+    /// A slow breathe on the call to action once the screen has settled, so
+    /// the eye lands on it. Stops for Reduce Motion.
+    static func pulse(_ button: UIButton, after delay: TimeInterval = 1.6) {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let breathe = CABasicAnimation(keyPath: "transform.scale")
+        breathe.fromValue = 1.0
+        breathe.toValue = 1.035
+        breathe.duration = 0.9
+        breathe.autoreverses = true
+        breathe.repeatCount = .infinity
+        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        breathe.beginTime = CACurrentMediaTime() + delay
+        button.layer.add(breathe, forKey: "clipPulse")
     }
 
     /// Frosted glass button with white words, for the second choice

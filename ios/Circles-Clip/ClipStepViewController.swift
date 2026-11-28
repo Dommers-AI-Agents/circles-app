@@ -135,7 +135,7 @@ class ClipStepViewController: UIViewController {
     func hideError() { errorLabel.isHidden = true }
 
     func setPrimaryTitle(_ title: String) {
-        primaryButton.configuration?.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)]))
+        primaryButton.configuration?.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: ClipTheme.primaryFont]))
     }
 
     /// Gold when it can be tapped, glass while it can't (still readable)
@@ -143,6 +143,7 @@ class ClipStepViewController: UIViewController {
         primaryButton.isEnabled = on
         primaryButton.configuration?.baseBackgroundColor = on ? ClipTheme.gold : UIColor.white.withAlphaComponent(0.16)
         primaryButton.configuration?.baseForegroundColor = on ? ClipTheme.ink : .white
+        ClipTheme.setGlow(primaryButton, on: on)
     }
 
     func setPrimaryBusy(_ busy: Bool) {
