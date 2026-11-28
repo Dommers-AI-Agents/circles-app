@@ -24,6 +24,7 @@ const care = require('../controllers/widgets/careCheckinController');
 const quotes = require('../controllers/widgets/quotesController');
 const workoutFeed = require('../controllers/widgets/workoutFeedController');
 const medScan = require('../controllers/widgets/medScanController');
+const widgetSuggestions = require('../controllers/widgets/widgetSuggestionController');
 const { getMyInnerCircleLists } = require('../controllers/users/innerCircleController');
 
 const router = express.Router();
@@ -33,6 +34,9 @@ router.get('/data', widgetData.listData);
 router.get('/data/:widgetId', widgetData.getData);
 router.put('/data/:widgetId', widgetData.putData);
 router.delete('/data/:widgetId', widgetData.deleteData);
+
+// "Suggest a widget" (the Manage sheet, 2026-11-28): stored and sent to the admin
+router.post('/suggestions', perUserLimit({ bucket: 'widget-suggestion', windowMs: 86400000, max: 20 }), widgetSuggestions.submit);
 
 // A postcard is a chat message, so it shares the messaging rate limit
 router.post('/postcard/send', messageLimiter, postcard.sendPostcard);

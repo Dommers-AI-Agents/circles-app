@@ -2,7 +2,8 @@ import UIKit
 import SwiftUI
 import FavWidgets
 
-/// "Manage" sheet for the Widgets tab: reorder and enable/disable widgets.
+/// "Manage" sheet for the Widgets tab: reorder and enable/disable widgets,
+/// and under the list, "Suggest a widget" (Wes, 2026-11-28).
 final class HomeWidgetsManageViewController: BaseViewController {
     private let model: WidgetsTabModel
 
@@ -29,13 +30,41 @@ final class HomeWidgetsManageViewController: BaseViewController {
         addChild(hosting)
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hosting.view)
+        view.addSubview(suggestButton)
         NSLayoutConstraint.activate([
             hosting.view.topAnchor.constraint(equalTo: view.topAnchor),
             hosting.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hosting.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hosting.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            hosting.view.bottomAnchor.constraint(equalTo: suggestButton.topAnchor, constant: -8),
+
+            suggestButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            suggestButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            suggestButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
         ])
         hosting.didMove(toParent: self)
+    }
+
+    // MARK: Suggest a widget (Wes, 2026-11-28)
+
+    /// Under the list, always in view: an everyday task that should be one
+    /// tap away. Opens `WidgetSuggestionViewController` on this sheet.
+    private lazy var suggestButton: UIButton = {
+        let button = UIButton.cardButton(title: "Suggest a widget",
+                                         subtitle: "An everyday task that should be one tap away",
+                                         systemName: "lightbulb")
+        button.addTarget(self, action: #selector(suggestTapped), for: .touchUpInside)
+        return button
+    }()
+
+    @objc private func suggestTapped() {
+        AnalyticsService.shared.logEvent("widget_suggest_tapped", parameters: ["enabled_count": model.visible.count])
+        // The form wants the room: lift a half-height sheet to full
+        if let sheet = navigationController?.sheetPresentationController {
+            sheet.animateChanges { sheet.selectedDetentIdentifier = .large }
+        }
+        let suggest = WidgetSuggestionViewController(enabledWidgetIds: model.visible.map(\.id),
+                                                     allWidgetIds: FavWidgetRegistry.descriptors.map(\.id))
+        navigationController?.pushViewController(suggest, animated: true)
     }
 
     // MARK: Pin the Widgets tab to the app icon (Wes, 2026-11-20)
