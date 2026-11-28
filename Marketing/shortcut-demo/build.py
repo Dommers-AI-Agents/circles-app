@@ -101,7 +101,7 @@ def smooth(a, b, var="on"):
     return f"({u}*{u}*(3-2*{u}))"
 
 
-def clip(name, parts, dots=(), zoom=None):
+def clip(name, parts, dots=(), zoom=None, blur=None):
     """One phone clip, 1320x2868 → PW x PH.
     parts: [(file, t_in, t_out, speed)] concatenated.
     dots:  [(t_start, t_end, x_pt, y_pt)] in the clip's own (output) time.
@@ -115,6 +115,10 @@ def clip(name, parts, dots=(), zoom=None):
     n = len(parts)
     chains.append("".join(labels) + f"concat=n={n}:v=1:a=0[cat]")
     last = "cat"
+    if blur:   # (x, y, w, h) in source pixels: other people's faces and names stay out of an ad
+        bx, by, bw, bh = blur
+        chains.append(f"[cat]split[b0][b1];[b1]crop={bw}:{bh}:{bx}:{by},boxblur=26:3[bb];[b0][bb]overlay={bx}:{by}[blr]")
+        last = "blr"
     if dots:
         inputs += ["-loop", "1", "-i", DOT]
         for j, (t0, t1, x, y) in enumerate(dots):
@@ -157,7 +161,7 @@ if __name__ == "__main__":
     ICON, ROW_W, ROW_S, ROW_T = (371, 240), (285, 279), (285, 357), (285, 426)
     Z = 1.49     # push-in on the icon and its menu (keeps the simulator's keyboard out of frame)
     ZX, ZY = 0.93, 0.0
-    IN = (-2, -1, 10 ** 6, 10 ** 6 + 1, Z, ZX, ZY)   # held pushed in
+    PEOPLE = (0, 585, SW, 235)   # the Home page's row of avatars and names
 
     clips = [
         # name, parts, dots, zoom
@@ -172,7 +176,7 @@ if __name__ == "__main__":
         ("p3", [("C_press", 4.0, 6.7, 1)], [(0.57, 1.45, *ICON)], (18, 43, 10 ** 6, 10 ** 6 + 1, Z, ZX, ZY)),
         ("g3", [("C_go", 7.87, 10.0, 1), ("C_go", 10.8, 12.7, 1), ("C_go", 15.5, 17.0, 1)],
          [(0.12, 0.36, *ROW_T)], (-2, -1, 13, 27, Z, ZX, ZY)),
-        ("d", [("D_home", 4.6, 7.7, 1)], [], None),
+        ("d", [("D_home", 4.6, 7.7, 1)], [], None, PEOPLE),
     ]
     caps = {
         "p1": [(0.3, None, "Press and hold", "the FavCircles icon")],
@@ -185,10 +189,10 @@ if __name__ == "__main__":
     }
     only = set(sys.argv[1:])
     built = {}
-    for name, parts, dots, zoom in clips:
+    for name, parts, dots, zoom, *rest in clips:
         path = f"{TMP}/{name}.mp4"
         if not only or name in only or not os.path.exists(path):
-            clip(name, parts, dots, zoom)
+            clip(name, parts, dots, zoom, *rest)
         built[name] = dur(path)
         print(name, f"{built[name]:.2f}s")
 
@@ -200,7 +204,8 @@ if __name__ == "__main__":
     OPEN, CLOSE = 2.7, 3.4
     homebase = f"{TMP}/homebase.png"   # the Home frame in the phone window on the background
     ff("-i", bg, "-i", home, "-i", frame_cut, "-filter_complex",
-       f"[1:v]scale={PW}:{PH}[h];[0:v][h]overlay={PX}:{PY}[a];[a][2:v]overlay=0:0", "-frames:v", "1", "-update", "1", homebase)
+       f"[1:v]split[h0][h1];[h1]crop={PEOPLE[2]}:{PEOPLE[3]}:{PEOPLE[0]}:{PEOPLE[1]},boxblur=26:3[hbl];"
+       f"[h0][hbl]overlay={PEOPLE[0]}:{PEOPLE[1]},scale={PW}:{PH}[h];[0:v][h]overlay={PX}:{PY}[a];[a][2:v]overlay=0:0", "-frames:v", "1", "-update", "1", homebase)
 
     # Timeline
     order = [c[0] for c in clips]
@@ -247,7 +252,7 @@ if __name__ == "__main__":
 
     # Sound: narration, and the app's own rain from the Play tap to the tile view
     BEATS = f"{DIR}/beats"
-    vo = [("s00", 0.15), ("b01", starts["p1"] + 0.75), ("b02", starts["g1"] + 0.1), ("b03", starts["p2"] + 0.1),
+    vo = [("s00", 0.15), ("b01", starts["p1"] + 1.1), ("b02", starts["g1"] + 0.1), ("b03", starts["p2"] + 0.1),
           ("b04", starts["g3"] - 0.6), ("s99", starts["d"] + 0.2)]
     amix = []
     for name, at in vo:
@@ -261,7 +266,7 @@ if __name__ == "__main__":
               f"afade=t=out:st={rain_off - rain_on - 1.6:.2f}:d=1.6,volume=0.22,adelay={int(rain_on * 1000)}:all=1[rain]")
     amix.append("[rain]")
     fc.append("".join(amix) + f"amix=inputs={len(amix)}:normalize=0:duration=longest,"
-              f"apad=whole_dur={total:.2f},aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
+              f"loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur={total:.2f},aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
     final = f"{OUT}/favcircles-shortcuts.mp4"
     ff(*inputs, "-filter_complex", ";".join(fc), "-map", f"[{last}]", "-map", "[aout]", "-t", f"{total:.2f}",
        "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", str(FPS),
