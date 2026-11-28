@@ -1,7 +1,7 @@
-# "Hold. Tap. Go." — Home Screen shortcut promo (37 s, Instagram 1080x1920)
+# "Hold. Tap. Go." — Home Screen shortcut promo (47 s, Instagram 1080x1920)
 
 Long-press the FavCircles icon → Workouts → Sleep Sounds → the Widgets tab in
-tile view → Home. Output: `../favcircles-shortcuts-37s.mp4`.
+tile view → Home. Output: `../favcircles-shortcuts-47s.mp4`.
 
     tools/film.sh && tools/film2.sh     # films raw/*.mp4 on the demo simulator
     cd beats && python gen.py           # narration (edge-tts Ava; pip install edge-tts)

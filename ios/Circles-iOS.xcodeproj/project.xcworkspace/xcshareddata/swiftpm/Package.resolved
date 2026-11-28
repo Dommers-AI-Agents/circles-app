@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Dommers-AI-Agents/favcircles-widgets",
       "state" : {
-        "revision" : "af1cecec2112e2dac10f2fb950ec00e3ef7eab94",
-        "version" : "0.65.1"
+        "revision" : "49ecf7290a6ddb48dc104dd771605eb81442c487",
+        "version" : "0.65.2"
       }
     },
     {
