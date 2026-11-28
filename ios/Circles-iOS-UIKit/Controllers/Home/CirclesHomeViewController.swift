@@ -1944,6 +1944,10 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         ) { [weak self] note in
             guard let lat = note.userInfo?["latitude"] as? Double, let lng = note.userInfo?["longitude"] as? Double else { return }
             self?.mapViewController?.focus(on: CLLocationCoordinate2D(latitude: lat, longitude: lng))
+            // The App Clip store walk: that store's pin selected (2026-11-28)
+            if let ids = note.userInfo?["placeIds"] as? [String], !ids.isEmpty {
+                self?.mapViewController?.selectPlace(ids: Set(ids))
+            }
         })
         
         addChild(mapVC)

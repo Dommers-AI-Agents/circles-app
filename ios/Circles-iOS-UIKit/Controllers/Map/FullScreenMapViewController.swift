@@ -1310,6 +1310,24 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
         mapView.setRegion(MKCoordinateRegion(center: coordinate, latitudinalMeters: meters, longitudinalMeters: meters), animated: true)
     }
 
+    /// Selects the pin of the place with any of these ids (a save's id or
+    /// its venue's), once it's on the map: places can still be arriving
+    /// (the App Clip store walk, 2026-11-28). Gives up quietly after ~8 s;
+    /// the map is already centred on the spot.
+    func selectPlace(ids: Set<String>, attempts: Int = 12) {
+        let match = mapView.annotations.compactMap { $0 as? PlaceAnnotation }.first { annotation in
+            ids.contains(annotation.place.id) || annotation.place.globalPlaceId.map(ids.contains) == true
+        }
+        if let match {
+            mapView.selectAnnotation(match, animated: true)
+            return
+        }
+        guard attempts > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            self?.selectPlace(ids: ids, attempts: attempts - 1)
+        }
+    }
+
     func adjustMapRegion(fromDataArrival: Bool = false) {
         // Honor an explicitly provided opening region (e.g. expanding the
         // embedded map) — cleared when the user changes a filter in here

@@ -55,6 +55,11 @@ final class RewardCodeHandler: SceneCoordinator {
             // Their first look at the app is that store's page with what they
             // earned and what the points buy (Wes, 2026-10-31)
             ClipWelcome.stash(welcome)
+            // A new sign-in's first session is the store walk (page → circle
+            // → map → first run): nothing else claims the screen meanwhile
+            if result.adopted, result.isNewSignIn == true, welcome.isOnTheirMap {
+                host?.firstSession.holdForClipWalk()
+            }
         } else if result.adopted, result.isNewSignIn == true {
             // Joined through the generic "Join FavCircles" code (no store):
             // the app's own first run — name, "What's your favorite place?",
@@ -238,7 +243,12 @@ final class RewardCodeHandler: SceneCoordinator {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 StickerRewardCoordinator.shared.showClipWelcome(welcome)
             }
-        } else if let email = AccountSafetyPrompt.stashedEmail, let top = topViewController() {
+        } else if host?.firstSession.ownsAccountSafetyAsk != true,
+                  let email = AccountSafetyPrompt.stashedEmail, let top = topViewController() {
+            // (Not during the App Clip store walk: its first run asks in its
+            // place. This runs twice at launch, and the second pass, finding
+            // the welcome already taken, asked over the store's page and
+            // blocked its guide — 2026-11-28.)
             // No store welcome (the generic code): ask on its own
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 AccountSafetyPrompt.present(email: email, from: top)

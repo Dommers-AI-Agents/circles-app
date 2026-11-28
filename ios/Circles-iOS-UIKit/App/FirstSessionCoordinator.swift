@@ -35,6 +35,15 @@ final class FirstSessionCoordinator: SceneCoordinator {
     private var firstSessionFailsafeReschedules = 0
     private func firstSessionFailsafeFired() {
         guard OnboardingManager.shared.isFirstSessionFlowActive else { return }
+        // The store walk after the App Clip is on screen as bubbles, not
+        // sheets: it's not stuck while it runs (up to ~15 minutes)
+        if clipWalkPending, firstSessionFailsafeReschedules < 36 {
+            firstSessionFailsafeReschedules += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+                self?.firstSessionFailsafeFired()
+            }
+            return
+        }
         // A chain screen still up (people / location / notifications) means
         // they're reading, not stuck: keep waiting, up to ~15 minutes
         if window?.rootViewController?.presentedViewController != nil, firstSessionFailsafeReschedules < 36 {
@@ -70,7 +79,7 @@ final class FirstSessionCoordinator: SceneCoordinator {
         // The App Clip's first run owns this session (store result instead of
         // the people sheet). Running both put the people sheet over the Face
         // ID sheet and cut it off (Wes, 2026-11-07: "Oops" on Face ID).
-        guard !clipFirstSessionStarted else { return }
+        guard !clipFirstSessionStarted, !clipWalkPending else { return }
         guard let tabBarController = window?.rootViewController as? CirclesTabBarController else {
             finishFirstSessionChain()
             return
@@ -93,6 +102,33 @@ final class FirstSessionCoordinator: SceneCoordinator {
     /// The App Clip's first run started (startClipFirstSession)
     private var clipFirstSessionStarted = false
 
+    /// A new account's store walk after the App Clip (ClipStoreWalkPlan) is
+    /// coming or running: the regular first run and the post-launch
+    /// notification and tutorial prompts wait for it. They used to start
+    /// beside it, and the store page, the people sheet and notifications
+    /// fought for the screen (Wes, 2026-11-28: confetti, "then nothing").
+    private(set) var clipWalkPending = false
+
+    /// The store walk or the clip's first run asks "Sign in with Face ID?"
+    /// itself (offerAccountSafety), so nothing else should ask meanwhile
+    var ownsAccountSafetyAsk: Bool { clipWalkPending || clipFirstSessionStarted }
+
+    /// Called when the app takes the clip's handoff with a saved store for a
+    /// new sign-in, before anything else can claim the first screen
+    func holdForClipWalk() {
+        guard !clipWalkPending, !clipFirstSessionStarted else { return }
+        clipWalkPending = true
+        if !OnboardingManager.shared.isFirstSessionFlowActive { armFirstSessionChain() }
+        Logger.info("First session held for the App Clip store walk")
+    }
+
+    /// The store's page couldn't open: the usual first run, from its start
+    func startFirstSessionWithoutStore() {
+        clipWalkPending = false
+        if !OnboardingManager.shared.isFirstSessionFlowActive { armFirstSessionChain() }
+        continueFirstSessionAfterCarousel()
+    }
+
     /// The place they saved as their first favorite, for the steps after it
     private var firstFavoriteName: String?
     private var firstFavoritePlace: Place?
@@ -104,9 +140,16 @@ final class FirstSessionCoordinator: SceneCoordinator {
     /// "Your place, your people" for that store → location → photos →
     /// notifications → tour.
     func startClipFirstSession(store place: Place) {
-        guard !OnboardingManager.shared.isFirstSessionFlowActive,
-              let tabBarController = window?.rootViewController as? CirclesTabBarController else { return }
-        armFirstSessionChain()
+        // Held for the store walk (holdForClipWalk): already armed, and this
+        // is the walk's last step. Otherwise it starts the chain itself.
+        guard !clipFirstSessionStarted,
+              clipWalkPending || !OnboardingManager.shared.isFirstSessionFlowActive,
+              let tabBarController = window?.rootViewController as? CirclesTabBarController else {
+            clipWalkPending = false
+            return
+        }
+        if !OnboardingManager.shared.isFirstSessionFlowActive { armFirstSessionChain() }
+        clipWalkPending = false
         clipFirstSessionStarted = true
         firstFavoriteName = place.name
         firstFavoritePlace = place

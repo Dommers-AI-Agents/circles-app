@@ -13,6 +13,8 @@ import CoreLocation
 final class StickerRewardCoordinator: NSObject {
 
     static let shared = StickerRewardCoordinator()
+    /// The App Clip store walk in progress (kept alive while it runs)
+    var storeWalk: ClipStoreWalk?
 
     private var pendingVenue: RewardVenue?
     private var pendingCode: String?
@@ -177,17 +179,24 @@ final class StickerRewardCoordinator: NSObject {
                     let page = PlaceDetailViewController(place: place)
                     nav.pushViewController(page, animated: true)
                     let rewardsLive = !welcome.offers.isEmpty || (welcome.awardedPoints ?? 0) > 0
+                    let firstSession = (tabBar.view.window?.windowScene?.delegate as? SceneDelegate)?.firstSession
+                    // Page → the circle it's in → the map with it selected →
+                    // the usual first run (Wes, 2026-11-28; Logic/ClipStoreWalkPlan)
+                    let plan = ClipStoreWalkPlan(isNewAccount: firstSession?.clipWalkPending == true,
+                                                 hasCircle: welcome.savedCircleId != nil,
+                                                 hasLocation: place.location?.clLocation != nil)
+                    let walk = ClipStoreWalk(plan: plan, place: place, circleId: welcome.savedCircleId,
+                                             tabBar: tabBar, nav: nav) {
+                        firstSession?.startClipFirstSession(store: place)
+                    }
+                    self.storeWalk = walk
                     let celebrate = {
                         CelebrationBurst.show(line, over: tabBar.view)
                         // A moment on the page, then a tour of the store
-                        // (Wes, 2026-11-26), then their first run
+                        // (Wes, 2026-11-26), then the rest of the walk
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak page] in
-                            let firstRun: () -> Void = {
-                                (tabBar.view.window?.windowScene?.delegate as? SceneDelegate)?
-                                    .firstSession.startClipFirstSession(store: place)
-                            }
-                            guard let page, page.view.window != nil else { return firstRun() }
-                            page.runStoreWelcomeGuide(rewardsLive: rewardsLive, then: firstRun)
+                            guard let page, page.view.window != nil else { return walk.next(after: .storePage) }
+                            page.runStoreWelcomeGuide(rewardsLive: rewardsLive) { walk.next(after: .storePage) }
                         }
                     }
                     if let transition = nav.transitionCoordinator {
@@ -218,8 +227,13 @@ final class StickerRewardCoordinator: NSObject {
 
     @MainActor private func startClipFirstSessionWithoutPage() {
         guard let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }),
-              let delegate = scene.delegate as? SceneDelegate,
-              !OnboardingManager.shared.isFirstSessionFlowActive else { return }
+              let delegate = scene.delegate as? SceneDelegate else { return }
+        // Held for a store walk that can't happen: the usual first run instead
+        if delegate.firstSession.clipWalkPending {
+            delegate.firstSession.startFirstSessionWithoutStore()
+            return
+        }
+        guard !OnboardingManager.shared.isFirstSessionFlowActive else { return }
         delegate.firstSession.armFirstSessionChain()
         delegate.firstSession.continueFirstSessionAfterCarousel()
     }

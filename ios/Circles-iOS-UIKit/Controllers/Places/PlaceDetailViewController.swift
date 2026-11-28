@@ -4217,6 +4217,6 @@ extension PlaceDetailViewController {
             then()
         }
         ScreenGuide.run(stops, finish: StoreWelcomeGuideCopy.finish, in: self, skipTitle: "Skip",
-                        onBack: carryOn, onSkip: carryOn)
+                        onBack: carryOn, onSkip: carryOn, onAbandon: carryOn)
     }
 }

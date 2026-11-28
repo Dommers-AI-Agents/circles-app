@@ -27,4 +27,23 @@ enum StoreWelcomeGuideCopy {
         message: "FavCircles keeps every place you love in one map, and shows you where your friends go. Here\u{2019}s how it works.",
         next: nil,
         back: "Keep exploring")
+
+    /// The circle the clip saved it in (Wes, 2026-11-28: "show them where
+    /// it's saved"); its button goes on to the map
+    static func savedCircle(storeName: String, circleName: String) -> ScreenGuideCopy.Finish {
+        ScreenGuideCopy.Finish(
+            title: "Saved in \u{201c}\(circleName)\u{201d}",
+            message: "Circles are your lists of places. \(storeName) went in this one. Make more, share one with friends, or keep one to yourself.",
+            next: nil,
+            back: "Next")
+    }
+
+    /// Home's map with the store's pin selected, before the usual first run
+    static func onYourMap(storeName: String) -> ScreenGuideCopy.Finish {
+        ScreenGuideCopy.Finish(
+            title: "\(storeName) is on your map",
+            message: "Every place you save lands here, with the places your friends love around it.",
+            next: nil,
+            back: "Next")
+    }
 }

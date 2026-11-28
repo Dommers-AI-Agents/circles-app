@@ -60,7 +60,7 @@ enum ScreenGuide {
     static func run(_ stops: [Stop], finish: ScreenGuideCopy.Finish, in host: UIViewController,
                     skipTitle: String = "Done",
                     onNext: (() -> Void)? = nil, onBack: @escaping () -> Void,
-                    onSkip: (() -> Void)? = nil) {
+                    onSkip: (() -> Void)? = nil, onAbandon: (() -> Void)? = nil) {
         // A guide someone scanned a QR for has no tour to return to: its
         // last button just ends it (Scan Actions, 2026-11-11)
         let manager = OnboardingManager.shared
@@ -70,19 +70,27 @@ enum ScreenGuide {
                  onBack: { manager.endScanGuide() }, attempt: 0)
             return
         }
-        show(index: 0, stops: stops, finish: finish, host: host, skipTitle: skipTitle, onNext: onNext, onBack: onBack, onSkip: onSkip, attempt: 0)
+        show(index: 0, stops: stops, finish: finish, host: host, skipTitle: skipTitle, onNext: onNext, onBack: onBack, onSkip: onSkip,
+             onAbandon: onAbandon, attempt: 0)
     }
 
     private static func show(index: Int, stops: [Stop], finish: ScreenGuideCopy.Finish, host: UIViewController,
                              skipTitle: String = "Done", onNext: (() -> Void)?, onBack: @escaping () -> Void,
-                             onSkip: (() -> Void)? = nil, attempt: Int) {
+                             onSkip: (() -> Void)? = nil, onAbandon: (() -> Void)? = nil, attempt: Int) {
+        // Can't show (the screen went away, or something stayed on top for a
+        // minute): `onAbandon` lets a guide that's part of a longer walk carry
+        // on, instead of the walk stopping silently (Wes, 2026-11-28: confetti
+        // on the store's page, "then nothing")
         // Never under a sheet or alert (stray taps would hit its buttons)
-        guard host.viewIfLoaded?.window != nil else { return }
+        guard host.viewIfLoaded?.window != nil else { onAbandon?(); return }
         if host.presentedViewController != nil {
             if attempt < 60 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                    show(index: index, stops: stops, finish: finish, host: host, skipTitle: skipTitle, onNext: onNext, onBack: onBack, onSkip: onSkip, attempt: attempt + 1)
+                    show(index: index, stops: stops, finish: finish, host: host, skipTitle: skipTitle, onNext: onNext, onBack: onBack, onSkip: onSkip,
+                         onAbandon: onAbandon, attempt: attempt + 1)
                 }
+            } else {
+                onAbandon?()
             }
             return
         }
@@ -93,7 +101,7 @@ enum ScreenGuide {
         stop?.prepare?()
         // A beat for layout (a just-switched tab, a just-pushed screen)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            guard host.viewIfLoaded?.window != nil else { return }
+            guard host.viewIfLoaded?.window != nil else { onAbandon?(); return }
             let manager = OnboardingManager.shared
             manager.dismissCurrentBubble()
             let bubble = BubbleView()
@@ -108,12 +116,14 @@ enum ScreenGuide {
             bubble.onNext = {
                 manager.dismissCurrentBubble()
                 if isLast { onBack() } else {
-                    show(index: index + 1, stops: stops, finish: finish, host: host, skipTitle: skipTitle, onNext: onNext, onBack: onBack, onSkip: onSkip, attempt: 0)
+                    show(index: index + 1, stops: stops, finish: finish, host: host, skipTitle: skipTitle, onNext: onNext, onBack: onBack, onSkip: onSkip,
+                         onAbandon: onAbandon, attempt: 0)
                 }
             }
             bubble.onBack = {
                 manager.dismissCurrentBubble()
-                show(index: index - 1, stops: stops, finish: finish, host: host, skipTitle: skipTitle, onNext: onNext, onBack: onBack, onSkip: onSkip, attempt: 0)
+                show(index: index - 1, stops: stops, finish: finish, host: host, skipTitle: skipTitle, onNext: onNext, onBack: onBack, onSkip: onSkip,
+                 onAbandon: onAbandon, attempt: 0)
             }
             bubble.onLearnMore = {
                 manager.dismissCurrentBubble()
