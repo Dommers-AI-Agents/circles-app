@@ -284,6 +284,9 @@ describe('account deletion', () => {
     await dogs.togglePet('r2', theirs.id);
     await dogs.addComment('r2', theirs.id, { text: 'hi' });
     await mockDb.collection('dogDailySends').doc('gone_2026-10-02_0900').set({ userId: 'gone', sentAt: '2026-10-22T13:00:00Z' });
+    // Store widgets they added go too (services/storeWidgetService)
+    await mockDb.collection('storeWidgetMembers').doc('v1_gone').set({ venueId: 'v1', userId: 'gone', widgetId: 'store-knightatv', addedAt: OLD, removedAt: null });
+    await mockDb.collection('storeWidgetMembers').doc('v1_r1').set({ venueId: 'v1', userId: 'r1', widgetId: 'store-knightatv', addedAt: OLD, removedAt: null });
 
     const { deleteAccount } = require('../accountDeletionService');
     const storage = { bucket: () => ({ deleteFiles: async () => {} }) };
@@ -295,6 +298,8 @@ describe('account deletion', () => {
     expect([...mockDb.rows('dogPets').values()].some((p) => p.userId === 'gone' || p.postId === theirs.id)).toBe(false);
     expect([...mockDb.rows('dogComments').values()].some((c) => c.authorId === 'gone' || c.postId === theirs.id)).toBe(false);
     expect(mockDb.rows('dogDailySends').has('gone_2026-10-02_0900')).toBe(false);
+    expect(mockDb.rows('storeWidgetMembers').has('v1_gone')).toBe(false);
+    expect(mockDb.rows('storeWidgetMembers').has('v1_r1')).toBe(true);
     const after = (await mockDb.collection('dogPosts').doc(others.id).get()).data();
     expect(after).toMatchObject({ petCount: 0, commentCount: 0 });
   });

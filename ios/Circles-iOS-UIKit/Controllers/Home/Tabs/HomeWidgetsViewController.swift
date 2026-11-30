@@ -98,6 +98,8 @@ final class HomeWidgetsViewController: BaseViewController, HomeContentTab {
 
     // MARK: - Model
 
+    private var storesObserver: NSObjectProtocol?
+
     /// Builds the package model for the signed-in user (rebuilding after an
     /// account switch). Returns false when nobody is signed in.
     @discardableResult
@@ -120,6 +122,11 @@ final class HomeWidgetsViewController: BaseViewController, HomeContentTab {
             self?.open(widget, context: context)
         }
         model.onManage = { [weak self] in self?.presentManage() }
+        // A store widget added or removed changes the app icon's menu options
+        storesObserver.map(NotificationCenter.default.removeObserver)
+        storesObserver = NotificationCenter.default.addObserver(forName: .favWidgetsStoresChanged, object: nil, queue: .main) { _ in
+            QuickCheckInShortcuts.updateFromCache()
+        }
 
         let hosting = UIHostingController(rootView: WidgetsTabRootView(model: model))
         hosting.view.backgroundColor = Constants.Colors.background
@@ -178,9 +185,14 @@ final class HomeWidgetsViewController: BaseViewController, HomeContentTab {
               clubId: String? = nil, clubPostId: String? = nil,
               dogPostId: String? = nil, dailyDogId: String? = nil,
               motivationVideoId: String? = nil) {
-        guard ensureModel(), let model,
-              let descriptor = model.descriptors.first(where: { $0.id == widgetId }),
-              let widget = model.widget(for: descriptor) else { return }
+        guard ensureModel(), let model else { return }
+        guard let descriptor = model.descriptors.first(where: { $0.id == widgetId }),
+              let widget = model.widget(for: descriptor) else {
+            // A store widget this phone hasn't seen (its link, QR or page, or
+            // a shortcut from another device): add it to the account, then open
+            if StoreWidgetIds.isStore(widgetId) { openStoreWidget(widgetId) }
+            return
+        }
         if navigationController?.topViewController is HomeWidgetDetailViewController {
             navigationController?.popViewController(animated: false)
         }
@@ -232,11 +244,31 @@ final class HomeWidgetsViewController: BaseViewController, HomeContentTab {
         // slide so the tap lands on the thing itself (Wes, 2026-11-05). Set on
         // every open: contexts are reused, and a list tap should still slide.
         context.openedForLaunch = context.hasLaunchTarget
+        // Arrived from the app icon's press-and-hold menu: a store page
+        // marks its "hold the icon" step done
+        context.launchedFromAppIcon = AppIconLaunch.consume(widgetId: widgetId)
         Task { await widget.refresh(context: context) }
         // Every arrival by id (push, link, Home Screen shortcut) lands on the
         // page itself: no Widgets list first and then a slide (Wes,
         // 2026-11-23, the Workouts shortcut). Only a tap in the list slides.
         open(widget, context: context, animated: false)
+    }
+
+    /// Adds a store's widget to the account and opens it. Offline or an
+    /// unknown store: a short message, never a silent nothing.
+    private func openStoreWidget(_ widgetId: String) {
+        guard let model else { return }
+        Task { @MainActor [weak self] in
+            let ok = await model.resolveWidget(id: widgetId)
+            guard let self else { return }
+            if ok, model.widget(id: widgetId) != nil {
+                AnalyticsService.shared.logEvent("store_widget_link_opened", parameters: ["widget_id": widgetId])
+                self.open(widgetId: widgetId)
+            } else {
+                AlertPresenter.showBriefMessage("Couldn't add that store's widget. Check your connection and try the link again.",
+                                                from: self, duration: 2.6)
+            }
+        }
     }
 
     /// Moments → postcard: open the postcard page with `photo` already chosen

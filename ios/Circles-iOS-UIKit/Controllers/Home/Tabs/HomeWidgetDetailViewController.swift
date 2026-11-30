@@ -50,6 +50,9 @@ final class HomeWidgetDetailViewController: BaseViewController {
             infoButton
         ]
         refreshPinButton()
+        // A store page's own "Pin" step pins through the same path
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshPinButton),
+                                               name: .widgetIconPinsChanged, object: nil)
 
         let hosting = UIHostingController(rootView: widget.makeFullView(context: context))
         hosting.view.backgroundColor = Constants.Colors.background
@@ -93,73 +96,24 @@ final class HomeWidgetDetailViewController: BaseViewController {
         present(nav, animated: true)
     }
 
-    private var thisPin: HomeButtonPin { HomeButtonPin(id: widget.descriptor.id, title: widget.descriptor.title) }
+    private var isPinned: Bool { WidgetIconPinner.isPinned(widgetId: widget.descriptor.id) }
 
-    private var storedShortcuts: [String]? { HomeShortcutSettings.storedSelection }
-
-    private var isPinned: Bool {
-        (storedShortcuts ?? HomeShortcutCatalog.defaultSelection).contains(HomeShortcutCatalog.optionId(forWidget: thisPin.id))
-            || HomeButtonPins.isPinned(thisPin.id, in: HomeButtonPinStore.load())
-    }
-
-    private func refreshPinButton() {
+    @objc private func refreshPinButton() {
         let pinned = isPinned
         pinButton.image = UIImage(systemName: pinned ? "pin.fill" : "pin")
         pinButton.accessibilityLabel = pinned ? "Unpin from Home Screen shortcuts" : "Pin to Home Screen shortcuts"
     }
 
     @objc private func pinTapped() {
-        let optionId = HomeShortcutCatalog.optionId(forWidget: thisPin.id)
+        let descriptor = widget.descriptor
         if isPinned {
-            let stored = storedShortcuts ?? HomeShortcutCatalog.defaultSelection
-            saveShortcuts(stored.filter { $0 != optionId }, homeTabPinned: false)
-            announce(pinned: false)
+            WidgetIconPinner.unpin(widgetId: descriptor.id)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            AnalyticsService.shared.logEvent("widget_unpinned_home_button", parameters: ["widget_id": descriptor.id])
+            AlertPresenter.showBriefMessage("Unpinned.", from: self, duration: 1.2)
             return
         }
-        let result = HomeShortcutCatalog.pinToggled(widgetId: thisPin.id, stored: storedShortcuts)
-        guard result.outcome == .full else {
-            saveShortcuts(result.selection, homeTabPinned: true)
-            announce(pinned: true, explain: true)
-            return
-        }
-        // All four taken: show them and let the user pick which one goes
-        let current = HomeShortcutCatalog.selection(stored: result.selection, options: shortcutOptions)
-        HomeShortcutPrompts.askToSwap(adding: thisPin.title, current: current, from: self) { [weak self] removedId in
-            guard let self else { return }
-            self.saveShortcuts(HomeShortcutCatalog.replacing(removedId, with: optionId, in: result.selection), homeTabPinned: true)
-            AnalyticsService.shared.logEvent("home_shortcut_swapped", parameters: ["added": optionId, "removed": removedId])
-            self.announce(pinned: true)
-        }
-    }
-
-    private var shortcutOptions: [HomeShortcutOption] {
-        HomeShortcutCatalog.options(widgets: FavWidgetRegistry.descriptors.map {
-            HomeShortcutCatalog.Widget(id: $0.id, title: $0.title, symbolName: $0.symbolName)
-        })
-    }
-
-    /// The app-icon menu and the Home tab menu move together.
-    private func saveShortcuts(_ selection: [String], homeTabPinned: Bool) {
-        UserDefaults.standard.set(selection, forKey: HomeShortcutCatalog.selectionKey)
-        let pins = HomeButtonPinStore.load().filter { $0.id != thisPin.id }
-        // Both on the account too (2026-11-01): one save sends the pair
-        HomeShortcutSettings.savePins(homeTabPinned ? HomeButtonPins.toggle(thisPin, in: pins) : pins)
-        QuickCheckInShortcuts.updateFromCache()
-        refreshPinButton()
-    }
-
-    private func announce(pinned: Bool, explain: Bool = false) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        AnalyticsService.shared.logEvent(pinned ? "widget_pinned_home_button" : "widget_unpinned_home_button",
-                                         parameters: ["widget_id": thisPin.id])
-        if explain {
-            HomeShortcutPrompts.showPinned(title: thisPin.title, from: self)
-            return
-        }
-        AlertPresenter.showBriefMessage(
-            pinned ? "Pinned. Press and hold the FavCircles icon (or the Home tab) to jump to \(thisPin.title)."
-                   : "Unpinned.",
-            from: self, duration: pinned ? 2.4 : 1.2)
+        WidgetIconPinner.pin(widgetId: descriptor.id, title: descriptor.title, from: self)
     }
 
     /// Every widget's share card (WidgetShareKit): the widget's own card when

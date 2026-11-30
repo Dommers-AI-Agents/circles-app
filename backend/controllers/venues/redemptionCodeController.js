@@ -2,12 +2,11 @@
 // Redemption codes: create, list, redeem
 // Split out of rewardController.js (handlers unchanged).
 const { getFirestore } = require('../../config/firebase');
-const { COLLECTIONS } = require('../../models/FirestoreModels');
 const { createRedemptionCode, validateRedemptionCodeBatch, STICKER_COLLECTIONS } = require('../../models/StickerModels');
 const rewardService = require('../../services/rewardService');
-const { isOwnerPremiumForVenue, isCompActive } = require('../../services/ownerSubscriptionService');
+const redemptionCodeService = require('../../services/redemptionCodeService');
+const { ServiceError } = require('../../utils/serviceError');
 const db = getFirestore();
-const piggyBankService = require('../../services/piggyBankService');
 const REDEMPTION_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const REDEMPTION_CODE_LENGTH = 8;
 
@@ -113,88 +112,21 @@ exports.listRedemptionCodes = async (req, res) => {
 // @access  Private
 exports.redeemCode = async (req, res) => {
   try {
-    const code = String(req.body.code || '').trim().toUpperCase();
-    if (!code) {
-      return res.status(400).json({ success: false, error: 'code is required' });
-    }
-
-    const codeRef = db.collection(STICKER_COLLECTIONS.REDEMPTION_CODES).doc(code);
-    const codeDoc = await codeRef.get();
-    if (!codeDoc.exists) {
-      return res.status(404).json({ success: false, error: 'Code not found' });
-    }
-    const codeData = codeDoc.data();
-    if (codeData.active === false) {
-      return res.status(400).json({ success: false, error: 'This code has already been redeemed' });
-    }
-    if (codeData.expiresAt && new Date(codeData.expiresAt) <= new Date()) {
-      return res.status(400).json({ success: false, error: 'This code has expired' });
-    }
-
-    // Loyalty must be live at the issuing venue (same pause rule as scans)
-    const venueDoc = await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(codeData.venueId).get();
-    if (!venueDoc.exists) {
-      return res.status(400).json({ success: false, error: 'This code is no longer valid' });
-    }
-    const venue = { venueId: venueDoc.id, ...venueDoc.data() };
-    let live = isCompActive(venue);
-    if (!live && venue.ownerUserId) {
-      const ownerDoc = await db.collection(COLLECTIONS.USERS).doc(venue.ownerUserId).get();
-      live = ownerDoc.exists && isOwnerPremiumForVenue(ownerDoc.data(), venue.venueId, venue);
-    }
-    if (!live) {
-      console.warn(`[loyalty-integrity] code redemption paused venue=${venue.venueId} code=${code}`);
-      return res.status(400).json({ success: false, error: 'Loyalty is paused at this business' });
-    }
-
-    // Claim the code transactionally — first writer wins
-    const userId = req.user.uid;
-    try {
-      await db.runTransaction(async (tx) => {
-        const fresh = await tx.get(codeRef);
-        if (!fresh.exists || fresh.data().active === false) {
-          throw new Error('CODE_TAKEN');
-        }
-        tx.update(codeRef, {
-          active: false,
-          redeemedBy: userId,
-          redeemedAt: new Date().toISOString()
-        });
-      });
-    } catch (error) {
-      if (error.message === 'CODE_TAKEN') {
-        return res.status(400).json({ success: false, error: 'This code has already been redeemed' });
-      }
-      throw error;
-    }
-
-    const award = await rewardService.awardPoints({
-      userId,
-      type: 'code_redemption',
-      points: codeData.points,
-      venueId: venue.venueId,
-      venueName: venue.venueName,
-      code,
-      idempotencyKey: `code:${code}`
-    });
-
-    rewardService.incrementVenueStats(venue.venueId, 'codeRedemptions').catch(() => {});
-    piggyBankService.credit({
-      userId,
-      eventType: 'brand_code_redeemed',
-      sourceRef: { code, venueId: venue.venueId }
-    }).catch(() => {});
-
-    const balance = await rewardService.getBalance(userId);
+    const { points, venue, duplicate } = await redemptionCodeService.redeem({ userId: req.user.uid, code: req.body.code });
+    const balance = await rewardService.getBalance(req.user.uid);
     res.json({
       success: true,
       data: {
-        awarded: award.duplicate ? null : { points: codeData.points, venueName: venue.venueName },
-        duplicate: award.duplicate === true,
+        awarded: duplicate ? null : { points, venueName: venue.venueName },
+        duplicate,
         balance
       }
     });
   } catch (error) {
+    // This endpoint has always answered refusals as { success, error }
+    if (error instanceof ServiceError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
     console.error('❌ Code redemption failed:', error);
     res.status(500).json({ success: false, error: 'Failed to redeem code' });
   }

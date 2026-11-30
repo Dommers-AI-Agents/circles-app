@@ -210,6 +210,15 @@ final class RewardCodeHandler: SceneCoordinator {
             return
         }
 
+        // A store's widget page (/app/widget/store-<slug>, 2026-11-30): the
+        // store's widget is added and opened once the app is ready
+        if let widgetId = StoreWidgetLink.widgetId(fromPasteboard: text) {
+            UIPasteboard.general.items = []
+            UserDefaults.standard.set(StoreWidgetLink.pendingLink(widgetId: widgetId), forKey: "pendingDeepLink")
+            AnalyticsService.shared.logEvent("store_widget_install_handoff", parameters: ["widget_id": widgetId])
+            return
+        }
+
         guard let match = text.range(of: #"favcircles-sticker:([A-Z0-9]{4,16})"#, options: .regularExpression) else {
             return
         }

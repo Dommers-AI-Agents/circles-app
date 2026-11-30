@@ -63,7 +63,7 @@ final class HomeWidgetsManageViewController: BaseViewController {
             sheet.animateChanges { sheet.selectedDetentIdentifier = .large }
         }
         let suggest = WidgetSuggestionViewController(enabledWidgetIds: model.visible.map(\.id),
-                                                     allWidgetIds: FavWidgetRegistry.descriptors.map(\.id))
+                                                     allWidgetIds: WidgetIconPinner.descriptors.map(\.id))
         navigationController?.pushViewController(suggest, animated: true)
     }
 
@@ -108,11 +108,7 @@ final class HomeWidgetsManageViewController: BaseViewController {
         }
     }
 
-    private var shortcutOptions: [HomeShortcutOption] {
-        HomeShortcutCatalog.options(widgets: FavWidgetRegistry.descriptors.map {
-            HomeShortcutCatalog.Widget(id: $0.id, title: $0.title, symbolName: $0.symbolName)
-        })
-    }
+    private var shortcutOptions: [HomeShortcutOption] { WidgetIconPinner.shortcutOptions }
 
     private func save(_ selection: [String]) {
         HomeShortcutSettings.saveSelection(selection)

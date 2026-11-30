@@ -185,6 +185,10 @@ router.put('/venues/:venueId/cover-photo', requireVenueOwner, setVenueCoverPhoto
 const clipWelcome = require('../controllers/venues/venueClipWelcomeController');
 router.get('/venues/:venueId/clip-welcome', requireVenueOwner, clipWelcome.getClipWelcome);
 router.put('/venues/:venueId/clip-welcome', requireVenueOwner, clipWelcome.updateClipWelcome);
+// The store's own widget in FavCircles (2026-11-30): free 90 days, then Business to edit
+const storeWidgetOwner = require('../controllers/venues/storeWidgetOwnerController');
+router.get('/venues/:venueId/store-widget', requireVenueOwner, storeWidgetOwner.getStoreWidget);
+router.put('/venues/:venueId/store-widget', requireVenueOwner, storeWidgetOwner.updateStoreWidget);
 // Canonical place-record edit (name/description/category/phone/website) —
 // free owner tier, same as the in-app tap-to-edit surface
 router.patch('/venues/:venueId/place', requireVenueOwner, updateVenuePlace);

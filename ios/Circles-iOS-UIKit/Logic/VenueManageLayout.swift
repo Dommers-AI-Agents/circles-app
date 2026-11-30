@@ -98,6 +98,9 @@ enum VenueManageLayout {
         // Help & more
         case ownerGuide
         case brandStorefront
+        /// The store's own widget inside FavCircles (2026-11-30): free 3
+        /// months, then Business; the editor handles its own gate
+        case storeWidget
         case addBusiness
     }
 
@@ -134,6 +137,8 @@ enum VenueManageLayout {
         // No place page (online-only store): its own storefront gallery
         placePage.append(facts.hasPlace ? .photos : .gallery)
         placePage.append(.storefrontButtons)
+        // The store's own app inside FavCircles, next to how its page looks
+        placePage.append(.storeWidget)
 
         // Ordering off: the Online ordering row is the way in (Orders opened
         // the same settings screen, so it isn't listed twice)

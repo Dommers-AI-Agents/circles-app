@@ -12,9 +12,8 @@ enum QuickCheckInShortcuts {
         Task { @MainActor in
             let chosen = HomeShortcutCatalog.selection(
                 stored: UserDefaults.standard.stringArray(forKey: HomeShortcutCatalog.selectionKey),
-                options: HomeShortcutCatalog.options(widgets: FavWidgetRegistry.descriptors.map {
-                    HomeShortcutCatalog.Widget(id: $0.id, title: $0.title, symbolName: $0.symbolName)
-                })
+                // The package's widgets plus this account's store widgets
+                options: WidgetIconPinner.shortcutOptions
             )
             let chosenItems = chosen.map { option in
                 UIApplicationShortcutItem(

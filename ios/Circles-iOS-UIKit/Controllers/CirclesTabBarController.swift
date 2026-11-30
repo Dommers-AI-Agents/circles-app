@@ -586,7 +586,7 @@ class CirclesTabBarController: UITabBarController, UITabBarControllerDelegate {
     @objc private func homeButtonLongPressed(_ press: UILongPressGestureRecognizer) {
         guard press.state == .began, isOnHomeButton(press.location(in: tabBar)) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        let known = Set(FavWidgetRegistry.all.map { $0.descriptor.id })
+        let known = WidgetIconPinner.knownIds
         let pins = HomeButtonPins.valid(HomeButtonPinStore.load(), knownIds: known)
         var actions: [(title: String, style: UIAlertAction.Style, handler: () -> Void)] = [
             ("All widgets", .default, { [weak self] in self?.openHomeWidget(nil) })

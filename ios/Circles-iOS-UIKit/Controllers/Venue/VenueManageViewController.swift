@@ -1040,6 +1040,8 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
             set("Store owner guide", "A 4-minute video tour of everything here", "play.rectangle")
         case .brandStorefront:
             set("Brand storefront", "How your brand appears on your profile", "storefront")
+        case .storeWidget:
+            set("Your store widget", "Your app inside FavCircles: customers pin it to their Home Screen", "app.badge")
         case .addBusiness:
             set("Add another location", "Claim another store you run", "plus.square.on.square")
         }
@@ -1169,6 +1171,8 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
             openOwnerGuide()
         case .brandStorefront:
             openBrandStorefront()
+        case .storeWidget:
+            navigationController?.pushViewController(StoreWidgetEditViewController(venueId: venueId, venueName: venueName), animated: true)
         case .addBusiness:
             navigationController?.pushViewController(ClaimBusinessViewController(), animated: true)
         }

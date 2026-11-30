@@ -25,6 +25,8 @@ const quotes = require('../controllers/widgets/quotesController');
 const workoutFeed = require('../controllers/widgets/workoutFeedController');
 const medScan = require('../controllers/widgets/medScanController');
 const widgetSuggestions = require('../controllers/widgets/widgetSuggestionController');
+const storeWidgets = require('../controllers/widgets/storeWidgetController');
+const appAttestMonitor = require('../middleware/appAttestMonitor');
 const { getMyInnerCircleLists } = require('../controllers/users/innerCircleController');
 
 const router = express.Router();
@@ -34,6 +36,16 @@ router.get('/data', widgetData.listData);
 router.get('/data/:widgetId', widgetData.getData);
 router.put('/data/:widgetId', widgetData.putData);
 router.delete('/data/:widgetId', widgetData.deleteData);
+
+// Store widgets (2026-11-30): a store's own widget (stores/<widgetId>, ids
+// "store-<slug>"). Static paths before /:widgetId. Redeem moves points, so it
+// carries the App Attest monitor and a per-user limit like /rewards/redeem-code.
+router.get('/stores/mine', storeWidgets.listMine);
+router.get('/stores/:widgetId', storeWidgets.get);
+router.post('/stores/:widgetId/add', perUserLimit({ bucket: 'store-widget-add', windowMs: 3600000, max: 60 }), storeWidgets.add);
+router.delete('/stores/:widgetId', storeWidgets.remove);
+router.post('/stores/:widgetId/redeem', perUserLimit({ bucket: 'store-widget-redeem', windowMs: 3600000, max: 30 }), appAttestMonitor, storeWidgets.redeem);
+router.post('/stores/:widgetId/follow', perUserLimit({ bucket: 'store-widget-follow', windowMs: 3600000, max: 60 }), storeWidgets.follow);
 
 // "Suggest a widget" (the Manage sheet, 2026-11-28): stored and sent to the admin
 router.post('/suggestions', perUserLimit({ bucket: 'widget-suggestion', windowMs: 86400000, max: 20 }), widgetSuggestions.submit);

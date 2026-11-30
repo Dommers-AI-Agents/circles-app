@@ -43,6 +43,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
            let pending = QuickCheckInShortcutPlanner.pendingLink(forShortcutType: shortcut.type,
                                                                  userInfo: shortcut.userInfo) {
             UserDefaults.standard.set(pending, forKey: "pendingDeepLink")
+            if let widgetId = AppIconLaunch.widgetId(forShortcutType: shortcut.type) { AppIconLaunch.record(widgetId: widgetId) }
         }
 
         // Check if there's a deep link to handle
@@ -789,6 +790,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         explicitArrivalAt = Date()
         UserDefaults.standard.set(pending, forKey: "pendingDeepLink")
+        if let widgetId = AppIconLaunch.widgetId(forShortcutType: shortcutItem.type) { AppIconLaunch.record(widgetId: widgetId) }
         // The app is running: go there now, before it is back on screen
         deepLinks.handlePendingDeepLink(immediately: window?.rootViewController is CirclesTabBarController)
         completionHandler(true)

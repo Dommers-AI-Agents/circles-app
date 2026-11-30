@@ -12,10 +12,8 @@ final class HomeShortcutsViewController: BaseViewController {
     private var selection: [String]
 
     init() {
-        let widgets = FavWidgetRegistry.descriptors.map {
-            HomeShortcutCatalog.Widget(id: $0.id, title: $0.title, symbolName: $0.symbolName)
-        }
-        options = HomeShortcutCatalog.options(widgets: widgets)
+        // The package's widgets plus this account's store widgets
+        options = WidgetIconPinner.shortcutOptions
         selection = HomeShortcutCatalog.selection(
             stored: HomeShortcutSettings.storedSelection,
             options: options

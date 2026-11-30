@@ -163,4 +163,8 @@ extension Notification.Name {
     static let showPlaceDetails = Notification.Name("ShowPlaceDetails")
     static let videoEngagementUpdate = Notification.Name("VideoEngagementUpdate")
     static let visitHistoryCleared = Notification.Name("VisitHistoryCleared")
+
+    /// A widget was pinned to or unpinned from the app icon's menu (pin
+    /// buttons on other pages refresh; store widgets, 2026-11-30).
+    static let widgetIconPinsChanged = Notification.Name("widgetIconPinsChanged")
 }

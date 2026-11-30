@@ -291,6 +291,20 @@ router.get('/app/clip-card/:code', async (req, res) => {
 
 router.get('/app/widget/:id', async (req, res) => {
   const id = String(req.params.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  // A store's own widget (store-<slug>): the store's install page. An
+  // unknown or switched-off store falls through to the generic page.
+  if (id.startsWith('store-')) {
+    try {
+      const storeWidgets = require('../services/storeWidgetService');
+      const venue = await storeWidgets.findVenueBySlug(storeWidgets.slugFromWidgetId(id));
+      if (venue && storeWidgets.isLive(venue)) {
+        const store = await storeWidgets.descriptorFor(venue);
+        return res.send(require('../views/storeWidgetPage').renderStoreWidgetPage(store));
+      }
+    } catch (error) {
+      console.error('Store widget page failed, showing the generic page:', error.message);
+    }
+  }
   const appStoreUrl = APP_STORE_URL;
   const { widgetCopy } = require('../config/widgetCatalog');
   const copy = widgetCopy(id);

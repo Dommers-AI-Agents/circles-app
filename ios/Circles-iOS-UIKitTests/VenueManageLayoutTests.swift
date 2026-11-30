@@ -42,12 +42,12 @@ struct VenueManageLayoutTests {
         #expect(!all.contains(.orderPage))
         #expect(rows(facts, .codes) == [.loyaltyCodes])
         let page = rows(facts, .placePage) ?? []
-        #expect(page == [.gallery, .storefrontButtons])
+        #expect(page == [.gallery, .storefrontButtons, .storeWidget])
     }
 
     @Test func placePageIsTheFreeBasics() {
-        #expect(rows(L.Facts(), .placePage) == [.viewPage, .details, .hours, .photos, .storefrontButtons])
-        #expect(rows(L.Facts(hasPlace: false), .placePage) == [.gallery, .storefrontButtons])
+        #expect(rows(L.Facts(), .placePage) == [.viewPage, .details, .hours, .photos, .storefrontButtons, .storeWidget])
+        #expect(rows(L.Facts(hasPlace: false), .placePage) == [.gallery, .storefrontButtons, .storeWidget])
         (rows(L.Facts(), .placePage) ?? []).forEach { #expect(!L.isBusiness($0)) }
     }
 
@@ -91,7 +91,7 @@ struct VenueManageLayoutTests {
     @Test func freePlanKeepsTheBasics() {
         let free: [L.Row] = [.statTiles, .fullStats, .viewPage, .details, .hours, .photos, .storefrontButtons,
                              .showWindowSticker, .clipWelcome, .nfcStickers, .emailStickers, .contactName, .contactEmail, .managers,
-                             .plan, .ownerGuide, .brandStorefront, .addBusiness]
+                             .plan, .ownerGuide, .brandStorefront, .storeWidget, .addBusiness]
         free.forEach { #expect(!L.isBusiness($0), "\($0) should be free") }
     }
 

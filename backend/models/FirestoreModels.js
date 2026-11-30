@@ -46,6 +46,9 @@ const COLLECTIONS = {
   WEBAUTHN_CHALLENGES: 'webauthnChallenges',
   // Home Widgets tab: opaque per-user JSON docs keyed `${uid}_${widgetId}`
   WIDGET_DATA: 'widgetData',
+  // Store widgets: who added a store's widget, doc id `${venueId}_${uid}`
+  // (services/storeWidgetService; removedAt set on remove, never deleted)
+  STORE_WIDGET_MEMBERS: 'storeWidgetMembers',
   // One doc per block (blocker → blocked); users.blockedUsers/blockedBy are the fast filters
   BLOCKS: 'blocks',
   // NextBar widget social rounds: shared docs, participantIds array-contains
