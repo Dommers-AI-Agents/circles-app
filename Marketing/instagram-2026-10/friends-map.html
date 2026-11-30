@@ -1,0 +1,91 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>FavCircles Instagram card: the map is you and your friends</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=block" rel="stylesheet">
+<style>
+  /* 1080 × 1350. A one-off sibling of card.html: the same brand row, headline
+     and iPhone frame, but a wider phone, and "Added by" callouts composited
+     over a real map screenshot (shots/map-south-end.jpg, 1206 × 2622).
+     The app selects one pin at a time; this shows four at once to make the
+     point. Every pairing is a real save (checked 2026-11-30).
+     Positions are in screen points × 920/402 (the screenshot at 920 wide). */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1350px; background: #0E2A47; font-family: Inter, -apple-system, sans-serif; }
+  .card { position: relative; width: 1080px; height: 1350px; overflow: hidden; color: #fff;
+    background:
+      radial-gradient(90% 60% at 50% 100%, rgba(255,255,255,.22), rgba(255,255,255,0) 70%),
+      radial-gradient(70% 50% at 0% 0%, rgba(255,255,255,.16), rgba(255,255,255,0) 60%),
+      linear-gradient(165deg, #0E2A47, #081727); }
+  .top { position: absolute; left: 80px; right: 80px; top: 60px; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .brand img { width: 60px; height: 60px; border-radius: 15px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .brand b { font-size: 32px; font-weight: 800; letter-spacing: -.3px; }
+  .brand span { margin-left: auto; font-size: 24px; font-weight: 600; opacity: .85; }
+  h1 { margin-top: 30px; font-size: 68px; line-height: 1.05; font-weight: 800; letter-spacing: -2px; text-wrap: balance; }
+  h1 em { font-style: normal; color: #7CC4FF; }
+
+  .phone { position: absolute; left: 50%; top: 312px; width: 728px; transform: translateX(-50%);
+    padding: 14px; border-radius: 96px; background: linear-gradient(145deg, #3a3a3e, #121214 40%, #2a2a2e);
+    box-shadow: 0 40px 80px rgba(0,0,0,.45), 0 0 0 2px rgba(255,255,255,.08) inset; }
+  .glass { position: relative; width: 700px; height: 1522px; border-radius: 82px; overflow: hidden; }
+  /* The screenshot at 920 wide, scaled to the 700 px glass */
+  .screen { position: absolute; left: 0; top: 0; width: 920px; height: 2000px; transform-origin: 0 0; transform: scale(calc(700 / 920));
+    background: url(shots/map-south-end.jpg) 0 0 / 920px 2000px; font-family: -apple-system, "SF Pro Text", sans-serif; }
+
+  /* A selected marker: the pin's own pixels, enlarged from its tip */
+  .pin { position: absolute; width: 88px; height: 88px; border-radius: 50%;
+    background-image: url(shots/map-south-end.jpg); background-repeat: no-repeat;
+    box-shadow: 0 6px 14px rgba(0,0,0,.45); }
+
+  /* The callout: dark-mode MapKit bubble, drawn a little larger than life */
+  .bubble { position: absolute; height: 98px; padding: 0 22px 0 14px; display: flex; align-items: center; gap: 13px;
+    border-radius: 22px; background: rgb(38,38,42); box-shadow: 0 10px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.10) inset; white-space: nowrap; }
+  .bubble::after { content: ""; position: absolute; left: var(--tail); bottom: -11px; width: 26px; height: 26px; margin-left: -13px;
+    background: rgb(38,38,42); transform: rotate(45deg); border-radius: 0 0 6px 0; }
+  .who { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 28px; font-weight: 700; color: #fff; background: var(--c); }
+  .bubble b { display: block; font-size: 30px; font-weight: 700; letter-spacing: -.3px; line-height: 1.15; }
+  .bubble span { display: block; margin-top: 2px; font-size: 27px; font-weight: 500; color: rgba(235,235,245,.68); line-height: 1.15; }
+  .bubble span i { font-style: normal; font-weight: 700; color: var(--c2, #fff); }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top">
+    <div class="brand"><img src="favcircles-icon.png" alt=""><b>FavCircles</b><span>Free on the App Store</span></div>
+    <h1>A map made by <em>you and your friends</em></h1>
+  </div>
+  <div class="phone"><div class="glass"><div class="screen" id="screen"></div></div></div>
+</div>
+<script>
+  // x, y: the centre of the pin's round head in the 920-wide screenshot.
+  // left: the bubble's left edge. Every pairing is that person's real save.
+  const PICKS = [
+    { x: 521, y: 605,  left: 322, place: "Finders' Coffee",    who: 'Wes',      c: '#3B82F6', c2: '#8EC1FF' },
+    { x: 511, y: 957,  left: 458, place: 'Cosmic Nails',       who: 'Brittany', c: '#EC4899', c2: '#FF9CCB' },
+    { x: 410, y: 1055, left: 78,  place: 'Barcelona Wine Bar', who: 'Bill',     c: '#F59E0B', c2: '#FFCB6B' },
+    { x: 866, y: 1228, left: 588, place: '300 East',           who: 'Dylon',    c: '#10B981', c2: '#6EE7B7' },
+  ];
+  const K = 1.27, R = 44;           // selected pins grow 1.27×, to an 88 px head
+  const screen = document.getElementById('screen');
+  for (const p of PICKS) {
+    const cy = p.y - 9;             // grows upward from the tip
+    const pin = document.createElement('div');
+    pin.className = 'pin';
+    pin.style.left = (p.x - R) + 'px'; pin.style.top = (cy - R) + 'px';
+    pin.style.backgroundSize = `${920 * K}px ${2000 * K}px`;
+    pin.style.backgroundPosition = `${R - p.x * K}px ${R - p.y * K}px`;
+    screen.appendChild(pin);
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    b.style.setProperty('--c', p.c); b.style.setProperty('--c2', p.c2);
+    b.style.left = p.left + 'px'; b.style.top = (cy - R - 11 - 98) + 'px';
+    b.style.setProperty('--tail', (p.x - p.left) + 'px');
+    b.innerHTML = `<div class="who">${p.who[0]}</div><div><b>${p.place}</b><span>Added by <i>${p.who}</i></span></div>`;
+    screen.appendChild(b);
+  }
+</script>
+</body>
+</html>
