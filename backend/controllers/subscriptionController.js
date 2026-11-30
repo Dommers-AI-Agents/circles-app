@@ -398,7 +398,8 @@ exports.verifySubscription = async (req, res) => {
                 originalTransactionId: consumerEntry.original_transaction_id,
                 userId,
                 alreadyHeldHere: existingData.appleOriginalTransactionId === consumerEntry.original_transaction_id,
-                transfer: req.body && req.body.transferSubscription === true
+                transfer: req.body && req.body.transferSubscription === true,
+                isTestAccount: require('../services/hiddenAccounts').isHiddenAccount(existingData)
             });
             if (ownership.action === 'moved') {
                 console.log(`🔁 Subscription ${consumerEntry.original_transaction_id} moved ${ownership.from} → ${userId}`);
@@ -410,8 +411,9 @@ exports.verifySubscription = async (req, res) => {
                         ? existingData.subscriptionStatus : 'none',
                     expiryDate: existingData.subscriptionExpiryDate || null,
                     autoRenewEnabled: false,
-                    linkedElsewhere: true,
-                    linkedEmailHint: ownership.emailHint
+                    // A test account is never offered someone's real subscription
+                    linkedElsewhere: ownership.movable !== false,
+                    linkedEmailHint: ownership.emailHint || null
                 };
             } else if (isSandbox && wasProduction && hadRealEntitlement) {
                 // Do NOT return here: the same receipt may also carry a

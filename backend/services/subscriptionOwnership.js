@@ -30,7 +30,7 @@ async function otherHolder(db, originalTransactionId, userId) {
     const u = d.data();
     return d.id !== String(userId) && !u.mergedInto && u.active !== false && !u.isDeleted;
   });
-  return doc ? { id: doc.id, email: doc.data().email || null } : null;
+  return doc ? { id: doc.id, email: doc.data().email || null, data: doc.data() } : null;
 }
 
 /** Takes the subscription off `fromUserId` (moved to `toUserId`). */
@@ -48,12 +48,21 @@ async function release(db, fromUserId, toUserId, { now = new Date() } = {}) {
  * What verify should do with a consumer receipt for `userId`:
  *   { action: 'apply' }                        nobody else holds it (or this account already does)
  *   { action: 'blocked', emailHint }           another account holds it; not moved
+ *   { action: 'blocked', movable: false }      a test account, the subscription on a real one:
+ *                                              never moved, and not offered (Wes, 2026-11-30:
+ *                                              testing the App Clip on his phone moved his own
+ *                                              Premium onto tester158.1@favcircles.com)
  *   { action: 'moved', from }                  moved here on request (old account released)
+ *
+ * `isTestAccount`: the signed-in account is one of our hidden test accounts
+ * (services/hiddenAccounts.isHiddenAccount on its doc).
  */
-async function decide(db, { originalTransactionId, userId, alreadyHeldHere, transfer }) {
+async function decide(db, { originalTransactionId, userId, alreadyHeldHere, transfer, isTestAccount = false }) {
   if (alreadyHeldHere) return { action: 'apply' };
   const holder = await otherHolder(db, originalTransactionId, userId);
   if (!holder) return { action: 'apply' };
+  const { isHiddenAccount } = require('./hiddenAccounts');
+  if (isTestAccount && !isHiddenAccount(holder.data)) return { action: 'blocked', movable: false };
   if (!transfer) return { action: 'blocked', emailHint: maskEmail(holder.email) };
   await release(db, holder.id, userId);
   return { action: 'moved', from: holder.id };

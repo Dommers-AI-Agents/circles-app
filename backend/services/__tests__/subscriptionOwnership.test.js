@@ -44,3 +44,24 @@ test('the account that already holds it keeps applying; merged-away accounts don
   expect(await own.decide(db, { originalTransactionId: 't1', userId: 'main', alreadyHeldHere: true })).toEqual({ action: 'apply' });
   expect(await own.decide(db, { originalTransactionId: 't1', userId: 'main' })).toEqual({ action: 'apply' });
 });
+
+// Wes, 2026-11-30: testing the App Clip signed in as tester158.1@favcircles.com
+// moved his own Premium onto that test account.
+test('a test account never takes a real account\'s subscription, and isn\'t offered it', async () => {
+  const users = { main: { appleOriginalTransactionId: 't1', email: 'sgroiwes@gmail.com', subscriptionStatus: 'active' } };
+  const db = makeDb(users);
+  expect(await own.decide(db, { originalTransactionId: 't1', userId: 'tester', isTestAccount: true }))
+    .toEqual({ action: 'blocked', movable: false });
+  expect(await own.decide(db, { originalTransactionId: 't1', userId: 'tester', isTestAccount: true, transfer: true }))
+    .toEqual({ action: 'blocked', movable: false });
+  expect(users.main.subscriptionStatus).toBe('active');
+  expect(users.main.subscriptionMovedTo).toBeUndefined();
+});
+
+test('the real account can take it back from a test account', async () => {
+  const users = { tester: { appleOriginalTransactionId: 't1', email: 'tester158.1@favcircles.com', isTestAccount: true, subscriptionStatus: 'active' } };
+  const db = makeDb(users);
+  expect(await own.decide(db, { originalTransactionId: 't1', userId: 'main', transfer: true }))
+    .toEqual({ action: 'moved', from: 'tester' });
+  expect(users.tester.subscriptionStatus).toBe('expired');
+});
