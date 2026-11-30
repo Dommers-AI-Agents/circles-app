@@ -1,9 +1,10 @@
 // Round QR labels with words running round the edge (Wes, 2026-11-24).
 //
-// The Totem label: a plain white 1½ in circle, "TAP OR SCAN" over the top, the
-// code in the middle, the store's name round the bottom; the words in navy
-// (Wes, 2026-11-24: "do the writing in a different color and get rid of the red
-// ring" — the red ring at the cut edge).
+// The Totem label: a plain white 1½ in circle, "TAP OR SCAN" over the top in
+// navy, the code in the middle (Wes, 2026-11-24: "do the writing in a different
+// color and get rid of the red ring" — the red ring at the cut edge). No store
+// name (Wes, 2026-11-30: "remove the store name from the sticker. the name is
+// already engraved on the 3D print"); the sheet prints it on the backing paper.
 //
 // The circle code (Wes, 2026-11-30: "can the QR code be a Circle?", then "make
 // the QR code larger so its corners touch the circle. I do like the decorative
@@ -36,19 +37,15 @@ const TOTEM_LABEL = {
   qr: 19.5 * MM,              // the square code spans this, centred on the label
   ring: 13.5 * MM,            // circle code: ring radius (its outer edge 1.55 mm inside "TAP OR SCAN")
   ringWidth: 0.5 * MM,
-  // The words live in a band between the code's corners and the cut edge:
-  // 15.3 mm to 17.4 mm from the centre (the corners reach 13.8 mm, the cut
-  // edge is at 19.05 mm, so a sheet printed 1 mm off still keeps its words).
+  // "TAP OR SCAN" stands outward from this baseline, between the code and the
+  // cut edge (19.05 mm), so a sheet printed 1 mm off still keeps its words.
   bandInner: 15.3 * MM,
-  bandOuter: 17.4 * MM,
   font: 'Helvetica-Bold',
   size: 2.9 * MM,             // caps are 2.1 mm tall: the band's depth
-  minSize: 2.0 * MM,          // a long name shrinks to this, then is cut short
+  minSize: 2.0 * MM,
   spacing: 0.25 * MM,
   top: 'TAP OR SCAN',
   topMaxAngle: 50,            // degrees either side of the top
-  nameMaxAngle: 62,           // degrees either side of the bottom
-  noName: 'FAVCIRCLES',       // a label that belongs to no store
   words: '#1A365D',           // navy, the Totem's Dark Blue
   ink: '#1d1b22',             // the code stays near-black: it has to scan
   halo: '#AEB6C4',            // decorative dots: pale enough that a camera ignores them
@@ -248,21 +245,8 @@ function drawCircleCode(doc, cx, cy, url, { ring, ringWidth, ink, ringColor, hal
   return n;
 }
 
-/** What the bottom of a Totem label says for `name`: capitals, sized to fit. */
-function totemNameLine(doc, name) {
-  const L = TOTEM_LABEL;
-  const words = String(name || '').replace(/\s+/g, ' ').trim().toUpperCase() || L.noName;
-  return fitArcText(words, {
-    measure: measureWith(doc, L.font), radius: L.bandOuter, maxAngle: L.nameMaxAngle,
-    size: L.size, minSize: L.minSize, spacing: L.spacing
-  });
-}
-
-/**
- * One Totem label centred on (cx, cy): white circle, "TAP OR SCAN"
- * round the top, the code for `url`, the store's name round the bottom.
- */
-function drawTotemLabel(doc, cx, cy, url, name) {
+/** One Totem label centred on (cx, cy): white circle, "TAP OR SCAN" round the top, the code for `url`. */
+function drawTotemLabel(doc, cx, cy, url) {
   const L = TOTEM_LABEL;
   const r = L.diameter / 2;
   doc.save();
@@ -280,10 +264,8 @@ function drawTotemLabel(doc, cx, cy, url, name) {
     size: L.size, minSize: L.minSize, spacing: L.spacing
   });
   arcText(doc, top.text, cx, cy, L.bandInner, { font: L.font, size: top.size, color: L.words, spacing: L.spacing });
-  const bottom = totemNameLine(doc, name);
-  arcText(doc, bottom.text, cx, cy, L.bandOuter, { font: L.font, size: bottom.size, color: L.words, bottom: true, spacing: L.spacing });
   doc.restore();
-  return { modules: n, name: bottom.text, nameSize: bottom.size, qr: qrStyle() === 'circle' ? L.circleQr : L.qr };
+  return { modules: n, qr: qrStyle() === 'circle' ? L.circleQr : L.qr };
 }
 
 /**
@@ -310,4 +292,4 @@ function drawTableSticker(doc, cx, cy, url, { clear = false } = {}) {
   return { modules: n, qr: qrStyle() === 'circle' ? T.circleQr : T.qr };
 }
 
-module.exports = { MM, TOTEM_LABEL, qrStyle, circleCodeSide, heartCells, drawCircleCode, TABLE_STICKER, drawTableSticker, arcLength, fitArcText, measureWith, arcText, drawModules, totemNameLine, drawTotemLabel };
+module.exports = { MM, TOTEM_LABEL, qrStyle, circleCodeSide, heartCells, drawCircleCode, TABLE_STICKER, drawTableSticker, arcLength, fitArcText, measureWith, arcText, drawModules, drawTotemLabel };

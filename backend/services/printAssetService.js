@@ -506,7 +506,8 @@ const MAX_ROUND_LABELS = 400; // 20 sheets
 const totemUrl = (code) => `${rewardService.stickerUrl(code)}?t=${TOTEM_TAG}`;
 
 function drawTotemLabel(doc, cx, cy, url, name) {
-  roundLabelArt.drawTotemLabel(doc, cx, cy, url, name);
+  roundLabelArt.drawTotemLabel(doc, cx, cy, url);
+  // The label itself carries no name (the print has it engraved); the backing says whose it is
   if (name) {
     doc.font('Helvetica').fontSize(6).fillColor(GUIDE_TEXT)
       .text(name, cx - IN * 0.95, cy + TOTEM_SHEET.diameter / 2 + 0.07 * IN, { width: IN * 1.9, align: 'center', lineBreak: false, ellipsis: true, height: 8 });

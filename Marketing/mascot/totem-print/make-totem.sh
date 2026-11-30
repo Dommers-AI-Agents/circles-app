@@ -4,8 +4,8 @@
 #       → stl/*.stl and bambu/*.3mf (P1S, 0.16 mm Fine): plate 1 ring + base in Dark Blue PLA Matte,
 #         plate 2 both heart halves in Red PLA Basic. The maker's mark under the base says No. 0001.
 #   ./make-totem.sh <windowCode> [tag] ["Store Name"] [number]
-#       → stores/<code>-<tag>/: the store's QR label sheet (Avery 8293): "TAP OR SCAN" round the top, the
-#         store's name round the bottom (FAVCIRCLES when no name is given). With a name it also builds that
+#       → stores/<code>-<tag>/: the store's QR label sheet (Avery 8293): "TAP OR SCAN" round the top and the
+#         circle code; no name on the label (it's engraved on the print). With a name it also builds that
 #         store's own ring + base plate, its maker's mark reading "MADE FOR <NAME>" and "No. <number>".
 #       (tag = the base's NFC sticker, default "totem": Store Admin → NFC stickers → + → Points → "Totem")
 set -e

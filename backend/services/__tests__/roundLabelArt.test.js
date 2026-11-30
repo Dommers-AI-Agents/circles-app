@@ -51,24 +51,22 @@ describe('roundLabelArt', () => {
     // circle code: corners on the ring's inner edge, the ring well inside "TAP OR SCAN"
     expect(L.circleQr / Math.SQRT2).toBeCloseTo(L.ring - L.ringWidth / 2, 6);
     expect(L.bandInner - (L.ring + L.ringWidth / 2)).toBeGreaterThanOrEqual(1.2 * art.MM);
-    expect(L.diameter / 2 - L.bandOuter).toBeGreaterThanOrEqual(1.5 * art.MM); // type stays 1.5 mm in from the cut
-    // Top and bottom words cannot run into each other
-    expect(L.topMaxAngle + L.nameMaxAngle).toBeLessThan(180 - 20);
+    const doc = new PDFDocument({ size: [100, 100], margin: 0 });
+    doc.font(L.font).fontSize(L.size);
+    const capHeight = doc._font.capHeight / 1000 * L.size;
+    doc.end();
+    expect(L.diameter / 2 - (L.bandInner + capHeight)).toBeGreaterThanOrEqual(1.5 * art.MM); // caps stay 1.5 mm in from the cut
   });
 
-  test('the Totem label says the store name in capitals, or FAVCIRCLES for no store', () => {
+  test('the Totem label carries no store name: it is engraved on the print (Wes, 2026-11-30)', () => {
     const doc = new PDFDocument({ size: [108, 108], margin: 0 });
-    const draw = (name) => art.drawTotemLabel(doc, 54, 54, 'https://api.favcircles.com/s/WIN123?t=totem', name);
-    const port = draw('Port Coffee');
-    expect(port).toMatchObject({ name: 'PORT COFFEE', nameSize: art.TOTEM_LABEL.size, qr: art.TOTEM_LABEL.circleQr });
+    const text = jest.spyOn(doc, 'text');
+    const drawn = art.drawTotemLabel(doc, 54, 54, 'https://api.favcircles.com/s/WIN123?t=totem', 'Port Coffee');
+    expect(drawn.name).toBeUndefined();
+    expect(text.mock.calls.map(([ch]) => ch).join('')).toBe('TAP OR SCAN');
+    expect(drawn.qr).toBe(art.TOTEM_LABEL.circleQr);
     // error correction H: a bigger grid, its dots still big enough to print
-    expect(port.qr / port.modules).toBeGreaterThanOrEqual(0.45 * art.MM);
-    expect(draw('').name).toBe('FAVCIRCLES');
-    expect(draw(undefined).name).toBe('FAVCIRCLES');
-    const long = draw('Groovers Listening Bar');
-    expect(long.name).toBe('GROOVERS LISTENING BAR');
-    expect(long.nameSize).toBeLessThan(art.TOTEM_LABEL.size);
-    expect(draw('Tommy\'s Tavern + Tap Morristown New Jersey').name).toBe('TOMMY\'S TAVERN + TAP…');
+    expect(drawn.qr / drawn.modules).toBeGreaterThanOrEqual(0.45 * art.MM);
     doc.end();
   });
 
