@@ -463,6 +463,14 @@ exports.getVenueAdminDetail = async (req, res) => {
         compedUntil: venue.loyaltyCompedUntil || null,
         compReason: venue.loyaltyCompReason || null
       },
+      // The store's own widget (2026-11-30): the super-user switch beside
+      // Demo rewards turns it on; its free 90 days include loyalty
+      storeWidget: venue.storeWidget && venue.storeWidget.slug ? {
+        enabled: venue.storeWidget.enabled === true,
+        slug: venue.storeWidget.slug,
+        freeUntil: require('../../services/storeWidgetWindow').freeUntil(venue),
+        loyaltyLive: require('../../services/storeWidgetWindow').isWidgetLoyaltyWindow(venue)
+      } : null,
       owner,
       managers,
       pendingClaims,

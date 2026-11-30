@@ -74,4 +74,33 @@ struct StoreWidgetAppTests {
     @Test func ownerSeesLoyaltyIsIncluded() {
         #expect(StoreWidgetEditorCopy.accessLine(nil).contains("points and rewards included"))
     }
+
+    /// Loyalty setup opens during a store widget's free 90 days; the rest of
+    /// Business stays locked (Wes, 2026-11-30)
+    @Test func widgetWindowUnlocksLoyaltySetupOnly() {
+        typealias L = VenueManageLayout
+        for row: L.Row in [.earnRate, .offer(0), .addOffer, .announcement(0), .addAnnouncement,
+                           .showRegisterCard, .replaceRegisterCard, .loyaltyCodes] {
+            #expect(L.isLocked(row, premium: false, widgetLoyalty: false), "\(row) locked without the window")
+            #expect(!L.isLocked(row, premium: false, widgetLoyalty: true), "\(row) open in the window")
+        }
+        for row: L.Row in [.orders, .onlineOrdering, .insights, .customers, .coupons, .automations] {
+            #expect(L.isLocked(row, premium: false, widgetLoyalty: true), "\(row) stays Business")
+        }
+        #expect(!L.isLocked(.orders, premium: true, widgetLoyalty: false))
+        #expect(!L.isLocked(.details, premium: false, widgetLoyalty: false))
+        let now = ISO8601DateFormatter().date(from: "2026-12-01T00:00:00Z")!
+        #expect(L.widgetLoyaltyOpen(until: "2027-02-28T00:00:00.000Z", now: now))
+        #expect(!L.widgetLoyaltyOpen(until: "2026-11-01T00:00:00Z", now: now))
+        #expect(!L.widgetLoyaltyOpen(until: nil, now: now))
+    }
+
+    @Test func adminLineSaysWhatTheSwitchDoes() {
+        #expect(StoreWidgetEditorCopy.adminLine(nil).contains("first 3 months are free"))
+        let off = AdminVenueStoreWidget(enabled: false, slug: "knightatv", freeUntil: nil, loyaltyLive: false)
+        #expect(StoreWidgetEditorCopy.adminLine(off).hasPrefix("Off (store-knightatv)"))
+        let now = ISO8601DateFormatter().date(from: "2026-12-01T00:00:00Z")!
+        let on = AdminVenueStoreWidget(enabled: true, slug: "knightatv", freeUntil: "2027-02-28T00:00:00.000Z", loyaltyLive: true)
+        #expect(StoreWidgetEditorCopy.adminLine(on, now: now).contains("Free with loyalty until"))
+    }
 }

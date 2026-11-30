@@ -24,6 +24,9 @@ class VenueAdminDetailViewController: BaseViewController {
         case loyalty
         /// Super-user demo rewards (2026-10-30)
         case demo
+        /// The store's own widget on/off (2026-11-30): its free 90 days
+        /// include loyalty and loyalty setup
+        case storeWidget
         case statGrid
         case appClip(String)
         case fullDashboard
@@ -105,6 +108,28 @@ class VenueAdminDetailViewController: BaseViewController {
                     self.showError(error)
                     return
                 }
+                self.loadData()
+            }
+        }
+    }
+
+    /// Turns the store's own widget on or off. The first time creates it
+    /// (web address from the store's name) and starts its free 90 days,
+    /// which include loyalty and loyalty setup; turning it on again later
+    /// never restarts them.
+    @objc private func storeWidgetToggled(_ sender: UISwitch) {
+        sender.isEnabled = false
+        StoreWidgetOwnerService.shared.update(venueId: listVenue.venueId, ["enabled": sender.isOn]) { [weak self] result in
+            DispatchQueue.main.async {
+                sender.isEnabled = true
+                guard let self else { return }
+                if case .failure(let error) = result {
+                    sender.setOn(!sender.isOn, animated: true)
+                    self.showError(error)
+                    return
+                }
+                AnalyticsService.shared.logEvent("admin_store_widget_toggled",
+                                                 parameters: ["venue_id": self.listVenue.venueId, "on": sender.isOn ? "1" : "0"])
                 self.loadData()
             }
         }
@@ -250,7 +275,7 @@ class VenueAdminDetailViewController: BaseViewController {
     private func rows(in section: Section) -> [Row] {
         switch section {
         case .loyalty:
-            return detail == nil ? [] : [.loyalty, .demo]
+            return detail == nil ? [] : [.loyalty, .demo, .storeWidget]
         case .performance:
             guard let d = detail else { return [] }
             var rows: [Row] = [.statGrid]
@@ -521,6 +546,7 @@ extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDele
     private func isTappable(_ row: Row) -> Bool {
         switch row {
         case .loyalty, .appClip, .demo: return false
+        case .storeWidget: return detail?.storeWidget != nil
         case .contact: return detail?.venue.contactEmail != nil
         default: return true
         }
@@ -557,6 +583,16 @@ extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDele
             let toggle = UISwitch()
             toggle.isOn = on
             toggle.addTarget(self, action: #selector(demoToggled(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+
+        case .storeWidget:
+            let line = StoreWidgetEditorCopy.adminLine(detail?.storeWidget)
+            config.text = "Store widget"
+            config.secondaryText = line
+            config.image = UIImage(systemName: "app.badge")
+            let toggle = UISwitch()
+            toggle.isOn = detail?.storeWidget?.enabled == true
+            toggle.addTarget(self, action: #selector(storeWidgetToggled(_:)), for: .valueChanged)
             cell.accessoryView = toggle
 
         case .appClip(let text):
@@ -696,6 +732,9 @@ extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDele
         case .singleUseCodes:
             navigationController?.pushViewController(
                 VenueCodesViewController(venueId: venueId, venueName: venueName), animated: true)
+        case .storeWidget:
+            navigationController?.pushViewController(
+                StoreWidgetEditViewController(venueId: venueId, venueName: venueName), animated: true)
         case .loyalty, .appClip, .demo:
             break
         }

@@ -10,6 +10,7 @@ const rewardService = require('../../services/rewardService');
 const emailService = require('../../services/emailService');
 const { GLOBAL_COLLECTIONS } = require('../../models/GlobalPlace');
 const { isOwnerPremiumUser, isOwnerPremiumForVenue, isOwnerPremiumById } = require('../../services/ownerSubscriptionService');
+const { isWidgetLoyaltyWindow } = require('../../services/storeWidgetWindow');
 const { normalizeUserId, isSameUser } = require('../../services/idService');
 const db = getFirestore();
 const { isVenueTeamMember, venueGlobalPlaceId, ownerVenueInfo } = require('../../services/venueHelpers.js');
@@ -664,7 +665,8 @@ exports.getPrintAsset = async (req, res) => {
   try {
     const venue = req.venue;
     const options = printAssetService.printOptions(req.query);
-    if (options.kind === 'register' && req.user.isSuperUser !== true) {
+    // A store widget's free 90 days include the register card (loyalty setup)
+    if (options.kind === 'register' && req.user.isSuperUser !== true && !isWidgetLoyaltyWindow(venue)) {
       const premium = (!venue.ownerUserId || isSameUser(venue.ownerUserId, req.user.uid))
         ? isOwnerPremiumForVenue(req.user, venue.venueId, venue)
         : await isOwnerPremiumById(venue.ownerUserId, venue.venueId, venue);

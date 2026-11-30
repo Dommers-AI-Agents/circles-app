@@ -180,6 +180,33 @@ enum VenueManageLayout {
         return result.map { (section: $0.0, rows: $0.1) }
     }
 
+    /// The loyalty half of Business, which a store widget's free 90 days
+    /// also unlock (Wes, 2026-11-30: "unlock it during those 3 months").
+    static func isLoyaltySetup(_ row: Row) -> Bool {
+        switch row {
+        case .earnRate, .offer, .addOffer, .announcement, .addAnnouncement,
+             .showRegisterCard, .replaceRegisterCard, .loyaltyCodes:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Whether a row shows the lock and opens the paywall.
+    static func isLocked(_ row: Row, premium: Bool, widgetLoyalty: Bool) -> Bool {
+        guard !premium, isBusiness(row) else { return false }
+        return !(widgetLoyalty && isLoyaltySetup(row))
+    }
+
+    /// Whether the store widget's free window is still open (`until` is ISO).
+    static func widgetLoyaltyOpen(until: String?, now: Date = Date()) -> Bool {
+        guard let until else { return false }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = iso.date(from: until) ?? ISO8601DateFormatter().date(from: until) else { return false }
+        return date > now
+    }
+
     /// Tools that need FavCircles Business for this store. Everything else —
     /// headline stats, the place page basics, buttons, the window sticker,
     /// team and plan — works on the free plan.

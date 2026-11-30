@@ -47,6 +47,10 @@ enum VenueAdminCopy {
             detail += " Register-card points and offers work without a paid plan."
             return LoyaltyLine(symbol: "gift.fill", tone: .good, title: "Loyalty live · comped", detail: detail)
 
+        case "store_widget":
+            return LoyaltyLine(symbol: "app.badge.fill", tone: .good, title: "Loyalty live · store widget",
+                               detail: "The store's own widget is in its free 3 months, which include points, offers and rewards. After that it needs Business.")
+
         case "owner_premium":
             if owner?.isSuperUser == true {
                 return LoyaltyLine(

@@ -1780,6 +1780,9 @@ struct AdminVenue: Codable {
     let globalPlaceId: String?
     // Whether the Business subscription covers THIS venue (subscriptions are
     // per-store). Present in /my-venues; optional so older shapes decode.
+    /// The store widget's free 90 days (ISO end) while they unlock loyalty
+    /// setup: offers, announcements, earn rate, register card, codes (2026-11-30)
+    var storeWidgetLoyaltyUntil: String? = nil
     let ownerPremium: Bool?
     // Online-only brand store — no physical location, never on a map
     let isVirtual: Bool?
@@ -1818,6 +1821,15 @@ struct AdminVenueDetail: Codable {
     let stats: AdminVenueDetailStats
     let thisMonth: AdminVenueMonthStats
     let storefront: AdminVenueStorefrontCounts
+    /// The store's own widget, when it has one (the switch beside Demo rewards)
+    var storeWidget: AdminVenueStoreWidget? = nil
+}
+
+struct AdminVenueStoreWidget: Codable {
+    let enabled: Bool
+    let slug: String
+    let freeUntil: String?
+    let loyaltyLive: Bool?
 }
 
 struct AdminVenueDetailVenue: Codable {

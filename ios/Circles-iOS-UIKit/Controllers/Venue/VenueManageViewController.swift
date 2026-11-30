@@ -36,6 +36,9 @@ class VenueManageViewController: BaseViewController {
     // Seeded from the venue payload when present, otherwise optimistic to
     // avoid flashing locks; the server enforces regardless.
     private var ownerPremium: Bool
+    /// The store widget's free 90 days unlock loyalty setup (2026-11-30)
+    private var widgetLoyaltyUntil: String?
+    private var widgetLoyalty: Bool { VenueManageLayout.widgetLoyaltyOpen(until: widgetLoyaltyUntil) }
     private var managerCount: Int = 0
     /// Orders waiting to be accepted (the Orders row leads with it)
     private var newOrders: Int
@@ -186,6 +189,7 @@ class VenueManageViewController: BaseViewController {
         // Default LOCKED until the server confirms — an optimistic-true here
         // showed free owners unlocked tools that then 403'd on tap
         self.ownerPremium = venue.ownerPremium ?? false
+        self.widgetLoyaltyUntil = venue.storeWidgetLoyaltyUntil
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -283,6 +287,7 @@ class VenueManageViewController: BaseViewController {
                 DispatchQueue.main.async {
                     guard let self = self, case .success(let venues) = venuesResult else { return }
                     let mine = venues.first { $0.venueId == self.venueId }
+                    self.widgetLoyaltyUntil = mine?.storeWidgetLoyaltyUntil
                     self.applyOwnerPremium(mine?.ownerPremium ?? false)
                 }
             }
@@ -732,7 +737,7 @@ class VenueManageViewController: BaseViewController {
             venueName: venueName,
             stickerUrl: "\(ShareLinks.base)/s/\(registerCode)",
             screenTitle: "Register Card QR",
-            caption: VenueAdminCopy.registerCardExplanation(earnRate: earnRate, loyaltyActive: ownerPremium),
+            caption: VenueAdminCopy.registerCardExplanation(earnRate: earnRate, loyaltyActive: ownerPremium || widgetLoyalty),
             kind: .register,
             venueId: venueId
         )
@@ -863,8 +868,9 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         cell.accessoryType = .disclosureIndicator
         describe(row, into: &config)
 
-        // Business-tier tools show a lock for free owners
-        if !ownerPremium && VenueManageLayout.isBusiness(row) {
+        // Business-tier tools show a lock for free owners (loyalty setup opens
+        // during a store widget's free 90 days)
+        if VenueManageLayout.isLocked(row, premium: ownerPremium, widgetLoyalty: widgetLoyalty) {
             let lock = UIImageView(image: UIImage(systemName: "lock.fill"))
             lock.tintColor = .systemGray2
             cell.accessoryView = lock
@@ -1055,8 +1061,9 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         tableView.deselectRow(at: indexPath, animated: true)
         guard let row = row(at: indexPath) else { return }
 
-        // Free owners get the paywall for any Business tool
-        if !ownerPremium && VenueManageLayout.isBusiness(row) {
+        // Free owners get the paywall for any Business tool (loyalty setup
+        // opens during a store widget's free 90 days)
+        if VenueManageLayout.isLocked(row, premium: ownerPremium, widgetLoyalty: widgetLoyalty) {
             presentOwnerPaywall()
             return
         }

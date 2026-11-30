@@ -2,7 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/firebaseAuth');
-const { requireOwnerPremium } = require('../middleware/ownerPremium');
+const { requireOwnerPremium, requireLoyaltySetup } = require('../middleware/ownerPremium');
 const {
   scan,
   confirmStickerSave,
@@ -215,14 +215,15 @@ router.post('/venues/:venueId/nfc-stickers/:tag/written', requireVenueOwner, ven
 router.patch('/venues/:venueId/nfc-stickers/:tag', requireVenueOwner, venueNfcStickers.renameSticker);
 router.delete('/venues/:venueId/nfc-stickers/:tag', requireVenueOwner, venueNfcStickers.deleteSticker);
 router.patch('/venues/:venueId/info', requireVenueOwner, updateVenueInfo);
-router.post('/venues/:venueId/offers', requireVenueOwner, requireOwnerPremium, addOffer);
-router.put('/venues/:venueId/offers/:offerId', requireVenueOwner, requireOwnerPremium, updateOffer);
-router.post('/venues/:venueId/announcements', requireVenueOwner, requireOwnerPremium, addAnnouncement);
-router.put('/venues/:venueId/announcements/:announcementId', requireVenueOwner, requireOwnerPremium, updateAnnouncement);
-router.delete('/venues/:venueId/announcements/:announcementId', requireVenueOwner, requireOwnerPremium, deleteAnnouncement);
-router.patch('/venues/:venueId', requireVenueOwner, requireOwnerPremium, updateVenueSettings);
-router.post('/venues/:venueId/register-code', requireVenueOwner, requireOwnerPremium, rotateRegisterCode);
-router.post('/venues/:venueId/codes', requireVenueOwner, requireOwnerPremium, createRedemptionCodes);
+// Loyalty setup: Business, or a store widget's free 90 days (requireLoyaltySetup)
+router.post('/venues/:venueId/offers', requireVenueOwner, requireLoyaltySetup, addOffer);
+router.put('/venues/:venueId/offers/:offerId', requireVenueOwner, requireLoyaltySetup, updateOffer);
+router.post('/venues/:venueId/announcements', requireVenueOwner, requireLoyaltySetup, addAnnouncement);
+router.put('/venues/:venueId/announcements/:announcementId', requireVenueOwner, requireLoyaltySetup, updateAnnouncement);
+router.delete('/venues/:venueId/announcements/:announcementId', requireVenueOwner, requireLoyaltySetup, deleteAnnouncement);
+router.patch('/venues/:venueId', requireVenueOwner, requireLoyaltySetup, updateVenueSettings);
+router.post('/venues/:venueId/register-code', requireVenueOwner, requireLoyaltySetup, rotateRegisterCode);
+router.post('/venues/:venueId/codes', requireVenueOwner, requireLoyaltySetup, createRedemptionCodes);
 router.get('/venues/:venueId/codes', requireVenueOwner, listRedemptionCodes);
 // Storefront: the menu (or services/products/rooms), the money buttons, and a
 // gallery. Buttons are free — a working Reserve helps the customer whoever is

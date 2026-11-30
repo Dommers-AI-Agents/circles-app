@@ -38,6 +38,10 @@ const publicVenueInfo = (venue) => ({
   location: venue.location || null,
   // Online-only brand venue: never on a map; Specials/profile/follow only
   isVirtual: venue.isVirtual === true,
+  // The store widget's free 90 days unlock loyalty setup (offers, announcements,
+  // earn rate, register card, codes): the app reads this to open those rows
+  storeWidgetLoyaltyUntil: require('./storeWidgetWindow').isWidgetLoyaltyWindow(venue)
+    ? require('./storeWidgetWindow').freeUntil(venue) : null,
   // The generic "Join FavCircles" code's demo record: not a store to save
   genericJoin: venue.genericJoin === true
 });

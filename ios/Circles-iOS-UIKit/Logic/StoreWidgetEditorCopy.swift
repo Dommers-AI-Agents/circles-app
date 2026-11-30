@@ -73,6 +73,21 @@ enum StoreWidgetEditorCopy {
         return "Your free 3 months are over. Customers still see your widget; upgrade to Business to change it."
     }
 
+    /// The store admin page's line under the Store widget switch.
+    static func adminLine(_ widget: AdminVenueStoreWidget?, now: Date = Date()) -> String {
+        guard let widget else {
+            return "Turn on to give this store its own widget. Its first 3 months are free and include points, offers and rewards."
+        }
+        let address = "store-\(widget.slug)"
+        guard widget.enabled else { return "Off (\(address)). Customers who added it keep it; no one new can." }
+        if widget.loyaltyLive == true, let until = widget.freeUntil.flatMap(parseDate), until > now {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "MMM d"
+            return "On (\(address)). Free with loyalty until \(formatter.string(from: until)). Tap to edit."
+        }
+        return "On (\(address)). Free months are over: loyalty needs Business. Tap to edit."
+    }
+
     static func membersLine(_ count: Int?) -> String {
         switch count ?? 0 {
         case 0: return "No customers have added it yet"

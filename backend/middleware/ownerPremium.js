@@ -4,6 +4,7 @@
 // and ownerManuallyVerified accounts bypass; a paid subscription only covers
 // the single venue it was purchased for (each store subscribes separately).
 const { isOwnerPremiumForVenue, isOwnerPremiumById } = require('../services/ownerSubscriptionService');
+const { isWidgetLoyaltyWindow } = require('../services/storeWidgetWindow');
 
 const requireOwnerPremium = async (req, res, next) => {
   const venue = req.venue || null;
@@ -31,4 +32,15 @@ const requireOwnerPremium = async (req, res, next) => {
   });
 };
 
-module.exports = { requireOwnerPremium };
+/**
+ * The loyalty half of Business (offers, announcements, earn rate, the
+ * register card, loyalty codes) also opens for a store whose own widget is
+ * on and inside its free 90 days (Wes, 2026-11-30: "unlock it during those
+ * 3 months"). Everything else stays on requireOwnerPremium.
+ */
+const requireLoyaltySetup = (req, res, next) => {
+  if (isWidgetLoyaltyWindow(req.venue)) return next();
+  return requireOwnerPremium(req, res, next);
+};
+
+module.exports = { requireOwnerPremium, requireLoyaltySetup };
