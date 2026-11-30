@@ -176,12 +176,18 @@ describe('customer payload', () => {
   });
 
   test('sections off come back empty; specials and next reward need live loyalty', async () => {
+    // Loyalty comes with the widget for its first 90 days (Wes, 2026-11-30):
+    // a brand-new widget on a free plan shows its specials
+    const fresh = await setup({ createdAt: new Date(Date.now() - 86400000).toISOString() }, {});
+    expect((await sw.payloadFor(fresh, 'cust')).specials.length).toBeGreaterThan(0);
+
     const venue = await setup({ sections: { specials: false, events: false, shop: false } }, { ownerManuallyVerified: true });
     const p = await sw.payloadFor(venue, 'cust');
     expect(p.sections).toMatchObject({ specials: false, events: false, shop: false, points: true });
     expect([p.specials, p.events, p.shop]).toEqual([[], [], []]);
 
-    const lapsed = await setup({}, {}); // no Business, no comp
+    // No Business, no comp, and the widget's 90 days are over
+    const lapsed = await setup({ createdAt: '2026-01-01T00:00:00Z' }, {});
     const q = await sw.payloadFor(lapsed, 'cust');
     expect(q.specials).toEqual([]);
     expect(q.me).toMatchObject({ points: 40, nextReward: null });

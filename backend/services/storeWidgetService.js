@@ -39,8 +39,8 @@ const db = getFirestore();
 const WIDGET_PREFIX = 'store-';
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,29}$/;
 const SLUG_MAX = 30;
-const FREE_DAYS = 90;
-const FREE_MS = FREE_DAYS * 24 * 60 * 60 * 1000;
+// The free window is shared with the loyalty check (loyalty comes with the widget)
+const { FREE_DAYS, FREE_MS } = require('./storeWidgetWindow');
 const SECTION_KEYS = ['points', 'specials', 'events', 'shop', 'redeem', 'alerts'];
 const DEFAULT_ACCENT = '#1F6FEB';
 const DEFAULT_SYMBOL = 'storefront.fill';

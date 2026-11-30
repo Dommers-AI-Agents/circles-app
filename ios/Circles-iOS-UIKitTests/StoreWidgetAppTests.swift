@@ -57,4 +57,21 @@ struct StoreWidgetAppTests {
         #expect(StoreWidgetEditorCopy.title(forColor: nil) == "Blue")
         #expect(StoreWidgetEditorCopy.title(forIcon: "car.side.fill") == "Off-road")
     }
+
+    /// The widget channel signs exactly the calls the server checks
+    @Test func onlyStoreRedeemCarriesAppAttest() {
+        #expect(WidgetAttestedPaths.needsAttest(method: "POST", path: "widgets/stores/store-knightatv/redeem"))
+        #expect(WidgetAttestedPaths.needsAttest(method: "post", path: "widgets/stores/store-k/redeem?x=1"))
+        #expect(!WidgetAttestedPaths.needsAttest(method: "GET", path: "widgets/stores/store-k/redeem"))
+        #expect(!WidgetAttestedPaths.needsAttest(method: "POST", path: "widgets/stores/store-k/follow"))
+        #expect(!WidgetAttestedPaths.needsAttest(method: "POST", path: "widgets/stores/store-k/add"))
+        #expect(!WidgetAttestedPaths.needsAttest(method: "POST", path: "widgets/clubs/redeem"))
+        // The signed path is the one the server sees
+        #expect(AppAttestRequest.path(baseURL: "https://api.favcircles.com/api", endpoint: "widgets/stores/store-k/redeem")
+                == "/api/widgets/stores/store-k/redeem")
+    }
+
+    @Test func ownerSeesLoyaltyIsIncluded() {
+        #expect(StoreWidgetEditorCopy.accessLine(nil).contains("points and rewards included"))
+    }
 }

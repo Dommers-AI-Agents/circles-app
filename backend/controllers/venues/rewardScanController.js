@@ -282,6 +282,9 @@ exports.scan = async (req, res) => {
     if (demo) {
       console.info(`[loyalty-integrity] demo award (unclaimed store) venue=${venue.venueId}`);
     }
+    if (loyalty.reason === 'store_widget') {
+      console.info(`[loyalty-integrity] store-widget window award venue=${venue.venueId} created=${(venue.storeWidget && venue.storeWidget.createdAt) || '?'}`);
+    }
     if (loyalty.reason === 'comp') {
       console.info(`[loyalty-integrity] comped award venue=${venue.venueId} until=${venue.loyaltyCompedUntil || 'open-ended'} reason=${venue.loyaltyCompReason || 'unspecified'}`);
     }

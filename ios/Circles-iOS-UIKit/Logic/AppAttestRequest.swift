@@ -30,3 +30,18 @@ enum AppAttestRequest {
         return headers
     }
 }
+
+/// Which widget calls carry the App Attest assertion: the ones the server
+/// checks with appAttestMonitor (routes/widgetRoutes.js). Today that's a
+/// store widget's Redeem a code, which moves points (2026-11-30). Widgets
+/// call through AppWidgetHost's own channel, not APIService.attestedRequest,
+/// so this list is how that channel knows. Pure.
+enum WidgetAttestedPaths {
+    static func needsAttest(method: String, path: String) -> Bool {
+        let trimmed = path.split(separator: "?").first.map(String.init) ?? path
+        let parts = trimmed.split(separator: "/").map(String.init)
+        // POST widgets/stores/<widgetId>/redeem
+        return method.uppercased() == "POST" && parts.count == 4
+            && parts[0] == "widgets" && parts[1] == "stores" && parts[3] == "redeem"
+    }
+}

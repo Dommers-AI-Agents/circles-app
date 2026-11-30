@@ -6,6 +6,7 @@
 // dashboard, announcements, offers, and the loyalty program.
 const { getFirestore } = require('../config/firebase');
 const { COLLECTIONS } = require('../models/FirestoreModels');
+const { isWidgetLoyaltyWindow } = require('./storeWidgetWindow');
 
 const db = getFirestore();
 
@@ -107,14 +108,18 @@ const isDemoActive = (venue) => !!(venue && venue.loyaltyDemoUntil && new Date(v
 
 // Whether a venue's loyalty program (register scans, offers, redemptions) is
 // live, and WHY — the reason drives integrity logging at award time.
-// reason ∈ 'demo' | 'comp' | 'owner_premium' | 'lapsed' | 'no_owner' | 'none'
+// reason ∈ 'demo' | 'comp' | 'owner_premium' | 'store_widget' | 'lapsed' | 'no_owner' | 'none'
+// 'store_widget': loyalty comes with the store's own widget for its free 90
+// days (services/storeWidgetWindow.js, Wes 2026-11-30).
 const venueLoyaltyStatus = async (venue) => {
   if (!venue) return { active: false, reason: 'none' };
   if (isDemoActive(venue)) return { active: true, reason: 'demo' };
   if (isCompActive(venue)) return { active: true, reason: 'comp' };
   if (!venue.ownerUserId) return { active: false, reason: 'no_owner' };
   const premium = await isOwnerPremiumById(venue.ownerUserId, venue.venueId || venue.id, venue);
-  return { active: premium, reason: premium ? 'owner_premium' : 'lapsed' };
+  if (premium) return { active: true, reason: 'owner_premium' };
+  if (isWidgetLoyaltyWindow(venue)) return { active: true, reason: 'store_widget' };
+  return { active: false, reason: 'lapsed' };
 };
 
 const isVenueLoyaltyActive = async (venue) => (await venueLoyaltyStatus(venue)).active;

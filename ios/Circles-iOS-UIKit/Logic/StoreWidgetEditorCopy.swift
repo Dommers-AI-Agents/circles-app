@@ -60,15 +60,16 @@ enum StoreWidgetEditorCopy {
 
     /// "Free until Mar 1", "Included with Business", or why it's locked.
     static func accessLine(_ access: StoreWidgetOwnerSettings.Access?, now: Date = Date()) -> String {
-        guard let access else { return "Free for 3 months, then part of FavCircles Business" }
+        guard let access else { return "Free for 3 months, points and rewards included. Then part of FavCircles Business." }
         if access.reason == "business" { return "Included with FavCircles Business" }
         if access.allowed, let until = access.freeUntil.flatMap(parseDate) {
             let formatter = DateFormatter()
             formatter.dateFormat = "MMM d"
-            return until > now ? "Free until \(formatter.string(from: until)), then part of FavCircles Business"
-                               : "Included with FavCircles Business"
+            return until > now
+                ? "Free until \(formatter.string(from: until)), points and rewards included. Then part of FavCircles Business."
+                : "Included with FavCircles Business"
         }
-        if access.allowed { return "Free for 3 months, then part of FavCircles Business" }
+        if access.allowed { return "Free for 3 months, points and rewards included. Then part of FavCircles Business." }
         return "Your free 3 months are over. Customers still see your widget; upgrade to Business to change it."
     }
 
