@@ -47,7 +47,10 @@ describe('roundLabelArt', () => {
     const L = art.TOTEM_LABEL;
     const corner = L.qr / Math.SQRT2;
     const module33 = L.qr / 33; // a store link is a 33 × 33 code
-    expect(L.bandInner - corner).toBeGreaterThanOrEqual(2 * module33); // two quiet modules at the corners
+    expect(L.bandInner - corner).toBeGreaterThanOrEqual(2 * module33); // square code: two quiet modules at the corners
+    // circle code: corners on the ring's inner edge, the ring well inside "TAP OR SCAN"
+    expect(L.circleQr / Math.SQRT2).toBeCloseTo(L.ring - L.ringWidth / 2, 6);
+    expect(L.bandInner - (L.ring + L.ringWidth / 2)).toBeGreaterThanOrEqual(1.2 * art.MM);
     expect(L.diameter / 2 - L.bandOuter).toBeGreaterThanOrEqual(1.5 * art.MM); // type stays 1.5 mm in from the cut
     // Top and bottom words cannot run into each other
     expect(L.topMaxAngle + L.nameMaxAngle).toBeLessThan(180 - 20);
@@ -56,7 +59,10 @@ describe('roundLabelArt', () => {
   test('the Totem label says the store name in capitals, or FAVCIRCLES for no store', () => {
     const doc = new PDFDocument({ size: [108, 108], margin: 0 });
     const draw = (name) => art.drawTotemLabel(doc, 54, 54, 'https://api.favcircles.com/s/WIN123?t=totem', name);
-    expect(draw('Port Coffee')).toMatchObject({ modules: 33, name: 'PORT COFFEE', nameSize: art.TOTEM_LABEL.size });
+    const port = draw('Port Coffee');
+    expect(port).toMatchObject({ name: 'PORT COFFEE', nameSize: art.TOTEM_LABEL.size, qr: art.TOTEM_LABEL.circleQr });
+    // error correction H: a bigger grid, its dots still big enough to print
+    expect(port.qr / port.modules).toBeGreaterThanOrEqual(0.45 * art.MM);
     expect(draw('').name).toBe('FAVCIRCLES');
     expect(draw(undefined).name).toBe('FAVCIRCLES');
     const long = draw('Groovers Listening Bar');
@@ -66,17 +72,21 @@ describe('roundLabelArt', () => {
     doc.end();
   });
 
-  test('the table sticker has no ring and keeps its words clear of the code and the cut edge', () => {
+  test('the table sticker has no ring at the edge and keeps its words clear of the code and the cut edge', () => {
     const T = art.TABLE_STICKER;
     const doc = new PDFDocument({ size: [120, 120], margin: 0 });
-    expect(art.drawTableSticker(doc, 60, 60, 'https://api.favcircles.com/s/WIN12345').modules).toBe(29);
+    const drawn = art.drawTableSticker(doc, 60, 60, 'https://api.favcircles.com/s/WIN12345');
+    expect(drawn.qr / drawn.modules).toBeGreaterThanOrEqual(0.45 * art.MM);
     doc.font(T.font).fontSize(T.bottomSize);
     const up = doc._font.ascender / 1000 * T.bottomSize;
     const down = -doc._font.descender / 1000 * T.bottomSize;
-    expect(T.ringWidth).toBeUndefined();
+    expect(T.ring).toBeLessThan(T.diameter / 2 - 4 * art.MM); // the circle code's ring is inside the words, never at the cut (Wes, 2026-11-24)
     const edge = T.diameter / 2 - 1 * art.MM; // words stay 1 mm in from the cut
     // bottom words: tops two code dots clear of the code's corners, tails in from the cut
     expect(T.bottomRadius - up - T.qr / Math.SQRT2).toBeGreaterThanOrEqual(2 * T.qr / 29);
+    // circle code: the ring stays under the bottom words' tops and the top word's baseline
+    expect(T.bottomRadius - up - (T.ring + T.ringWidth / 2)).toBeGreaterThanOrEqual(0.3 * art.MM);
+    expect(T.topRadius - (T.ring + T.ringWidth / 2)).toBeGreaterThanOrEqual(0.5 * art.MM);
     expect(T.bottomRadius + down).toBeLessThanOrEqual(edge);
     // top word: its capital stands outward from the baseline, well in from the cut
     const capHeight = doc._font.font.capHeight / doc._font.font.unitsPerEm * T.topSize;
@@ -89,20 +99,37 @@ describe('roundLabelArt', () => {
 
   test('on clear stock the table sticker is only its print: no cream circle', () => {
     const PDFDocument = require('pdfkit');
-    const circles = (options) => {
+    const creamFills = (options) => {
       const doc = new PDFDocument({ size: [200, 200], margin: 0 });
-      const circle = jest.spyOn(doc, 'circle');
+      const fill = jest.spyOn(doc, 'fill');
       art.drawTableSticker(doc, 100, 100, 'https://api.favcircles.com/s/K7QM2XP', options);
       doc.end();
-      return circle.mock.calls.length;
+      return fill.mock.calls.filter(([c]) => c === art.TABLE_STICKER.cream).length;
     };
-    expect(circles()).toBe(1);
-    expect(circles({ clear: true })).toBe(0);
+    expect(creamFills()).toBe(1);
+    expect(creamFills({ clear: true })).toBe(0);
   });
 
-  test('the Totem label has no ring, and its words are not the code\'s colour', () => {
+  test('the Totem label\'s words are not the code\'s colour', () => {
     const L = art.TOTEM_LABEL;
-    expect(L.ringWidth).toBeUndefined();
     expect(L.words).not.toBe(L.ink);
+  });
+
+  test('ROUND_LABEL_QR_STYLE=square switches back to the plain square code', () => {
+    const doc = new PDFDocument({ size: [108, 108], margin: 0 });
+    const url = 'https://api.favcircles.com/s/WIN123?t=totem';
+    process.env.ROUND_LABEL_QR_STYLE = 'square';
+    try {
+      expect(art.qrStyle()).toBe('square');
+      expect(art.drawTotemLabel(doc, 54, 54, url, 'Port')).toMatchObject({ modules: 33, qr: art.TOTEM_LABEL.qr });
+    } finally {
+      delete process.env.ROUND_LABEL_QR_STYLE;
+    }
+    expect(art.qrStyle()).toBe('circle');
+    doc.end();
+  });
+
+  test('the heart covers well under the 30% error correction H can repair', () => {
+    for (const n of [29, 33, 37, 41]) expect((art.heartCells(n) ** 2) / (n * n)).toBeLessThan(0.12);
   });
 });

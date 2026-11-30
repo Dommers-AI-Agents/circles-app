@@ -43,6 +43,6 @@ const save = (doc, file) => new Promise((resolve) => {
   sheet.font('Helvetica').fontSize(7).fillColor('#999999')
     .text(`${url} · Avery 8293 or Presta 94506 · print at Actual size (100%, no scaling)`, 0, 11 * IN - 26, { width: 8.5 * IN, align: 'center', lineBreak: false });
   await save(sheet, 'sheet.pdf');
-  const dot = (TOTEM_LABEL.qr / drawn.modules / IN * 25.4).toFixed(2);
+  const dot = (drawn.qr / drawn.modules / IN * 25.4).toFixed(2);
   console.log(`Label: ${url} (${drawn.modules}x${drawn.modules} QR, ${dot} mm modules), bottom "${drawn.name}" → ${outDir}`);
 })();

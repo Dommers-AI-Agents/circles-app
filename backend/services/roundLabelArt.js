@@ -1,9 +1,17 @@
 // Round QR labels with words running round the edge (Wes, 2026-11-24).
 //
 // The Totem label: a plain white 1½ in circle, "TAP OR SCAN" over the top, the
-// code in the middle, the store's name round the bottom; the words in navy, no
-// ring (Wes, 2026-11-24: "do the writing in a different color and get rid of
-// the red ring"). One drawing, used by the app's
+// code in the middle, the store's name round the bottom; the words in navy
+// (Wes, 2026-11-24: "do the writing in a different color and get rid of the red
+// ring" — the red ring at the cut edge).
+//
+// The circle code (Wes, 2026-11-30: "can the QR code be a Circle?", then "make
+// the QR code larger so its corners touch the circle. I do like the decorative
+// background"): round dots, round corner eyes, a heart in the middle (error
+// correction H covers it), the code's corners on a thin navy ring, and pale
+// decorative dots filling the four gaps between the code and the ring. The
+// square code is one switch away: ROUND_LABEL_QR_STYLE=square on the server.
+// One drawing, used by the app's
 // "Totem QR labels" sheet (printAssetService) and by the Mac scripts
 // (Marketing/mascot/favvy-print/make-label.js). The table-sticker mock-ups
 // (Marketing/table-sticker/make.js) use arcText from here too.
@@ -14,9 +22,20 @@ const QRCode = require('qrcode');
 
 const MM = 72 / 25.4;
 
+/** 'circle' (default) or 'square': the server switch back to the plain code. */
+function qrStyle() {
+  return process.env.ROUND_LABEL_QR_STYLE === 'square' ? 'square' : 'circle';
+}
+
+// A ring of radius `ring` (stroke centre) and width `ringWidth`: the circle
+// code's corners sit on the ring's inner edge.
+const circleCodeSide = (ring, ringWidth) => (ring - ringWidth / 2) * Math.SQRT2;
+
 const TOTEM_LABEL = {
   diameter: 38.1 * MM,        // 1½ in, Avery 8293 / Presta 94506
-  qr: 19.5 * MM,              // dark modules span this, centred on the label
+  qr: 19.5 * MM,              // the square code spans this, centred on the label
+  ring: 13.5 * MM,            // circle code: ring radius (its outer edge 1.55 mm inside "TAP OR SCAN")
+  ringWidth: 0.5 * MM,
   // The words live in a band between the code's corners and the cut edge:
   // 15.3 mm to 17.4 mm from the centre (the corners reach 13.8 mm, the cut
   // edge is at 19.05 mm, so a sheet printed 1 mm off still keeps its words).
@@ -31,8 +50,11 @@ const TOTEM_LABEL = {
   nameMaxAngle: 62,           // degrees either side of the bottom
   noName: 'FAVCIRCLES',       // a label that belongs to no store
   words: '#1A365D',           // navy, the Totem's Dark Blue
-  ink: '#1d1b22'              // the code stays near-black: it has to scan
+  ink: '#1d1b22',             // the code stays near-black: it has to scan
+  halo: '#AEB6C4',            // decorative dots: pale enough that a camera ignores them
+  heart: '#E0484F'
 };
+TOTEM_LABEL.circleQr = circleCodeSide(TOTEM_LABEL.ring, TOTEM_LABEL.ringWidth); // 18.7 mm
 
 // The table sticker (Wes, 2026-11-24: "Do the 'Psst, regulars scan this' in the
 // cream design"): the same 1½ in circle, plain cream, no ring (Wes, same day:
@@ -44,6 +66,8 @@ const TABLE_STICKER = {
   diameter: 38.1 * MM,
   bleed: 1 * MM,              // cream runs past the cut, so a sheet printed a little off shows no white edge
   qr: 18.5 * MM,
+  ring: 13.3 * MM,            // circle code: ring outer edge stays below "Psst…" and the bottom words' tops
+  ringWidth: 0.5 * MM,
   font: path.join(__dirname, '../assets/fonts/Gelasio-Bold.ttf'),
   top: 'Psst…',
   topRadius: 14.57 * MM,      // baseline; the letters stand outward from it
@@ -54,8 +78,11 @@ const TABLE_STICKER = {
   bottomSize: 2.8 * MM,
   bottomSpacing: 0.06 * MM,
   cream: '#FFFBF0',
-  navy: '#1A365D'
+  navy: '#1A365D',
+  halo: '#AEB6C4',
+  heart: '#E0484F'
 };
+TABLE_STICKER.circleQr = circleCodeSide(TABLE_STICKER.ring, TABLE_STICKER.ringWidth); // 18.4 mm
 
 const ELLIPSIS = '…';
 
@@ -148,6 +175,79 @@ function drawModules(doc, modules, x, y, size, color) {
   doc.fill(color);
 }
 
+// The QR finder patterns ("eyes"): 7 × 7 at three corners.
+const eyeOrigins = (n) => [[0, 0], [0, n - 7], [n - 7, 0]];
+const inEye = (n, r, c) => eyeOrigins(n).some(([er, ec]) => r >= er && r < er + 7 && c >= ec && c < ec + 7);
+
+/** A plump heart `w` wide, centred on (cx, cy). */
+function heartPath(doc, cx, cy, w) {
+  const s = w / 2;
+  doc.moveTo(cx, cy + s * 0.95)
+    .bezierCurveTo(cx - s * 0.35, cy + s * 0.6, cx - s, cy + s * 0.25, cx - s, cy - s * 0.25)
+    .bezierCurveTo(cx - s, cy - s * 0.75, cx - s * 0.45, cy - s * 0.95, cx, cy - s * 0.5)
+    .bezierCurveTo(cx + s * 0.45, cy - s * 0.95, cx + s, cy - s * 0.75, cx + s, cy - s * 0.25)
+    .bezierCurveTo(cx + s, cy + s * 0.25, cx + s * 0.35, cy + s * 0.6, cx, cy + s * 0.95)
+    .closePath();
+}
+
+/** Cells (odd, so it centres on a module) cleared for the heart: about 9% of the code. */
+const heartCells = (n) => Math.round(n * 0.27) | 1;
+
+/**
+ * The circle code for `url`, centred on (cx, cy): a ring of radius `ring`, the
+ * code's corners on its inner edge, dots + round eyes + a heart, pale dots in
+ * the gaps. Error correction H so the heart costs nothing. Returns the module count.
+ */
+function drawCircleCode(doc, cx, cy, url, { ring, ringWidth, ink, ringColor, halo, heart }) {
+  const modules = QRCode.create(url, { errorCorrectionLevel: 'H' }).modules;
+  const n = modules.size;
+  const size = circleCodeSide(ring, ringWidth);
+  const cell = size / n;
+  const x0 = cx - size / 2;
+  const y0 = cy - size / 2;
+  const dotR = cell * 0.46;
+  const inner = ring - ringWidth / 2;
+
+  // Decorative dots on the code's own grid, a one-cell gap from it, inside the
+  // ring. Fixed seed: the same label every time.
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const k = Math.ceil(inner / cell) + 1;
+  for (let r = -k; r < n + k; r++) {
+    for (let c = -k; c < n + k; c++) {
+      if (r >= -1 && r <= n && c >= -1 && c <= n) continue;
+      const px = x0 + (c + 0.5) * cell;
+      const py = y0 + (r + 0.5) * cell;
+      if (Math.hypot(px - cx, py - cy) > inner - cell * 0.5) continue;
+      if (rnd() < 0.45) doc.circle(px, py, dotR);
+    }
+  }
+  doc.fill(halo);
+  doc.circle(cx, cy, ring).lineWidth(ringWidth).strokeColor(ringColor).stroke();
+
+  const hole = heartCells(n);
+  const lo = (n - hole) / 2;
+  const hi = (n + hole) / 2;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!modules.get(r, c) || inEye(n, r, c)) continue;
+      if (r + 0.5 > lo && r + 0.5 < hi && c + 0.5 > lo && c + 0.5 < hi) continue;
+      doc.circle(x0 + (c + 0.5) * cell, y0 + (r + 0.5) * cell, dotR);
+    }
+  }
+  doc.fill(ink);
+  for (const [er, ec] of eyeOrigins(n)) {
+    const ex = x0 + (ec + 3.5) * cell;
+    const ey = y0 + (er + 3.5) * cell;
+    doc.circle(ex, ey, 3.5 * cell).fill(ink);
+    doc.circle(ex, ey, 2.5 * cell).fill('#FFFFFF');
+    doc.circle(ex, ey, 1.5 * cell).fill(ink);
+  }
+  heartPath(doc, cx, cy + cell * 0.3, (hole - 1) * cell);
+  doc.fill(heart);
+  return n;
+}
+
 /** What the bottom of a Totem label says for `name`: capitals, sized to fit. */
 function totemNameLine(doc, name) {
   const L = TOTEM_LABEL;
@@ -167,8 +267,14 @@ function drawTotemLabel(doc, cx, cy, url, name) {
   const r = L.diameter / 2;
   doc.save();
   doc.circle(cx, cy, r).fill('#FFFFFF');
-  const modules = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules;
-  drawModules(doc, modules, cx - L.qr / 2, cy - L.qr / 2, L.qr, L.ink);
+  let n;
+  if (qrStyle() === 'circle') {
+    n = drawCircleCode(doc, cx, cy, url, { ring: L.ring, ringWidth: L.ringWidth, ink: L.ink, ringColor: L.words, halo: L.halo, heart: L.heart });
+  } else {
+    const modules = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules;
+    drawModules(doc, modules, cx - L.qr / 2, cy - L.qr / 2, L.qr, L.ink);
+    n = modules.size;
+  }
   const top = fitArcText(L.top, {
     measure: measureWith(doc, L.font), radius: L.bandInner, maxAngle: L.topMaxAngle,
     size: L.size, minSize: L.minSize, spacing: L.spacing
@@ -177,7 +283,7 @@ function drawTotemLabel(doc, cx, cy, url, name) {
   const bottom = totemNameLine(doc, name);
   arcText(doc, bottom.text, cx, cy, L.bandOuter, { font: L.font, size: bottom.size, color: L.words, bottom: true, spacing: L.spacing });
   doc.restore();
-  return { modules: modules.size, name: bottom.text, nameSize: bottom.size };
+  return { modules: n, name: bottom.text, nameSize: bottom.size, qr: qrStyle() === 'circle' ? L.circleQr : L.qr };
 }
 
 /**
@@ -190,12 +296,18 @@ function drawTableSticker(doc, cx, cy, url, { clear = false } = {}) {
   const r = T.diameter / 2;
   doc.save();
   if (!clear) doc.circle(cx, cy, r + T.bleed).fill(T.cream);
-  const modules = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules;
-  drawModules(doc, modules, cx - T.qr / 2, cy - T.qr / 2, T.qr, T.navy);
+  let n;
+  if (qrStyle() === 'circle') {
+    n = drawCircleCode(doc, cx, cy, url, { ring: T.ring, ringWidth: T.ringWidth, ink: T.navy, ringColor: T.navy, halo: T.halo, heart: T.heart });
+  } else {
+    const modules = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules;
+    drawModules(doc, modules, cx - T.qr / 2, cy - T.qr / 2, T.qr, T.navy);
+    n = modules.size;
+  }
   arcText(doc, T.top, cx, cy, T.topRadius, { font: T.font, size: T.topSize, color: T.navy, spacing: T.topSpacing });
   arcText(doc, T.bottom, cx, cy, T.bottomRadius, { font: T.font, size: T.bottomSize, color: T.navy, bottom: true, spacing: T.bottomSpacing });
   doc.restore();
-  return { modules: modules.size };
+  return { modules: n, qr: qrStyle() === 'circle' ? T.circleQr : T.qr };
 }
 
-module.exports = { MM, TOTEM_LABEL, TABLE_STICKER, drawTableSticker, arcLength, fitArcText, measureWith, arcText, drawModules, totemNameLine, drawTotemLabel };
+module.exports = { MM, TOTEM_LABEL, qrStyle, circleCodeSide, heartCells, drawCircleCode, TABLE_STICKER, drawTableSticker, arcLength, fitArcText, measureWith, arcText, drawModules, totemNameLine, drawTotemLabel };
