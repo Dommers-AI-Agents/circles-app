@@ -77,6 +77,9 @@ function contentRef(contentType, contentId) {
       return db.collection('videoComments').doc(contentId);
     case 'dog_post':
       return db.collection(COLLECTIONS.DOG_POSTS).doc(contentId);
+    case 'rider_build':
+      // A vehicle shared to a store's Rider Builds wall (riderGarageService)
+      return db.collection(COLLECTIONS.RIDER_VEHICLES).doc(contentId);
     default:
       return null; // place/photo/profile reports are admin-adjudicated only
   }

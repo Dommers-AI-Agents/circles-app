@@ -49,6 +49,9 @@ const COLLECTIONS = {
   // Store widgets: who added a store's widget, doc id `${venueId}_${uid}`
   // (services/storeWidgetService; removedAt set on remove, never deleted)
   STORE_WIDGET_MEMBERS: 'storeWidgetMembers',
+  // Rider garage (2026-12-01): a rider's vehicles + build log, and their rides
+  RIDER_VEHICLES: 'riderVehicles',
+  RIDER_RIDES: 'riderRides',
   // One doc per block (blocker → blocked); users.blockedUsers/blockedBy are the fast filters
   BLOCKS: 'blocks',
   // NextBar widget social rounds: shared docs, participantIds array-contains

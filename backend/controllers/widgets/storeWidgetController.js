@@ -21,7 +21,7 @@ exports.listMine = handle('listMine', async (req) => storeWidgets.listMine(uid(r
 // GET /api/widgets/stores/:widgetId → StoreWidgetPayload
 exports.get = handle('get', async (req) => {
   const venue = await storeWidgets.resolveLive(req.params.widgetId);
-  return storeWidgets.payloadFor(venue, uid(req));
+  return storeWidgets.payloadFor(venue, uid(req), { isSuperUser: req.user.isSuperUser === true });
 });
 
 // POST /api/widgets/stores/:widgetId/add → { store }

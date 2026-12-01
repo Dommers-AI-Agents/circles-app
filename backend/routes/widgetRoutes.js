@@ -26,6 +26,7 @@ const workoutFeed = require('../controllers/widgets/workoutFeedController');
 const medScan = require('../controllers/widgets/medScanController');
 const widgetSuggestions = require('../controllers/widgets/widgetSuggestionController');
 const storeWidgets = require('../controllers/widgets/storeWidgetController');
+const garage = require('../controllers/widgets/riderGarageController');
 const appAttestMonitor = require('../middleware/appAttestMonitor');
 const { getMyInnerCircleLists } = require('../controllers/users/innerCircleController');
 
@@ -46,6 +47,24 @@ router.post('/stores/:widgetId/add', perUserLimit({ bucket: 'store-widget-add', 
 router.delete('/stores/:widgetId', storeWidgets.remove);
 router.post('/stores/:widgetId/redeem', perUserLimit({ bucket: 'store-widget-redeem', windowMs: 3600000, max: 30 }), appAttestMonitor, storeWidgets.redeem);
 router.post('/stores/:widgetId/follow', perUserLimit({ bucket: 'store-widget-follow', windowMs: 3600000, max: 60 }), storeWidgets.follow);
+// Rider garage + a store's Rider Builds wall (2026-12-01): the garage is the
+// rider's own (vehicles, build log, rides); the wall shows what they share.
+router.get('/stores/:widgetId/builds', garage.wall);
+router.post('/stores/:widgetId/builds/block/:userId', garage.block);
+router.get('/stores/:widgetId/builds/:vehicleId', garage.build);
+router.post('/stores/:widgetId/builds/:vehicleId/hide', garage.hide);
+router.post('/stores/:widgetId/builds/:vehicleId/report', perUserLimit({ bucket: 'rider-build-report', windowMs: 86400000, max: 50 }), garage.report);
+router.get('/garage', garage.garage);
+router.post('/garage/vehicles', perUserLimit({ bucket: 'garage-vehicle', windowMs: 86400000, max: 30 }), garage.addVehicle);
+router.put('/garage/vehicles/:vehicleId', garage.updateVehicle);
+router.delete('/garage/vehicles/:vehicleId', garage.deleteVehicle);
+router.put('/garage/vehicles/:vehicleId/share', garage.share);
+router.post('/garage/vehicles/:vehicleId/mods', perUserLimit({ bucket: 'garage-mod', windowMs: 3600000, max: 120 }), garage.addMod);
+router.put('/garage/vehicles/:vehicleId/mods/:modId', garage.updateMod);
+router.delete('/garage/vehicles/:vehicleId/mods/:modId', garage.deleteMod);
+router.post('/garage/rides', perUserLimit({ bucket: 'garage-ride', windowMs: 3600000, max: 120 }), garage.addRide);
+router.put('/garage/rides/:rideId', garage.updateRide);
+router.delete('/garage/rides/:rideId', garage.deleteRide);
 
 // "Suggest a widget" (the Manage sheet, 2026-11-28): stored and sent to the admin
 router.post('/suggestions', perUserLimit({ bucket: 'widget-suggestion', windowMs: 86400000, max: 20 }), widgetSuggestions.submit);

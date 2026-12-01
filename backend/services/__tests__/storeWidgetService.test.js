@@ -87,7 +87,7 @@ describe('owner saves', () => {
     const out = await sw.saveConfig(await venue(), owner, { tagline: 'Ride more', createdAt: '2020-01-01T00:00:00Z' }, { now: Date.parse('2026-11-30T00:00:00Z') });
     expect(out.installUrl).toBe('https://api.favcircles.com/app/widget/store-knightatv');
     expect(out.config).toMatchObject({ enabled: true, slug: 'knightatv', tagline: 'Ride more', accentHex: '#1F6FEB', symbolName: 'storefront.fill', createdAt: '2026-11-30T00:00:00.000Z' });
-    expect(out.config.sections).toEqual({ points: true, specials: true, events: true, shop: true, redeem: true, alerts: true });
+    expect(out.config.sections).toEqual({ points: true, specials: true, events: true, shop: true, redeem: true, alerts: true, garage: false, builds: false });
     await sw.saveConfig(await venue(), owner, { accentHex: '#ff0000' }, { now: Date.parse('2026-12-05T00:00:00Z') });
     expect(row('stickerVenues', 'v1').storeWidget).toMatchObject({ createdAt: '2026-11-30T00:00:00.000Z', accentHex: '#FF0000', tagline: 'Ride more' });
   });
@@ -159,7 +159,7 @@ describe('customer payload', () => {
     const venue = await setup({}, { ownerManuallyVerified: true, storefront: { enabled: true, website: 'https://knightatv.com', catalogUrl: 'https://shop.knightatv.com', about: 'ATVs and more', contactEmail: 'hi@knightatv.com' } });
     const p = await sw.payloadFor(venue, 'cust');
     expect(p.store).toMatchObject({ widgetId: 'store-knightatv', venueId: 'v1', title: 'KnightATV', subtitle: 'Points, specials and more', about: 'ATVs and more', website: 'https://knightatv.com', phone: '704-555-0100', email: 'hi@knightatv.com', address: '1 Main St', isVirtual: false, globalPlaceId: 'g1', lat: 35.2, lng: -80.8 });
-    expect(p.me).toEqual({ added: false, points: 40, nextReward: { title: 'Free sticker', points: 100 }, following: false, alerts: false });
+    expect(p.me).toEqual({ added: false, points: 40, nextReward: { title: 'Free sticker', points: 100 }, following: false, alerts: false, isTeam: false });
     expect(p.specials.map((s) => [s.kind, s.id])).toEqual([['offer', 'o1'], ['announcement', 'a1']]);
     // Only what a stranger could see; never private notes
     expect(p.events).toEqual([

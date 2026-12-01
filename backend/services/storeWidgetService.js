@@ -29,7 +29,7 @@ const { isOwnerPremiumForVenue, isCompActive, isVenueLoyaltyActive } = require('
 const rewardService = require('./rewardService');
 const rewardProgress = require('./rewardProgress');
 const { coverUrlFor } = require('./storeCoverPhoto');
-const { activeOffers, venueGlobalPlaceId } = require('./venueHelpers');
+const { activeOffers, venueGlobalPlaceId, isVenueTeamMember } = require('./venueHelpers');
 const { alertAudience, setAlerts } = require('./placeAlerts');
 const placeFollow = require('./placeFollowService');
 const redemptionCodes = require('./redemptionCodeService');
@@ -41,7 +41,12 @@ const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,29}$/;
 const SLUG_MAX = 30;
 // The free window is shared with the loyalty check (loyalty comes with the widget)
 const { FREE_DAYS, FREE_MS } = require('./storeWidgetWindow');
-const SECTION_KEYS = ['points', 'specials', 'events', 'shop', 'redeem', 'alerts'];
+// Sections a store gets unless it turns them off…
+const DEFAULT_ON_SECTIONS = ['points', 'specials', 'events', 'shop', 'redeem', 'alerts'];
+// …and ones it has to turn on (2026-12-01, KnightATV: "for riders to show off
+// their builds"): the rider's garage and the store's Rider Builds wall
+const OPT_IN_SECTIONS = ['garage', 'builds'];
+const SECTION_KEYS = [...DEFAULT_ON_SECTIONS, ...OPT_IN_SECTIONS];
 const DEFAULT_ACCENT = '#1F6FEB';
 const DEFAULT_SYMBOL = 'storefront.fill';
 const DEFAULT_SUBTITLE = 'Points, specials and more';
@@ -118,8 +123,11 @@ async function suggestSlug(venue) {
 
 // ---------- Config ----------
 
-const sectionsOf = (config) => Object.fromEntries(SECTION_KEYS.map((key) =>
-  [key, !(config && config.sections && config.sections[key] === false)]));
+const sectionsOf = (config) => {
+  const saved = (config && config.sections) || {};
+  return Object.fromEntries(SECTION_KEYS.map((key) =>
+    [key, OPT_IN_SECTIONS.includes(key) ? saved[key] === true : saved[key] !== false]));
+};
 
 /** The saved config with every default filled in; null when there is none. */
 const configOf = (venue) => {
@@ -133,6 +141,7 @@ const configOf = (venue) => {
     symbolName: SYMBOL_RE.test(raw.symbolName || '') ? raw.symbolName : DEFAULT_SYMBOL,
     sections: sectionsOf(raw),
     eventsCircleId: raw.eventsCircleId || null,
+    ridesCircleId: raw.ridesCircleId || null,
     shopLinks: Array.isArray(raw.shopLinks) ? raw.shopLinks : [],
     createdAt: raw.createdAt || null,
     updatedAt: raw.updatedAt || null
@@ -202,6 +211,11 @@ function cleanConfig(input, current = null) {
     if (body.eventsCircleId === null || body.eventsCircleId === '') next.eventsCircleId = null;
     else if (typeof body.eventsCircleId !== 'string' || body.eventsCircleId.length > 128) errors.push('eventsCircleId must be a circle id');
     else next.eventsCircleId = body.eventsCircleId;
+  }
+  if ('ridesCircleId' in body) {
+    if (body.ridesCircleId === null || body.ridesCircleId === '') next.ridesCircleId = null;
+    else if (typeof body.ridesCircleId !== 'string' || body.ridesCircleId.length > 128) errors.push('ridesCircleId must be a circle id');
+    else next.ridesCircleId = body.ridesCircleId;
   }
   if ('shopLinks' in body) {
     if (body.shopLinks === null) next.shopLinks = [];
@@ -309,11 +323,12 @@ async function saveConfig(venue, caller, body, { now = Date.now() } = {}) {
   const { config, errors } = cleanConfig(body, current);
   if (errors.length) throw new ServiceError(400, 'INVALID_STORE_WIDGET', errors.join('. '));
 
-  if (config.eventsCircleId && config.eventsCircleId !== (current && current.eventsCircleId)) {
-    const circle = await db.collection(COLLECTIONS.CIRCLES).doc(config.eventsCircleId).get();
+  for (const [key, label] of [['eventsCircleId', 'Find us at'], ['ridesCircleId', 'Places to ride']]) {
+    if (!config[key] || config[key] === (current && current[key])) continue;
+    const circle = await db.collection(COLLECTIONS.CIRCLES).doc(config[key]).get();
     const ownerOk = circle.exists && !circle.data().deletedAt
       && circleOwnersFor(venue, caller).some((uid) => isSameUser(circle.data().owner, uid));
-    if (!ownerOk) throw new ServiceError(400, 'CIRCLE_NOT_YOURS', 'Pick one of your own circles for “Find us at”');
+    if (!ownerOk) throw new ServiceError(400, 'CIRCLE_NOT_YOURS', `Pick one of your own circles for “${label}”`);
   }
 
   if (!config.slug) config.slug = await suggestSlug(venue);
@@ -339,6 +354,7 @@ async function saveConfig(venue, caller, body, { now = Date.now() } = {}) {
       symbolName: config.symbolName || DEFAULT_SYMBOL,
       sections: sectionsOf(config),
       eventsCircleId: config.eventsCircleId || null,
+      ridesCircleId: config.ridesCircleId || null,
       shopLinks: config.shopLinks || [],
       previousSlugs,
       // Write-once: the free 90 days run from here
@@ -450,7 +466,7 @@ const shopFor = (config, ownerUser) => {
 };
 
 /** StoreWidgetPayload for one customer (GET /widgets/stores/:widgetId). */
-async function payloadFor(venue, uid) {
+async function payloadFor(venue, uid, { isSuperUser = false } = {}) {
   const config = configOf(venue);
   if (!config) throw notFound();
   const sections = config.sections;
@@ -465,6 +481,10 @@ async function payloadFor(venue, uid) {
     coverUrlFor({ ...venue, globalPlaceId }).catch(() => null),
     sections.events ? eventsFor(config.eventsCircleId).catch(() => []) : []
   ]);
+  // Where riders log rides: the store's "places to ride" circle
+  const rideSpots = sections.garage && config.ridesCircleId
+    ? (await eventsFor(config.ridesCircleId).catch(() => [])).map((e) => ({ title: e.title, globalPlaceId: e.globalPlaceId }))
+    : [];
   const globalPlace = globalDoc && globalDoc.exists ? globalDoc.data() : null;
   const google = (globalPlace && globalPlace.googleData) || {};
   const storefront = ownerUser && ownerUser.storefront && ownerUser.storefront.enabled === true ? ownerUser.storefront : {};
@@ -495,11 +515,14 @@ async function payloadFor(venue, uid) {
       points,
       nextReward: next ? { title: next.title, points: next.pointsCost } : null,
       following: !!(globalPlace && (globalPlace.followers || []).includes(uid)),
-      alerts: !!(globalPlace && alertAudience(globalPlace).includes(uid))
+      alerts: !!(globalPlace && alertAudience(globalPlace).includes(uid)),
+      // The store's team may hide a build from its wall
+      isTeam: isSuperUser === true || isVenueTeamMember(venue, uid)
     },
     specials: sections.specials && loyaltyLive ? specialsFor(venue) : [],
     events: sections.events ? events : [],
     shop: sections.shop ? shopFor(config, ownerUser) : [],
+    rideSpots,
     installUrl: installUrlFor(config.slug)
   };
 }
@@ -604,6 +627,7 @@ module.exports = {
   WIDGET_PREFIX,
   FREE_DAYS,
   SECTION_KEYS,
+  OPT_IN_SECTIONS,
   DEFAULT_ACCENT,
   DEFAULT_SYMBOL,
   isValidSlug,
@@ -625,6 +649,8 @@ module.exports = {
   addMember,
   removeMember,
   listMine,
+  ownerUserOf,
+  shopFor,
   redeemAtStore,
   setFollow
 };
