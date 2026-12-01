@@ -7,7 +7,7 @@
 // records over the stored copies. A stored value stays only when the circle
 // or account is gone. Response shape unchanged.
 const { withCurrentUser } = require('./userLookup');
-const { firstPhotoUrl, venuePhotoUrl } = require('./placePhoto');
+const { placePictureUrl } = require('./placePhoto');
 
 const liveCircle = (circlesById, id) => {
   if (!id || !circlesById) return null;
@@ -91,8 +91,8 @@ function wantsVenueFill(activity) {
 
 /**
  * A place row with its picture and pin as the venue record has them NOW
- * (Wes, 2026-11-19: every activity gets a full card): the save's own photo,
- * else the venue's cover, fills a missing placePhoto; the venue's location
+ * (Wes, 2026-11-19: every activity gets a full card): the place's cover
+ * (services/placePhoto.placePictureUrl) fills a missing placePhoto; the venue's location
  * fills missing latitude/longitude; its category a missing placeCategory.
  * Stored values are never overwritten. Returns a NEW object only when
  * something was filled. Pure.
@@ -104,7 +104,7 @@ function withCurrentVenue(activity, maps) {
   const m = activity.metadata || {};
   const fill = {};
   if (!m.placePhoto) {
-    const photo = (save && firstPhotoUrl(save.photos)) || venuePhotoUrl(venue);
+    const photo = placePictureUrl({ save, venue });
     if (photo) fill.placePhoto = photo;
   }
   if (!finite(m.latitude) || !finite(m.longitude)) {

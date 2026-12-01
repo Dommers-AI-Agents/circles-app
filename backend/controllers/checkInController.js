@@ -436,10 +436,10 @@ exports.createCheckIn = async (req, res) => {
       });
       myCheckInStats = checkInStats.toApi(stats);
     }
-    // No photo of its own (a fresh check-in save, or one never given a
-    // picture): the venue's cover or first photo, whatever shape it's stored in.
-    if (!placePhoto && (finalPlaceId || globalPlaceId)) {
-      placePhoto = await resolvePlacePhoto({ placeId: finalPlaceId, globalPlaceId });
+    // The row shows the place's cover (Wes, 2026-12-01); a photo found on
+    // the save above stays only when the venue has no picture at all
+    if (finalPlaceId || globalPlaceId) {
+      placePhoto = (await resolvePlacePhoto({ placeId: finalPlaceId, globalPlaceId })) || placePhoto;
     }
 
     const stamp = {};

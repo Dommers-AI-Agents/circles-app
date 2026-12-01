@@ -31,15 +31,32 @@ const firstPhotoUrl = (photos) => {
   return null;
 };
 
-/** A venue record's picture: the owner-chosen cover first, then its photos. */
+/**
+ * A venue record's picture: its cover, else the first photo everyone may see
+ * (removed and private library entries never stand in for a cover).
+ */
 const venuePhotoUrl = (venue) => {
   if (!venue) return null;
   if (isUsable(venue.coverPhotoUrl)) return venue.coverPhotoUrl;
-  return firstPhotoUrl(venue.photos);
+  // Required here, not at the top: placePhotoService is a much bigger module
+  const { canSee } = require('./placePhotoService');
+  return firstPhotoUrl((Array.isArray(venue.photos) ? venue.photos : []).filter((photo) => canSee(photo, null)));
 };
 
 /**
- * The picture for a save, falling back to its venue. Pass whatever is at
+ * THE picture of a place on an activity row, an email or a card: the place's
+ * cover (Wes, 2026-12-01: "activity feed images should be the cover image
+ * for a place"). A save's own photos are the last resort, for a place whose
+ * venue record has no picture at all: they can hold photos long since taken
+ * out of the place's library, and one of those led a Wooden Robot check-in.
+ * Pure.
+ */
+const placePictureUrl = ({ save = null, venue = null } = {}) =>
+  venuePhotoUrl(venue) || (save ? firstPhotoUrl(save.photos) : null);
+
+/**
+ * The picture for a save: its venue's cover, falling back to the save's own
+ * photo (placePictureUrl). Pass whatever is at
  * hand: `save` (already-loaded data) or `placeId`, and/or `globalPlaceId`
  * (used when the save hasn't been linked to its venue yet). Never throws.
  */
@@ -51,16 +68,13 @@ const resolvePlacePhoto = async ({ placeId = null, save = null, globalPlaceId = 
       const doc = await db.collection(COLLECTIONS.PLACES).doc(placeId).get();
       data = doc.exists ? doc.data() : null;
     }
-    const own = data ? firstPhotoUrl(data.photos) : null;
-    if (own) return own;
     const venueId = (data && data.globalPlaceId) || globalPlaceId;
-    if (!venueId) return null;
-    const venue = await db.collection('globalPlaces').doc(venueId).get();
-    return venue.exists ? venuePhotoUrl(venue.data()) : null;
+    const venue = venueId ? await db.collection('globalPlaces').doc(venueId).get() : null;
+    return placePictureUrl({ save: data, venue: venue && venue.exists ? venue.data() : null });
   } catch (e) {
     console.error('⚠️ resolvePlacePhoto failed:', e.message);
     return null;
   }
 };
 
-module.exports = { firstPhotoUrl, venuePhotoUrl, resolvePlacePhoto, urlOf, isGooglePhotoLink };
+module.exports = { firstPhotoUrl, venuePhotoUrl, placePictureUrl, resolvePlacePhoto, urlOf, isGooglePhotoLink };

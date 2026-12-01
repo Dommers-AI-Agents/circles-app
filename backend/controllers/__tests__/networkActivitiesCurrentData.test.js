@@ -101,7 +101,7 @@ test('withCurrentVenue never overwrites a stored value and leaves non-place rows
   const stored = { targetType: 'place', targetId: 'p1', metadata: { placePhoto: 'https://x/mine.jpg', latitude: 1, longitude: 2, placeCategory: 'bar' } };
   expect(withCurrentVenue(stored, { venuesById, savesById })).toBe(stored);
   const bare = { targetType: 'place', targetId: 'p1', metadata: {} };
-  expect(withCurrentVenue(bare, { venuesById, savesById }).metadata).toEqual({ placePhoto: 'https://x/own.jpg', latitude: 35.2, longitude: -80.8, placeCategory: 'cafe' });
+  expect(withCurrentVenue(bare, { venuesById, savesById }).metadata).toEqual({ placePhoto: 'https://x/v.jpg', latitude: 35.2, longitude: -80.8, placeCategory: 'cafe' });
   const byVenueId = { targetType: 'global_place', targetId: 'photo9', metadata: { globalPlaceId: 'g1' } };
   expect(withCurrentVenue(byVenueId, { venuesById, savesById }).metadata.placePhoto).toBe('https://x/v.jpg');
   const circleRow = { targetType: 'circle', targetId: 'c1', metadata: {} };

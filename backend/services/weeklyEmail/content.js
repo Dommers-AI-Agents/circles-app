@@ -113,10 +113,8 @@ async function ownWeek(db, userId, windowStart) {
   };
 }
 
-const photoOf = (save, venue) => {
-  const first = (list) => (Array.isArray(list) ? list : []).map((p) => (typeof p === 'string' ? p : p && p.url)).find(Boolean);
-  return first(save.photos) || (venue && (venue.coverPhotoUrl || first(venue.photos))) || null;
-};
+// The place's cover, like every activity row (services/placePhoto)
+const photoOf = (save, venue) => require('../placePhoto').placePictureUrl({ save, venue });
 
 /** The week's network saves this viewer may see, newest first, with photo and who saved it. */
 async function networkPlacesFor(db, viewerId, candidates) {
