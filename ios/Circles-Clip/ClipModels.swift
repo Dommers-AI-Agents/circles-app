@@ -307,11 +307,16 @@ enum ClipWaitlistCopy {
 
     static func isCalled(_ entry: ClipWaitlistEntry) -> Bool { entry.status == "notified" }
 
-    static func status(_ entry: ClipWaitlistEntry) -> String {
+    /// `canNotify` false: iOS won't let this clip notify, so the screen is
+    /// how they find out (it keeps checking while it is open)
+    static func status(_ entry: ClipWaitlistEntry, canNotify: Bool = true) -> String {
         if isCalled(entry) { return ready }
         let place = entry.position.map { "You're #\($0) in line" } ?? "You're in line"
         let wait = entry.estimateMinutes.map { " · about \($0) min" } ?? ""
-        return "\(place)\(wait). We'll notify this phone when your table is ready."
+        let how = canNotify
+            ? "We'll notify this phone when your table is ready."
+            : "Notifications are off for this App Clip, so keep this screen open. It changes when your table is ready."
+        return "\(place)\(wait). \(how)"
     }
 }
 

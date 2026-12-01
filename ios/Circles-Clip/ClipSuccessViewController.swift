@@ -52,6 +52,11 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
     private var waitlistVenueId: String?
     private var waitlistObservers: [NSObjectProtocol] = []
     private var waitlistEntryShown = false
+    /// Whether iOS lets this clip notify (asked when they join the line)
+    private var waitlistCanNotify = true
+    /// While they wait with the clip open, the screen checks for itself
+    private var waitlistPoll: Timer?
+    private var waitlistWasCalled = false
     /// The rewards panel's last state, so a redeem or an open ticket redraws it
     private var panelState: (balance: Int, earnRate: Int?, nextLine: String?)?
     /// A ticket still open at this store (closing the clip doesn't lose it)
@@ -366,6 +371,8 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
                 // Not in line (seated, left, or never joined): the offer, unless a join is under way
                 if joinLineButton.isEnabled, waitlistEntryShown {
                     waitlistEntryShown = false
+                    waitlistWasCalled = false
+                    waitlistPoll?.invalidate(); waitlistPoll = nil
                     waitLabel.text = ClipWaitlistCopy.prompt
                     waitLabel.textColor = .white
                     partyControl.isHidden = false
@@ -379,10 +386,21 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
 
     private func showWaitlistEntry(_ entry: ClipWaitlistEntry) {
         waitlistEntryShown = true
-        waitLabel.text = ClipWaitlistCopy.status(entry)
-        waitLabel.textColor = ClipWaitlistCopy.isCalled(entry) ? ClipTheme.gold : .white
+        let called = ClipWaitlistCopy.isCalled(entry)
+        waitLabel.text = ClipWaitlistCopy.status(entry, canNotify: waitlistCanNotify)
+        waitLabel.textColor = called ? ClipTheme.gold : .white
         partyControl.isHidden = true
         joinLineButton.isHidden = true
+        // Just called, with the clip on screen: felt as well as read
+        if called, !waitlistWasCalled { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        waitlistWasCalled = called
+        // Open and waiting: check every 15 s, so the screen says "ready"
+        // even when no notification can reach this clip
+        if waitlistPoll == nil {
+            waitlistPoll = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.refreshWaitlist() }
+            }
+        }
     }
 
     @objc private func joinLineTapped() {
@@ -393,6 +411,8 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
             do {
                 let entry = try await ClipAPIClient.shared.joinWaitlist(venueId: venueId, partySize: party, bearer: session.token)
                 joinLineButton.isEnabled = true
+                // They asked to be told: make sure this phone can be
+                waitlistCanNotify = await ClipNotifications.shared.ensureCanNotify()
                 showWaitlistEntry(entry)
             } catch {
                 joinLineButton.isEnabled = true

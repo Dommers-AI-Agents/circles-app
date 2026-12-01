@@ -19,6 +19,23 @@ final class ClipNotifications {
         }
     }
 
+    /// For something they asked to be told about (a spot in a store's line):
+    /// make sure this phone can be notified, asking when iOS hasn't already
+    /// granted the clip its 8 hours. A clip opened from TestFlight never
+    /// handed over a token (2026-12-01), so "Your table is ready" had nowhere
+    /// to go. Returns whether a notification can reach this clip.
+    func ensureCanNotify() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        var status = await center.notificationSettings().authorizationStatus
+        if status == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            status = await center.notificationSettings().authorizationStatus
+        }
+        guard status == .ephemeral || status == .authorized || status == .provisional else { return false }
+        UIApplication.shared.registerForRemoteNotifications()
+        return true
+    }
+
     func didRegister(deviceToken: Data) {
         guard let pending else { return }
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
