@@ -52,6 +52,8 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
     private var waitlistVenueId: String?
     private var waitlistObservers: [NSObjectProtocol] = []
     private var waitlistEntryShown = false
+    /// Their spot, once they're in line: its own coloured card
+    private let waitCard = ClipWaitlistCard()
     /// Whether iOS lets this clip notify (asked when they join the line)
     private var waitlistCanNotify = true
     /// While they wait with the clip open, the screen checks for itself
@@ -186,7 +188,8 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         partyControl.setTitleTextAttributes([.foregroundColor: UIColor.white], for: .normal)
         partyControl.setTitleTextAttributes([.foregroundColor: ClipTheme.ink], for: .selected)
         joinLineButton.addTarget(self, action: #selector(joinLineTapped), for: .touchUpInside)
-        [waitLabel, partyControl, joinLineButton].forEach { waitStack.addArrangedSubview($0) }
+        waitCard.isHidden = true
+        [waitLabel, partyControl, joinLineButton, waitCard].forEach { waitStack.addArrangedSubview($0) }
 
         walletButton.configuration?.image = UIImage(systemName: "wallet.pass.fill")
         walletButton.configuration?.imagePadding = 8
@@ -374,7 +377,8 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
                     waitlistWasCalled = false
                     waitlistPoll?.invalidate(); waitlistPoll = nil
                     waitLabel.text = ClipWaitlistCopy.prompt
-                    waitLabel.textColor = .white
+                    waitLabel.isHidden = false
+                    waitCard.isHidden = true
                     partyControl.isHidden = false
                     joinLineButton.isHidden = false
                 }
@@ -387,8 +391,9 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
     private func showWaitlistEntry(_ entry: ClipWaitlistEntry) {
         waitlistEntryShown = true
         let called = ClipWaitlistCopy.isCalled(entry)
-        waitLabel.text = ClipWaitlistCopy.status(entry, canNotify: waitlistCanNotify)
-        waitLabel.textColor = called ? ClipTheme.gold : .white
+        waitCard.show(entry, canNotify: waitlistCanNotify)
+        waitCard.isHidden = false
+        waitLabel.isHidden = true
         partyControl.isHidden = true
         joinLineButton.isHidden = true
         // Just called, with the clip on screen: felt as well as read

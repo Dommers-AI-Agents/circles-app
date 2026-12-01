@@ -307,6 +307,28 @@ enum ClipWaitlistCopy {
 
     static func isCalled(_ entry: ClipWaitlistEntry) -> Bool { entry.status == "notified" }
 
+    // The card (ClipWaitlistCard): a badge, a heading in capitals, one big line, a note
+
+    /// "#3" on the badge; "•" when the store didn't give a number
+    static func badge(_ entry: ClipWaitlistEntry) -> String { entry.position.map { "#\($0)" } ?? "•" }
+
+    static func cardHeading(_ entry: ClipWaitlistEntry) -> String {
+        isCalled(entry) ? "YOUR TABLE IS READY" : "YOU'RE IN LINE"
+    }
+
+    static func cardHeadline(_ entry: ClipWaitlistEntry) -> String {
+        if isCalled(entry) { return "Head to the host stand now" }
+        if let minutes = entry.estimateMinutes { return "About \(minutes) min" }
+        return entry.position.map { "You're #\($0)" } ?? "Hang tight"
+    }
+
+    static func cardNote(_ entry: ClipWaitlistEntry, canNotify: Bool) -> String {
+        if isCalled(entry) { return "They'll hold it for 15 minutes." }
+        return canNotify
+            ? "We'll notify this phone when your table is ready."
+            : "Notifications are off for this App Clip, so keep this screen open. It changes when your table is ready."
+    }
+
     /// `canNotify` false: iOS won't let this clip notify, so the screen is
     /// how they find out (it keeps checking while it is open)
     static func status(_ entry: ClipWaitlistEntry, canNotify: Bool = true) -> String {
