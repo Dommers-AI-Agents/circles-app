@@ -131,6 +131,12 @@ final class ClipAPIClient {
         return response.data
     }
 
+    /// Their open spot in the store's line, or nil when they aren't in it
+    func myWaitlistEntry(venueId: String, bearer: String) async throws -> ClipWaitlistEntry? {
+        let response: ClipWaitlistMineResponse = try await request(path: "waitlist/\(venueId)/mine", method: "GET", bearerToken: bearer)
+        return response.data.entry
+    }
+
     func registerDevice(token deviceToken: String, code: String?, bearer: String) async throws {
         var body: [String: Any] = ["token": deviceToken]
         if let code { body["code"] = code }

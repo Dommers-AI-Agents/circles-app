@@ -291,6 +291,30 @@ struct ClipWaitlistResponse: Decodable {
     let data: ClipWaitlistEntry
 }
 
+/// GET waitlist/<venue>/mine: the clip's open spot at the store, if any
+struct ClipWaitlistMineResponse: Decodable {
+    struct Payload: Decodable { let entry: ClipWaitlistEntry? }
+    let success: Bool
+    let data: Payload
+}
+
+/// What the clip says about a spot in line (the app's WaitlistCopy, trimmed).
+/// Once the host has called them it repeats where to go, so tapping "Your
+/// table is ready" never lands on a Join button (Wes, 2026-12-01). Pure.
+enum ClipWaitlistCopy {
+    static let prompt = "Waiting for a table? Party of"
+    static let ready = "Your table is ready. Head to the host stand now. They'll hold it for 15 minutes."
+
+    static func isCalled(_ entry: ClipWaitlistEntry) -> Bool { entry.status == "notified" }
+
+    static func status(_ entry: ClipWaitlistEntry) -> String {
+        if isCalled(entry) { return ready }
+        let place = entry.position.map { "You're #\($0) in line" } ?? "You're in line"
+        let wait = entry.estimateMinutes.map { " · about \($0) min" } ?? ""
+        return "\(place)\(wait). We'll notify this phone when your table is ready."
+    }
+}
+
 struct ScanAward: Decodable {
     let type: String
     let points: Int

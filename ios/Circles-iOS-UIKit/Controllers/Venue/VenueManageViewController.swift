@@ -51,6 +51,7 @@ class VenueManageViewController: BaseViewController {
     /// Bring a friend: the referral points (2026-11-09)
     private var referrals: StoreReferralSettings
     private var waitlistWaiting = 0
+    private var waitlistObserver: NSObjectProtocol?
     private var pendingReceipts: Int
     private var ordersObserver: NSObjectProtocol?
     private let stats: AdminVenueStats?
@@ -205,6 +206,7 @@ class VenueManageViewController: BaseViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         refreshNewOrders()
+        refreshWaitlistCount()
         runStoreManageGuideIfSent()
         if let action = pendingQuickAction {
             pendingQuickAction = nil
@@ -252,10 +254,32 @@ class VenueManageViewController: BaseViewController {
         ordersObserver = NotificationCenter.default.addObserver(
             forName: VenueOrdersViewController.ordersChanged, object: nil, queue: .main
         ) { [weak self] _ in self?.refreshNewOrders() }
+        // A party joined while this screen is up (the push posts this)
+        waitlistObserver = NotificationCenter.default.addObserver(
+            forName: .waitlistChanged, object: nil, queue: .main
+        ) { [weak self] _ in self?.refreshWaitlistCount() }
     }
 
     deinit {
         if let ordersObserver { NotificationCenter.default.removeObserver(ordersObserver) }
+        if let waitlistObserver { NotificationCenter.default.removeObserver(waitlistObserver) }
+    }
+
+    /// How many parties are in line, while the waitlist is on. The row used
+    /// to learn this only from the Waitlist screen itself, so it said "no
+    /// one waiting" until you opened that screen and came back (Wes,
+    /// 2026-12-01).
+    private func refreshWaitlistCount() {
+        guard waitlist.enabled || waitlistWaiting > 0 else { return }
+        WaitlistService.shared.storeLine(venueId: venueId) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, case .success(let data) = result else { return }
+                guard data.settings != self.waitlist || data.line.count != self.waitlistWaiting else { return }
+                self.waitlist = data.settings
+                self.waitlistWaiting = data.line.count
+                self.reload()
+            }
+        }
     }
 
     /// How many orders are waiting, while the store takes orders

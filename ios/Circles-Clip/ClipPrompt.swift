@@ -4,6 +4,8 @@ import StoreKit
 extension Notification.Name {
     /// A prompt closed: the screen under it may bring its App Store banner back
     static let clipPromptClosed = Notification.Name("clipPromptClosed")
+    /// A notification reached the clip, or one was tapped: what it is about may have changed
+    static let clipNotificationArrived = Notification.Name("clipNotificationArrived")
 }
 
 /// The App Clip's questions and notices, in its own look (Wes, 2026-11-28:

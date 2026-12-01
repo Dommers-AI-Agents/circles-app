@@ -50,6 +50,8 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
     private let partyControl = UISegmentedControl(items: (1...6).map { "\($0)" })
     private lazy var joinLineButton = ClipTheme.primaryButton("Join the line")
     private var waitlistVenueId: String?
+    private var waitlistObservers: [NSObjectProtocol] = []
+    private var waitlistEntryShown = false
     /// The rewards panel's last state, so a redeem or an open ticket redraws it
     private var panelState: (balance: Int, earnRate: Int?, nextLine: String?)?
     /// A ticket still open at this store (closing the clip doesn't lose it)
@@ -172,7 +174,7 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         waitStack.axis = .vertical
         waitStack.spacing = 8
         waitStack.isHidden = true
-        waitLabel.text = "Waiting for a table? Party of"
+        waitLabel.text = ClipWaitlistCopy.prompt
         ClipTheme.lift(waitLabel)
         partyControl.selectedSegmentIndex = 1
         partyControl.selectedSegmentTintColor = ClipTheme.gold
@@ -341,6 +343,46 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         guard preview.waitlist?.enabled == true, let venueId = result.venue?.venueId else { return }
         waitlistVenueId = venueId
         waitStack.isHidden = false
+        if waitlistObservers.isEmpty {
+            // Back from the notification, or one arrived with the clip open
+            for name in [UIApplication.didBecomeActiveNotification, Notification.Name.clipNotificationArrived] {
+                waitlistObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    self?.refreshWaitlist()
+                })
+            }
+        }
+        refreshWaitlist()
+    }
+
+    /// Their spot as the store has it now: in line, or called. Someone
+    /// already in line never sees "Join the line" again (Wes, 2026-12-01:
+    /// tapping "Your table is ready" came back to the Join button).
+    private func refreshWaitlist() {
+        guard let venueId = waitlistVenueId else { return }
+        Task { @MainActor in
+            // A failed check changes nothing: what is on screen stays
+            guard let found = try? await ClipAPIClient.shared.myWaitlistEntry(venueId: venueId, bearer: session.token) as ClipWaitlistEntry?? else { return }
+            guard let entry = found else {
+                // Not in line (seated, left, or never joined): the offer, unless a join is under way
+                if joinLineButton.isEnabled, waitlistEntryShown {
+                    waitlistEntryShown = false
+                    waitLabel.text = ClipWaitlistCopy.prompt
+                    waitLabel.textColor = .white
+                    partyControl.isHidden = false
+                    joinLineButton.isHidden = false
+                }
+                return
+            }
+            showWaitlistEntry(entry)
+        }
+    }
+
+    private func showWaitlistEntry(_ entry: ClipWaitlistEntry) {
+        waitlistEntryShown = true
+        waitLabel.text = ClipWaitlistCopy.status(entry)
+        waitLabel.textColor = ClipWaitlistCopy.isCalled(entry) ? ClipTheme.gold : .white
+        partyControl.isHidden = true
+        joinLineButton.isHidden = true
     }
 
     @objc private func joinLineTapped() {
@@ -350,11 +392,8 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         Task { @MainActor in
             do {
                 let entry = try await ClipAPIClient.shared.joinWaitlist(venueId: venueId, partySize: party, bearer: session.token)
-                let place = entry.position.map { "You're #\($0) in line" } ?? "You're in line"
-                let wait = entry.estimateMinutes.map { " · about \($0) min" } ?? ""
-                waitLabel.text = "\(place)\(wait). We'll notify this phone when your table is ready."
-                partyControl.isHidden = true
-                joinLineButton.isHidden = true
+                joinLineButton.isEnabled = true
+                showWaitlistEntry(entry)
             } catch {
                 joinLineButton.isEnabled = true
                 waitLabel.text = "Couldn't join the line just now — ask at the host stand."
