@@ -123,6 +123,13 @@ describe('the Rider Builds wall', () => {
     expect((await g.wall('other', WIDGET)).builds[0].rides).toEqual([{ placeName: 'Back of my house', date: '2026-11-22' }]);
   });
 
+  test('sharing counts as having the store’s widget', async () => {
+    await member('rider', { removedAt: '2026-11-30' });
+    await sharedRaptor();
+    expect(row('storeWidgetMembers', 'v1_rider').removedAt).toBeNull();
+    expect((await g.wall('other', WIDGET)).builds).toHaveLength(1);
+  });
+
   test('a store without the builds section has no wall and takes no shares', async () => {
     const v = await raptor();
     await mockDb.collection('stickerVenues').doc('v1').update({ storeWidget: { ...row('stickerVenues', 'v1').storeWidget, sections: { garage: true } } });

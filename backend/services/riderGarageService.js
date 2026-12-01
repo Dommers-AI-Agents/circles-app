@@ -314,6 +314,8 @@ async function share(uid, vehicleId, { widgetId, shared, showRides } = {}) {
   if (typeof shared !== 'boolean') throw bad('shared must be true or false');
   if (showRides !== undefined && typeof showRides !== 'boolean') throw bad('showRides must be true or false');
   if (shared && !buildsOn(venue)) throw bad('This store doesn’t have a builds wall', 'BUILDS_OFF');
+  // Sharing happens inside the store's widget: the rider has it (idempotent)
+  if (shared) await storeWidgets.addMember(uid, widgetId);
   const FieldValue = fieldValue();
   const update = {
     sharedVenueIds: shared ? FieldValue.arrayUnion(venue.venueId) : FieldValue.arrayRemove(venue.venueId),
