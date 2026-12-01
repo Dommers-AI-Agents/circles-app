@@ -3,7 +3,8 @@ import UIKit
 /// Manage Store → Your store widget (Wes, 2026-11-30): "instead of stores
 /// having their own app, a store creates their own widget inside of
 /// circles." The owner turns it on, picks what it shows (points, specials,
-/// where to find them, shop links, redeem a code, alerts), its color and
+/// where to find them, shop links, redeem a code, alerts, and since
+/// 2026-12-01 a rider garage and a Rider Builds wall), its color and
 /// icon, and shares the install link or QR that walks customers through
 /// install → add → pin → press and hold. Each change saves at once.
 final class StoreWidgetEditViewController: BaseViewController {
@@ -17,7 +18,7 @@ final class StoreWidgetEditViewController: BaseViewController {
             switch self {
             case .widget: return "Your widget"
             case .shows: return "What it shows"
-            case .findUs: return "Find us at"
+            case .findUs: return "Circles it uses"
             case .shop: return "Shop links"
             case .share: return "Get it to your customers"
             }
@@ -25,7 +26,7 @@ final class StoreWidgetEditViewController: BaseViewController {
     }
 
     private enum WidgetRow: Int, CaseIterable { case enabled, tagline, color, icon, address }
-    private enum ShowRow: Int, CaseIterable { case points, specials, events, shop, redeem, alerts
+    private enum ShowRow: Int, CaseIterable { case points, specials, events, shop, redeem, alerts, garage, builds
         var title: String {
             switch self {
             case .points: return "Points & next reward"
@@ -34,6 +35,8 @@ final class StoreWidgetEditViewController: BaseViewController {
             case .shop: return "Shop links"
             case .redeem: return "Redeem a code"
             case .alerts: return "Follow & store alerts"
+            case .garage: return "Rider garage (builds & rides)"
+            case .builds: return "Rider Builds wall"
             }
         }
     }
@@ -208,19 +211,37 @@ final class StoreWidgetEditViewController: BaseViewController {
         }
     }
 
-    private func pickEventsCircle() {
+    private enum CircleRow: Int, CaseIterable {
+        case events, rides
+        var key: String { self == .events ? "eventsCircleId" : "ridesCircleId" }
+        var title: String { self == .events ? "Find us at" : "Places to ride" }
+        var emptyMessage: String {
+            self == .events
+                ? "Make a public circle of the shows, events or places you'll be at, then pick it here."
+                : "Make a public circle of the trails and riding areas you recommend, then pick it here."
+        }
+        var message: String {
+            self == .events
+                ? "The public places in this circle show as \u{201C}Find us at\u{201D} on your widget."
+                : "Riders pick from these places when they log a ride in their garage."
+        }
+    }
+
+    private func chosenCircle(_ row: CircleRow) -> String? {
+        row == .events ? config?.eventsCircleId : config?.ridesCircleId
+    }
+
+    private func pickCircle(_ row: CircleRow) {
         let circles = settings?.circles ?? []
         var actions: [(title: String, style: UIAlertAction.Style, handler: () -> Void)] = circles.map { circle in
-            (title: circle.name, style: .default, handler: { [weak self] in self?.save(["eventsCircleId": circle.id]) })
+            (title: circle.name, style: .default, handler: { [weak self] in self?.save([row.key: circle.id]) })
         }
-        if config?.eventsCircleId != nil {
-            actions.append((title: "None", style: .destructive, handler: { [weak self] in self?.save(["eventsCircleId": NSNull()]) }))
+        if chosenCircle(row) != nil {
+            actions.append((title: "None", style: .destructive, handler: { [weak self] in self?.save([row.key: NSNull()]) }))
         }
         AlertPresenter.showActionSheet(
-            title: "Find us at",
-            message: circles.isEmpty
-                ? "Make a public circle of the shows, events or places you'll be at, then pick it here."
-                : "The public places in this circle show as \u{201C}Find us at\u{201D} on your widget.",
+            title: row.title,
+            message: circles.isEmpty ? row.emptyMessage : row.message,
             actions: actions,
             from: self
         )
@@ -312,7 +333,8 @@ extension StoreWidgetEditViewController: UITableViewDataSource, UITableViewDeleg
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .widget: return isOn ? nil : "Off: no one can add it. Customers who already did keep it."
-        case .findUs: return "Pick a public circle of the shows, events and places you'll be at."
+        case .findUs: return "Find us at: the shows, events and places you'll be at. Places to ride: the trails riders can pick when they log a ride."
+        case .shows: return "Rider garage lets customers keep a build log and ride log for their vehicles. Rider Builds shows the builds they share, and you can hide any from the build's menu."
         case .share: return "The link and QR walk customers through it: get FavCircles, add your widget, pin it to the icon, press and hold."
         default: return nil
         }
@@ -322,7 +344,7 @@ extension StoreWidgetEditViewController: UITableViewDataSource, UITableViewDeleg
         switch Section(rawValue: section) {
         case .widget: return WidgetRow.allCases.count
         case .shows: return ShowRow.allCases.count
-        case .findUs: return 1
+        case .findUs: return CircleRow.allCases.count
         case .shop: return shopLinks.count + 1
         case .share: return isOn ? ShareRow.allCases.count : 1
         case nil: return 0
@@ -371,6 +393,8 @@ extension StoreWidgetEditViewController: UITableViewDataSource, UITableViewDeleg
                 case .shop: next.shop = on
                 case .redeem: next.redeem = on
                 case .alerts: next.alerts = on
+                case .garage: next.garage = on
+                case .builds: next.builds = on
                 }
                 self.save(["sections": next.asBody])
             }
@@ -378,8 +402,9 @@ extension StoreWidgetEditViewController: UITableViewDataSource, UITableViewDeleg
         case .findUs:
             let cell = valueCell(indexPath)
             var content = UIListContentConfiguration.valueCell()
-            content.text = "Circle"
-            let chosen = settings?.circles?.first { $0.id == config?.eventsCircleId }
+            let circleRow = CircleRow(rawValue: indexPath.row) ?? .events
+            content.text = circleRow.title
+            let chosen = settings?.circles?.first { $0.id == chosenCircle(circleRow) }
             content.secondaryText = chosen?.name ?? "None"
             cell.contentConfiguration = content
             return cell
@@ -447,6 +472,8 @@ extension StoreWidgetEditViewController: UITableViewDataSource, UITableViewDeleg
         case .shop: return sections.shop
         case .redeem: return sections.redeem
         case .alerts: return sections.alerts
+        case .garage: return sections.garage
+        case .builds: return sections.builds
         }
     }
 
@@ -462,7 +489,7 @@ extension StoreWidgetEditViewController: UITableViewDataSource, UITableViewDeleg
             default: break
             }
         case .findUs:
-            pickEventsCircle()
+            pickCircle(CircleRow(rawValue: indexPath.row) ?? .events)
         case .shop:
             if indexPath.row >= shopLinks.count { addShopLink() }
         case .share:

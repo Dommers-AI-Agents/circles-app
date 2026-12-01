@@ -10,6 +10,9 @@ struct StoreWidgetOwnerSettings: Decodable {
         var shop = true
         var redeem = true
         var alerts = true
+        /// The rider garage and Rider Builds wall (2026-12-01): off unless turned on
+        var garage = false
+        var builds = false
 
         init() {}
 
@@ -21,10 +24,13 @@ struct StoreWidgetOwnerSettings: Decodable {
             shop = try c.decodeIfPresent(Bool.self, forKey: .shop) ?? true
             redeem = try c.decodeIfPresent(Bool.self, forKey: .redeem) ?? true
             alerts = try c.decodeIfPresent(Bool.self, forKey: .alerts) ?? true
+            garage = try c.decodeIfPresent(Bool.self, forKey: .garage) ?? false
+            builds = try c.decodeIfPresent(Bool.self, forKey: .builds) ?? false
         }
 
         var asBody: [String: Any] {
-            ["points": points, "specials": specials, "events": events, "shop": shop, "redeem": redeem, "alerts": alerts]
+            ["points": points, "specials": specials, "events": events, "shop": shop, "redeem": redeem, "alerts": alerts,
+             "garage": garage, "builds": builds]
         }
     }
 
@@ -41,6 +47,7 @@ struct StoreWidgetOwnerSettings: Decodable {
         var symbolName: String?
         var sections: Sections?
         var eventsCircleId: String?
+        var ridesCircleId: String?
         var shopLinks: [ShopLink]?
         var createdAt: String?
     }
