@@ -483,7 +483,7 @@ extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDele
         case .performance: return "Performance"
         case .team: return "Owner & team"
         case .codes: return "QR codes"
-        case .manage: return "Manage"
+        case .manage: return "Owner's Store Tools"
         }
     }
 
@@ -674,7 +674,7 @@ extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDele
 
         case .manageTools:
             config.image = UIImage(systemName: "slider.horizontal.3")
-            config.text = "Offers, earn rate & storefront"
+            config.text = "Manage Store (owner view)"
             var parts: [String] = []
             if let rate = earnRate { parts.append("\(VenueAdminCopy.count(rate, "point")) per purchase") }
             let offers = (detail?.venue.offers ?? listVenue.offers ?? []).filter { $0.active != false }.count
@@ -682,7 +682,9 @@ extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDele
             if let storefront = detail?.storefront {
                 parts.append(VenueAdminCopy.count(storefront.actions + storefront.offerings + storefront.gallery, "storefront item"))
             }
-            config.secondaryText = parts.joined(separator: " · ")
+            // Everything the owner's Manage Store screen holds, then today's numbers
+            config.secondaryText = "Place page, menu & ordering, rewards, customers, announcements, team\n"
+                + parts.joined(separator: " · ")
 
         case .singleUseCodes:
             config.image = UIImage(systemName: "ticket")
