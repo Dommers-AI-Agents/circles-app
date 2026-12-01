@@ -77,4 +77,36 @@ async function sendDue({ now = Date.now(), db = getFirestore(), deps = {} } = {}
   return { sent, installed, expired };
 }
 
-module.exports = { registerDevice, reminderFor, isDue, sendDue, CLIP_TOPIC, SEND_AFTER_MS, WINDOW_MS };
+// Pushes someone asked for while using the clip, which must reach the clip
+// when it is all they have (Wes, 2026-12-01: he joined Sal's waitlist from
+// the App Clip, the host tapped Notify, and nothing arrived). The ordinary
+// sender only knows the full app's tokens; a clip-only person has none.
+// Only what they are waiting on: never a nudge or a promotion.
+const CLIP_PUSH_TYPES = new Set(['waitlist_ready', 'waitlist_update']);
+
+/**
+ * Sends one of CLIP_PUSH_TYPES to the person's App Clip when they have no
+ * app to receive it and the clip's 8-hour window is still open. Leaves the
+ * clip's one reminder alone.
+ * @returns {Promise<'sent'|'not_clip_type'|'has_app'|'no_clip'|'expired'|'not_configured'|'gone'|'failed'>}
+ */
+async function sendToClipOnly(userId, { type, title, body } = {}, { now = Date.now(), db = getFirestore(), deps = {} } = {}) {
+  if (!userId || !CLIP_PUSH_TYPES.has(type)) return 'not_clip_type';
+  const apns = deps.apns || require('./apnsDirect');
+  const [user, device] = await Promise.all([
+    db.collection(COLLECTIONS.USERS).doc(String(userId)).get(),
+    db.collection(COLLECTION).doc(String(userId)).get()
+  ]);
+  if (user.exists && Array.isArray(user.data().deviceTokens) && user.data().deviceTokens.length > 0) return 'has_app';
+  if (!device.exists || !device.data().token) return 'no_clip';
+  const row = device.data();
+  if (now - row.createdAt >= WINDOW_MS) return 'expired';
+  if (!apns.configured()) return 'not_configured';
+  const result = await apns.sendAlert({
+    deviceToken: row.token, topic: CLIP_TOPIC, title, body,
+    environment: row.environment, expiresAt: row.createdAt + WINDOW_MS
+  });
+  return result === true ? 'sent' : (result === 'gone' ? 'gone' : 'failed');
+}
+
+module.exports = { registerDevice, reminderFor, isDue, sendDue, sendToClipOnly, CLIP_PUSH_TYPES, CLIP_TOPIC, SEND_AFTER_MS, WINDOW_MS };

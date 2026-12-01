@@ -99,5 +99,50 @@ describe('clip preview location', () => {
     expect(store).toMatchObject({ coverUrl: 'https://x/cover.jpg', location: { latitude: 35, longitude: -80 }, earnRate: 25 });
     expect(generic).toMatchObject({ generic: true, coverUrl: null, location: null });
   });
-});
 
+  describe('what they are waiting on reaches a clip-only person (Wes, 2026-12-01)', () => {
+    const ready = { type: 'waitlist_ready', title: 'Your table is ready at Sal\u2019s', body: 'Head to the host stand.' };
+    const setup = () => {
+      const db = new FakeFirestore({ namespaced: true });
+      const pushes = [];
+      const deps = { apns: { configured: () => true, sendAlert: async (p) => { pushes.push(p); return true; } } };
+      return { db, pushes, deps };
+    };
+
+    test('no app, clip used an hour ago: the clip gets "your table is ready"', async () => {
+      const { db, pushes, deps } = setup();
+      db.rows('users').set('u1', { deviceTokens: [] });
+      db.rows('clipDevices').set('u1', { token: TOKEN, code: 'WIN001', environment: 'production', createdAt: 0, sendAfter: 2 * HOUR, sent: false });
+      expect(await svc.sendToClipOnly('u1', ready, { db, deps, now: HOUR })).toBe('sent');
+      expect(pushes).toEqual([expect.objectContaining({ deviceToken: TOKEN, topic: svc.CLIP_TOPIC, title: ready.title, body: ready.body, expiresAt: 8 * HOUR })]);
+      // The clip's one reminder is still owed
+      expect(db.rows('clipDevices').get('u1').sent).toBe(false);
+    });
+
+    test('someone with the app is reached there, not twice', async () => {
+      const { db, pushes, deps } = setup();
+      db.rows('users').set('u1', { deviceTokens: [{ token: 'app', platform: 'ios' }] });
+      db.rows('clipDevices').set('u1', { token: TOKEN, createdAt: 0, sent: false });
+      expect(await svc.sendToClipOnly('u1', ready, { db, deps, now: HOUR })).toBe('has_app');
+      expect(pushes).toEqual([]);
+    });
+
+    test('never after the 8 hours, never without a clip, never a nudge', async () => {
+      const { db, pushes, deps } = setup();
+      db.rows('users').set('u1', {});
+      expect(await svc.sendToClipOnly('u1', ready, { db, deps, now: HOUR })).toBe('no_clip');
+      db.rows('clipDevices').set('u1', { token: TOKEN, createdAt: 0, sent: false });
+      expect(await svc.sendToClipOnly('u1', ready, { db, deps, now: 8 * HOUR })).toBe('expired');
+      expect(await svc.sendToClipOnly('u1', { ...ready, type: 'store_nudge' }, { db, deps, now: HOUR })).toBe('not_clip_type');
+      expect(pushes).toEqual([]);
+    });
+
+    test('a dead clip token is reported, not thrown', async () => {
+      const { db } = setup();
+      db.rows('users').set('u1', {});
+      db.rows('clipDevices').set('u1', { token: TOKEN, createdAt: 0, sent: false });
+      const deps = { apns: { configured: () => true, sendAlert: async () => 'gone' } };
+      expect(await svc.sendToClipOnly('u1', ready, { db, deps, now: HOUR })).toBe('gone');
+    });
+  });
+});
