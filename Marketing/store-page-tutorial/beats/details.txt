@@ -1,0 +1,1 @@
+Store details holds your name, category, description, phone, website and social links.

@@ -1,0 +1,1 @@
+Next, your store widget: your own mini app inside FavCircles. Switch it on, add a tagline, then pick your color and icon.

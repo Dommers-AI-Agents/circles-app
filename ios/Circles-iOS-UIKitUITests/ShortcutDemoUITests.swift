@@ -16,6 +16,7 @@ import XCTest
 ///   `tap:<label>` / `tapc:<label>`            tap an element (tapc = label contains)
 ///   `at:<x>,<y>`                              tap a point, 0–1 of the screen
 ///   `drag:<x1>,<y1>,<x2>,<y2>`                slow drag between two points
+///   `type:<text>` / `back`                    type into the focused field / the nav bar's back button
 ///   `swipe:up|down|left|right` / `dump`       swipe the app / list its elements
 ///   `wait:<seconds>` / `mark:<name>` / `end`
 /// Skipped unless SHORTCUT_DEMO=1. Run with `-parallel-testing-enabled NO`.
@@ -90,6 +91,8 @@ final class ShortcutDemoUITests: XCTestCase {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: p[0], dy: p[1]))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: p[2], dy: p[3]))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+        case "type": app.typeText(arg)
+        case "back": app.navigationBars.buttons.element(boundBy: 0).tap()
         case "swipe":
             switch arg {
             case "up": app.swipeUp()
