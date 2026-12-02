@@ -1,0 +1,1 @@
+First, connect it once. In your assistant's settings, open Connectors, add a custom connector, and paste this address. Then sign in to FavCircles and allow it.
