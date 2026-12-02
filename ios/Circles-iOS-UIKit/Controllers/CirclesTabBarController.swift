@@ -591,8 +591,9 @@ class CirclesTabBarController: UITabBarController, UITabBarControllerDelegate {
         var actions: [(title: String, style: UIAlertAction.Style, handler: () -> Void)] = [
             ("All widgets", .default, { [weak self] in self?.openHomeWidget(nil) })
         ]
+        let titles = Dictionary(WidgetIconPinner.descriptors.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         for pin in pins {
-            actions.append((pin.title, .default, { [weak self] in self?.openHomeWidget(pin.id) }))
+            actions.append((HomeButtonPins.title(of: pin, currentTitles: titles), .default, { [weak self] in self?.openHomeWidget(pin.id) }))
         }
         let presenter = presentedViewController ?? self
         AlertPresenter.showActionSheet(

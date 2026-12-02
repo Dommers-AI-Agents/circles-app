@@ -1,5 +1,6 @@
 import UIKit
 import SwiftUI
+import Combine
 import FavWidgets
 import FavWidgetsCore
 
@@ -13,6 +14,7 @@ final class HomeWidgetDetailViewController: BaseViewController {
     private let widget: any FavWidget
     private let context: WidgetContext
     private let model: WidgetsTabModel
+    private var descriptorSink: AnyCancellable?
 
     override var loadsDataOnViewDidLoad: Bool { false }
     override var reloadsDataOnAppear: Bool { false }
@@ -50,6 +52,12 @@ final class HomeWidgetDetailViewController: BaseViewController {
             infoButton
         ]
         refreshPinButton()
+        // A store renamed while its page is open: the title follows
+        descriptorSink = context.$descriptor
+            .map(\.title)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] title in self?.title = title }
         // A store page's own "Pin" step pins through the same path
         NotificationCenter.default.addObserver(self, selector: #selector(refreshPinButton),
                                                name: .widgetIconPinsChanged, object: nil)

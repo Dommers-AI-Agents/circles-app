@@ -19,6 +19,13 @@ enum HomeButtonPins {
         return Array((pins + [pin]).suffix(limit))
     }
 
+    /// The pin's name as the widget is called now (a store can rename
+    /// itself); the name saved when it was pinned is only the fallback.
+    static func title(of pin: HomeButtonPin, currentTitles: [String: String]) -> String {
+        let current = currentTitles[pin.id] ?? ""
+        return current.isEmpty ? pin.title : current
+    }
+
     /// Pins whose widget still exists (a widget can be retired from the package)
     static func valid(_ pins: [HomeButtonPin], knownIds: Set<String>) -> [HomeButtonPin] {
         pins.filter { knownIds.contains($0.id) }

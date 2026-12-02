@@ -119,4 +119,10 @@ struct StoreWidgetAppTests {
         let bad = try JSONDecoder().decode(PlaceVenueData.self, from: Data(#"{"venue":null,"storeWidget":{"oops":1}}"#.utf8))
         #expect(bad.storeWidget == nil)
     }
+
+    @Test func homeButtonPinShowsTheCurrentName() {
+        let pin = HomeButtonPin(id: "store-knightatv", title: "Sgroi Innovations - KnightATV")
+        #expect(HomeButtonPins.title(of: pin, currentTitles: ["store-knightatv": "KnightATV"]) == "KnightATV")
+        #expect(HomeButtonPins.title(of: pin, currentTitles: [:]) == "Sgroi Innovations - KnightATV")
+    }
 }
