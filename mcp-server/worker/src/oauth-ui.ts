@@ -190,6 +190,12 @@ function loginPage(tx: string, client: ClientInfo | null, env: Env, error?: stri
   // Google: the whole page goes to the Firebase sign-in page and comes back
   // to /authorize/social/return — no popup, so it works inside ChatGPT's and
   // other apps' sign-in sheets. The signed tx rides along.
+  // Back from Google restores this page from the back-forward cache with the
+  // button still disabled; re-enable it.
+  window.addEventListener('pageshow', function (e) {
+    var b = document.getElementById('googleBtn');
+    if (e.persisted && b) { b.disabled = false; b.style.opacity = ''; }
+  });
   function googleSignIn() {
     var btn = document.getElementById('googleBtn');
     if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }

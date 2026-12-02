@@ -44,6 +44,14 @@
   firebase.initializeApp({ apiKey: '__FIREBASE_API_KEY__', authDomain: AUTH_HOST, projectId: 'circles-app-83b67' });
   var auth = firebase.auth();
 
+  // Back from Google straight onto a cached copy of this page: hand the
+  // cancel back instead of sitting on "Opening Google sign-in…".
+  window.addEventListener('pageshow', function (e) {
+    var saved = sessionStorage.getItem(TX_KEY);
+    if (e.persisted && saved) { sessionStorage.removeItem(TX_KEY); back({ tx: saved, error: 'cancelled' }); }
+  });
+
+
   var q = new URLSearchParams(location.search);
   var startTx = q.get('start') === 'google' ? (q.get('tx') || '') : '';
   // Strip the query so the return trip from Google can't restart the flow.
