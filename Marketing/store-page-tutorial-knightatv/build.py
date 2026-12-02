@@ -46,25 +46,33 @@ STEPS = [
     ("details", "Store details", [
         ("tap", "details", 3.0, ROW(411), 2.0), ("play", "details", 6.6, 13.2)]),
     ("hours", "Opening hours", [
-        ("tap", "hours", 3.0, ROW(489), 2.0), ("play", "hours", 6.8, 11.2)]),
+        ("tap", "hours", 3.0, ROW(489), 1.3), ("play", "hours", 6.8, 9.4)]),
     ("photos", "Photos: the first is your cover", [
-        ("tap", "photos", 3.0, ROW(568), 2.0), ("play", "photos", 6.7, 11.4)]),
+        ("tap", "photos", 3.0, ROW(568), 1.5), ("play", "photos", 6.7, 10.4)]),
     ("view", "See what customers see", [
         ("tap", "view", 3.0, ROW(333, 72), 2.0), ("play", "view", 8.2, 13.6)]),
     ("widget1", "Your store widget", [
         ("tap", "widget", 3.0, ROW(742), 2.2), ("play", "widget", 6.7, 13.4)]),
-    ("widget2", "Pick your color", [
-        ("tap", "widget", 13.4, ROW(483, 54), 1.8), ("play", "widget", 14.0, 18.6)]),
-    ("widget2b", "Pick your icon", [
-        ("tap", "widget", 21.4, ROW(536, 54), 1.8), ("play", "widget", 22.1, 26.6)]),
     ("widget3", "Choose what it shows", [
-        ("play", "widget", 29.6, 35.8)]),
+        ("play", "widget", 29.6, 34.0, [(824, 880), (934, 956)])]),
+    ("ride1", "Circles it uses", [
+        ("play", "circles", 2.0, 3.0),
+        ("tap", "circles", 3.0, ("row", 220, 442, 408, 116), 3.4)]),
+    ("ride2", "Places to ride: pick your circle", [
+        ("tap", "circles", 3.0, ROW(469, 56), 2.0), ("play", "circles", 7.0, 11.6)]),
     ("cust1", "Customers: tap ⋯ then Add Widget", [
         ("tap", "cust", 4.0, ("ring", 396, 84), 2.4),
         ("play", "cust", 7.0, 11.4),
         ("tap", "cust", 11.4, ("row", 310, 211, 216, 50), 2.4)]),
     ("cust2", "What your customers get", [
-        ("play", "cust", 15.0, 27.0)]),
+        ("play", "cust2", 3.4, 10.4)]),
+    ("cust3", "Your places, when they log a ride", [
+        ("tap", "cust2", 12.4, ("row", 122.5, 496, 190, 42), 1.8),
+        ("play", "cust2", 13.2, 16.6),
+        ("tap", "cust2", 18.8, ("row", 220, 306, 424, 46), 1.8),
+        ("play", "cust2", 19.3, 22.6)]),
+    ("cust4", "Find us at: where you'll be", [
+        ("play", "cust2", 26.4, 32.6)]),
 ]
 
 
@@ -127,7 +135,7 @@ def blur_chain(src, bands, out):
     parts, cur = [], src
     for i, (y0, y1) in enumerate(bands):
         y, h = int(y0 * K), int((y1 - y0) * K)
-        parts.append(f"[{cur}]split[b{i}a][b{i}b];[b{i}b]crop={W}:{h}:0:{y},boxblur=26:3[b{i}c];"
+        parts.append(f"[{cur}]split[b{i}a][b{i}b];[b{i}b]crop={W}:{h}:0:{y},boxblur={min(26, h // 4 - 1)}:3[b{i}c];"
                      f"[b{i}a][b{i}c]overlay=0:{y}[b{i}o]")
         cur = f"b{i}o"
     parts.append(f"[{cur}]null[{out}]")

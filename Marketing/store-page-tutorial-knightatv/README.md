@@ -1,4 +1,4 @@
-# "Your store page and your store widget" — KnightATV edition (120 s, 1080x2346)
+# "Your store page and your store widget" — KnightATV edition (135 s, 1080x2346)
 
 Wes, 2026-12-02: "Make another one with KnightATV as the example. Go slower and
 be more clear on showing the initial navigation to the owner's storefront."
@@ -28,3 +28,12 @@ KnightATV is a live store, so the takes change nothing on it:
 
 The Buttons step (menu, reservations, ordering) is left out: KnightATV is a
 shop, not a restaurant (Wes, 2026-12-02).
+
+Third cut (Wes, 2026-12-02: "Spend less time on obvious things like setting
+store hours, picking a color, and icon. Show the where we ride menu item"):
+hours and photos are a few seconds each, colour and icon are one sentence, and
+two new takes carry the riding places: `circles` (the editor's Circles it uses
+rows, Places to ride opened and closed without picking) and `cust2` (a
+customer's widget: Log a ride with the store's places as chips, then Find us
+at). The older `widget` take predates the fix that names circles from another
+account, so its stray "None" rows are blurred.

@@ -1,1 +1,1 @@
-Tap Opening hours to set your hours for each day.
+Opening hours sets your hours.
