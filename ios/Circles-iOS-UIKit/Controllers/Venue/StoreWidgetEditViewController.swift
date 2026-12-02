@@ -36,7 +36,7 @@ final class StoreWidgetEditViewController: BaseViewController {
             case .redeem: return "Redeem a code"
             case .alerts: return "Follow & store alerts"
             case .garage: return "Rider garage (builds & rides)"
-            case .builds: return "Rider Builds wall"
+            case .builds: return "Rider builds"
             }
         }
     }
@@ -334,7 +334,7 @@ extension StoreWidgetEditViewController: UITableViewDataSource, UITableViewDeleg
         switch Section(rawValue: section) {
         case .widget: return isOn ? nil : "Off: no one can add it. Customers who already did keep it."
         case .findUs: return "Find us at: the shows, events and places you'll be at. Places to ride: the trails riders can pick when they log a ride."
-        case .shows: return "Rider garage lets customers keep a build log and ride log for their vehicles. Rider Builds shows the builds they share, and you can hide any from the build's menu."
+        case .shows: return "Rider garage lets customers keep a build log and ride log for their vehicles. Rider builds shows the builds they share; remove any from the build's menu."
         case .share: return "The link and QR walk customers through it: get FavCircles, add your widget, pin it to the icon, press and hold."
         default: return nil
         }
