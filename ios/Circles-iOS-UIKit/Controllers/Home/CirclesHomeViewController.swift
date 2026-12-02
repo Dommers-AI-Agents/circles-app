@@ -4130,6 +4130,9 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
     }
     
     @objc func notificationButtonTapped() {
+        // One tap clears the dot: the notifications are on screen now
+        Self.bellGate.opened()
+        notificationBadgeLabel?.isHidden = true
         let notificationsVC = NotificationsViewController()
         navigationController?.pushViewController(notificationsVC, animated: true)
     }
@@ -4187,8 +4190,9 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         }
     }
     
-    private static var bellFetchInFlight = false
-    private static var lastBellCount: (count: Int, at: Date)?
+    /// When the dot may show (see `BellDotGate`). Shared, so every rebuild of
+    /// the bar buttons agrees. Main thread only.
+    private static var bellGate = BellDotGate()
 
     func updateNotificationBadge() {
         // Always ensure badge is set up first
@@ -4198,29 +4202,26 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
 
         // One fetch for the bell: launch asked up to three times at once
         // (viewWillAppear plus each rebuild of the bar buttons). A fresh answer
-        // (under 5 s) is reused, and a fetch already on its way answers all.
-        if let last = Self.lastBellCount, Date().timeIntervalSince(last.at) < 5 {
-            notificationBadgeLabel?.isHidden = last.count <= 0
-            return
-        }
-        guard !Self.bellFetchInFlight else { return }
-        Self.bellFetchInFlight = true
-        NotificationService.shared.getUnreadNotificationCount { [weak self] result in
-            DispatchQueue.main.async {
-                Self.bellFetchInFlight = false
-                if case .success(let count) = result { Self.lastBellCount = (count, Date()) }
-            }
-            guard let self = self else {
-                return
-            }
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let count):
-                    // Red dot = presence only; any unread shows it, zero hides it.
-                    self.notificationBadgeLabel?.isHidden = count <= 0
-                case .failure(let error):
-                    Logger.debug("❌ [updateNotificationBadge] Failed to get unread count: \(error)")
-                    self.notificationBadgeLabel?.isHidden = true
+        // is reused, and a fetch already on its way answers all.
+        switch Self.bellGate.ask() {
+        case .hidden:
+            notificationBadgeLabel?.isHidden = true
+        case .known(let show):
+            notificationBadgeLabel?.isHidden = !show
+        case .waiting:
+            break
+        case .fetch(let token):
+            NotificationService.shared.getUnreadNotificationCount { [weak self] result in
+                DispatchQueue.main.async {
+                    var count: Int?
+                    if case .success(let value) = result { count = value }
+                    else if case .failure(let error) = result {
+                        Logger.debug("❌ [updateNotificationBadge] Failed to get unread count: \(error)")
+                    }
+                    // Red dot = presence only; any unread shows it, zero hides
+                    // it. An answer from before the screen was read is dropped.
+                    guard let show = Self.bellGate.answered(count: count, token: token) else { return }
+                    self?.notificationBadgeLabel?.isHidden = !show
                 }
             }
         }
@@ -4241,7 +4242,9 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
     }
 
     @objc func handleNotificationsMarkedRead() {
-        // Optimistically hide the dot, then reconcile with the server count
+        // Hide the dot, forget any count from before the read, then reconcile
+        // with what the server says now
+        Self.bellGate.markedRead()
         notificationBadgeLabel?.isHidden = true
         updateNotificationBadge()
     }
