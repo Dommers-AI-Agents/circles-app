@@ -9,11 +9,15 @@ MCP server exposing FavCircles circles and places, per `../MCP_HANDOFF.md`.
 
 Verified by test suites (all green): cross-user isolation (synthetic user cannot see/read/write another user's private circle), foreign-`aud` rejection, HTTPS-only, DCR + `redirect_uri` validation, PKCE metadata, bad-credential rejection, fake-token 401s with RFC 9728 `WWW-Authenticate` pointers.
 
-**Sign-in options on the OAuth page:** email/password (backend `/auth/login`), **Google** (Firebase Web SDK popup → Firebase ID token → backend `/auth/firebase`, same Firebase uid as the iOS app), and **Facebook** (Facebook JS SDK → FB access token → backend `/auth/firebase` Graph path, same `fb_<id>` account as iOS — deliberately *not* the Firebase Facebook provider, which would create a different account). Apple sign-in is not supported on the web page yet (needs an Apple Services ID).
+**Sign-in options on the OAuth page — no popups anywhere (2026-12-02):** email/password (backend `/auth/login`), **Google** (full-page redirect to `https://circles-app-83b67.firebaseapp.com/mcp-signin.html` → Firebase `signInWithRedirect` → Firebase ID token → back to `/authorize/social/return` (token in the URL fragment) → `POST /authorize/social/complete` → backend `/auth/firebase`, same Firebase uid as the iOS app), and **Facebook** (FB access token → backend `/auth/firebase` Graph path, same `fb_<id>` account as iOS — deliberately *not* the Firebase Facebook provider, which would create a different account; popup via the FB JS SDK unless `FACEBOOK_LOGIN_MODE=redirect`). Apple sign-in is hidden until `APPLE_SERVICES_ID` is set (and is still a popup).
+
+Why: ChatGPT's iOS sign-in sheet (ASWebAuthenticationSession) can't open a second window, so the old `signInWithPopup` failed with `auth/popup-blocked`. The Google page lives on the project's authDomain because (a) `https://circles-app-83b67.firebaseapp.com/__/auth/handler` is the only redirect URI registered on the project's Google web client, and (b) running `signInWithRedirect` on the same origin as that handler keeps Firebase's storage first-party (Safari partitions cross-site storage — Firebase "redirect best practices"). Source: `mcp-server/firebase-signin/` (`node build.cjs && firebase deploy --only hosting --project circles-app-83b67` from that folder; its own `firebase.json`, so the root rules/indexes config is untouched).
+
+The pending MCP OAuth request (client_id, redirect_uri, state, scope, PKCE, resource) travels as a signed, 30-minute **tx** (`worker/src/auth-tx.ts`; HS256 with a key derived from `FAVCIRCLES_JWT_SECRET`, own audience/type) instead of an editable form field, and the social return leg must present the `__Host-fc_authtx` cookie set when the consent page was shown — so a link that skips the "X is requesting access" page can't complete a sign-in. Each step logs one `{"evt":"mcp_auth",...}` line (no tokens, passwords or emails).
 
 External configuration the social buttons depend on:
-- **Google**: `mcp.favcircles.com` must be in the Firebase project's Auth **authorized domains** (Identity Toolkit `admin/v2 config.authorizedDomains`, or Firebase Console → Authentication → Settings).
-- **Facebook**: `mcp.favcircles.com` must be added to the Facebook app (id `971348948407685`) — App Domains + a Website platform entry (developers.facebook.com → App settings → Basic).
+- **Google**: `mcp.favcircles.com` in the Firebase project's Auth **authorized domains** (already there), and the Firebase Hosting page above deployed.
+- **Facebook**: `mcp.favcircles.com` added to the Facebook app (id `971348948407685`) — App Domains + a Website platform entry. For `FACEBOOK_LOGIN_MODE=redirect`, also add `https://mcp.favcircles.com/authorize/social/return` to Facebook Login → Settings → **Valid OAuth Redirect URIs**, then set the var in `wrangler.jsonc`.
 - `FIREBASE_WEB_API_KEY` wrangler secret (the public Firebase client key; secret only to keep it out of the repo).
 
 **Connect from Claude apps:** add a custom connector with URL `https://mcp.favcircles.com/mcp` — the client discovers the authorization server via RFC 9728 metadata, registers itself, and shows the FavCircles sign-in page. The stdio server remains for local development.
@@ -117,5 +121,4 @@ node scripts/social-oauth-e2e.cjs                   # FULL OAuth flow with a rea
 
 ## Future work
 
-- App-side connect flow so social-sign-in users (Google/Facebook/Apple) can authorize MCP clients.
 - Token/grant management UI (revocation currently means rotating the JWT secret or deleting grants in KV).

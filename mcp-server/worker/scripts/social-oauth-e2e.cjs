@@ -6,11 +6,14 @@
  *
  *   admin SDK custom token -> real Firebase ID token (identitytoolkit REST)
  *   -> DCR /register -> GET /authorize (login page has social buttons)
- *   -> POST /authorize with idToken (the social path; no email/password)
+ *   -> GET /authorize/social/return (fragment hand-off page)
+ *   -> POST /authorize/social/complete with the token + signed tx + the
+ *      browser-binding cookie (the popup-free Google path; no email/password)
  *   -> 302 redirect with code -> POST /token (PKCE) -> access token
  *   -> POST /mcp tools/call list_circles with the OAuth token
  *
- * Also negative-checks that a garbage idToken is rejected.
+ * Negative checks: no/wrong cookie, tampered tx, expired tx, cancelled,
+ * garbage token, unknown provider. The inline idToken POST (Facebook popup) still works.
  * No secrets are printed. Uses backend/.env + the Firebase service account.
  */
 
@@ -85,25 +88,74 @@ async function main() {
   check('login page 200', page.status === 200, `${page.status}`);
   check('Google button present', html.includes('Continue with Google'));
   check('Facebook button present', html.includes('Continue with Facebook'));
-  const oauthReq = (html.match(/name="oauthReq" value="([^"]+)"/) || [])[1];
-  check('oauth state present', !!oauthReq);
+  const tx = (html.match(/name="tx" id="tx" value="([^"]+)"/) || [])[1];
+  check('signed tx present', !!tx);
+  check('Google is a full-page redirect (no popup)', !html.includes('signInWithPopup') && html.includes('mcp-signin.html') && html.includes('?start=google&tx='));
+  const setCookie = page.headers.get('set-cookie') || '';
+  const nonce = (setCookie.match(/__Host-fc_authtx=([A-Za-z0-9_-]+)/) || [])[1];
+  check('browser-binding cookie set (Secure, HttpOnly, SameSite=Lax)',
+    !!nonce && /Secure/i.test(setCookie) && /HttpOnly/i.test(setCookie) && /SameSite=Lax/i.test(setCookie), setCookie.slice(0, 80));
+  const cookie = `__Host-fc_authtx=${nonce}`;
 
-  console.log('3. POST /authorize with a GARBAGE idToken -> rejected');
-  const bad = await fetch(`${BASE}/authorize`, {
+  console.log('3. GET /authorize/social/return — fragment hand-off page');
+  const ret = await fetch(`${BASE}/authorize/social/return`);
+  const retHtml = await ret.text();
+  const csp = ret.headers.get('content-security-policy') || '';
+  check('return page 200, no-store, CSP without form-action (it would block the redirect to the client)', ret.status === 200
+    && (ret.headers.get('cache-control') || '').includes('no-store')
+    && csp.includes("default-src 'none'") && !csp.includes('form-action'));
+  check('return page posts to /authorize/social/complete', retHtml.includes('action="/authorize/social/complete"'));
+
+  const complete = (fields, cookieHeader) => fetch(`${BASE}/authorize/social/complete`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ oauthReq, idToken: 'not-a-real-token' }),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookieHeader ? { Cookie: cookieHeader } : {}) },
+    body: new URLSearchParams(fields),
     redirect: 'manual',
   });
-  check('no redirect for bad token', bad.status !== 302, `status ${bad.status}`);
 
-  console.log('4. POST /authorize with the REAL Firebase ID token (social path)');
-  const auth = await fetch(`${BASE}/authorize`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ oauthReq, idToken }),
-    redirect: 'manual',
+  console.log('4. negative cases on the return leg');
+  let r = await complete({ provider: 'google', token: idToken, tx }, null);
+  let t = await r.text();
+  check('no cookie (different browser) -> no code, asks to retry', r.status !== 302 && t.includes('same browser'), `status ${r.status}`);
+  r = await complete({ provider: 'google', token: idToken, tx }, '__Host-fc_authtx=' + 'A'.repeat(43));
+  check('wrong cookie -> no code', r.status !== 302, `status ${r.status}`);
+  const [h, pl, sig] = tx.split('.');
+  const forged = JSON.parse(Buffer.from(pl, 'base64url').toString());
+  forged.req.redirectUri = 'https://evil.example.com/steal';
+  r = await complete({ provider: 'google', token: idToken, tx: `${h}.${Buffer.from(JSON.stringify(forged)).toString('base64url')}.${sig}` }, cookie);
+  check('tampered tx -> 400, no code', r.status === 400, `status ${r.status}`);
+  // An expired tx, signed with the real derived key (backend JWT_SECRET = Worker FAVCIRCLES_JWT_SECRET)
+  const key = crypto.createHmac('sha256', process.env.JWT_SECRET).update('favcircles-mcp/authorize-tx/v1').digest();
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const past = Math.floor(Date.now() / 1000) - 3600;
+  const expHead = enc({ alg: 'HS256', typ: 'fc-authtx+jwt' });
+  const expBody = enc({ ...forged, req: JSON.parse(Buffer.from(pl, 'base64url').toString()).req, n: nonce, iat: past - 1800, exp: past });
+  const expired = `${expHead}.${expBody}.${crypto.createHmac('sha256', key).update(`${expHead}.${expBody}`).digest('base64url')}`;
+  r = await complete({ provider: 'google', token: idToken, tx: expired }, cookie);
+  t = await r.text();
+  check('expired tx -> 400 "expired" restart page', r.status === 400 && t.includes('expired'), `status ${r.status}`);
+  r = await complete({ provider: 'google', error: 'auth/user-cancelled', tx }, cookie);
+  t = await r.text();
+  check('cancelled -> login page with a cancelled message + retry', r.status === 401 && t.includes('was cancelled') && t.includes('Continue with Google'), `status ${r.status}`);
+  r = await complete({ provider: 'google', token: 'not-a-real-token', tx }, cookie);
+  check('garbage token -> no code', r.status !== 302, `status ${r.status}`);
+  r = await complete({ provider: 'twitter', token: idToken, tx }, cookie);
+  check('unknown provider -> rejected', r.status === 400, `status ${r.status}`);
+  r = await fetch(`${BASE}/authorize`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ tx, idToken: 'not-a-real-token' }), redirect: 'manual',
   });
+  check('inline POST with garbage idToken -> no code', r.status !== 302, `status ${r.status}`);
+
+  console.log('4b. inline social POST (Facebook popup path) still works');
+  r = await fetch(`${BASE}/authorize`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ tx, idToken }), redirect: 'manual',
+  });
+  check('inline idToken POST -> 302', r.status === 302 && (r.headers.get('location') || '').startsWith(redirectUri), `status ${r.status}`);
+
+  console.log('4c. redirect return leg with the REAL Firebase ID token + matching cookie');
+  const auth = await complete({ provider: 'google', token: idToken, tx }, cookie);
   const location = auth.headers.get('location') || '';
   check('302 redirect issued', auth.status === 302, `status ${auth.status}: ${(await auth.text()).slice(0, 150)}`);
   const redirect = location ? new URL(location) : null;
