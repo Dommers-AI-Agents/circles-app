@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your store page and store widget, step by step — FavCircles</title>
+  <meta name="description" content="Set up your FavCircles store page and store widget one step at a time. Each step waits for you: do it on your phone, then tap Next.">
+  <link rel="icon" href="favCircles.ico">
+  <meta property="og:title" content="Your store page and store widget, step by step">
+  <meta property="og:description" content="One step at a time, at your own pace. Each step waits until you tap Next.">
+  <meta property="og:url" content="https://favcircles.com/store-guide.html">
+  <meta property="og:image" content="https://favcircles.com/videos/store-guide/01.jpg">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background: radial-gradient(1400px 900px at 30% 20%, #123B63, #0E2A47) fixed;
+      color: #fff; min-height: 100vh; padding: 24px 16px 40px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { font-size: clamp(24px, 4vw, 36px); font-weight: 800; line-height: 1.15; }
+    h1 .hl { color: #4FD1C5; }
+    p.sub { color: #C6D5E6; font-size: clamp(17px, 2.2vw, 20px); margin-top: 8px; line-height: 1.4; }
+    .stage { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; margin-top: 24px; align-items: start; }
+    video { width: 100%; display: block; border-radius: 26px; background: #071a2e; box-shadow: 0 24px 60px rgba(0,0,0,.5); aspect-ratio: 540 / 1174; }
+    .count { font-size: 18px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: #4FD1C5; }
+    .bar { height: 10px; border-radius: 99px; background: rgba(255,255,255,.16); margin-top: 10px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: #4FD1C5; border-radius: 99px; transition: width .3s; }
+    h2 { font-size: clamp(26px, 3.6vw, 36px); font-weight: 800; margin-top: 18px; line-height: 1.2; }
+    p.say { font-size: clamp(20px, 2.6vw, 24px); line-height: 1.45; margin-top: 12px; color: #EAF2FA; }
+    p.wait { font-size: 18px; line-height: 1.4; margin-top: 16px; color: #C6D5E6; }
+    .btns { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+    button {
+      font-family: inherit; font-size: 21px; font-weight: 800; border: none; cursor: pointer;
+      padding: 18px 26px; border-radius: 16px; min-height: 62px;
+    }
+    #next { background: #4FD1C5; color: #0E2A47; flex: 1 1 220px; }
+    #again, #back { background: rgba(255,255,255,.14); color: #fff; }
+    button:disabled { opacity: .35; cursor: default; }
+    button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    .list { margin-top: 34px; border-top: 1px solid rgba(255,255,255,.18); padding-top: 18px; }
+    .list h3 { font-size: 18px; color: #C6D5E6; font-weight: 700; margin-bottom: 8px; }
+    .list ol { list-style: none; columns: 2; column-gap: 24px; }
+    .list li { break-inside: avoid; }
+    .list button { background: none; color: #fff; font-size: 18px; font-weight: 600; padding: 10px 8px; min-height: 0; text-align: left; width: 100%; border-radius: 10px; }
+    .list button[aria-current="step"] { background: rgba(79,209,197,.2); color: #4FD1C5; }
+    .foot { margin-top: 28px; font-size: 16px; color: #8FB8DD; line-height: 1.5; }
+    .foot a { color: #4FD1C5; font-weight: 600; }
+    @media (max-width: 720px) {
+      .stage { grid-template-columns: 1fr; gap: 18px; }
+      video { max-width: 300px; margin: 0 auto; }
+      .list ol { columns: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Your store page and store widget, <span class="hl">step by step</span></h1>
+    <p class="sub">One step at a time. Watch a step, do it on your phone, then tap <b>Next step</b>. Nothing moves on until you do.</p>
+
+    <div class="stage">
+      <video id="v" playsinline controls preload="auto"></video>
+      <div>
+        <div class="count" id="count"></div>
+        <div class="bar"><i id="bar"></i></div>
+        <h2 id="title"></h2>
+        <p class="say" id="say"></p>
+        <p class="wait" id="wait">Take your time. This step stays here until you tap Next step.</p>
+        <div class="btns">
+          <button id="next">Next step →</button>
+          <button id="again">↻ Play again</button>
+          <button id="back">← Back</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="list">
+      <h3>All steps (tap any one to jump to it)</h3>
+      <ol id="steps"></ol>
+    </div>
+
+    <p class="foot">The example store is KnightATV. Your store's screens look the same with your own name and details.
+      Prefer to watch it straight through? <a href="videos/store-page-guide-knightatv.mp4">Play the full video</a>.</p>
+  </div>
+
+  <script>
+    var STEPS = [
+      ["Tap Me", "Start on the home screen. Tap Me, in the bottom right corner."],
+      ["Tap the storefront icon", "Now tap the small storefront icon at the top of your profile. That's My Storefront."],
+      ["Scroll down to Your place page", "This is your store's control panel. Scroll down to the section called Your Place Page."],
+      ["Store details", "Tap Store details to change your name, category, description, phone, website and social links."],
+      ["Opening hours", "Tap Opening hours to set your hours."],
+      ["Photos", "Tap Photos to arrange your pictures. The first one is your cover."],
+      ["See what customers see", "Tap View your place page to see exactly what your customers see."],
+      ["Your store widget", "Tap Your store widget. This is your own mini app inside FavCircles. Switch it on, write a tagline, and pick a color and icon."],
+      ["Choose what it shows", "Choose what your widget shows: points, specials, shop links and more."],
+      ["Circles it uses", "Scroll down to Circles it uses. These are circles of places that you make, and your customers see them in your widget."],
+      ["Places to ride", "Tap Places to ride, and pick your circle of trails and riding areas. Find us at works the same way, for shows and events."],
+      ["What customers do", "On your page, your customers tap the three dots, then Add Widget."],
+      ["What customers get", "Your widget opens with their points and their garage."],
+      ["Your places, when they log a ride", "When they log a ride, the places you picked are right there. One tap fills it in."],
+      ["Find us at", "Find us at shows them where you'll be next."]
+    ];
+    var v = document.getElementById("v"), at = 0;
+    var el = function (id) { return document.getElementById(id); };
+    function file(i, ext) { return "videos/store-guide/" + ("0" + (i + 1)).slice(-2) + "." + ext; }
+
+    function show(i, play) {
+      at = Math.max(0, Math.min(STEPS.length - 1, i));
+      v.poster = file(at, "jpg");
+      v.src = file(at, "mp4");
+      el("count").textContent = "Step " + (at + 1) + " of " + STEPS.length;
+      el("bar").style.width = ((at + 1) / STEPS.length * 100) + "%";
+      el("title").textContent = STEPS[at][0];
+      el("say").textContent = STEPS[at][1];
+      el("back").disabled = at === 0;
+      el("next").textContent = at === STEPS.length - 1 ? "Start over" : "Next step →";
+      var items = el("steps").querySelectorAll("button");
+      for (var k = 0; k < items.length; k++) {
+        if (k === at) items[k].setAttribute("aria-current", "step"); else items[k].removeAttribute("aria-current");
+      }
+      try { history.replaceState(null, "", "#step-" + (at + 1)); } catch (e) {}
+      if (play) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+      if (at + 1 < STEPS.length) { var pre = new Image(); pre.src = file(at + 1, "jpg"); }
+    }
+
+    STEPS.forEach(function (s, i) {
+      var li = document.createElement("li"), b = document.createElement("button");
+      b.textContent = (i + 1) + ". " + s[0];
+      b.onclick = function () { show(i, true); window.scrollTo({ top: 0, behavior: "smooth" }); };
+      li.appendChild(b); el("steps").appendChild(li);
+    });
+    el("next").onclick = function () { show(at === STEPS.length - 1 ? 0 : at + 1, true); };
+    el("back").onclick = function () { show(at - 1, true); };
+    el("again").onclick = function () { v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); };
+    // A step never rolls into the next one: it stops on its last picture.
+    v.addEventListener("ended", function () { v.pause(); });
+
+    var m = /^#step-(\d+)$/.exec(location.hash);
+    show(m ? parseInt(m[1], 10) - 1 : 0, false);
+  </script>
+</body>
+</html>
