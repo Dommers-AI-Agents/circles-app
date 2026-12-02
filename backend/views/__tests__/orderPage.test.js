@@ -62,3 +62,15 @@ test('the status shell and the not-found page', () => {
   const nf = pages.renderNotFound({ base: '/order' });
   expect(nf).toContain('This store isn’t on FavCircles yet');
 });
+
+test('"Get the app" is the store\'s window link, so an iPhone opens that store\'s App Clip', () => {
+  const opts = { base: '', canonicalUrl: 'https://order.favcircles.com/test-bakery' };
+  const withCode = pages.renderOrderPage({ ...P, windowUrl: 'https://api.favcircles.com/s/WIN123' }, opts);
+  expect(withCode).toContain('href="https://api.favcircles.com/s/WIN123" rel="noopener">Get the app');
+  expect(withCode).toContain('Have the app? Open this store');
+  // No window code, or a link that isn't https: the App Store, as before
+  for (const windowUrl of [null, 'javascript:alert(1)']) {
+    expect(pages.renderOrderPage({ ...P, windowUrl }, opts))
+      .toContain('href="https://apps.apple.com/us/app/favcircles/id6746807095" rel="noopener">Get the app');
+  }
+});

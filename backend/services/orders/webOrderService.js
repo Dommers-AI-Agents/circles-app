@@ -176,6 +176,9 @@ function projection(venue, place, { live = true, ordering = null } = {}) {
       updatedAt: (menu && menu.updatedAt) || null
     },
     globalPlaceId: venue.globalPlaceId || null,
+    // The store's window link: "Get the app" opens the store's App Clip
+    // with it (the same link its window sticker carries; saves, never points)
+    windowUrl: venue.windowCode ? require('../rewardService').stickerUrl(venue.windowCode) : null,
     isTestStore: venue.isTestStore === true
   };
 }

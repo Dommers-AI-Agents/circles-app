@@ -79,11 +79,16 @@ ${extraMeta}
 <style>${STYLE}</style>
 </head>`;
 
-// Get the app → the App Store. People who already have it get a universal
-// link to this store's place page, where the app's own ordering and order
-// status live.
+// Get the app → the store's own window link (Wes, 2026-12-02: "can it open
+// that store's App Clip for them? And walk them through the app clip sign
+// up"). On an iPhone the link brings up the store's App Clip, which signs the
+// person up and saves the store; with the app installed it opens the store
+// there; anywhere else its page offers the App Store. A store with no window
+// code keeps the plain App Store link. People who already have the app also
+// get a link straight to this store's place page.
+const getAppUrl = (p) => (p.windowUrl && /^https:\/\//.test(p.windowUrl) ? p.windowUrl : APP_STORE_URL);
 const footer = (p) => `<footer>Powered by <b>FavCircles</b> · save ${esc(p.name)} to your map and earn rewards there<br>
-<a class="get" href="${APP_STORE_URL}" rel="noopener">Get the app</a>${p.globalPlaceId ? `<br><a class="inapp" href="${API_BASE}/place/${esc(p.globalPlaceId)}">Have the app? Open this store</a>` : ''}</footer>`;
+<a class="get" href="${esc(getAppUrl(p))}" rel="noopener">Get the app</a>${p.globalPlaceId ? `<br><a class="inapp" href="${API_BASE}/place/${esc(p.globalPlaceId)}">Have the app? Open this store</a>` : ''}</footer>`;
 
 const hoursHtml = (hours) => {
   if (!hours) return '';

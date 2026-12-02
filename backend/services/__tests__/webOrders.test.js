@@ -73,7 +73,11 @@ describe('the page', () => {
     expect(p.hours[3].text).toBe('Closed');
     expect(p.ordering).toEqual({ enabled: true, leadMinutes: 15, note: 'Ring the bell' });
     expect(p.menu.sections.map((s) => s.name)).toEqual(['Pastries', 'Specials']);
-    expect(JSON.stringify(p)).not.toMatch(/WIN123|REG123|ownerUserId|mgr/);
+    // The window link is public (it's the sticker in the window: it saves the
+    // store, never pays a visit) and is what "Get the app" opens; the register
+    // code and the team never leave the server
+    expect(p.windowUrl).toBe('https://api.favcircles.com/s/WIN123');
+    expect(JSON.stringify({ ...p, windowUrl: null })).not.toMatch(/WIN123|REG123|ownerUserId|mgr/);
   });
   test('ordering off: the page stays (menu only); no menu: the page stays as the store\'s website; not on Business: no page', async () => {
     await mockDb.collection('stickerVenues').doc('v1').set({ ...VENUE, ordering: { enabled: false } });
