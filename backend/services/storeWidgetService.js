@@ -570,6 +570,24 @@ async function listMine(uid) {
   return { stores: await Promise.all(venues.map((venue) => descriptorFor(venue))) };
 }
 
+/**
+ * The place page's ⋯ menu offers "Add <store>'s widget" (Wes, 2026-12-01:
+ * "lets not clutter the placeview with yet another button"). Null when the
+ * store has no live widget. Pure apart from the one membership read.
+ */
+async function placePageWidget(venue, uid) {
+  if (!isLive(venue)) return null;
+  const config = configOf(venue);
+  const member = uid
+    ? await db.collection(COLLECTIONS.STORE_WIDGET_MEMBERS).doc(memberId(venue.venueId, uid)).get().catch(() => null)
+    : null;
+  return {
+    widgetId: widgetIdFor(config.slug),
+    title: venue.venueName || venue.placeName || 'Store',
+    added: !!(member && member.exists && !member.data().removedAt)
+  };
+}
+
 // ---------- Customer actions ----------
 
 /** POST /widgets/stores/:widgetId/redeem — a code for THIS store only. */
@@ -649,6 +667,7 @@ module.exports = {
   addMember,
   removeMember,
   listMine,
+  placePageWidget,
   ownerUserOf,
   shopFor,
   redeemAtStore,

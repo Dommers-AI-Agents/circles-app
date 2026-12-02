@@ -1363,6 +1363,9 @@ struct PlaceVenueData: Codable {
     @LenientlyDecoded var myWaitlist: WaitlistEntry?
     /// Bring a friend: the store's offer and the caller's invite link, while it's on (2026-11-09)
     @LenientlyDecoded var referral: StoreReferral?
+    /// The store's own widget, when it has a live one: the ⋯ menu offers
+    /// "Add <store> Widget" or "Open <store> Widget" (2026-12-01)
+    @LenientlyDecoded var storeWidget: PlaceStoreWidget?
     /// Coupons the caller claimed here that are still open (2026-11-14)
     @LenientlyDecoded var myCoupons: [StoreCoupon]?
     let isOwner: Bool?
@@ -1386,6 +1389,13 @@ struct PlaceVenueData: Codable {
     var deliveryReceipts: String? = nil
 
     var takesDeliveryReceipts: Bool { rewardsLive != false && (deliveryReceipts == "approve" || deliveryReceipts == "auto") }
+}
+
+/// A store's own widget, as its place page knows it
+struct PlaceStoreWidget: Codable, Equatable {
+    let widgetId: String
+    let title: String
+    let added: Bool?
 }
 
 /// A customer's visits, points and latest moves at one store

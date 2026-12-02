@@ -18,4 +18,15 @@ enum StoreWidgetLink {
 
     /// The pending deep link that opens it once the app is ready.
     static func pendingLink(widgetId: String) -> String { "widget:\(widgetId)" }
+
+    /// The place page's ⋯ menu row for a store with its own widget
+    /// (Wes, 2026-12-01: in the menu, not another button on the page).
+    static func placeMenuTitle(storeTitle: String, added: Bool) -> String {
+        added ? "Open \(storeTitle) Widget" : "Add \(storeTitle) Widget"
+    }
+
+    /// Only ids the widget tab can resolve (a store's widget id).
+    static func isStoreWidgetId(_ id: String) -> Bool {
+        id.range(of: "^store-[a-z0-9][a-z0-9-]{1,29}$", options: .regularExpression) != nil
+    }
 }

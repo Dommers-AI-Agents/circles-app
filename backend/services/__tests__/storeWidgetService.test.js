@@ -282,3 +282,15 @@ describe('redeem and follow from the widget', () => {
     expect(await code(sw.setFollow('cust', 'store-stale', { follow: true }))).toBe('NO_PLACE');
   });
 });
+
+describe('place page menu', () => {
+  test('offers the widget while it is live, and knows whether you added it', async () => {
+    await put('stickerVenues', 'v1', { ...row('stickerVenues', 'v1'), storeWidget: { enabled: true, slug: 'knightatv', createdAt: '2026-11-30' } });
+    const venue = { venueId: 'v1', ...row('stickerVenues', 'v1') };
+    expect(await sw.placePageWidget(venue, 'cust')).toEqual({ widgetId: 'store-knightatv', title: 'KnightATV', added: false });
+    await sw.addMember('cust', 'store-knightatv');
+    expect((await sw.placePageWidget(venue, 'cust')).added).toBe(true);
+    expect(await sw.placePageWidget({ ...venue, storeWidget: { ...venue.storeWidget, enabled: false } }, 'cust')).toBeNull();
+    expect(await sw.placePageWidget({ venueId: 'v9', venueName: 'No widget' }, 'cust')).toBeNull();
+  });
+});

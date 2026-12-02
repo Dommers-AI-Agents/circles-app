@@ -2030,6 +2030,17 @@ class PlaceDetailViewController: BaseViewController {
         }
     }
     
+    /// Opens a store's widget on the Widgets tab; the tab adds it first if
+    /// this customer doesn't have it yet.
+    private func openStoreWidget(_ widgetId: String) {
+        let post = { NotificationCenter.default.post(name: .navigateToHomeWidget, object: widgetId) }
+        if presentingViewController != nil, navigationController?.viewControllers.first === self || navigationController == nil {
+            dismiss(animated: true, completion: post)
+        } else {
+            post()
+        }
+    }
+
     @objc private func moreButtonTapped() {
         var actions: [(title: String, style: UIAlertAction.Style, handler: () -> Void)] = []
 
@@ -2046,6 +2057,18 @@ class PlaceDetailViewController: BaseViewController {
         if place.isAddedByCurrentUser && !ownerEdit.isVenueOwner {
             actions.append((title: "Move to Different Circle", style: .default, handler: { [weak self] in
                 self?.moveToCircleButtonTapped()
+            }))
+        }
+        // The store's own widget (Wes, 2026-12-01: "lets not clutter the
+        // placeview with yet another button"): adds it to the Widgets tab
+        // and opens it there
+        if let widget = placeVenueData?.storeWidget, StoreWidgetLink.isStoreWidgetId(widget.widgetId) {
+            actions.append((title: StoreWidgetLink.placeMenuTitle(storeTitle: widget.title, added: widget.added == true),
+                            style: .default, handler: { [weak self] in
+                AnalyticsService.shared.logEvent("store_widget_place_menu", parameters: [
+                    "widget_id": widget.widgetId, "added": widget.added == true ? "1" : "0"
+                ])
+                self?.openStoreWidget(widget.widgetId)
             }))
         }
         // Address and photos live in Edit Place (its address fields, "from

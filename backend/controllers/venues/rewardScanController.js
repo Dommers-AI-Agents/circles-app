@@ -766,6 +766,8 @@ exports.getVenueByPlace = async (req, res) => {
         myCoupons: await require('../../services/storeCoupons').openAtVenue(req.user.uid, venue.venueId)
           .then((rows) => rows.map((c) => require('../../services/storeCoupons').claimView(c)))
           .catch(() => []),
+        // The store's own widget, for the ⋯ menu's "Add <store>'s widget" (2026-12-01)
+        storeWidget: await require('../../services/storeWidgetService').placePageWidget(venue, req.user.uid).catch(() => null),
         isOwner,
         // Super-users keep the place page's "Store Admin" door once
         // the store is enrolled too (it opens the Store page)

@@ -103,4 +103,20 @@ struct StoreWidgetAppTests {
         let on = AdminVenueStoreWidget(enabled: true, slug: "knightatv", freeUntil: "2027-02-28T00:00:00.000Z", loyaltyLive: true)
         #expect(StoreWidgetEditorCopy.adminLine(on, now: now).contains("Free with loyalty until"))
     }
+
+    @Test func placeMenuRowNamesTheStoreAndKnowsIfAdded() {
+        #expect(StoreWidgetLink.placeMenuTitle(storeTitle: "KnightATV", added: false) == "Add KnightATV Widget")
+        #expect(StoreWidgetLink.placeMenuTitle(storeTitle: "KnightATV", added: true) == "Open KnightATV Widget")
+        #expect(StoreWidgetLink.isStoreWidgetId("store-knightatv"))
+        #expect(!StoreWidgetLink.isStoreWidgetId("water"))
+        #expect(!StoreWidgetLink.isStoreWidgetId("store-BAD"))
+    }
+
+    @Test func placeVenueDataReadsTheStoreWidget() throws {
+        let json = #"{"venue":null,"storeWidget":{"widgetId":"store-knightatv","title":"KnightATV","added":false}}"#
+        let data = try JSONDecoder().decode(PlaceVenueData.self, from: Data(json.utf8))
+        #expect(data.storeWidget == PlaceStoreWidget(widgetId: "store-knightatv", title: "KnightATV", added: false))
+        let bad = try JSONDecoder().decode(PlaceVenueData.self, from: Data(#"{"venue":null,"storeWidget":{"oops":1}}"#.utf8))
+        #expect(bad.storeWidget == nil)
+    }
 }
