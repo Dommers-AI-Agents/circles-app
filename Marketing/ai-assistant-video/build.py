@@ -164,13 +164,15 @@ def still(name, png, mp3, lead=0.4, tail=1.2, fade_in=False, fade_out=False):
 
 
 intro = render("intro", f'<div class=bg></div><div class=card>{LOGO}<div class=big>Run <span>Fav</span>Circles<br>'
-               'from your AI assistant</div><div class=mid>Works with Claude and ChatGPT</div></div>', BASE_CSS)
+               'from your AI assistant</div><div class=mid>Works with Claude, ChatGPT and Muse</div></div>', BASE_CSS)
 connect = render("connect", f'<div class=bg></div><div class=left><div class=kick>Step 1 · once</div><h1>Connect your account</h1>'
                  '<div class=steps>'
-                 '<div class=step><div class=n>1</div><div>In your assistant\'s settings, open <b>Connectors</b></div></div>'
-                 '<div class=step><div class=n>2</div><div>Add a <b>custom connector</b> and paste:<br>'
-                 '<span class=url>https://mcp.favcircles.com/mcp</span></div></div>'
-                 '<div class=step><div class=n>3</div><div>Sign in to FavCircles and allow it</div></div>'
+                 '<div class=step><div class=n>1</div><div>Tell your assistant:<br>'
+                 '<span class=url style="font-family:inherit">“Connect to my FavCircles account”</span></div></div>'
+                 '<div class=step><div class=n>2</div><div>Sign in to FavCircles and allow it</div></div>'
+                 '<div class=step style="font-size:32px;font-weight:500;opacity:.9;margin-top:18px"><div style="width:68px;flex:none"></div>'
+                 '<div>If it asks for an address, or you add it in Settings → Connectors, use:<br>'
+                 '<span class=url style="font-size:32px;margin-top:10px">https://mcp.favcircles.com/mcp</span></div></div>'
                  '</div></div>'
                  f'<div style="position:absolute;left:1236px;top:135px;width:620px;height:810px;border-radius:36px;'
                  f'box-shadow:0 30px 80px rgba(0,0,0,.5);background:url({ART}/connect.png) -202px -270px / 1025px auto no-repeat"></div>',

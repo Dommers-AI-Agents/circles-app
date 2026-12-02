@@ -30,6 +30,11 @@ the connect page and the Worker logs (`npx wrangler tail` in `mcp-server/worker`
 
 ## Meta Muse
 
+**Works (Wes, first-hand, 2026-12-02):** he told Muse to connect to FavCircles; Muse found the MCP
+connector and made the call itself, he signed in with his FavCircles account on our connect page,
+and it worked. No catalog listing or settings entry was needed. The notes below were written
+before this and are kept for the catalog-submission route.
+
 What the reports say (secondary sources, September 2026: TechCrunch, Social Media Today, Unite.AI):
 
 - The consumer Muse app has **no "add a custom MCP URL" setting**. It uses Meta's connector

@@ -1,1 +1,1 @@
-First, connect it once. In your assistant's settings, open Connectors, add a custom connector, and paste this address. Then sign in to FavCircles and allow it.
+First, connect it once. Just tell your assistant to connect to your FavCircles account, then sign in to FavCircles and allow it. If it asks for an address, give it this one.

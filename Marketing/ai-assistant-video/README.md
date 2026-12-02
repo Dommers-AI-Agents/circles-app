@@ -1,11 +1,11 @@
-# "Run FavCircles from your AI assistant" (75 s, 1920x1080)
+# "Run FavCircles from your AI assistant" (76 s, 1920x1080)
 
 Wes, 2026-12-02: "a new short video showing how to use an AI Chatbot (Claude,
 ChatGPT, Muse) to interact and manage your FavCircles account."
 
 Connect once → ask what circles you have → make a circle and add a place →
 make it private → a store owner sets hours. Output:
-`../favcircles-ai-assistant-75s.mp4`, live at
+`../favcircles-ai-assistant-76s.mp4`, live at
 favcircles.com/videos/ai-assistant.mp4.
 
     cd beats && python gen.py     # narration (edge-tts Ava)
@@ -23,12 +23,14 @@ favcircles.com/videos/ai-assistant.mp4.
 - **Drawn:** the chat panel. It is a plain panel labelled "Your AI assistant",
   not a capture of Claude or ChatGPT and not styled like either. A real
   capture needs someone signed in to that assistant with a demo account.
-- The connect steps are worded generally ("in your assistant's settings, open
-  Connectors") because the menu paths differ between Claude and ChatGPT and
-  between versions.
-- **Muse is not named.** Meta's help page says Muse makes a "custom connector"
-  when asked in chat; whether that works with our server is untested
-  (`mcp-server/GROK_AND_MUSE.md`).
+- **Connect step (Wes, 2026-12-02):** "I simply told muse to connect and it
+  found the mcp connector and made the call itself. I signed in with my
+  FavCircles info and it worked. The others should be the same." So the video
+  says: tell your assistant to connect to your FavCircles account, then sign
+  in; the address is the fallback for when it asks or for Settings →
+  Connectors. Muse is Wes's first-hand result. Claude and ChatGPT connecting
+  from a chat request alone is his expectation, not yet tried; their published
+  route is adding a custom connector in settings.
 
 ## Left on the demo data
 
