@@ -1,4 +1,4 @@
-# "Your store page and your store widget" — KnightATV edition (128 s, 1080x2346)
+# "Your store page and your store widget" — KnightATV edition (120 s, 1080x2346)
 
 Wes, 2026-12-02: "Make another one with KnightATV as the example. Go slower and
 be more clear on showing the initial navigation to the owner's storefront."
@@ -25,3 +25,6 @@ KnightATV is a live store, so the takes change nothing on it:
 - Highlight positions are screen points (440x956) read from a `dump` of the
   screen; take times come from ffmpeg scene detection (simulator recordings
   only hold frames when the screen changes, hence `fps=30` before `trim`).
+
+The Buttons step (menu, reservations, ordering) is left out: KnightATV is a
+shop, not a restaurant (Wes, 2026-12-02).

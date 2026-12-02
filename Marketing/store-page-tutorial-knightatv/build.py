@@ -49,8 +49,6 @@ STEPS = [
         ("tap", "hours", 3.0, ROW(489), 2.0), ("play", "hours", 6.8, 11.2)]),
     ("photos", "Photos: the first is your cover", [
         ("tap", "photos", 3.0, ROW(568), 2.0), ("play", "photos", 6.7, 11.4)]),
-    ("buttons", "Buttons customers tap", [
-        ("tap", "buttons", 3.0, ROW(655), 2.0), ("play", "buttons", 6.8, 13.3)]),
     ("view", "See what customers see", [
         ("tap", "view", 3.0, ROW(333, 72), 2.0), ("play", "view", 8.2, 13.6)]),
     ("widget1", "Your store widget", [
