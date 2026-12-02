@@ -31,6 +31,13 @@ final class HomeWidgetsManageViewController: BaseViewController {
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hosting.view)
         view.addSubview(suggestButton)
+        // The card keeps its own height and the list gets the rest. Without
+        // this, the layout was free to stretch the card over the whole sheet
+        // (Wes, 2026-12-01: "when i click manage it only shows suggest a new widget")
+        suggestButton.setContentHuggingPriority(.required, for: .vertical)
+        suggestButton.setContentCompressionResistancePriority(.required, for: .vertical)
+        hosting.view.setContentHuggingPriority(.defaultLow, for: .vertical)
+        hosting.view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         NSLayoutConstraint.activate([
             hosting.view.topAnchor.constraint(equalTo: view.topAnchor),
             hosting.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
