@@ -274,12 +274,24 @@ const circleOwnersFor = (venue, caller) => [...new Set([
   caller.isSuperUser === true && venue ? venue.ownerUserId : null
 ].filter(Boolean))];
 
+/**
+ * The circles the editor offers: the caller's own (a super-user also gets the
+ * venue owner's), plus whatever the widget already uses. A circle picked from
+ * another account (KnightATV's come from its brand account) used to be
+ * missing here, so the editor showed "None" for it and offered only a red
+ * "None" to tap, which cleared it (Wes, 2026-12-02).
+ */
 async function circleChoices(venue, caller) {
   const owners = circleOwnersFor(venue, caller);
-  const snaps = await Promise.all(owners.map((uid) =>
-    db.collection(COLLECTIONS.CIRCLES).where('owner', '==', uid).limit(200).get()));
+  const widget = (venue && venue.storeWidget) || {};
+  const chosenIds = [...new Set([widget.eventsCircleId, widget.ridesCircleId].filter(Boolean))];
+  const [snaps, chosen] = await Promise.all([
+    Promise.all(owners.map((uid) =>
+      db.collection(COLLECTIONS.CIRCLES).where('owner', '==', uid).limit(200).get())),
+    Promise.all(chosenIds.map((id) => db.collection(COLLECTIONS.CIRCLES).doc(id).get()))
+  ]);
   const seen = new Set();
-  return snaps.flatMap((snap) => snap.docs)
+  return [...snaps.flatMap((snap) => snap.docs), ...chosen.filter((doc) => doc.exists)]
     .filter((doc) => !doc.data().deletedAt && !seen.has(doc.id) && seen.add(doc.id))
     .map((doc) => ({ id: doc.id, name: doc.data().name || 'Untitled circle' }))
     .sort((a, b) => a.name.localeCompare(b.name));

@@ -117,6 +117,17 @@ describe('owner saves', () => {
     expect(row('stickerVenues', 'v1').storeWidget).toBeUndefined();
   });
 
+  test('a circle picked from another account still shows in the editor, and survives other saves', async () => {
+    // KnightATV: an admin picked the brand account's circle; the owner and managers don't own it
+    await put('circles', 'c-brand', { owner: 'brand', name: 'ConferencesAttending' });
+    await sw.saveConfig(await venue(), owner, { slug: 'knightatv' });
+    mockDb.rows('stickerVenues').get('v1').storeWidget.eventsCircleId = 'c-brand';
+    expect((await sw.ownerView(await venue(), owner)).circles).toEqual([{ id: 'c-brand', name: 'ConferencesAttending' }]);
+    expect((await sw.ownerView(await venue(), { uid: 'manager' })).circles.map((c) => c.id)).toEqual(['c-brand']);
+    await sw.saveConfig(await venue(), owner, { tagline: 'Ride on', eventsCircleId: 'c-brand' });
+    expect(row('stickerVenues', 'v1').storeWidget).toMatchObject({ tagline: 'Ride on', eventsCircleId: 'c-brand' });
+  });
+
   test('a renamed slug still finds the store (installed widgets, printed links)', async () => {
     await sw.saveConfig(await venue(), owner, { slug: 'knightatv' });
     await sw.saveConfig(await venue(), owner, { slug: 'knight-atv' });
