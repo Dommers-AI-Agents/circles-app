@@ -37,6 +37,15 @@ interface Env {
 /** Scopes advertised to clients (ChatGPT requests scopes_supported by default). */
 const SCOPES_SUPPORTED = ["favcircles:read", "favcircles:write"];
 
+/**
+ * The one canonical resource every OAuth token is bound to (RFC 8707). It must
+ * equal what existing grants carry: on 2026-12-03 every stored grant (Claude,
+ * ChatGPT, and the rest) was bound to exactly this, so the 0.8 -> 1.x upgrade
+ * signs no one out. Never change it without re-reading the library's
+ * docs/migration-1.x.md "Match the resource your existing grants carry".
+ */
+const CANONICAL_RESOURCE = "https://mcp.favcircles.com/mcp";
+
 function resourceMetadata(origin: string, resource: string): Response {
   return Response.json(
     {
@@ -45,7 +54,6 @@ function resourceMetadata(origin: string, resource: string): Response {
       scopes_supported: SCOPES_SUPPORTED,
       bearer_methods_supported: ["header"],
       resource_name: "FavCircles MCP Server",
-      resource_documentation: "https://favcircles.com",
     },
     { headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "max-age=3600" } }
   );
@@ -84,9 +92,16 @@ const oauthProvider = new OAuthProvider({
   // CIMD (client_id as an HTTPS metadata URL) — ChatGPT's preferred
   // registration method; DCR at /register remains available for Claude.
   clientIdMetadataDocumentEnabled: true,
-  // Clients disagree on the RFC 8707 resource identifier — some bind to the
-  // origin, others to the full /mcp URL. Compare origins so both forms work.
-  resourceMatchOriginOnly: true,
+  // 1.x: one canonical resource (replaces 0.x's resourceMatchOriginOnly).
+  // Also what makes ChatGPT's private_key_jwt client authentication work:
+  // 0.8 accepted that method in a CIMD document but then demanded a
+  // client_secret at /token ("missing client_secret"), so ChatGPT could
+  // never finish connecting (2026-12-03).
+  resourceMetadata: {
+    resource: CANONICAL_RESOURCE,
+    bearer_methods_supported: ["header"],
+    resource_name: "FavCircles MCP Server",
+  },
 });
 
 export default {
@@ -103,10 +118,11 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
 
-    // RFC 9728, both discovery forms: origin-level and path-aware (clients that
-    // treat the /mcp endpoint itself as the resource probe the suffixed path).
+    // RFC 9728, both discovery forms. Both name the canonical /mcp resource:
+    // tokens are bound to it exactly, so a client told "the origin" here would
+    // ask for tokens the provider refuses.
     if (url.pathname === "/.well-known/oauth-protected-resource") {
-      return resourceMetadata(url.origin, url.origin);
+      return resourceMetadata(url.origin, `${url.origin}/mcp`);
     }
     if (url.pathname === "/.well-known/oauth-protected-resource/mcp") {
       return resourceMetadata(url.origin, `${url.origin}/mcp`);
@@ -149,7 +165,7 @@ export default {
       const withHeader = new Response(res.body, res);
       withHeader.headers.set(
         "WWW-Authenticate",
-        `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"`
+        `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource/mcp"`
       );
       return withHeader;
     }

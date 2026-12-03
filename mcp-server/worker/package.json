@@ -11,7 +11,7 @@
     "smoke": "node scripts/http-smoke.cjs"
   },
   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "^0.8.1",
+    "@cloudflare/workers-oauth-provider": "^1.4.0",
     "@modelcontextprotocol/sdk": "^1.23.0",
     "agents": "^0.2.0",
     "jose": "^6.2.3",
