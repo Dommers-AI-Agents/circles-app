@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Share your fishing spots on Instagram · FavCircles video</title>
+    <meta name="description" content="Put your fishing holes on one map, then share it from your Instagram story with a link sticker. Followers tap straight to every spot.">
+    <meta property="og:type" content="video.other">
+    <meta property="og:site_name" content="FavCircles">
+    <meta property="og:title" content="Share your fishing spots on Instagram">
+    <meta property="og:description" content="44 sec video. Put your fishing holes on one map, then share it from your Instagram story with a link sticker. Followers tap straight to every spot.">
+    <meta property="og:url" content="https://favcircles.com/watch/fishing-holes-instagram.html">
+    <meta property="og:image" content="https://favcircles.com/watch/fishing-holes-instagram-card.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:video" content="https://favcircles.com/videos/fishing-holes-ig.mp4">
+    <meta property="og:video:type" content="video/mp4">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Share your fishing spots on Instagram">
+    <meta name="twitter:description" content="Put your fishing holes on one map, then share it from your Instagram story with a link sticker. Followers tap straight to every spot.">
+    <meta name="twitter:image" content="https://favcircles.com/watch/fishing-holes-instagram-card.jpg">
+    <link rel="canonical" href="https://favcircles.com/watch/fishing-holes-instagram.html">
+    <link rel="icon" href="/favicon.ico">
+    <meta name="apple-itunes-app" content="app-id=6746807095">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+
+        header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            transition: background 0.25s ease;
+            padding: 1rem 0;
+            position: fixed;
+            width: 100%;
+            top: 0;
+            z-index: 1000;
+        }
+        header.scrolled { background: rgba(103, 124, 230, 0.94); }
+
+        nav { display: flex; justify-content: space-between; align-items: center; }
+        .logo { font-size: 1.8rem; font-weight: bold; color: white; text-decoration: none; }
+        .nav-links { display: flex; list-style: none; gap: 1.6rem; }
+        .nav-links a { color: white; text-decoration: none; font-weight: 500; transition: opacity 0.3s; }
+        .nav-links a:hover { opacity: 0.8; }
+        .nav-links a.active { border-bottom: 2px solid rgba(255,255,255,0.85); padding-bottom: 2px; }
+
+        main.container { padding-top: 120px; }
+
+        .hero { text-align: center; padding: 2.4rem 0 0.6rem 0; color: white; }
+        .hero-icon {
+            width: 76px; height: 76px; border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+            margin-bottom: 1rem;
+        }
+        .hero h1 { font-size: 2.7rem; margin-bottom: 0.7rem; font-weight: 700; line-height: 1.15; }
+        .hero p { font-size: 1.15rem; margin: 0 auto 1.6rem auto; opacity: 0.92; max-width: 620px; }
+
+        .store-badge {
+            display: inline-flex; align-items: center; gap: 0.9rem;
+            background: #000; color: white; text-decoration: none;
+            padding: 0.9rem 1.6rem; border-radius: 14px;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .store-badge:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3); }
+        .store-badge .icon { font-size: 1.9rem; }
+        .store-badge .label { font-size: 0.75rem; opacity: 0.8; text-align: left; line-height: 1.2; }
+        .store-badge .store { font-size: 1.15rem; font-weight: 600; text-align: left; line-height: 1.2; }
+        .hero-sub { margin-top: 1rem; font-size: 0.95rem; opacity: 0.85; }
+
+        /* Featured player */
+        .band {
+            background: white; border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 2.4rem; margin: 2rem 0;
+        }
+        .band h2 { color: #667eea; font-size: 1.8rem; margin-bottom: 0.5rem; }
+        .band p { margin-bottom: 1rem; color: #444; }
+        .band video, .card video {
+            width: 100%; display: block; border-radius: 14px;
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
+            background: #0E2A47;
+        }
+        .band video { margin: 0.4rem 0 0.9rem 0; }
+        .video-actions { text-align: right; }
+        .duration {
+            display: inline-block; font-size: 0.8rem; font-weight: 700;
+            color: #667eea; background: rgba(102, 126, 234, 0.12);
+            padding: 0.15rem 0.6rem; border-radius: 50px; vertical-align: middle; margin-left: 0.5rem;
+        }
+
+        .share-btn {
+            display: inline-block;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; cursor: pointer;
+            padding: 0.65rem 1.4rem; border-radius: 50px;
+            font-weight: 600; font-size: 0.95rem; font-family: inherit;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .share-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4); }
+
+        /* Demo grid */
+        .section-title { color: white; text-align: center; font-size: 1.9rem; margin: 2.6rem 0 0.4rem 0; }
+        .section-sub { color: white; text-align: center; opacity: 0.9; margin-bottom: 1.4rem; }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem; margin: 0 0 1rem 0;
+        }
+        .card {
+            background: white; border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem; display: flex; flex-direction: column;
+        }
+        .card video { max-width: 300px; margin: 0 auto 1rem auto; aspect-ratio: 9 / 19.5; }
+        .card.wide-card { grid-column: 1 / -1; }
+        .card video.wide { max-width: 640px; aspect-ratio: 16 / 9; }
+        .card h3 { color: #667eea; font-size: 1.2rem; margin-bottom: 0.4rem; }
+        .card p { color: #444; font-size: 0.97rem; margin-bottom: 1rem; flex: 1; }
+        .card .video-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+        .card .more { color: #667eea; font-weight: 600; text-decoration: none; font-size: 0.95rem; }
+
+        /* Closing CTA */
+        .cta-band { text-align: center; color: white; padding: 2.4rem 0 0.6rem 0; }
+        .cta-band h2 { font-size: 1.9rem; margin-bottom: 0.6rem; }
+        .cta-band p { opacity: 0.92; margin: 0 auto 1.4rem auto; max-width: 560px; }
+
+        footer { background: rgba(0, 0, 0, 0.2); color: white; text-align: center; padding: 2rem 0; margin-top: 4rem; }
+        footer a { color: white; text-decoration: underline; }
+
+        @media (max-width: 768px) {
+            header { position: static; padding: 0.7rem 0; }
+            nav { flex-direction: column; gap: 0.7rem; }
+            .logo { font-size: 1.5rem; }
+            .nav-links { flex-wrap: wrap; justify-content: center; gap: 0.7rem 0.95rem; font-size: 0.9rem; }
+            main.container { padding-top: 0; }
+            .hero { padding: 1.6rem 0 0.4rem 0; }
+            .hero h1 { font-size: 2.1rem; }
+            .hero p { font-size: 1.05rem; }
+            .band { padding: 1.6rem 1.2rem; }
+            .section-title { font-size: 1.6rem; }
+        }
+    </style>
+    
+<style data-site-chrome>.nav-links a.active{text-decoration:underline;text-underline-offset:6px}</style>
+</head>
+<body>
+    <header>
+        <nav class="container">
+            <a href="/" class="logo">FavCircles</a>
+            <ul class="nav-links">
+                <li><a href="/">Home</a></li>
+                <li><a href="/widgets.html">Widgets</a></li>
+                <li><a href="/watch.html" class="active" aria-current="page">Watch</a></li>
+                <li><a href="/faq.html">FAQ</a></li>
+                <li><a href="/store-owners.html">Store&nbsp;Owners</a></li>
+                <li><a href="/rewards.html">Store&nbsp;Rewards</a></li>
+                <li><a href="/cactus.html">Cactus&nbsp;Blockchain</a></li>
+                <li><a href="/support.html">Support</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div class="band" id="fishing-holes-instagram">
+            <h2>Share your fishing spots on Instagram <span class="duration">44 sec</span></h2>
+            <p>Put your fishing holes on one map, then share it from your Instagram story with a link sticker. Followers tap straight to every spot.</p>
+            <video src="/videos/fishing-holes-ig.mp4" poster="/videos/fishing-holes-ig-poster.jpg" controls playsinline preload="metadata"
+                   style="max-height:80vh;width:auto;max-width:100%;display:block;margin:0 auto"></video>
+            <div class="video-actions">
+                <a class="more" href="/watch.html">More videos →</a>
+                <button class="share-btn" type="button"
+                        data-share-title="Share your fishing spots on Instagram · FavCircles video"
+                        data-share-url="https://favcircles.com/watch/fishing-holes-instagram.html">↗&nbsp; Share this video</button>
+            </div>
+        </div>
+        <section class="cta-band">
+            <h2>Get FavCircles</h2>
+            <p>Your favorite places, and your friends', on one map. Free.</p>
+            <a href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener" class="store-badge">
+                <span class="icon">&#63743;</span>
+                <span><span class="label">Download free on the</span><br><span class="store">App Store</span></span>
+            </a>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2026 FavCircles. All rights reserved.</p>
+            <p><a href="/widgets.html">Widgets</a> |
+               <a href="/watch.html">Watch</a> |
+               <a href="/faq.html">FAQ</a> |
+               <a href="/store-owners.html">Store Owners</a> |
+               <a href="/rewards.html">Store Rewards</a> |
+               <a href="/cactus.html">Cactus Blockchain</a> |
+               <a href="/connect-claude.html">Connect to Claude</a></p>
+            <p><a href="/switch-from-google-maps.html">Switch from Google Maps</a> |
+               <a href="/switch-from-mapstr.html">Switch from Mapstr</a> |
+               <a href="/switch-from-swarm.html">Switch from Swarm</a></p>
+            <p><a href="/support.html">Support</a> |
+               <a href="/privacy.html">Privacy Policy</a> |
+               <a href="/terms.html">Terms of Service</a> |
+               <a href="/delete-data.html">Delete Your Data</a></p>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            var header = document.querySelector('header');
+            if (header) {
+                function onScroll() { header.classList.toggle('scrolled', window.scrollY > 10); }
+                window.addEventListener('scroll', onScroll, { passive: true });
+                onScroll();
+            }
+
+            // Only one video plays at a time
+            var videos = document.querySelectorAll('video');
+            videos.forEach(function (v) {
+                v.addEventListener('play', function () {
+                    videos.forEach(function (o) { if (o !== v) o.pause(); });
+                });
+            });
+
+            // Deep links (#charlotte etc.) scroll to and highlight the card
+            if (location.hash) {
+                var target = document.querySelector(location.hash);
+                if (target) setTimeout(function () { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 150);
+            }
+
+            document.querySelectorAll('.share-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var data = {
+                        title: btn.getAttribute('data-share-title'),
+                        url: btn.getAttribute('data-share-url')
+                    };
+                    if (navigator.share) {
+                        navigator.share(data).catch(function () {});
+                    } else if (navigator.clipboard) {
+                        navigator.clipboard.writeText(data.url).then(function () {
+                            var original = btn.textContent;
+                            btn.textContent = '✓ Link copied!';
+                            setTimeout(function () { btn.textContent = original; }, 2000);
+                        });
+                    }
+                });
+            });
+        })();
+    </script>
+</body>
+</html>

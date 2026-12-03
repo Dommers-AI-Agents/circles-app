@@ -191,9 +191,8 @@
                    controls playsinline preload="metadata"></video>
             <div class="video-actions">
                 <button class="share-btn" type="button"
-                        data-share-title="FavCircles — How it works"
-                        data-share-text="See how FavCircles works in 90 seconds."
-                        data-share-url="https://favcircles.com/watch.html#tour">↗&nbsp; Share this video</button>
+                        data-share-title="How FavCircles works · FavCircles video"
+                        data-share-url="https://favcircles.com/watch/tour.html">↗&nbsp; Share this video</button>
             </div>
         </div>
 
@@ -210,9 +209,8 @@
                 <div class="video-actions">
                     <a class="more" href="/#how">What's a circle? →</a>
                     <button class="share-btn" type="button"
-                            data-share-title="FavCircles — Charlotte walkthrough"
-                            data-share-text="See your friends' favorite places on your own map. Here's a real walkthrough of FavCircles around uptown Charlotte."
-                            data-share-url="https://favcircles.com/watch.html#charlotte">↗&nbsp; Share</button>
+                        data-share-title="Uptown Charlotte with friends · FavCircles video"
+                        data-share-url="https://favcircles.com/watch/charlotte.html">↗&nbsp; Share</button>
                 </div>
             </div>
 
@@ -225,9 +223,8 @@
                 <div class="video-actions">
                     <a class="more" href="/#why">Why FavCircles →</a>
                     <button class="share-btn" type="button"
-                            data-share-title="FavCircles — Jersey Shore walkthrough"
-                            data-share-text="Discover great places through the people you trust. A real FavCircles walkthrough around the Jersey Shore."
-                            data-share-url="https://favcircles.com/watch.html#jersey-shore">↗&nbsp; Share</button>
+                        data-share-title="The Jersey Shore, family edition · FavCircles video"
+                        data-share-url="https://favcircles.com/watch/jersey-shore.html">↗&nbsp; Share</button>
                 </div>
             </div>
 
@@ -239,9 +236,8 @@
                 <div class="video-actions">
                     <a class="more" href="/switch-from-google-maps.html">Import guides →</a>
                     <button class="share-btn" type="button"
-                            data-share-title="Bring your saved places to FavCircles"
-                            data-share-text="Import your Google Maps, Mapstr, or Swarm places into FavCircles in one tap — free."
-                            data-share-url="https://favcircles.com/watch.html#import">↗&nbsp; Share</button>
+                        data-share-title="Bring your saved places with you · FavCircles video"
+                        data-share-url="https://favcircles.com/watch/import.html">↗&nbsp; Share</button>
                 </div>
             </div>
 
@@ -254,9 +250,8 @@
                 <div class="video-actions">
                     <a class="more" href="/store-owners.html">Store owner details →</a>
                     <button class="share-btn" type="button"
-                            data-share-title="FavCircles for Store Owners — Video Tutorial"
-                            data-share-text="How to claim your store and run loyalty on FavCircles, in 4 minutes."
-                            data-share-url="https://favcircles.com/store-owner-tutorial.html">↗&nbsp; Share</button>
+                        data-share-title="FavCircles for store owners · FavCircles video"
+                        data-share-url="https://favcircles.com/store-owner-tutorial.html">↗&nbsp; Share</button>
                 </div>
             </div>
         </div>
@@ -274,9 +269,8 @@
                 <div class="video-actions">
                     <a class="more" href="/#how">What's a circle? →</a>
                     <button class="share-btn" type="button"
-                            data-share-title="FavCircles — save your fishing holes"
-                            data-share-text="Drop a pin on every fishing hole, keep private notes, and share the map with your buddy. Here's how on FavCircles."
-                            data-share-url="https://favcircles.com/watch.html#fishing-holes">↗&nbsp; Share</button>
+                        data-share-title="Save your fishing holes · FavCircles video"
+                        data-share-url="https://favcircles.com/watch/fishing-holes.html">↗&nbsp; Share</button>
                 </div>
             </div>
             <div class="card" id="fishing-holes-instagram">
@@ -288,9 +282,8 @@
                 <div class="video-actions">
                     <a class="more" href="/#how">How circles work →</a>
                     <button class="share-btn" type="button"
-                            data-share-title="FavCircles — share your fishing spots on Instagram"
-                            data-share-text="Put your fishing holes on one map and share it from your Instagram story with a link sticker."
-                            data-share-url="https://favcircles.com/watch.html#fishing-holes-instagram">↗&nbsp; Share</button>
+                        data-share-title="Share your fishing spots on Instagram · FavCircles video"
+                        data-share-url="https://favcircles.com/watch/fishing-holes-instagram.html">↗&nbsp; Share</button>
                 </div>
             </div>
         </div>
@@ -352,7 +345,6 @@
                 btn.addEventListener('click', function () {
                     var data = {
                         title: btn.getAttribute('data-share-title'),
-                        text: btn.getAttribute('data-share-text'),
                         url: btn.getAttribute('data-share-url')
                     };
                     if (navigator.share) {
