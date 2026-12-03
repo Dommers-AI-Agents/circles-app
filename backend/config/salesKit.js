@@ -26,6 +26,13 @@ const SALES_KIT = [
         url: `${KIT}/window-sticker-demo-guide.pdf`,
         thumb: `${KIT}/window-sticker-demo-guide.png`,
         action: 'Open PDF'
+      },
+      {
+        title: 'Selling against Square',
+        sub: 'For you, not to leave behind. What a Square shop\'s customers actually see next to FavCircles, where Square is stronger and what to say, the two-minute move, objections, and the math.',
+        url: `${KIT}/selling-against-square.pdf`,
+        thumb: `${KIT}/selling-against-square.png`,
+        action: 'Open PDF'
       }
     ]
   },

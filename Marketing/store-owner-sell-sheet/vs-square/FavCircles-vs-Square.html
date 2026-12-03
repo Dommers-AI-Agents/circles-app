@@ -1,0 +1,250 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Selling Against Square</title>
+<!--
+  Selling against Square: a two-page battle card for Wes (internal, not a
+  leave-behind). Written 2026-12-03 from a real Square Loyalty walk at a
+  South End coffee shop. Same look as the store sell sheet (../_source).
+  Build the PDF:  ./build.sh
+  Copy rules (store-starter-kit memory): no points cap or default points,
+  no texting/SMS claims for FavCircles, pickup ordering only (no delivery),
+  only features that exist today. The store logo on the Wallet card is NOT
+  built: don't promise it.
+-->
+<style>
+  @page { size: letter; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root{
+    --indigo:#667eea; --violet:#764ba2; --ink:#15171C; --gunmetal:#3A3F47;
+    --paper:#FCFBFD; --panel:#F3F1F9; --line:#E2DEEC;
+    --gold:#F0A93B; --gold-deep:#C77F14;
+    --body:#3C3A45; --muted:#736F80; --sq:#111;
+  }
+  html, body { background:#E9E6EF; }
+  body{
+    font-family:"Helvetica Neue", Helvetica, Arial, sans-serif; color:var(--body);
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+    display:flex; flex-direction:column; align-items:center; gap:32px; padding:32px 8px;
+  }
+  .sheet{ width:8.5in; height:11in; background:var(--paper); display:flex; flex-direction:column;
+          overflow:hidden; box-shadow:0 18px 60px rgba(21,23,28,.28); flex:0 0 auto; }
+  @media print{
+    body{ padding:0; gap:0; background:var(--paper); display:block; }
+    .sheet{ box-shadow:none; break-after:page; }
+    .sheet:last-child{ break-after:auto; }
+  }
+  .serif{ font-family:Georgia, "Times New Roman", serif; }
+  .eyebrow{ font-size:9.5px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; }
+
+  .hero{ background:linear-gradient(135deg, var(--indigo) 0%, var(--violet) 100%); color:#fff; padding:24px 44px 22px; }
+  .hero-top{ display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+  .hero-top img{ width:34px; height:34px; border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,.25); }
+  .wordmark{ font-size:20px; font-weight:700; }
+  .hero-top .eyebrow{ margin-left:auto; color:rgba(255,255,255,.85); }
+  .hero h1{ font-size:27px; line-height:1.16; font-weight:700; text-wrap:balance; margin-bottom:8px; }
+  .hero p{ font-size:11.5px; line-height:1.5; color:rgba(255,255,255,.92); max-width:7in; }
+  .hero.slim h1{ font-size:23px; margin-bottom:0; }
+
+  .main{ flex:1; display:flex; flex-direction:column; justify-content:space-evenly; gap:10px; padding:12px 44px 14px; }
+  .sec-label{ color:var(--violet); margin-bottom:9px; }
+
+  /* side by side */
+  .vs{ display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  .side h3{ font-size:14px; color:var(--ink); margin-bottom:8px; }
+  .shots{ display:flex; gap:8px; margin-bottom:10px; }
+  .shot{ height:2.55in; border-radius:10px; border:1px solid var(--line); overflow:hidden; background:#fff; }
+  .shot img{ height:100%; display:block; }
+  .side ul{ list-style:none; }
+  .side li{ font-size:10.3px; line-height:1.42; padding-left:15px; position:relative; margin-bottom:4px; }
+  .side.sq li::before{ content:"–"; position:absolute; left:2px; color:var(--muted); font-weight:700; }
+  .side.fc li::before{ content:"✓"; position:absolute; left:0; color:var(--violet); font-weight:700; }
+  .cap{ font-size:8.5px; color:var(--muted); margin-top:4px; }
+
+  /* honest table */
+  table{ width:100%; border-collapse:collapse; }
+  th{ text-align:left; font-size:9px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);
+      padding:0 10px 6px 0; border-bottom:1px solid var(--line); }
+  td{ font-size:10.2px; line-height:1.45; padding:7px 10px 7px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:first-child{ width:36%; color:var(--ink); font-weight:700; }
+  .note{ font-size:9.5px; color:var(--gold-deep); font-weight:700; }
+
+  /* page 2 */
+  .opener{ background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:13px 18px; }
+  .opener b{ color:var(--ink); }
+  .opener p{ font-size:11px; line-height:1.5; }
+  .qs{ display:grid; grid-template-columns:1fr 1fr; gap:6px 22px; }
+  .qs li{ list-style:none; font-size:10.5px; line-height:1.42; display:flex; gap:8px; }
+  .qs .n{ flex:0 0 17px; height:17px; border-radius:50%; background:var(--violet); color:#fff; font-size:9.5px;
+          font-weight:700; display:flex; align-items:center; justify-content:center; margin-top:1px; }
+  .obj{ display:grid; grid-template-columns:1fr 1fr; gap:10px 22px; }
+  .o b{ display:block; font-size:11px; color:var(--ink); margin-bottom:2px; }
+  .o span{ font-size:10.2px; line-height:1.45; display:block; }
+  .row2{ display:grid; grid-template-columns:1.1fr 1fr; gap:20px; align-items:start; }
+  .math{ border:1.5px solid var(--violet); border-radius:10px; padding:13px 16px; }
+  .mrow{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:10.2px; line-height:1.35; margin-bottom:7px; }
+  .mrow .cost{ font-weight:700; color:var(--muted); white-space:nowrap; }
+  .mrow.fav{ border-top:1px solid var(--line); padding-top:8px; margin:2px 0 0; }
+  .mrow.fav .who{ color:var(--ink); font-weight:700; }
+  .mrow.fav .cost{ color:var(--violet); font-size:12.5px; }
+  .fine{ font-size:8.5px; color:var(--muted); margin-top:7px; line-height:1.4; }
+  .dont li{ list-style:none; font-size:10.2px; line-height:1.45; padding-left:15px; position:relative; margin-bottom:5px; }
+  .dont li::before{ content:"✕"; position:absolute; left:0; color:#B4413C; font-weight:700; font-size:9.5px; }
+
+  .footer{ background:linear-gradient(135deg, var(--gunmetal) 0%, var(--ink) 100%); color:#fff; padding:15px 44px; }
+  .footer .eyebrow{ color:var(--gold); margin-bottom:4px; }
+  .footer p{ font-size:15px; line-height:1.35; font-weight:700; }
+</style>
+
+<!-- ================= PAGE 1 ================= -->
+<div class="sheet">
+  <header class="hero">
+    <div class="hero-top">
+      <img src="img/app-icon-256.png" alt="">
+      <span class="wordmark serif">FavCircles</span>
+      <span class="eyebrow">Selling against Square · for you, not to leave behind</span>
+    </div>
+    <h1 class="serif">Square manages their points. FavCircles gives their regulars a reason to come&nbsp;back.</h1>
+    <p>Lots of shops run Square for the register, loyalty and online ordering. Don't try to beat Square at the
+       register. Show the owner what their customers actually see, then show them their store on FavCircles.</p>
+  </header>
+
+  <main class="main">
+    <section>
+      <div class="eyebrow sec-label">What their customer actually sees</div>
+      <div class="vs">
+        <div class="side sq">
+          <h3 class="serif">Square Loyalty</h3>
+          <div class="shots">
+            <div class="shot"><img src="img/square-1.jpg" alt="Square rewards page: balance"></div>
+            <div class="shot"><img src="img/square-4.jpg" alt="Square rewards page: locked rewards"></div>
+          </div>
+          <ul>
+            <li>A Square page with Square's logo and "Sign in" at the top. The store is a heading.</li>
+            <li>A balance and a column of grey, locked tiles. No photos, menu, hours or specials.</li>
+            <li>Joining the mailing list is a bare form, paid for with points. The page also promotes Cash&nbsp;App.</li>
+            <li>The store's website, online ordering, rewards and mailing list are four separate places.</li>
+            <li>They get there from a text after paying, and forget it until the next purchase.</li>
+          </ul>
+          <div class="cap">Real Square rewards page, South End coffee shop, Dec 2026.</div>
+        </div>
+        <div class="side fc">
+          <h3 class="serif">FavCircles</h3>
+          <div class="shots">
+            <div class="shot"><img src="img/fav-place.jpg" alt="FavCircles store page"></div>
+          </div>
+          <ul>
+            <li>The store's own page: photos, hours, menu, specials, announcements and rewards in one place.</li>
+            <li>Order ahead, Check In and Follow sit on the same screen as the rewards.</li>
+            <li>In an app people open for their map and their friends' picks, not only at the register.</li>
+            <li>When a customer saves the store, it's on their map and their friends' maps.</li>
+            <li>The owner can reach everyone who follows the store: specials, news, events and rewards.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="eyebrow sec-label">Be straight about where Square is stronger</div>
+      <table>
+        <tr><th>What Square does better</th><th>What you say</th></tr>
+        <tr><td>Points add up automatically at the register, by phone number or a linked card.</td>
+            <td>"Keep Square for the register. FavCircles is what your regulars see between visits."
+                The register card scan takes seconds and works with any register.</td></tr>
+        <tr><td>Points follow every dollar spent.</td>
+            <td>FavCircles gives points per purchase, and the store chooses how many. Simple for small giveaways like a free coffee.</td></tr>
+        <tr><td>Online orders are paid up front and land on the Square register.</td>
+            <td>FavCircles ordering is pickup, paid at the counter, with no per-order fee. It doesn't feed their register,
+                so if they live on Square Online, sell the store page, not the ordering.</td></tr>
+        <tr><td>Their Wallet card shows the store's logo.</td>
+            <td>Ours shows the store's name and photo and updates when they earn.
+                <span class="note">A store logo on our card isn't built yet. Don't promise it.</span></td></tr>
+      </table>
+    </section>
+  </main>
+</div>
+
+<!-- ================= PAGE 2 ================= -->
+<div class="sheet">
+  <header class="hero slim">
+    <div class="hero-top">
+      <img src="img/app-icon-256.png" alt="">
+      <span class="wordmark serif">FavCircles</span>
+      <span class="eyebrow">Selling against Square · the conversation</span>
+    </div>
+    <h1 class="serif">Let them see the difference before you say&nbsp;anything.</h1>
+  </header>
+
+  <main class="main">
+    <section class="opener">
+      <div class="eyebrow sec-label">The two-minute move</div>
+      <p><b>1.</b> Ask the owner to open their own Square rewards page on their phone (it's in the text Square sends
+         after a purchase). If they can't find it, that's the point.&ensp;<b>2.</b> Open their store on FavCircles
+         beside it: photos, specials, menu, rewards, order ahead.&ensp;<b>3.</b> Say nothing for a few seconds. Then:
+         "Which one would your regulars open on a Tuesday?"</p>
+    </section>
+
+    <section>
+      <div class="eyebrow sec-label">Questions to ask a Square shop</div>
+      <ul class="qs">
+        <li><span class="n">1</span><span>When did a customer last look at your rewards page when they weren't at the register?</span></li>
+        <li><span class="n">2</span><span>Your website, ordering page, rewards and mailing list: how many places is that for a customer?</span></li>
+        <li><span class="n">3</span><span>When you have a special today, how do your regulars find out?</span></li>
+        <li><span class="n">4</span><span>How does someone new in the neighborhood find you?</span></li>
+        <li><span class="n">5</span><span>What do you pay each month for Loyalty and Marketing together?</span></li>
+        <li><span class="n">6</span><span>How many of your loyalty members could you put a face to?</span></li>
+      </ul>
+    </section>
+
+    <section>
+      <div class="eyebrow sec-label">What they'll say, and what you say back</div>
+      <div class="obj">
+        <div class="o"><b>"We already have loyalty."</b>
+          <span>"Great, keep it if it works. Square counts points. FavCircles keeps your regulars connected to your store,
+          and puts it on their friends' maps."</span></div>
+        <div class="o"><b>"My customers won't download another app."</b>
+          <span>"They don't have to. Your window sticker opens right on their phone with no download, and saves
+          your store in seconds. Android customers use it in the browser."</span></div>
+        <div class="o"><b>"Square already emails my list."</b>
+          <span>"Square Marketing is another monthly bill that grows with your list. Your FavCircles specials and
+          announcements go to everyone who follows your store, with an alert for anyone who turns it on."</span></div>
+        <div class="o"><b>"Two programs will confuse my staff."</b>
+          <span>"Nothing to install, nothing to reconcile. A reward is a ticket on the customer's screen;
+          staff tap Given. Some stores drop Square Loyalty and keep Square for payments."</span></div>
+        <div class="o"><b>"Square does online ordering."</b>
+          <span>"Keep it if it works for you. FavCircles adds pickup ordering from your menu, on your page and
+          at order.favcircles.com, with no per-order fee."</span></div>
+        <div class="o"><b>"What does it cost?"</b>
+          <span>"Three months free, then $49.99 a month, for loyalty, your store page, specials and announcements,
+          and pickup ordering. About what Square charges for loyalty alone."</span></div>
+      </div>
+    </section>
+
+    <section class="row2">
+      <div class="math">
+        <div class="eyebrow sec-label">Do the math (Square US list prices)</div>
+        <div class="mrow"><span class="who">Square Loyalty, per location</span><span class="cost">$45–$105 / mo</span></div>
+        <div class="mrow"><span class="who">Square Marketing email, by list size</span><span class="cost">$15–$40+ / mo</span></div>
+        <div class="mrow"><span class="who">Square Online card fees, per order</span><span class="cost">2.9–3.3% + 30¢</span></div>
+        <div class="mrow fav"><span class="who">FavCircles Business: loyalty, store page, specials, pickup ordering</span><span class="cost">$49.99 / mo</span></div>
+        <div class="fine">FavCircles: first 3 months free. Square: square.com, December 2026. Loyalty price rises with
+          monthly loyalty visits. Check square.com before quoting a number.</div>
+      </div>
+      <div>
+        <div class="eyebrow sec-label">Don't</div>
+        <ul class="dont">
+          <li>Knock Square as a register or payments company. They chose it; it works.</li>
+          <li>Promise to connect to their Square register, take card payments online, or text their customers. We don't.</li>
+          <li>Promise a store logo on the Wallet card. Not built yet.</li>
+          <li>Lead with price. Lead with what their customers see.</li>
+          <li>Pitch delivery or compare us to delivery apps.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="eyebrow">The line to leave them with</div>
+    <p class="serif">"Square manages your points. FavCircles keeps your regulars connected to your store, and puts you on their friends' maps."</p>
+  </footer>
+</div>
