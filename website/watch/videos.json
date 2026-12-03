@@ -1,5 +1,5 @@
 {
-  "_about": "Every video on favcircles.com/watch.html. tools/build-watch-pages.js makes favcircles.com/watch/<id>.html (the link a Share button sends) and its preview card watch/<id>-card.jpg from these lines, so a shared video previews as THAT video. id = the card's id on watch.html; never rename one (it's an address). page: an existing page to share instead of generating one.",
+  "_about": "Every video on favcircles.com/watch.html. tools/build-watch-pages.js makes favcircles.com/watch/<id>.html (the link a Share button sends) and its preview card watch/<id>-card.jpg from these lines, so a shared video previews as THAT video. id = the card's id on watch.html; never rename one (it's an address). page: an existing page to share instead of generating one. audience 'store': the page's call to action is claiming a store. collections: a page that shows a set of videos together, with its own preview card.",
   "videos": [
     {
       "id": "tour",
@@ -81,6 +81,66 @@
       "description": "Ask Claude, ChatGPT or another assistant to make your fishing-holes circle, add your spots straight from your GPS with a private note, and give you the link for your fishing buddy.",
       "video": "/videos/ai-fishing-holes.mp4",
       "poster": "/videos/ai-fishing-holes-poster.jpg"
+    },
+    {
+      "id": "store-whats-in-it",
+      "title": "What's in it for a store owner?",
+      "duration": "0:56",
+      "description": "Five things FavCircles does for your store: get found, reach your customers, loyalty that works, order ahead, and know your regulars.",
+      "video": "/videos/store-whats-in-it.mp4",
+      "poster": "/videos/store-whats-in-it-poster.jpg",
+      "audience": "store"
+    },
+    {
+      "id": "store-loyalty",
+      "title": "Stop paying for loyalty programs that don't work",
+      "duration": "1:01",
+      "description": "Customers scan your register card and earn the points you choose, keep your card in Apple Wallet, redeem in one tap, and get nudged back on their own.",
+      "video": "/videos/store-loyalty.mp4",
+      "poster": "/videos/store-loyalty-poster.jpg",
+      "audience": "store"
+    },
+    {
+      "id": "store-mailing-list",
+      "title": "More than a mailing list",
+      "duration": "0:47",
+      "description": "Every customer who saves your store is yours to reach, and you're on their map and their friends' maps, with your specials, hours and menu on their phone.",
+      "video": "/videos/store-mailing-list.mp4",
+      "poster": "/videos/store-mailing-list-poster.jpg",
+      "audience": "store"
+    },
+    {
+      "id": "store-ordering",
+      "title": "Online ordering with no fees and no cut",
+      "duration": "0:54",
+      "description": "Your menu from a photo, orders paid at pickup, your own web page, an alert for every order, and a waitlist.",
+      "video": "/videos/store-ordering.mp4",
+      "poster": "/videos/store-ordering-poster.jpg",
+      "audience": "store"
+    },
+    {
+      "id": "store-regulars",
+      "title": "Bring your regulars back on autopilot",
+      "duration": "0:46",
+      "description": "Win-back nudges, birthday treats, almost-there reminders, bring-a-friend points and insights on who's new and who came back.",
+      "video": "/videos/store-regulars.mp4",
+      "poster": "/videos/store-regulars-poster.jpg",
+      "audience": "store"
+    }
+  ],
+  "collections": [
+    {
+      "id": "store-owner-videos",
+      "page": "/store-owner-videos.html",
+      "title": "Five short videos for store owners",
+      "description": "What's in it for your store, loyalty that works, more than a mailing list, ordering with no fees, and bringing regulars back. About a minute each.",
+      "videos": [
+        "store-whats-in-it",
+        "store-loyalty",
+        "store-mailing-list",
+        "store-ordering",
+        "store-regulars"
+      ]
     }
   ]
 }
