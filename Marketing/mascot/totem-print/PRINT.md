@@ -33,3 +33,15 @@ That makes `stores/<code>-totem/`: the store's plate 1 (its maker's mark says MA
 Each version Wes picks is a git tag; the old ones can always be printed again (`git checkout <tag> -- Marketing/mascot/totem-print`, or set the switch in totem.scad).
 - `totem-v1-puffy` (2026-11-22): puffy 38 mm heart. `HEART_SHAPE = "puffy"` rebuilds it with today's engravings.
 - `totem-v2-classic` (2026-11-23): the original 22 mm heart with a flat face, same engravings. Current.
+
+## Coffee shop Totem (2026-12-03)
+A general version for any coffee shop: `totem-coffee.scad` (it includes `totem.scad`, so the ring, base, slot, label recess and NFC pocket are the same). Inside the ring a mug on a saucer, its steam rising into a heart; a heart engraved on the mug; coffee icons round the ring (cup, bean, croissant, book / to-go cup, beans, donut, music on the front; more on the back); **COFFEE YOU LOVE** across the base front; SIGN [label] UP and FAVCIRCLES as on the Totem. Preview: `preview-coffee.png`, `preview-coffee-front.png`.
+
+| Plate | File | Spool | Time | Filament |
+|---|---|---|---|---|
+| 1 | `bambu-coffee/Coffee Totem 1 - ring + base.3mf` | brown (any PLA; the file shows Matte) | 3 h 12 min | 108 g |
+| 2 | `bambu-coffee/Coffee Totem 2 - mug halves.3mf` | cream or white PLA (not the Support for PLA spool) | 51 min | 24 g |
+
+Paint the mug's heart and rim line red (Posca), the ring and base engravings gold or cream. Glue the mug halves with two 1.75 mm filament dowels, like the heart. Same NFC sticker and round label as the Totem.
+
+Rebuild after editing: `for p in ring base heart_front heart_back; do openscad --backend Manifold -D "part=\"$p\"" --export-format binstl -o stl-coffee/$p.stl totem-coffee.scad; done`, then slice as `make-totem.sh` does (on the MacBook; Bambu Studio hangs headless on the mini). Shop colours preview: `-D 'part="none"' -D 'view="assembly"'`.
