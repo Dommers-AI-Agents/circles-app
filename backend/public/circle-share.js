@@ -37,7 +37,7 @@
             const places = data.places || [];
             
             // Update meta tags for social sharing
-            document.title = `${circle.name} - Circles`;
+            document.title = `${circle.name} on FavCircles`;
             updateMetaTags(circle);
             
             const html = `
@@ -84,11 +84,11 @@
                                 </div>
                             ` : ''}
                             <div class="place-actions">
-                                <a href="https://maps.apple.com/?q=${encodeURIComponent(place.name + ' ' + (place.address || ''))}" 
+                                <a href="${appleMapsUrl(place)}" 
                                    class="place-action-btn" target="_blank">
                                     🗺️ Apple Maps
                                 </a>
-                                <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name + ' ' + (place.address || ''))}" 
+                                <a href="${googleMapsUrl(place)}" 
                                    class="place-action-btn" target="_blank">
                                     📍 Google Maps
                                 </a>
@@ -101,12 +101,28 @@
             document.getElementById('content').innerHTML = html;
         }
         
+        // A spot with coordinates opens right there (a dropped pin such as a
+        // fishing hole has no listing a name search would find)
+        function hasSpot(place) {
+            return place.location && isFinite(place.location.lat) && isFinite(place.location.lng);
+        }
+        function appleMapsUrl(place) {
+            return hasSpot(place)
+                ? `https://maps.apple.com/?ll=${place.location.lat},${place.location.lng}&q=${encodeURIComponent(place.name)}`
+                : `https://maps.apple.com/?q=${encodeURIComponent(place.name + ' ' + (place.address || ''))}`;
+        }
+        function googleMapsUrl(place) {
+            return hasSpot(place)
+                ? `https://www.google.com/maps/search/?api=1&query=${place.location.lat},${place.location.lng}`
+                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name + ' ' + (place.address || ''))}`;
+        }
+
         function showPrivateCircle() {
             const html = `
                 <div class="error-message">
                     <div class="error-icon">🔒</div>
                     <h2>This circle is private</h2>
-                    <p style="margin: 20px 0; color: #666;">Download the Circles app and connect with the creator to view this circle.</p>
+                    <p style="margin: 20px 0; color: #666;">Download FavCircles and connect with the creator to view this circle.</p>
                     <a href="circles://circle/${circleId}" class="btn btn-primary" style="display: inline-block; margin-top: 20px;">
                         Open in App
                     </a>
@@ -122,7 +138,7 @@
                     <h2>${message}</h2>
                     <p style="margin: 20px 0; color: #666;">The circle you're looking for might have been removed or the link is invalid.</p>
                     <a href="https://apps.apple.com/us/app/favcircles/id6746807095" class="btn btn-primary" style="display: inline-block; margin-top: 20px;">
-                        Download Circles App
+                        Download FavCircles
                     </a>
                 </div>
             `;
@@ -133,7 +149,7 @@
             if (navigator.share) {
                 navigator.share({
                     title: document.title,
-                    text: 'Check out this circle on Circles!',
+                    text: 'Check out this circle on FavCircles!',
                     url: window.location.href
                 });
             } else {

@@ -40,3 +40,11 @@ test('the saver sees their own private spot too', async () => {
   expect(names).toContain('Secret Hole');
   expect(names).not.toContain('Old Spot');
 });
+
+test('the owner is named on the share page', async () => {
+  const { ownerDisplayName } = require('../publicCirclePlaces');
+  mockDb.collection('users').doc('u1').set({ displayName: 'Sam Carter', email: 'x@y.z' });
+  expect(await ownerDisplayName('u1')).toBe('Sam Carter');
+  expect(await ownerDisplayName('nobody')).toBeNull();
+  expect(await ownerDisplayName(null)).toBeNull();
+});

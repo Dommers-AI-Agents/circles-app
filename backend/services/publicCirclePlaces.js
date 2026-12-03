@@ -53,4 +53,11 @@ async function publicCirclePlaces(circle, viewerId = null, { db = getFirestore()
     });
 }
 
-module.exports = { publicCirclePlaces };
+/** The circle owner's display name, for a circle anyone may open; or null. */
+async function ownerDisplayName(ownerId, { db = getFirestore() } = {}) {
+  if (!ownerId) return null;
+  const doc = await db.collection(COLLECTIONS.USERS).doc(String(ownerId)).get();
+  return (doc.exists && (doc.data().displayName || doc.data().username)) || null;
+}
+
+module.exports = { publicCirclePlaces, ownerDisplayName };

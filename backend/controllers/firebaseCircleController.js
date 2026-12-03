@@ -368,10 +368,14 @@ exports.getCirclePublic = async (req, res, next) => {
     // emails), editors, followers and likes to anyone with the link
     // (security audit 2026-10-01).
     // The share page lists these; only what this viewer (or anyone) may see
-    const places = await require('../services/publicCirclePlaces').publicCirclePlaces(circle, req.user && req.user.uid);
+    const { publicCirclePlaces, ownerDisplayName } = require('../services/publicCirclePlaces');
+    const places = await publicCirclePlaces(circle, req.user && req.user.uid);
+    // The share page shows who made it (it read "Anonymous": circles carry no name)
+    const fields = publicCircleFields(circle);
+    if (!fields.creatorName) fields.creatorName = await ownerDisplayName(circle.owner);
     res.status(200).json({
       success: true,
-      circle: publicCircleFields(circle),
+      circle: fields,
       places
     });
   } catch (error) {
