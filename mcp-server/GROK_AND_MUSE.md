@@ -24,7 +24,9 @@ Steps (needs a paid Grok plan; sources disagree on whether it's SuperGrok only o
 Grok Business/Enterprise: a team admin adds it under the team's connectors page (Other → URL);
 an admin policy or MCP allowlist can block it.
 
-**Unverified:** whether Grok's custom connectors complete our OAuth flow (DCR at `/register`,
+**Works (Wes, 2026-12-03):** he tested ChatGPT and Grok with the connector ("I tested them"); the store owners page now names ChatGPT, Claude, Muse and Grok.
+
+**Was unverified on 2026-11-22:** whether Grok's custom connectors complete our OAuth flow (DCR at `/register`,
 or CIMD) without changes. Test it once Wes has a paid Grok plan; if it fails, capture the error on
 the connect page and the Worker logs (`npx wrangler tail` in `mcp-server/worker`).
 
