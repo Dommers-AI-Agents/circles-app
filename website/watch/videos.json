@@ -1,27 +1,78 @@
 {
   "_about": "Every video on favcircles.com/watch.html. tools/build-watch-pages.js makes favcircles.com/watch/<id>.html (the link a Share button sends) and its preview card watch/<id>-card.jpg from these lines, so a shared video previews as THAT video. id = the card's id on watch.html; never rename one (it's an address). page: an existing page to share instead of generating one.",
   "videos": [
-    { "id": "tour", "title": "How FavCircles works", "duration": "1:30",
+    {
+      "id": "tour",
+      "title": "How FavCircles works",
+      "duration": "1:30",
       "description": "Circles, places, friends, Moments, store points and FavCoins: the whole app in a minute and a half.",
-      "video": "/videos/user-tour.mp4", "poster": "/videos/user-tour-poster.jpg" },
-    { "id": "charlotte", "title": "Uptown Charlotte with friends", "duration": "1:31",
+      "video": "/videos/user-tour.mp4",
+      "poster": "/videos/user-tour-poster.jpg"
+    },
+    {
+      "id": "charlotte",
+      "title": "Uptown Charlotte with friends",
+      "duration": "1:31",
       "description": "Tap a friend's avatar to see their favorites on your map, filter by coffee, drinks or food, and see who saved each spot.",
-      "video": "/videos/charlotte-demo.mp4", "poster": "/videos/charlotte-demo-poster.jpg" },
-    { "id": "jersey-shore", "title": "The Jersey Shore, family edition", "duration": "1:39",
+      "video": "/videos/charlotte-demo.mp4",
+      "poster": "/videos/charlotte-demo-poster.jpg"
+    },
+    {
+      "id": "jersey-shore",
+      "title": "The Jersey Shore, family edition",
+      "duration": "1:39",
       "description": "Coffee, shopping and the best places to eat around the Shore, from the family's own maps.",
-      "video": "/videos/jersey-shore-demo.mp4", "poster": "/videos/jersey-shore-demo-poster.jpg" },
-    { "id": "import", "title": "Bring your saved places with you", "duration": "0:44",
+      "video": "/videos/jersey-shore-demo.mp4",
+      "poster": "/videos/jersey-shore-demo-poster.jpg"
+    },
+    {
+      "id": "import",
+      "title": "Bring your saved places with you",
+      "duration": "0:44",
       "description": "Your Google Maps, Mapstr or Swarm places land on your own map in one tap. Free.",
-      "video": "/videos/import-45s.mp4", "poster": "/videos/import-45s-poster.jpg" },
-    { "id": "store-owners", "title": "FavCircles for store owners", "duration": "3:59",
+      "video": "/videos/import-45s.mp4",
+      "poster": "/videos/import-45s-poster.jpg"
+    },
+    {
+      "id": "store-owners",
+      "title": "FavCircles for store owners",
+      "duration": "3:59",
       "description": "Claim your business, run a points-based loyalty program, and reach the customers who already love you.",
-      "video": "/videos/store-owner-tutorial.mp4", "poster": "/store-owner-tutorial-poster.jpg",
-      "page": "/store-owner-tutorial.html" },
-    { "id": "fishing-holes", "title": "Save your fishing holes", "duration": "2:17",
+      "video": "/videos/store-owner-tutorial.mp4",
+      "poster": "/store-owner-tutorial-poster.jpg",
+      "page": "/store-owner-tutorial.html"
+    },
+    {
+      "id": "fishing-holes",
+      "title": "Save your fishing holes",
+      "duration": "2:17",
       "description": "Drop a pin on every fishing hole, name it, keep a private note on what's biting, and share the map with your fishing buddy.",
-      "video": "/videos/fishing-holes.mp4", "poster": "/videos/fishing-holes-poster.jpg" },
-    { "id": "fishing-holes-instagram", "title": "Share your fishing spots on Instagram", "duration": "0:44",
+      "video": "/videos/fishing-holes.mp4",
+      "poster": "/videos/fishing-holes-poster.jpg"
+    },
+    {
+      "id": "fishing-holes-instagram",
+      "title": "Share your fishing spots on Instagram",
+      "duration": "0:44",
       "description": "Put your fishing holes on one map, then share it from your Instagram story with a link sticker. Followers tap straight to every spot.",
-      "video": "/videos/fishing-holes-ig.mp4", "poster": "/videos/fishing-holes-ig-poster.jpg" }
+      "video": "/videos/fishing-holes-ig.mp4",
+      "poster": "/videos/fishing-holes-ig-poster.jpg"
+    },
+    {
+      "id": "ai-assistant",
+      "title": "Run FavCircles from your AI assistant",
+      "duration": "1:16",
+      "description": "Connect FavCircles to Claude, ChatGPT or another assistant once, then just ask: make circles, add places, set privacy, run your store.",
+      "video": "/videos/ai-assistant.mp4",
+      "poster": "/videos/ai-assistant-poster.jpg"
+    },
+    {
+      "id": "ai-knightatv",
+      "title": "KnightATV: riding spots and trade shows, by asking",
+      "duration": "1:27",
+      "description": "How KnightATV sets up the places it rides and the trade shows it will be at by asking its AI assistant, then shows them in its store widget.",
+      "video": "/videos/ai-knightatv.mp4",
+      "poster": "/videos/ai-knightatv-poster.jpg"
+    }
   ]
 }

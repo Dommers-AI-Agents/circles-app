@@ -1,0 +1,1 @@
+First, connect it once. Just tell your assistant to connect to your FavCircles account, then sign in to FavCircles and allow it. If it asks for an address, give it this one.
