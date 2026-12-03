@@ -131,6 +131,12 @@
             backdrop-filter: blur(10px);
             color: white;
         }
+        .card.wide { grid-column: 1 / -1; }
+        .card.wide p { max-width: 760px; margin: 0 auto; }
+        .band ul.checks { list-style: none; margin-left: 0; columns: 2; column-gap: 2.4rem; }
+        .band ul.checks li { break-inside: avoid; padding-left: 1.7rem; position: relative; }
+        .band ul.checks li::before { content: "✓"; position: absolute; left: 0; color: #667eea; font-weight: 700; }
+        @media (max-width: 720px) { .band ul.checks { columns: 1; } }
         .card .icon { font-size: 2.5rem; margin-bottom: 0.7rem; }
         .card h3 { margin-bottom: 0.5rem; font-size: 1.25rem; }
         .card p { font-size: 0.97rem; opacity: 0.93; }
@@ -254,6 +260,36 @@
                 <h3>Reward Loyalty</h3>
                 <p>Customers scan your register QR to earn points (no app needed: it opens an App Clip), keep your card in Apple Wallet, and redeem with a 15-minute ticket you tap Given on. Every reward used shows up in Manage Store.</p>
             </div>
+            <div class="card wide" id="store-widget">
+                <div class="icon">📱</div>
+                <h3>Your Store Widget: your own mini app</h3>
+                <p>Skip building an app. Your store gets its own mini app inside FavCircles, in your color and with your icon. Customers add it from your page and can pin it to the FavCircles app icon, so you are one press away. It shows their points and rewards with you, your specials, your shop links and where to find you next. You choose what it shows, and you can change it any time.</p>
+            </div>
+        </div>
+
+        <div class="band" id="everything">
+            <h2>Everything your store can do on FavCircles</h2>
+            <ul class="checks">
+                <li>Claim your store page: photos, hours, description, phone, website and social links</li>
+                <li>Show up on the map for people nearby, and on the maps of your customers' friends</li>
+                <li>Window QR: customers scan to save your store and follow you</li>
+                <li>Post specials and announcements to your followers</li>
+                <li>Loyalty points: customers scan your register QR to earn, no app needed</li>
+                <li>Your loyalty card in Apple Wallet</li>
+                <li>Rewards redeemed at your counter with one tap</li>
+                <li>Loyalty codes and coupons you can hand out</li>
+                <li>Your store widget: your own mini app inside FavCircles</li>
+                <li>Waitlist: customers scan a QR to join the line, see their place, and get a notification when it's their turn</li>
+                <li>Order online: customers order from your menu in the app or on the web and pay at pickup, with no fees and no cut</li>
+                <li>Your menu built from a photo or a PDF</li>
+                <li>Your own web page at <code>order.favcircles.com/your-store</code></li>
+                <li>Bring-a-friend: both earn points when a friend makes a first purchase</li>
+                <li>Automatic win-back, birthday and almost-there nudges</li>
+                <li>Insights: new and returning customers, busiest hours, and reviews waiting for your reply</li>
+                <li>Add managers so your team can help run the store</li>
+                <li>Run it all from the app, or by chatting with an AI assistant</li>
+            </ul>
+            <p style="margin-bottom: 0;">Claiming your page is free. Some features need FavCircles Business: <a href="#pricing" style="color:#667eea;">see what's included</a>.</p>
         </div>
 
         <div class="band">
@@ -303,7 +339,7 @@
             <p>Claims are still reviewed by our team before your store goes live, just like in the app. ChatGPT and Grok are coming soon. <a href="/connect-claude.html" style="color:#667eea;">Full Claude setup guide &rarr;</a></p>
         </div>
 
-        <div class="band">
+        <div class="band" id="pricing">
             <h2>Start free, grow when you're ready</h2>
             <p><strong>Free:</strong> claim your venue, complete your page, and be discoverable to every FavCircles user near you. Not on the map yet? Add your business right in the app — search, claim, done.</p>
             <p><strong>FavCircles Business:</strong> unlocks announcements, specials, loyalty rewards programs, online ordering, and Insights — who's new and who came back, your busiest hours, your FavCircles score beside your Google rating, and the reviews waiting for your reply. It also brings customers back for you: automatic win-back, birthday and almost-there nudges by push or email, with bonus points if you like. And a waitlist: customers join the line from your window sticker or your page, see their place, and get a notification when their table is ready — no paid texting service. And bring-a-friend: customers share your link, and when the friend's first purchase is scanned, both earn the points you set. Billed monthly through the App Store with a free trial — cancel anytime.</p>
