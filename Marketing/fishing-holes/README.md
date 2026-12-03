@@ -7,6 +7,8 @@ name for each spot. And then sharing that circle with someone."
     cd beats && /tmp/fish-venv/bin/python gen.py   # narration (edge-tts Ava; pip install edge-tts)
     python3 build.py                                # out/favcircles-fishing-holes.mp4
 
+Instagram cut (Wes, 2026-12-03: "Short clip I can post on instagram. And show how a bass fisherman influencer could share that circle"): `../favcircles-fishing-holes-44s-ig.mp4` (1080x1920), `python3 build_ig.py` with `beats_ig/`. The creator shares through a story link sticker (feed captions can't hold a tappable link); the story is a plain mock-up with the handle samcarter_bass, no Instagram logo or screens.
+
 Published cut: `../favcircles-fishing-holes-137s.mp4` (137 s, 1080x2346).
 Takes (raw/, not committed): create, pin1, rate1, pin2, pin3, share, plus
 raw/buddy.png (the shared link's page, Chrome headless at 500 px wide, 2.16x).
