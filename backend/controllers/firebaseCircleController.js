@@ -367,9 +367,12 @@ exports.getCirclePublic = async (req, res, next) => {
     // Public fields only. The raw doc carried sharedWith (invitees' ids or
     // emails), editors, followers and likes to anyone with the link
     // (security audit 2026-10-01).
+    // The share page lists these; only what this viewer (or anyone) may see
+    const places = await require('../services/publicCirclePlaces').publicCirclePlaces(circle, req.user && req.user.uid);
     res.status(200).json({
       success: true,
-      circle: publicCircleFields(circle)
+      circle: publicCircleFields(circle),
+      places
     });
   } catch (error) {
     console.error('Error fetching public circle:', error);
