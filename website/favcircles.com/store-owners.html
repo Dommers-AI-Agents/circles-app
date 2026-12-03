@@ -137,6 +137,12 @@
         .band ul.checks li { break-inside: avoid; padding-left: 1.7rem; position: relative; }
         .band ul.checks li::before { content: "✓"; position: absolute; left: 0; color: #667eea; font-weight: 700; }
         @media (max-width: 720px) { .band ul.checks { columns: 1; } }
+        .feature-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.2rem; }
+        .feature-group { background: #f6f7fd; border-radius: 14px; padding: 1.1rem 1.2rem 0.4rem; }
+        .feature-group h3 { font-size: 1.1rem; color: #333; margin: 0 0 0.7rem; }
+        .band .feature-group ul.checks { columns: 1; margin-bottom: 0.6rem; }
+        .feature-group:last-child:nth-child(odd) { grid-column: 1 / -1; }
+        @media (max-width: 720px) { .feature-groups { grid-template-columns: 1fr; } }
         .card .icon { font-size: 2.5rem; margin-bottom: 0.7rem; }
         .card h3 { margin-bottom: 0.5rem; font-size: 1.25rem; }
         .card p { font-size: 0.97rem; opacity: 0.93; }
@@ -269,27 +275,52 @@
 
         <div class="band" id="everything">
             <h2>Everything your store can do on FavCircles</h2>
-            <ul class="checks">
-                <li>Claim your store page: photos, hours, description, phone, website and social links</li>
-                <li>Show up on the map for people nearby, and on the maps of your customers' friends</li>
-                <li>Window QR: customers scan to save your store and follow you</li>
-                <li>Post specials and announcements to your followers</li>
-                <li>Loyalty points: customers scan your register QR to earn, no app needed</li>
-                <li>Your loyalty card in Apple Wallet</li>
-                <li>Rewards redeemed at your counter with one tap</li>
-                <li>Loyalty codes and coupons you can hand out</li>
-                <li>Your store widget: your own mini app inside FavCircles</li>
-                <li>Waitlist: customers scan a QR to join the line, see their place, and get a notification when it's their turn</li>
-                <li>Order online: customers order from your menu in the app or on the web and pay at pickup, with no fees and no cut</li>
-                <li>Your menu built from a photo or a PDF</li>
-                <li>Your own website for ordering, at <code>order.favcircles.com/your-store</code></li>
-                <li>Your business info on your store website: photos, hours, address, phone and what's on, kept up to date from the app</li>
-                <li>Bring-a-friend: both earn points when a friend makes a first purchase</li>
-                <li>Automatic win-back, birthday and almost-there nudges</li>
-                <li>Insights: new and returning customers, busiest hours, and reviews waiting for your reply</li>
-                <li>Add managers so your team can help run the store</li>
-                <li>Manage your store from your favorite AI chat tool: ChatGPT, Claude, Muse or Grok</li>
-            </ul>
+            <div class="feature-groups">
+                <div class="feature-group">
+                    <h3><span aria-hidden="true">📍</span> Get found</h3>
+                    <ul class="checks">
+                        <li>Claim your store page: photos, hours, description, phone, website and social links</li>
+                        <li>Show up on the map for people nearby, and on the maps of your customers' friends</li>
+                        <li>Window QR: customers scan to save your store and follow you</li>
+                        <li>Post specials and announcements to your followers</li>
+                    </ul>
+                </div>
+                <div class="feature-group">
+                    <h3><span aria-hidden="true">⭐</span> Loyalty and rewards</h3>
+                    <ul class="checks">
+                        <li>Loyalty points: customers scan your register QR to earn, no app needed</li>
+                        <li>Your loyalty card in Apple Wallet</li>
+                        <li>Rewards redeemed at your counter with one tap</li>
+                        <li>Loyalty codes and coupons you can hand out</li>
+                        <li>Bring-a-friend: both earn points when a friend makes a first purchase</li>
+                        <li>Automatic win-back, birthday and almost-there nudges</li>
+                    </ul>
+                </div>
+                <div class="feature-group">
+                    <h3><span aria-hidden="true">🛍️</span> Orders and waitlist</h3>
+                    <ul class="checks">
+                        <li>Order online: customers order from your menu in the app or on the web and pay at pickup, with no fees and no cut</li>
+                        <li>Your menu built from a photo or a PDF</li>
+                        <li>Waitlist: customers scan a QR to join the line, see their place, and get a notification when it's their turn</li>
+                    </ul>
+                </div>
+                <div class="feature-group">
+                    <h3><span aria-hidden="true">🌐</span> Your own website and app</h3>
+                    <ul class="checks">
+                        <li>Your own website for ordering, at <code>order.favcircles.com/your-store</code></li>
+                        <li>Your business info on your store website: photos, hours, address, phone and what's on, kept up to date from the app</li>
+                        <li>Your store widget: your own mini app inside FavCircles</li>
+                    </ul>
+                </div>
+                <div class="feature-group">
+                    <h3><span aria-hidden="true">📊</span> Run your store</h3>
+                    <ul class="checks">
+                        <li>Insights: new and returning customers, busiest hours, and reviews waiting for your reply</li>
+                        <li>Add managers so your team can help run the store</li>
+                        <li>Manage your store from your favorite AI chat tool: ChatGPT, Claude, Muse or Grok</li>
+                    </ul>
+                </div>
+            </div>
             <p style="margin-bottom: 0;">Claiming your page is free. Some features need FavCircles Business: <a href="#pricing" style="color:#667eea;">see what's included</a>.</p>
         </div>
 

@@ -133,7 +133,7 @@ function pageHTML(v) {
             </a>
             <a href="https://app.favcircles.com" class="store-badge web-badge">
                 <span class="icon" aria-hidden="true">&#127760;</span>
-                <span><span class="label">On Android or a computer?</span><br><span class="store">Open in your browser</span></span>
+                <span><span class="label">Or use it free in your</span><br><span class="store">Web Browser</span></span>
             </a>
             </div>
         </section>
