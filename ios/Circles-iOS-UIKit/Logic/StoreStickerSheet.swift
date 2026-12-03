@@ -88,10 +88,27 @@ struct CoasterStickerSheet: Equatable {
 struct RoundLabelSheet: Equatable {
     enum Design: String, Equatable {
         case totem, table
+        /// Small table tents on Avery 5302 (Wes, 2026-12-03): coaster-style,
+        /// two faces, the store's window code, four to a sheet
+        case tent
 
-        var endpoint: String { "rewards/stickers/\(rawValue)" }
+        var endpoint: String { self == .tent ? "rewards/stickers/tents" : "rewards/stickers/\(rawValue)" }
         /// What the file and the prompts call them
-        var noun: String { self == .totem ? "Totem labels" : "table stickers" }
+        var noun: String {
+            switch self {
+            case .totem: return "Totem labels"
+            case .table: return "table stickers"
+            case .tent: return "table tents"
+            }
+        }
+        /// Spots on one sheet
+        var perSheet: Int { self == .tent ? 4 : 20 }
+        /// Whether a store can have several (a Totem has one base)
+        var hasCopies: Bool { self != .totem }
+        /// Most in one print: 20 sheets of round labels, 50 of tents
+        var maxLabels: Int { self == .tent ? 200 : 400 }
+        /// The sheet's name when the design prints on one stock only
+        var fixedSheetName: String? { self == .tent ? "Avery 5302" : nil }
     }
 
     /// The label sheet a print is for (table stickers only; a Totem label
@@ -126,40 +143,40 @@ struct RoundLabelSheet: Equatable {
 
     var queryParams: [String: String] {
         var params = ["venueIds": venueIds.joined(separator: ","), "startAt": String(startAt)]
-        if design == .table { params["copies"] = String(copies) }
+        if design.hasCopies { params["copies"] = String(copies) }
         if printStock == .clear { params["stock"] = Stock.clear.rawValue }
         return params
     }
 
-    var labelCount: Int { venueIds.count * (design == .table ? copies : 1) }
+    var labelCount: Int { venueIds.count * (design.hasCopies ? copies : 1) }
 
     /// Sheets the print takes from `startAt`
     var sheetCount: Int {
         guard !venueIds.isEmpty else { return 0 }
-        return (startAt - 1 + labelCount + Self.perSheet - 1) / Self.perSheet
+        return (startAt - 1 + labelCount + design.perSheet - 1) / design.perSheet
     }
 
     /// A typed number of each store's for `stores` picked stores, or nil when
     /// it isn't 1–100 or the print would pass 400 stickers
-    static func copies(from text: String?, stores: Int) -> Int? {
+    static func copies(from text: String?, stores: Int, design: Design = .table) -> Int? {
         guard let value = Int((text ?? "").trimmingCharacters(in: .whitespaces)),
-              (1...maxCopies).contains(value), stores * value <= maxLabels else { return nil }
+              (1...maxCopies).contains(value), stores * value <= design.maxLabels else { return nil }
         return value
     }
 
     /// The most of each store's that `stores` picked stores allow
-    static func maxCopies(stores: Int) -> Int { max(1, min(maxCopies, maxLabels / max(stores, 1))) }
+    static func maxCopies(stores: Int, design: Design = .table) -> Int { max(1, min(maxCopies, design.maxLabels / max(stores, 1))) }
 
-    /// A typed start position, or nil when it isn't 1–20
-    static func startPosition(from text: String?) -> Int? {
+    /// A typed start position, or nil when it isn't a spot on the design's sheet (1–20, tents 1–4)
+    static func startPosition(from text: String?, design: Design = .table) -> Int? {
         guard let value = Int((text ?? "").trimmingCharacters(in: .whitespaces)),
-              (1...perSheet).contains(value) else { return nil }
+              (1...design.perSheet).contains(value) else { return nil }
         return value
     }
 
     var fileName: String {
-        let each = design == .table && copies > 1 ? ", \(copies) each" : ""
-        return "FavCircles \(design.noun) - \(venueIds.count) \(venueIds.count == 1 ? "store" : "stores")\(each) - \(printStock.sheetName).pdf"
+        let each = design.hasCopies && copies > 1 ? ", \(copies) each" : ""
+        return "FavCircles \(design.noun) - \(venueIds.count) \(venueIds.count == 1 ? "store" : "stores")\(each) - \(design.fixedSheetName ?? printStock.sheetName).pdf"
     }
 }
 
@@ -168,27 +185,42 @@ enum StorePickPrint: Equatable {
     case windowStickers
     case totemLabels
     case tableStickers
+    case tableTents
 
-    /// The round-label design, or nil for the square window stickers
+    /// The pick-stores design, or nil for the square window stickers
     var roundDesign: RoundLabelSheet.Design? {
         switch self {
         case .windowStickers: return nil
         case .totemLabels: return .totem
         case .tableStickers: return .table
+        case .tableTents: return .tent
         }
     }
 
+    /// Whether the print asks how many of each store's first
+    var asksCopies: Bool { roundDesign?.hasCopies == true }
+    /// Whether the print asks which label stock is in the printer
+    var asksStock: Bool { self == .tableStickers }
+
     var maxStores: Int { roundDesign == nil ? StoreStickerSheet.maxStores : RoundLabelSheet.maxStores }
 
-    var perSheet: Int { roundDesign == nil ? StoreStickerSheet.perSheet : RoundLabelSheet.perSheet }
+    var perSheet: Int { roundDesign?.perSheet ?? StoreStickerSheet.perSheet }
 
     /// The start-position prompt's title
-    var startTitle: String { self == .totemLabels ? "Start at label #" : "Start at sticker #" }
+    var startTitle: String {
+        switch self {
+        case .totemLabels: return "Start at label #"
+        case .tableTents: return "Start at tent #"
+        case .windowStickers, .tableStickers: return "Start at sticker #"
+        }
+    }
 
     /// The "how many of each" prompt's message for `count` picked stores
-    static func copiesMessage(count: Int) -> String {
+    func copiesMessage(count: Int) -> String {
+        let design = roundDesign ?? .table
         let whose = count == 1 ? "this store" : "each of the \(count) stores"
-        return "One sticker for every table. How many for \(whose)? A sheet holds \(RoundLabelSheet.perSheet); up to \(RoundLabelSheet.maxCopies(stores: count))."
+        let what = self == .tableTents ? "One tent for every table or counter spot." : "One sticker for every table."
+        return "\(what) How many for \(whose)? A sheet holds \(design.perSheet); up to \(RoundLabelSheet.maxCopies(stores: count, design: design))."
     }
 
     /// The "which labels" prompt's message (table stickers only)
@@ -206,6 +238,10 @@ enum StorePickPrint: Equatable {
             let total = count * copies
             let split = copies == 1 ? "one per store" : (count == 1 ? "all for one store" : "\(copies) for each of \(count) stores")
             return "\(total) round \(total == 1 ? "sticker" : "stickers"), \(split), on \(stock.sheetName). 1 is the top-left sticker; start later to skip ones already used. Each says \"Psst… regulars scan this\" and opens the store; the store's name prints on the backing under it."
+        case .tableTents:
+            let total = count * copies
+            let split = copies == 1 ? "one per store" : (count == 1 ? "all for one store" : "\(copies) for each of \(count) stores")
+            return "\(total) small table \(total == 1 ? "tent" : "tents"), \(split), on Avery 5302 (4 per sheet). 1 is the top-left tent, 2 the top-right; start later to skip ones already used. Each folds in half, names the store, and its code saves the store."
         }
     }
 }

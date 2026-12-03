@@ -5,7 +5,8 @@ import UIKit
 /// (VenueAdminDetailViewController); from here you can also sign up a new
 /// venue and grant super-user access to other users. The QR button prints
 /// sticker sheets: window codes for picked stores (StoreStickerSheet), round
-/// Totem QR labels or table stickers for picked stores (RoundLabelSheet) or the
+/// Totem QR labels, table stickers or small table tents for picked stores
+/// (RoundLabelSheet) or the
 /// generic App Clip code for coasters (CoasterStickerSheet).
 class VenueAdminViewController: BaseViewController {
 
@@ -329,11 +330,12 @@ extension VenueAdminViewController {
     @objc private func stickersTapped() {
         AlertPresenter.showActionSheet(
             title: "Print stickers",
-            message: "Pick stores and print one sticker or label for each, starting at any spot on a sheet.",
+            message: "Pick stores and print stickers, labels or table tents for each, starting at any spot on a sheet.",
             actions: [
                 ("Window stickers for several stores…", .default, { [weak self] in self?.startStickerPicking(.windowStickers) }),
                 ("Totem QR labels for several stores…", .default, { [weak self] in self?.startStickerPicking(.totemLabels) }),
                 ("Table stickers for several stores…", .default, { [weak self] in self?.startStickerPicking(.tableStickers) }),
+                ("Table tents for several stores…", .default, { [weak self] in self?.startStickerPicking(.tableTents) }),
                 ("Coaster stickers (2 per coaster)…", .default, { [weak self] in self?.askCoasterCount() })
             ],
             from: self,
@@ -365,23 +367,24 @@ extension VenueAdminViewController {
     }
 
     @objc private func printStickersTapped() {
-        // Table stickers go one to a table: ask how many of each store's first
-        guard pickPrint == .tableStickers else { return askStickerStart(copies: 1) }
+        // Table stickers and tents go one to a table: ask how many of each store's first
+        guard pickPrint.asksCopies, let design = pickPrint.roundDesign else { return askStickerStart(copies: 1) }
         let count = stickerPicks.count
+        let asksStock = pickPrint.asksStock
         AlertPresenter.showTextInput(
             title: "How many of each?",
-            message: StorePickPrint.copiesMessage(count: count),
+            message: pickPrint.copiesMessage(count: count),
             initialText: "1",
             keyboardType: .numberPad,
             confirmTitle: "Next",
             from: self
         ) { [weak self] text in
             guard let self, let text else { return }
-            guard let copies = RoundLabelSheet.copies(from: text, stores: count) else {
-                self.showError("Enter 1 to \(RoundLabelSheet.maxCopies(stores: count)).")
+            guard let copies = RoundLabelSheet.copies(from: text, stores: count, design: design) else {
+                self.showError("Enter 1 to \(RoundLabelSheet.maxCopies(stores: count, design: design)).")
                 return
             }
-            self.askStickerStock(copies: copies)
+            if asksStock { self.askStickerStock(copies: copies) } else { self.askStickerStart(copies: copies) }
         }
     }
 
@@ -410,8 +413,8 @@ extension VenueAdminViewController {
         ) { [weak self] text in
             guard let self, let text else { return }
             if let design = self.pickPrint.roundDesign {
-                guard let start = RoundLabelSheet.startPosition(from: text) else {
-                    self.showError("Pick a spot from 1 to \(RoundLabelSheet.perSheet).")
+                guard let start = RoundLabelSheet.startPosition(from: text, design: design) else {
+                    self.showError("Pick a spot from 1 to \(design.perSheet).")
                     return
                 }
                 self.downloadRoundLabels(RoundLabelSheet(design: design, venueIds: self.stickerPicks, startAt: start, copies: copies, stock: stock))
@@ -443,7 +446,7 @@ extension VenueAdminViewController {
     }
 
     private func downloadRoundLabels(_ sheet: RoundLabelSheet) {
-        let loading = AlertPresenter.showLoading(message: "Building your \(sheet.design == .totem ? "labels" : "stickers")…", from: self)
+        let loading = AlertPresenter.showLoading(message: "Building your \(sheet.design.noun)…", from: self)
         RewardsService.shared.downloadRoundLabels(sheet) { [weak self] result in
             DispatchQueue.main.async {
                 loading.dismiss(animated: true) {

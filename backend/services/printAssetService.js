@@ -28,6 +28,7 @@ const rewardProgress = require('./rewardProgress');
 const { coverJPEG } = require('./storeCoverPhoto');
 const rewardConfig = require('../config/rewardConfig');
 const roundLabelArt = require('./roundLabelArt');
+const tentCardArt = require('./tentCardArt');
 
 // The FavCircles palette (the App Clip card's): navy and blue, the yellow
 // call-to-action pill, warm white
@@ -550,30 +551,40 @@ function roundLabelStock(design, stock = 'white') {
 const renderTotemLabels = (venues, options) => renderRoundLabels('totem', venues, options);
 const renderTableStickers = (venues, options) => renderRoundLabels('table', venues, options);
 
-// Round labels for each store, in the order given, from any label on the sheet
-async function renderRoundLabels(design, venues, { startAt = 1, copies = 1, stock = 'white' } = {}) {
-  const { url, draw, maxCopies } = ROUND_LABELS[design];
-  const sheetLabel = roundLabelStock(design, stock).label;
-  const clear = stock === 'clear';
+/**
+ * What a pick-stores print draws: `copies` entries for each store (its window
+ * link and name), a store's copies together, and the checked start position.
+ * Refuses a bad count, start, or a print past the limits.
+ */
+function sheetEntries(venues, { startAt = 1, copies = 1, maxCopies, perSheet, url, maxTotal = MAX_ROUND_LABELS }) {
   const each = Number(copies);
   if (!Number.isInteger(each) || each < 1 || each > maxCopies) {
     throw new ServiceError(400, 'BAD_COPIES', maxCopies === 1 ? 'These print one per store' : `copies must be 1 to ${maxCopies}`);
   }
   const start = Number(startAt);
-  if (!Number.isInteger(start) || start < 1 || start > TOTEM_LABELS_PER_SHEET) {
-    throw new ServiceError(400, 'BAD_START', `startAt must be 1 to ${TOTEM_LABELS_PER_SHEET}`);
+  if (!Number.isInteger(start) || start < 1 || start > perSheet) {
+    throw new ServiceError(400, 'BAD_START', `startAt must be 1 to ${perSheet}`);
   }
   if (!venues.length) throw new ServiceError(400, 'NO_STORES', 'Pick at least one store');
   if (venues.length > MAX_TOTEM_LABELS) {
     throw new ServiceError(400, 'TOO_MANY_STORES', `At most ${MAX_TOTEM_LABELS} stores at a time`);
   }
-  if (venues.length * each > MAX_ROUND_LABELS) {
-    throw new ServiceError(400, 'TOO_MANY_LABELS', `At most ${MAX_ROUND_LABELS} at a time: fewer stores or fewer of each`);
+  if (venues.length * each > maxTotal) {
+    throw new ServiceError(400, 'TOO_MANY_LABELS', `At most ${maxTotal} at a time: fewer stores or fewer of each`);
   }
   const entries = venues.flatMap((venue) => Array(each).fill({
     url: url(codeFor('window', venue)),
     name: String(venue.venueName || '').trim()
   }));
+  return { entries, start };
+}
+
+// Round labels for each store, in the order given, from any label on the sheet
+async function renderRoundLabels(design, venues, { startAt = 1, copies = 1, stock = 'white' } = {}) {
+  const { url, draw, maxCopies } = ROUND_LABELS[design];
+  const sheetLabel = roundLabelStock(design, stock).label;
+  const clear = stock === 'clear';
+  const { entries, start } = sheetEntries(venues, { startAt, copies, maxCopies, perSheet: TOTEM_LABELS_PER_SHEET, url });
   const { cols, pitch, firstX, firstY } = TOTEM_SHEET;
   const doc = new PDFDocument({ size: GEOMETRY.stickers.page, margin: 0, autoFirstPage: false });
   const header = () => doc.fillColor(GUIDE_TEXT).font('Helvetica').fontSize(7)
@@ -584,6 +595,34 @@ async function renderRoundLabels(design, venues, { startAt = 1, copies = 1, stoc
     if (i === 0) { doc.addPage(); slot = start - 1; header(); }
     else if (slot >= TOTEM_LABELS_PER_SHEET) { doc.addPage(); slot = 0; header(); }
     draw(doc, firstX + (slot % cols) * pitch, firstY + Math.floor(slot / cols) * pitch, entry.url, entry.name, { clear });
+    slot += 1;
+  });
+  return pdfToBuffer(doc);
+}
+
+// Table tents (Wes, 2026-12-03): small coaster-style tents on Avery 5302 for
+// tables and counters, `copies` per store, several stores on a sheet, from any
+// of its 4 spots. The link is the store's plain window code (a scan saves the
+// store and signs the person up through its App Clip). The drawing is
+// services/tentCardArt.js.
+const MAX_TENT_COPIES = 100;
+const MAX_TENTS = 200; // 50 sheets
+async function renderTentCards(venues, { startAt = 1, copies = 1 } = {}) {
+  const { entries, start } = sheetEntries(venues, {
+    startAt, copies, maxCopies: MAX_TENT_COPIES, perSheet: tentCardArt.TENTS_PER_SHEET,
+    url: (code) => rewardService.stickerUrl(code), maxTotal: MAX_TENTS
+  });
+  const page = GEOMETRY.stickers.page;
+  const doc = new PDFDocument({ size: page, margin: 0, autoFirstPage: false });
+  const header = () => doc.fillColor(GUIDE_TEXT).font('Helvetica').fontSize(7)
+    .text(`${tentCardArt.TENT_SHEET.label} · print at 100% / Actual size · try one on plain paper first`,
+      0, 0.55 * IN, { width: page[0], align: 'center', lineBreak: false });
+  let slot = 0;
+  entries.forEach((entry, i) => {
+    if (i === 0) { doc.addPage(); slot = start - 1; header(); }
+    else if (slot >= tentCardArt.TENTS_PER_SHEET) { doc.addPage(); slot = 0; header(); }
+    const { x, y } = tentCardArt.tentPosition(slot);
+    tentCardArt.drawTentCard(doc, x, y, entry.url, entry.name);
     slot += 1;
   });
   return pdfToBuffer(doc);
@@ -643,7 +682,8 @@ const registerCardPDF = (venue) => renderPDF(venue, { kind: 'register', format: 
 const tableTentPDF = (venue) => renderPDF(venue, { kind: 'register', format: 'tent', qr: 'medium' });
 
 module.exports = {
-  renderPDF, renderStoreStickers, renderCoasterStickers, renderTotemLabels, renderTableStickers, roundLabelStock, totemUrl,
+  renderPDF, renderStoreStickers, renderCoasterStickers, renderTotemLabels, renderTableStickers, renderTentCards, roundLabelStock, totemUrl,
+  MAX_TENT_COPIES, MAX_TENTS,
   TOTEM_LABELS_PER_SHEET, MAX_TOTEM_LABELS, MAX_TABLE_COPIES, MAX_ROUND_LABELS, TOTEM_SHEET, TOTEM_TAG, printOptions, fileName, KINDS, FORMATS, QR_INCHES,
   STICKERS_PER_SHEET, MAX_STORE_STICKERS, COASTER_STICKERS_PER_SHEET, MAX_COASTERS, STICKER_SHEETS,
   windowSignPDF, registerCardPDF, tableTentPDF

@@ -65,9 +65,9 @@ struct RoundLabelSheetTests {
         #expect(RoundLabelSheet.maxCopies(stores: 1) == 100)
         #expect(RoundLabelSheet.maxCopies(stores: 5) == 80)
         #expect(RoundLabelSheet.maxCopies(stores: 100) == 4)
-        #expect(StorePickPrint.copiesMessage(count: 1).contains("this store"))
-        #expect(StorePickPrint.copiesMessage(count: 5).contains("each of the 5 stores"))
-        #expect(StorePickPrint.copiesMessage(count: 5).contains("up to 80"))
+        #expect(StorePickPrint.tableStickers.copiesMessage(count: 1).contains("this store"))
+        #expect(StorePickPrint.tableStickers.copiesMessage(count: 5).contains("each of the 5 stores"))
+        #expect(StorePickPrint.tableStickers.copiesMessage(count: 5).contains("up to 80"))
         #expect(StorePickPrint.tableStickers.startMessage(count: 1, copies: 12).contains("12 round stickers, all for one store"))
         #expect(StorePickPrint.tableStickers.startMessage(count: 2, copies: 12).contains("24 round stickers, 12 for each of 2 stores"))
     }
@@ -100,5 +100,36 @@ struct RoundLabelSheetTests {
         #expect(StorePickPrint.totemLabels.startTitle == "Start at label #")
         #expect(StorePickPrint.tableStickers.startTitle == "Start at sticker #")
         #expect(StorePickPrint.tableStickers.startMessage(count: 2).contains("2 round stickers"))
+    }
+
+    @Test func tableTentsAreFourToASheetWithSeveralPerStore() {
+        let sheet = RoundLabelSheet(design: .tent, venueIds: ["a", "b"], startAt: 3, copies: 6)
+        #expect(RoundLabelSheet.Design.tent.endpoint == "rewards/stickers/tents")
+        #expect(sheet.queryParams == ["venueIds": "a,b", "startAt": "3", "copies": "6"])
+        #expect(sheet.labelCount == 12)
+        #expect(sheet.sheetCount == 4)   // 2 spots skipped + 12 tents = 14 → 4 sheets of 4
+        #expect(sheet.fileName == "FavCircles table tents - 2 stores, 6 each - Avery 5302.pdf")
+        // Clear stock is a table-sticker choice only
+        #expect(RoundLabelSheet(design: .tent, venueIds: ["a"], stock: .clear).queryParams["stock"] == nil)
+
+        #expect(RoundLabelSheet.startPosition(from: "4", design: .tent) == 4)
+        #expect(RoundLabelSheet.startPosition(from: "5", design: .tent) == nil)
+        #expect(RoundLabelSheet.startPosition(from: "20") == 20)
+        #expect(RoundLabelSheet.copies(from: "100", stores: 2, design: .tent) == 100)
+        #expect(RoundLabelSheet.copies(from: "100", stores: 3, design: .tent) == nil)
+        #expect(RoundLabelSheet.maxCopies(stores: 5, design: .tent) == 40)
+
+        let pick = StorePickPrint.tableTents
+        #expect(pick.roundDesign == .tent)
+        #expect(pick.perSheet == 4)
+        #expect(pick.asksCopies)
+        #expect(!pick.asksStock)
+        #expect(StorePickPrint.tableStickers.asksStock)
+        #expect(!StorePickPrint.totemLabels.asksCopies)
+        #expect(!StorePickPrint.windowStickers.asksCopies)
+        #expect(pick.startTitle == "Start at tent #")
+        #expect(pick.copiesMessage(count: 3).contains("A sheet holds 4; up to 66."))
+        #expect(pick.startMessage(count: 2, copies: 6).contains("12 small table tents, 6 for each of 2 stores, on Avery 5302"))
+        #expect(pick.startMessage(count: 1).contains("1 small table tent, one per store"))
     }
 }

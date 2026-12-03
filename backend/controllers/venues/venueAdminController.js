@@ -281,10 +281,12 @@ exports.printStoreStickers = async (req, res) => {
 // @access  Super user
 const ROUND_LABEL_PRINTS = {
   totem: { render: printAssetService.renderTotemLabels, file: 'Totem labels', failed: 'Could not build the Totem labels' },
-  table: { render: printAssetService.renderTableStickers, file: 'table stickers', failed: 'Could not build the table stickers' }
+  table: { render: printAssetService.renderTableStickers, file: 'table stickers', failed: 'Could not build the table stickers' },
+  // Small table tents on Avery 5302: one stock, so the sheet's name is fixed
+  tent: { render: printAssetService.renderTentCards, file: 'table tents', failed: 'Could not build the table tents', sheet: 'Avery 5302' }
 };
 const printRoundLabels = (design) => async (req, res) => {
-  const { render, file, failed } = ROUND_LABEL_PRINTS[design];
+  const { render, file, failed, sheet: fixedSheet } = ROUND_LABEL_PRINTS[design];
   try {
     const ids = String(req.query.venueIds || '').split(',').map(s => s.trim()).filter(Boolean);
     const unique = [...new Set(ids)];
@@ -296,7 +298,7 @@ const printRoundLabels = (design) => async (req, res) => {
     if (venues.length < unique.length) throw new ServiceError(404, 'STORE_NOT_FOUND', 'One of those stores no longer exists');
     const copies = Number(req.query.copies || 1);
     const stock = String(req.query.stock || 'white');
-    const sheet = printAssetService.roundLabelStock(design, stock).file;
+    const sheet = fixedSheet || printAssetService.roundLabelStock(design, stock).file;
     const pdf = await render(venues, { startAt: req.query.startAt || 1, copies, stock });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="FavCircles ${file} - ${venues.length} ${venues.length === 1 ? 'store' : 'stores'}${copies > 1 ? `, ${copies} each` : ''} - ${sheet}.pdf"`);
@@ -307,6 +309,8 @@ const printRoundLabels = (design) => async (req, res) => {
 };
 exports.printTotemLabels = printRoundLabels('totem');
 exports.printTableStickers = printRoundLabels('table');
+// GET /api/rewards/stickers/tents?venueIds=a,b&startAt=1&copies=4 (super user)
+exports.printTentCards = printRoundLabels('tent');
 
 // @desc    Coaster stickers: the generic "Join FavCircles" App Clip code on
 //          ¾ in Avery 94102 squares, two per coaster (one each side)

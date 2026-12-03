@@ -30,7 +30,7 @@ const VENUE = {
   ownerUserId: 'owner', globalPlaceId: 'gp1', slug: 'sals-coffee', earnRate: 25,
   offers: [{ offerId: 'o1', title: 'Free coffee', pointsCost: 100, active: true }, { offerId: 'o2', title: 'Half-price bagel', pointsCost: 60, active: true }],
   announcements: [
-    { announcementId: 'a1', title: 'Live music', message: 'Jazz trio', expiresAt: '2026-12-01T00:00:00.000Z', event: { startsAt: '2026-11-13T19:00:00.000Z', localDate: 'Fri, Nov 13', localTime: '7:00 PM', isFree: true } },
+    { announcementId: 'a1', title: 'Live music', message: 'Jazz trio', expiresAt: '2099-12-01T00:00:00.000Z', event: { startsAt: '2099-11-13T19:00:00.000Z', localDate: 'Fri, Nov 13', localTime: '7:00 PM', isFree: true } },
     { announcementId: 'a2', title: 'New fall menu', message: 'Pumpkin everything' },
     { announcementId: 'a3', title: 'Gone', message: 'old', expiresAt: '2026-01-01T00:00:00.000Z' }
   ],
