@@ -520,6 +520,7 @@ export class Backend {
     longitude: number;
     notes?: string;
     placeId?: string;
+    spot?: boolean;
   }): Promise<Place> {
     const body = {
       // A community-database pick is linked to that one venue record, never
@@ -532,6 +533,11 @@ export class Backend {
       location: { type: "Point", coordinates: [input.longitude, input.latitude] },
       // The API keeps only the saver's private note (publicNotes is retired and dropped)
       ...(input.notes ? { privateNotes: input.notes } : {}),
+      // A spot with no street address (a fishing hole, a GPS waypoint),
+      // like a pin dropped in the app: live at once if the save is public and
+      // reviewed after, else personal (backend services/placeApproval, Wes
+      // 2026-12-03). Typed addresses and unlisted businesses still wait.
+      ...(input.spot && !input.placeId ? { pinDropped: true } : {}),
     };
     const res = await this.request<{ place?: Place; data?: Place }>("POST", "/places", body);
     const place = res.place || res.data;

@@ -137,3 +137,21 @@ test('a dropped pin saved private, or in a circle that is not public, is persona
   }
   expect((await approval.listPending()).map((p) => p.id).sort()).toEqual(['v_s23', 'v_s24']);
 });
+
+// A pin on a house (address starts with a house number) is an address:
+// it still waits for approval (Wes, 2026-11-05). Lake/trail spots don't.
+test('isOpenSpotPin: open-ground spots yes, house pins and street lines no', () => {
+  expect(approval.isOpenSpotPin({ pinDropped: true, name: 'Big Bass Cove', address: 'Huntersville, NC, United States' })).toBe(true);
+  expect(approval.isOpenSpotPin({ pinDropped: true, name: "Dad's House", address: '3212, Shafto Rd, Huntersville, NC, 28078' })).toBe(false);
+  expect(approval.isOpenSpotPin({ pinDropped: true, name: 'Home', address: '116 W Catherine St, Charlotte, NC' })).toBe(false);
+  expect(approval.isOpenSpotPin({ pinDropped: true, name: '116 W Catherine St', address: 'W Catherine St, Charlotte' })).toBe(true);
+  expect(approval.isOpenSpotPin({ name: 'Big Bass Cove', address: 'Huntersville, NC' })).toBe(false);
+});
+
+test('a dropped pin on a house still waits for approval', async () => {
+  mockDb.collection('globalPlaces').doc('v30').set({ name: "Dad's House" });
+  mockDb.collection('places').doc('s30').set({ name: "Dad's House", privacy: 'public', addedBy: 'u1', pinDropped: true,
+    address: '3212, Shafto Rd, Huntersville, NC, 28078' });
+  const saveDoc = await mockDb.collection('places').doc('s30').get();
+  expect(await approval.onSaveLinked({ saveDoc, venueId: 'v30', venue: {}, minted: true }, { alertAdmin: jest.fn() })).toBe('pending');
+});

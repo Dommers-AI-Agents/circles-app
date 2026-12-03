@@ -19,7 +19,7 @@ const admin = require('firebase-admin');
 const { getFirestore } = require('../config/firebase');
 const { GLOBAL_COLLECTIONS } = require('../models/GlobalPlace');
 const { COLLECTIONS } = require('../models/FirestoreModels');
-const { isAddressOnly } = require('./googleAddressGuard');
+const { isAddressOnly, isStreetLineName } = require('./googleAddressGuard');
 const { ServiceError } = require('../utils/serviceError');
 
 // 'personal': a dropped pin saved where not everyone can see it (a private
@@ -33,6 +33,18 @@ const isHiddenVenue = (venue) => !!venue && HIDDEN.has(venue.approvalStatus);
 
 /** True when a venue's saves are held private (waiting, or rejected). Pure. */
 const isHeldVenue = (venue) => !!venue && HELD.has(venue.approvalStatus);
+
+/**
+ * A dropped pin that isn't a street address: a lake, trail or field spot.
+ * A pin whose address starts with a house number (the app writes "3212,
+ * Shafto Rd, …" for a tap on a house) or is named by its street line is an
+ * address, and addresses still wait for approval (Wes, 2026-11-05). Pure.
+ */
+function isOpenSpotPin(save) {
+  if (!save || save.pinDropped !== true) return false;
+  const firstPart = String(save.address || '').split(',')[0].trim();
+  return !/^\d/.test(firstPart) && !isStreetLineName(save.name, save.address);
+}
 
 /**
  * Can everyone see this save? Its own tier when it has one, else its
@@ -82,7 +94,7 @@ async function onSaveLinked({ saveDoc, venueId, venue, minted }, deps = {}) {
     const save = saveDoc.data();
     const saveRef = db.collection(COLLECTIONS.PLACES).doc(saveDoc.id);
     const alertAdmin = deps.alertAdmin || ((alert) => require('./adminAlerts').alertAdmin(alert));
-    if (minted && needsApproval(save) && save.pinDropped === true) {
+    if (minted && needsApproval(save) && isOpenSpotPin(save)) {
       // A pin only its saver (or their circle) can see never enters the
       // catalog: a private spot, or a house someone pinned, stays theirs
       if (!(await isSeenByEveryone(save, db))) {
@@ -201,4 +213,4 @@ async function decide(venueId, decision, adminUid, { db = getFirestore() } = {})
   return { id: ref.id, approvalStatus: decision, restored };
 }
 
-module.exports = { isHiddenVenue, isHeldVenue, needsApproval, onSaveLinked, listPending, decide };
+module.exports = { isHiddenVenue, isHeldVenue, isOpenSpotPin, needsApproval, onSaveLinked, listPending, decide };

@@ -390,7 +390,7 @@ export function buildServer(auth: AuthInfo, apiBase?: string): McpServer {
     {
       title: "Save a place to a circle",
       description:
-        "Add a place to one of the user's circles. Use this when the user wants to save a restaurant, shop, or other spot to a circle. Requires coordinates — call discover_places first to find the exact address and latitude/longitude, and pass that result's id as placeId so the save links to that exact place; only estimate coordinates if the place isn't in the community database.",
+        "Add a place to one of the user's circles. Use this when the user wants to save a restaurant, shop, or other spot to a circle. Requires coordinates — call discover_places first to find the exact address and latitude/longitude, and pass that result's id as placeId so the save links to that exact place; only estimate coordinates if the place isn't in the community database. A spot with no address (a fishing hole, a trailhead, a GPS waypoint the user gives) is saved at the user's coordinates with spot: true and the lake, park or nearest town as the address.",
       inputSchema: {
         circleId: z.string().describe("Target circle id (from list_circles)"),
         name: z.string().min(1).describe("Place name, e.g. 'Hey Peach Bakery'"),
@@ -403,6 +403,10 @@ export function buildServer(auth: AuthInfo, apiBase?: string): McpServer {
           .string()
           .optional()
           .describe("The place's id from discover_places. Pass it whenever the place came from discover_places"),
+        spot: z
+          .boolean()
+          .optional()
+          .describe("true only for a spot with no street address that no map lists (a fishing hole, a trailhead, a GPS waypoint the user gives). Never for a business or a street address"),
       },
       outputSchema: { place: PLACE_OUT, mapLink: z.string() },
       annotations: { title: "Save a place to a circle", ...CREATE },
