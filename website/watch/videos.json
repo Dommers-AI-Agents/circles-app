@@ -73,6 +73,14 @@
       "description": "How KnightATV sets up the places it rides and the trade shows it will be at by asking its AI assistant, then shows them in its store widget.",
       "video": "/videos/ai-knightatv.mp4",
       "poster": "/videos/ai-knightatv-poster.jpg"
+    },
+    {
+      "id": "ai-fishing-holes",
+      "title": "Save your fishing holes by asking your AI assistant",
+      "duration": "1:03",
+      "description": "Ask Claude, ChatGPT or another assistant to make your fishing-holes circle, add your spots straight from your GPS with a private note, and give you the link for your fishing buddy.",
+      "video": "/videos/ai-fishing-holes.mp4",
+      "poster": "/videos/ai-fishing-holes-poster.jpg"
     }
   ]
 }
