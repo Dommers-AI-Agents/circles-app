@@ -103,3 +103,37 @@ test('a hand-typed street address still waits for approval (no pinDropped)', asy
   const saveDoc = await mockDb.collection('places').doc('s12').get();
   expect(await approval.onSaveLinked({ saveDoc, venueId: 'v12', venue: {}, minted: true }, { alertAdmin: jest.fn() })).toBe('pending');
 });
+
+// A pin only its saver (or a non-public circle) can see stays out of the
+// catalog for everyone else: no review, no alert, the save untouched.
+test('a dropped pin saved private, or in a circle that is not public, is personal', async () => {
+  mockDb.collection('circles').doc('cPriv').set({ name: 'Family', privacy: 'private' });
+  mockDb.collection('circles').doc('cPub').set({ name: 'Spots', privacy: 'public' });
+  const cases = [
+    ['s20', { privacy: 'private', circleId: 'cPub' }, 'personal'],
+    ['s21', { privacy: 'followCircle', circleId: 'cPriv' }, 'personal'],
+    ['s22', { privacy: 'innerCircle', circleId: 'cPub' }, 'personal'],
+    ['s23', { privacy: 'followCircle', circleId: 'cPub' }, 'review'],
+    ['s24', { privacy: 'public', circleId: 'cPriv' }, 'review']
+  ];
+  for (const [id, over, expected] of cases) {
+    const v = `v_${id}`;
+    mockDb.collection('globalPlaces').doc(v).set({ name: "Dad's House" });
+    mockDb.collection('places').doc(id).set({ name: "Dad's House", addedBy: 'u1', globalPlaceId: v, pinDropped: true, ...over });
+    const alertAdmin = jest.fn();
+    const saveDoc = await mockDb.collection('places').doc(id).get();
+    const result = await approval.onSaveLinked({ saveDoc, venueId: v, venue: {}, minted: true },
+      { alertAdmin, attachPublicPhoto: jest.fn().mockResolvedValue(null) });
+    expect([id, result]).toEqual([id, expected]);
+    const venue = (await mockDb.collection('globalPlaces').doc(v).get()).data();
+    if (expected === 'personal') {
+      expect(approval.isHiddenVenue(venue)).toBe(true);
+      expect(approval.isHeldVenue(venue)).toBe(false);
+      expect(alertAdmin).not.toHaveBeenCalled();
+      expect((await mockDb.collection('places').doc(id).get()).data().privacy).toBe(over.privacy);
+    } else {
+      expect(approval.isHiddenVenue(venue)).toBe(false);
+    }
+  }
+  expect((await approval.listPending()).map((p) => p.id).sort()).toEqual(['v_s23', 'v_s24']);
+});

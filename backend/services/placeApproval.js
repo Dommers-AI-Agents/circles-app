@@ -13,6 +13,8 @@
 // hole) is the exception (Wes, 2026-12-03): it is live at once, keeps the
 // privacy it was saved with, and only waits for the admin to look it over
 // (reviewStatus 'toReview'). Rejecting it hides it like any rejected place.
+// A pin saved where not everyone can see it is 'personal': out of the
+// catalog, no review, its saves as they were.
 const admin = require('firebase-admin');
 const { getFirestore } = require('../config/firebase');
 const { GLOBAL_COLLECTIONS } = require('../models/GlobalPlace');
@@ -20,10 +22,29 @@ const { COLLECTIONS } = require('../models/FirestoreModels');
 const { isAddressOnly } = require('./googleAddressGuard');
 const { ServiceError } = require('../utils/serviceError');
 
-const HIDDEN = new Set(['pending', 'rejected']);
+// 'personal': a dropped pin saved where not everyone can see it (a private
+// place, or a circle that isn't public). Out of search and the catalog for
+// everyone else, but nothing waits on the admin and its saves are untouched.
+const HELD = new Set(['pending', 'rejected']);
+const HIDDEN = new Set([...HELD, 'personal']);
 
 /** True when a venue must not show to anyone but its savers. Pure. */
 const isHiddenVenue = (venue) => !!venue && HIDDEN.has(venue.approvalStatus);
+
+/** True when a venue's saves are held private (waiting, or rejected). Pure. */
+const isHeldVenue = (venue) => !!venue && HELD.has(venue.approvalStatus);
+
+/**
+ * Can everyone see this save? Its own tier when it has one, else its
+ * circle's. Anything narrower (or unknown) counts as no.
+ */
+async function isSeenByEveryone(save, db) {
+  const own = save.privacy;
+  if (own && own !== 'followCircle') return own === 'public';
+  if (!save.circleId) return false;
+  const circle = await db.collection(COLLECTIONS.CIRCLES).doc(String(save.circleId)).get();
+  return circle.exists && !circle.data().deletedAt && circle.data().privacy === 'public';
+}
 
 /**
  * True when a save names a place no map source knows: no Google listing
@@ -62,6 +83,14 @@ async function onSaveLinked({ saveDoc, venueId, venue, minted }, deps = {}) {
     const saveRef = db.collection(COLLECTIONS.PLACES).doc(saveDoc.id);
     const alertAdmin = deps.alertAdmin || ((alert) => require('./adminAlerts').alertAdmin(alert));
     if (minted && needsApproval(save) && save.pinDropped === true) {
+      // A pin only its saver (or their circle) can see never enters the
+      // catalog: a private spot, or a house someone pinned, stays theirs
+      if (!(await isSeenByEveryone(save, db))) {
+        await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(venueId).update({
+          approvalStatus: 'personal', submittedBy: save.addedBy || null, submittedSaveId: saveDoc.id
+        });
+        return 'personal';
+      }
       // A spot tapped on the map and named by hand (a fishing hole, a
       // trailhead): no map knows it, but it's a real spot, so it is live at
       // once and the admin reviews it after (Wes, 2026-12-03: "I shouldn't
@@ -96,7 +125,7 @@ async function onSaveLinked({ saveDoc, venueId, venue, minted }, deps = {}) {
       });
       return 'pending';
     }
-    if (!minted && isHiddenVenue(venue)) {
+    if (!minted && isHeldVenue(venue)) {
       await holdSavePrivate(saveRef, save);
       return 'held';
     }
@@ -172,4 +201,4 @@ async function decide(venueId, decision, adminUid, { db = getFirestore() } = {})
   return { id: ref.id, approvalStatus: decision, restored };
 }
 
-module.exports = { isHiddenVenue, needsApproval, onSaveLinked, listPending, decide };
+module.exports = { isHiddenVenue, isHeldVenue, needsApproval, onSaveLinked, listPending, decide };

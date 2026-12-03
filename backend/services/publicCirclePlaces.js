@@ -13,7 +13,7 @@ const { getFirestore } = require('../config/firebase');
 const { COLLECTIONS } = require('../models/FirestoreModels');
 const { GLOBAL_COLLECTIONS } = require('../models/GlobalPlace');
 const { canSeePlace } = require('./visibility');
-const { isHiddenVenue } = require('./placeApproval');
+const { isHeldVenue } = require('./placeApproval');
 
 const MAX_PLACES = 200;
 
@@ -36,7 +36,7 @@ async function publicCirclePlaces(circle, viewerId = null, { db = getFirestore()
   }));
 
   return saves
-    .filter((p) => !isHiddenVenue(venues.get(p.globalPlaceId)))
+    .filter((p) => !isHeldVenue(venues.get(p.globalPlaceId)))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
     .map((p) => {
       const venue = venues.get(p.globalPlaceId) || {};
