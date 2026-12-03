@@ -15,6 +15,7 @@
 //   character="coffee"     any coffee shop: a cup of coffee on its saucer, steam curling up, a leaf of
 //                          latte art (Wes, 2026-12-03: "more like port coffee's design. not the heart or
 //                          circle. focus on coffee"). Front says COFFEE_NAME (default FRESH COFFEE).
+//   character="finders"    Finders' Coffee, South End: FIND THE GOOD cup + the finder's magnifying glass
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -31,6 +32,7 @@ K_NAME_MAX = 5.4; K_NAME_W = 52;
 K_TAG = "SAVE US ON FAVCIRCLES";
 K_ICONS = [["coffee", "food", "drink"], ["shop", "music", "park"]];
 K_ICONS_COFFEE = [["coffee", "togo", "bean"], ["croissant", "donut", "beans"]];
+K_ICONS_FINDERS = [["coffee", "bean", "leaf"], ["madeleine", "togo", "beans"]];   // leaf = their matcha, madeleine = Littl Madeleine
 COFFEE_NAME = "FRESH COFFEE";   // the general coffee figure's front; a shop's own name goes here
 
 function k_name_size(t) = min(K_NAME_MAX, K_NAME_W / ((cwsum(t, len(t)) + 0.12 * (len(t) - 1)) * 1.38));
@@ -61,6 +63,13 @@ module k_icon(n) {
   else if (n == "croissant") { translate([0, -0.6]) difference() { circle(3.8, $fn = 40); translate([0, -1.9]) circle(3.3, $fn = 40); }
     for (a = [60, 90, 120]) translate([3.1 * cos(a), 3.1 * sin(a) - 0.6]) rotate(a) square([2.2, 0.6], center = true); }
   else if (n == "donut") difference() { circle(3.5, $fn = 32); circle(1.3, $fn = 20); }
+  else if (n == "leaf") rotate(35) { difference() { scale([0.55, 1]) circle(3.8, $fn = 32); translate([0, -0.3]) square([0.6, 6], center = true); }
+    translate([0, -4.2]) square([0.9, 1.6], center = true); }
+  else if (n == "madeleine") difference() {     // the shell-shaped cake
+    translate([0, -2.4]) intersection() { circle(5, $fn = 48); translate([-5, 0]) square([10, 5.2]); }
+    for (a = [35, 62, 90, 118, 145]) translate([0, -2.4]) rotate(a) translate([1.6, -0.3]) square([3.6, 0.6]);
+    translate([0, -2.4]) circle(1, $fn = 16);
+  }
   else ring_icon(n);
 }
 module kbase(name, icons = K_ICONS) {
@@ -344,17 +353,71 @@ module coffee() {
   }
 }
 
+// ---------- Finders' Coffee (South End, Charlotte): "Find the Good" ----------
+// Wes, 2026-12-03: "try again and use their about section" (finderscoffee.com: "We believe in finding
+// the good", signed "Find the Good", Wylie is "Chief Finder"). A cup of coffee with FIND THE GOOD on it,
+// steam and a latte leaf, and beside it the finder's magnifying glass standing on its handle, a coffee
+// bean in its lens: the good, found. Drawn from their words, not their logo (the site shows none).
+FD_GROW = 1.12;                 // Port's cup, a little smaller, so the glass fits beside it
+FD_CUP = [-7, 0];               // cup centre (handle to the left)
+FD_GLASS = [24, -2];            // the glass: x across, y depth
+FD_LENS_R = 12.5; FD_LENS_Z = 53; FD_LENS_T = 5;
+module fd_cup2d() {
+  translate([0, 20.5]) text("FIND THE", size = 3.3, font = FONT, halign = "center", valign = "center", spacing = 1.06);
+  translate([0, 14.2]) text("GOOD", size = 4.4, font = FONT, halign = "center", valign = "center", spacing = 1.1);
+}
+module fd_cup() {
+  translate([FD_CUP[0], FD_CUP[1], 0]) {
+    cylinder(r = 18.5, h = 2, $fn = 160); translate([0, 0, 1.99]) cylinder(r1 = 18.5, r2 = 17, h = 1.5, $fn = 160);   // saucer
+    translate([0, 0, 3]) scale(FD_GROW) translate([0, 0, -3]) mirror([1, 0, 0]) difference() {
+      union() {
+        difference() { union() { port_cup(); port_handle(); } translate([0, 0, PORT_SEA]) cylinder(r = 18.4, h = 5, $fn = 160); }
+        cf_steam(-6, 8, 15, 2.2, 40);
+        cf_steam(1, 10, 20, 2.5, 200);
+      }
+      front_cut() { mirror([1, 0, 0]) fd_cup2d(); port_cup(); }
+      translate([0, 0, PORT_SEA - 0.6]) linear_extrude(2) translate([0, -2]) cf_rosetta2d();
+    }
+  }
+}
+// the magnifying glass, standing up: a turned handle, a collar, a round frame with the glass set back in
+// it, the bean it found raised on the glass. Under the frame a 45 degree neck joins the handle, so only
+// a few mm of the frame's round underside print over air (as the steam's ends do).
+FD_FRAME_T = 6; FD_GLASS_T = 3;
+module fd_frame() {
+  translate([0, 0, FD_LENS_Z]) rotate([90, 0, 0]) difference() {
+    cylinder(r = FD_LENS_R, h = FD_FRAME_T, center = true, $fn = 96);
+    cylinder(r = FD_LENS_R - 2.6, h = FD_FRAME_T + 1, center = true, $fn = 96);
+  }
+  translate([0, 0, FD_LENS_Z]) rotate([90, 0, 0]) cylinder(r = FD_LENS_R - 2.3, h = FD_GLASS_T, center = true, $fn = 96);   // the glass
+  hull() {                                                                    // the neck
+    translate([0, 0, FD_LENS_Z - FD_LENS_R + 0.8]) rotate([90, 0, 0]) cylinder(r = 4.2, h = FD_FRAME_T - 0.4, center = true, $fn = 32);
+    translate([0, 0, FD_LENS_Z - FD_LENS_R - 4]) cylinder(r = 3.0, h = 0.1, $fn = 32);
+  }
+}
+module fd_glass() {
+  translate([FD_GLASS[0], FD_GLASS[1], 0]) {
+    cylinder(r1 = 4.4, r2 = 3.6, h = 3, $fn = 48);                                   // foot
+    cylinder(r1 = 3.2, r2 = 2.8, h = FD_LENS_Z - FD_LENS_R - 3.9, $fn = 48);         // handle
+    for (z = [8, 14, 20]) translate([0, 0, z]) cylinder(r1 = 2.9, r2 = 3.5, h = 1.2, $fn = 40);   // grip rings (they widen upward: no overhang)
+    fd_frame();
+    // the bean it found, standing out from the glass toward the customer
+    translate([0, -FD_GLASS_T / 2 + 0.01, FD_LENS_Z]) rotate([90, 0, 0]) linear_extrude(1.4) rotate(-25) scale(1.4) k_icon("bean");
+  }
+}
+module finders() { fd_cup(); fd_glass(); }
+
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else port(); }
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -363,6 +426,7 @@ if (character == "show") {
   translate([0, 0, 0]) { color("#2b1707") render() base("caffeena"); color("#d49c60") render() figure("caffeena"); k_label(); }
   translate([95, 0, 0]) { color("#272b4a") render() base("port"); color("#f4f1ea") render() figure("port"); k_label(); }
 }
+else if (character == "finders_show") { color("#2d3a2e") render() base("finders"); color("#efe6d6") render() figure("finders"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
