@@ -31,8 +31,9 @@ this shoot: `field:<placeholder>|<text>` (focus and type), `pinch:<scale>`
   Place opens over the water; one pinch out shows the coves.
 - Cover photo: public-domain US Forest Service photo (Tipsaw Lake at
   sunrise, Wikimedia Commons), added to the sim with `simctl addmedia`.
-- The Add Place keyboard doesn't close on Return; a small drag of the page
-  closes it (keyboardDismissMode = onDrag).
+- The Add Place name keyboard now has a Done key (its servant label is a
+  checkmark, not "Return"); a small drag of the page also closes it
+  (keyboardDismissMode = onDrag). Start drags below the map, or they pan it.
 - The circle stays Public: a share link only opens a Public circle for the
   person you send it to (a Private circle's link doesn't grant access).
 
@@ -49,7 +50,6 @@ App (ship with the next build):
 - Home Activity feed crash (invalid batch updates when a refresh drops stale
   rows) fixed.
 - Add Place name field: Done closes the keyboard.
-
 - Add Place category list: it opened pinned to the screen and ran under the
   tab bar ("More…" out of reach); it now sits in the page and the page
   scrolls to show all of it.
