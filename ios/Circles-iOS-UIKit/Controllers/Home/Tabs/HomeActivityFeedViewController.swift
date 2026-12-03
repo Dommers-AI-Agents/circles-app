@@ -420,6 +420,12 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     /// table reloads instead.
     private func insertAtTop(_ added: [Activity], live: Bool) {
         guard !added.isEmpty else { updateActivityFeed(); return }
+        // Rows the table is showing right now. `activities`' didSet regroups
+        // feedItems on EVERY change, so feedItems can be ahead of the screen:
+        // a refresh that dropped stale rows did, and animating inserts from
+        // that count crashed (UITableView invalid batch updates, 2026-12-03).
+        // Only animate when the table shows exactly `before`; else reload.
+        let shownRows = tableView.numberOfRows(inSection: 0)
         let before = feedItems
         activities.insert(contentsOf: added, at: 0)
         resolveMissingActivityActors()
@@ -428,7 +434,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         let inserted = after.count - before.count
         let samePrefixTail = inserted > 0 && inserted <= after.count
             && zip(after.dropFirst(inserted), before).allSatisfy { Self.rowKey($0) == Self.rowKey($1) }
-        guard isLively, live, samePrefixTail, isActiveTab, !tableView.isHidden, tableView.window != nil else {
+        guard shownRows == before.count, isLively, live, samePrefixTail, isActiveTab, !tableView.isHidden, tableView.window != nil else {
             updateActivityFeed()
             return
         }
@@ -708,6 +714,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
 
         // Animate the member rows in/out under their header so it's obvious
         // what the tap revealed (vs. the untouched rows below the group)
+        let shownRows = tableView.numberOfRows(inSection: 0) // see insertAtTop
         let itemsBefore = feedItems
         regroupActivities()
         func headerIndex(in items: [FeedItem]) -> Int? {
@@ -716,7 +723,8 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
                 return false
             }
         }
-        guard let header = headerIndex(in: feedItems),
+        guard shownRows == itemsBefore.count,
+              let header = headerIndex(in: feedItems),
               headerIndex(in: itemsBefore) == header,
               case .group(let group) = feedItems[header] else {
             tableView.reloadData()

@@ -314,6 +314,10 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
     let nameTextField: UITextField = {
         let textField = UITextField()
         textField.placeholder = "Enter a name for this place"
+        // Done closes the keyboard (Return did nothing, so the keyboard sat
+        // over Category and Save until the page was dragged)
+        textField.returnKeyType = .done
+        textField.addAction(UIAction { _ in }, for: .editingDidEndOnExit)
         textField.borderStyle = .none
         textField.backgroundColor = .white
         textField.textColor = .darkGray
