@@ -143,6 +143,16 @@
         .band .feature-group ul.checks { columns: 1; margin-bottom: 0.6rem; }
         .feature-group:last-child:nth-child(odd) { grid-column: 1 / -1; }
         @media (max-width: 720px) { .feature-groups { grid-template-columns: 1fr; } }
+        .plans { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 1rem; margin-bottom: 1.4rem; align-items: start; }
+        .plan { background: #f6f7fd; border-radius: 14px; padding: 1.3rem 1.3rem 0.6rem; position: relative; }
+        .plan-business { background: #fff; border: 2px solid #667eea; }
+        .plan h3 { font-size: 1.3rem; color: #333; margin: 0; }
+        .plan h4 { font-size: 0.95rem; color: #667eea; margin: 1rem 0 0.5rem; text-transform: uppercase; letter-spacing: 0.04em; }
+        .band .plan .plan-sub { margin: 0.2rem 0 0.8rem; color: #666; font-size: 0.95rem; }
+        .band .plan ul.checks { columns: 1; margin-bottom: 0.4rem; }
+        .plan-badge { display: inline-block; background: #667eea; color: #fff; font-weight: 700; font-size: 0.85rem; padding: 0.25rem 0.75rem; border-radius: 999px; margin-bottom: 0.6rem; }
+        .band .plan .plan-fine { font-size: 0.9rem; color: #666; margin: 0.6rem 0 0.8rem; }
+        @media (max-width: 720px) { .plans { grid-template-columns: 1fr; } }
         .card .icon { font-size: 2.5rem; margin-bottom: 0.7rem; }
         .card h3 { margin-bottom: 0.5rem; font-size: 1.25rem; }
         .card p { font-size: 0.97rem; opacity: 0.93; }
@@ -321,7 +331,7 @@
                     </ul>
                 </div>
             </div>
-            <p style="margin-bottom: 0;">Claiming your page is free. Some features need FavCircles Business: <a href="#pricing" style="color:#667eea;">see what's included</a>.</p>
+            <p style="margin-bottom: 0;">Claiming your page is free. Some features need FavCircles Business, and your first 3 months of Business are free: <a href="#pricing" style="color:#667eea;">see what's included</a>.</p>
         </div>
 
         <div class="band">
@@ -373,9 +383,42 @@
 
         <div class="band" id="pricing">
             <h2>Start free, grow when you're ready</h2>
-            <p><strong>Free:</strong> claim your venue, complete your page, and be discoverable to every FavCircles user near you. Not on the map yet? Add your business right in the app — search, claim, done.</p>
-            <p><strong>FavCircles Business:</strong> unlocks announcements, specials, loyalty rewards programs, online ordering, and Insights — who's new and who came back, your busiest hours, your FavCircles score beside your Google rating, and the reviews waiting for your reply. It also brings customers back for you: automatic win-back, birthday and almost-there nudges by push or email, with bonus points if you like. And a waitlist: customers join the line from your window sticker or your page, see their place, and get a notification when their table is ready — no paid texting service. And bring-a-friend: customers share your link, and when the friend's first purchase is scanned, both earn the points you set. Billed monthly through the App Store with a free trial — cancel anytime.</p>
-            <p><strong>Online ordering, in the app and on the web:</strong> photograph your printed menu (or upload the PDF) and it becomes a searchable menu customers order from and pay at pickup — no fees, no cut. Every Business store also gets its own web page at <code>order.favcircles.com/your-store</code> — photos, hours, what's on, your menu with ordering, your waitlist and how customers earn rewards with you, all from what you already keep in the app. Link it from Instagram or your Google profile, or use it as your website; web orders land in the same Orders list as app orders.</p>
+            <div class="plans">
+                <div class="plan">
+                    <h3>Free</h3>
+                    <p class="plan-sub">For every store, forever</p>
+                    <ul class="checks">
+                        <li>Claim your venue and complete your page</li>
+                        <li>Be discoverable to every FavCircles user near you</li>
+                        <li>Not on the map yet? Add your business right in the app: search, claim, done</li>
+                    </ul>
+                </div>
+                <div class="plan plan-business">
+                    <span class="plan-badge">First 3 months free</span>
+                    <h3>FavCircles Business</h3>
+                    <p class="plan-sub">Everything in Free, plus:</p>
+                    <h4>Reach your customers</h4>
+                    <ul class="checks">
+                        <li>Announcements and specials to your followers</li>
+                        <li>Loyalty rewards program</li>
+                        <li>Automatic win-back, birthday and almost-there nudges by push or email, with bonus points if you like</li>
+                        <li>Bring-a-friend: when a friend's first purchase is scanned, both earn the points you set</li>
+                    </ul>
+                    <h4>Orders and waitlist</h4>
+                    <ul class="checks">
+                        <li>Online ordering in the app and on the web: photograph your printed menu (or upload the PDF), customers order and pay at pickup, with no fees and no cut</li>
+                        <li>Your own web page at <code>order.favcircles.com/your-store</code>: photos, hours, what's on, your menu, your waitlist and your rewards. Link it from Instagram or Google, or use it as your website</li>
+                        <li>Waitlist: customers join the line from your window sticker or your page and get a notification when their table is ready, with no paid texting service</li>
+                    </ul>
+                    <h4>Insights</h4>
+                    <ul class="checks">
+                        <li>Who's new and who came back, and your busiest hours</li>
+                        <li>Your FavCircles score beside your Google rating</li>
+                        <li>Reviews waiting for your reply</li>
+                    </ul>
+                    <p class="plan-fine">Your first 3 months are free, then billed monthly through the App Store. Cancel anytime.</p>
+                </div>
+            </div>
             <a class="cta2" href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener">Claim your business today →</a>
             <p style="margin-top: 1rem; margin-bottom: 0;">Questions first? Email <a href="mailto:wesley@favcircles.com" style="color:#667eea;">wesley@favcircles.com</a> — a founder answers.</p>
         </div>
