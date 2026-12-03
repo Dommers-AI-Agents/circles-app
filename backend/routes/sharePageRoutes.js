@@ -70,8 +70,23 @@ router.get('/connect/:userId', async (req, res) => {
 // Public circle share page. With the app installed, iOS opens this as a
 // Universal Link (AASA /circle/*). Without it, circle-share.js renders the
 // circle preview from /api/circles/:id/public with an App Store fallback.
-router.get('/circle/:circleId', (req, res) => {
-  res.sendFile(path.join(__dirname, '..', 'public', 'circle-share.html'));
+router.get('/circle/:circleId', async (req, res) => {
+  const file = path.join(__dirname, '..', 'public', 'circle-share.html');
+  // The link preview (Messages etc. never run the page's script) names the
+  // circle and shows its cover when anyone may open it (services/circleSharePreview)
+  try {
+    const { getFirestore } = require('../config/firebase');
+    const { publicCirclePreview, withPreviewTags } = require('../services/circleSharePreview');
+    const circleId = String(req.params.circleId).replace(/[^a-zA-Z0-9_-]/g, '');
+    const preview = await publicCirclePreview(getFirestore(), circleId);
+    if (preview) {
+      const html = await require('fs').promises.readFile(file, 'utf8');
+      return res.type('html').send(withPreviewTags(html, preview, circleId));
+    }
+  } catch (e) {
+    console.warn('Circle share page: could not load circle:', e.message);
+  }
+  res.sendFile(file);
 });
 
 // Public place share page. Universal Link target (AASA /place/*) — with the
