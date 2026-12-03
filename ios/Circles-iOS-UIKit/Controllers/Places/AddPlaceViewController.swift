@@ -124,7 +124,7 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         ])
         let paragraph = NSMutableParagraphStyle()
         paragraph.paragraphSpacingBefore = 6
-        text.append(NSAttributedString(string: "Tap it on the map, or search a name or address.", attributes: [
+        text.append(NSAttributedString(string: "Tap it on the map, or search its name.", attributes: [
             .font: UIFont.systemFont(ofSize: 15, weight: .medium),
             .foregroundColor: UIColor.white.withAlphaComponent(0.88),
             .paragraphStyle: paragraph
@@ -189,7 +189,7 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
     /// (Wes, 2026-11-07: "show they can tap the place on the map").
     let mapTapHint: UILabel = {
         let label = PaddedPillLabel()
-        label.text = "👆 Tap a place"
+        label.text = "👆 Tap a place · hold to drop a pin"
         label.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
         label.textColor = .white
         label.backgroundColor = UIColor.black.withAlphaComponent(0.65)
@@ -220,7 +220,7 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         let searchBar = UISearchBar()
         // No emoji in the placeholder — the .minimal style already draws a
         // magnifier, so an emoji produced a double icon
-        searchBar.placeholder = "Search a name or address"
+        searchBar.placeholder = "Search a place by name"
         searchBar.searchBarStyle = .minimal
         searchBar.searchTextField.backgroundColor = .clear
         searchBar.searchTextField.textColor = Constants.Colors.label
@@ -289,7 +289,7 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
     /// "Can't find it?": a quiet caption that explains the two ways in.
     let manualEntryButton: UIButton = {
         let button = UIButton.captionLinkButton()
-        button.setTitle("Can't find it? Tap its spot on the map and name it.", for: .normal)
+        button.setTitle("Not on the map? Press and hold its spot to drop a pin, then name it.", for: .normal)
         button.titleLabel?.numberOfLines = 0
         return button
     }()
@@ -675,6 +675,8 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
     /// otherwise the reverse-geocode callback clears the form the selection
     /// just filled.
     var pendingManualMapTap: DispatchWorkItem?
+    /// Hides a map hint (showMapHint) after a few seconds
+    var mapHintHideWork: DispatchWorkItem?
     /// Dedup guard: feature selection can arrive through both didSelect variants
     var lastHandledPOIName: String?
     var lastPOISelectionTime: Date?
@@ -1186,9 +1188,18 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
             mapView.selectableMapFeatures = [.pointsOfInterest]
         }
         
-        // Add tap gesture for manual location selection
+        // A tap picks a real place (the nearest Apple Maps POI). Only a press
+        // and hold drops a pin for a spot no map lists (Wes, 2026-12-03: "A
+        // long hold on the map should be the only way to add a place that
+        // doesn't exist in Apple and or Google Maps"), so a mis-tap never adds
+        // a random location.
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleMapLongPress(_:)))
+        longPress.minimumPressDuration = 0.5
+        longPress.delegate = self
+        mapView.addGestureRecognizer(longPress)
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleMapTap(_:)))
         tapGesture.delegate = self
+        tapGesture.require(toFail: longPress)
         mapView.addGestureRecognizer(tapGesture)
         
         // Set initial region
@@ -1276,9 +1287,10 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
     }
     
     func handleMapTapAtCoordinate(_ coordinate: CLLocationCoordinate2D) {
-        // Tapping the map should select the place at that spot, not drop a bare
-        // pin - find the nearest POI around the tap and treat it as a selection.
-        // Only when nothing is nearby does it fall back to a manual location pin.
+        // Tapping the map selects the place at that spot - the nearest POI
+        // around the tap. It never drops a bare pin: a mis-tap used to add a
+        // random location instead of the place meant. Nothing nearby = say
+        // how to drop a pin on purpose (press and hold).
         NearbyPOILookup.pointsOfInterest(near: coordinate, radius: 100) { [weak self] items in
             guard let self = self else { return }
             if let mapItem = items.first {
@@ -1286,10 +1298,23 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
                 self.enableManualEntry()
                 self.fillFormWithMapItem(mapItem)
             } else {
-                Logger.debug("📍 No place found near tap - using manual location")
-                self.handleManualLocationTap(at: coordinate)
+                Logger.debug("📍 No place near tap - hint to press and hold")
+                self.showMapHint("No place here. Press and hold to drop a pin.")
             }
         }
+    }
+
+    /// Press and hold: the one way to add a spot no map lists (a fishing
+    /// hole, a trailhead). Drops the pin right where the finger is.
+    @objc func handleMapLongPress(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began else { return }
+        hideMapTapHint()
+        cancelPhotoFill()
+        pendingManualMapTap?.cancel()
+        pendingManualMapTap = nil
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        let coordinate = mapView.convert(gesture.location(in: mapView), toCoordinateFrom: mapView)
+        handleManualLocationTap(at: coordinate)
     }
 
     /// A spot no map knows has no photo to borrow, so the Photo box asks for
@@ -1454,7 +1479,7 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         // else is named by hand and waits for approval (backend placeApproval)
         AlertPresenter.showInfo(
             title: "How to Add Places",
-            message: "Search for the place by name above and pick it from the results.\n\nNot on the map? Tap its spot on the map and give it a name. Places added this way stay private until FavCircles checks them.",
+            message: "Search for the place by name above and pick it from the results, or tap it on the map.\n\nNot on the map at all, like a fishing hole or a trailhead? Press and hold its spot on the map to drop a pin, then name it. A pin on a building or a street address waits until FavCircles checks it.",
             from: self,
             actionTitle: "Search",
             action: { [weak self] in self?.searchBar.becomeFirstResponder() }

@@ -346,61 +346,31 @@ extension AddPlaceViewController {
             // No Google details or POI data, create place normally
             Logger.debug("📸 Creating non-Google place with pre-uploaded photos: \(self.uploadedPhotoUrls)")
             
-            // Determine location to use - prioritize selectedLocation, then try geocoding
-            var locationToUse = self.selectedLocation
-            
-            if locationToUse == nil {
-                Logger.debug("🗺️ No location selected, attempting to geocode address: \(address)")
-                
-                PlaceService.shared.geocodeAddress(address) { [weak self] geocodeResult in
-                    DispatchQueue.main.async {
-                        switch geocodeResult {
-                        case .success(let coordinate):
-                            Logger.debug("✅ Successfully geocoded address to: \(coordinate)")
-                            locationToUse = coordinate
-                        case .failure(let error):
-                            Logger.debug("⚠️ Geocoding failed: \(error.localizedDescription)")
-                            // For place creation, location should be mandatory
-                            loadingAlert.dismiss(animated: true) {
-                                self?.endSaving()
-                                self?.presentAlert(title: "Location Required",
-                                                 message: "Could not determine location for this address. Please select a location on the map or try a different address.")
-                            }
-                            return
-                        }
-                        
-                        // Now create the place with the geocoded location
-                        self?.createPlaceWithLocation(
-                            name: name,
-                            description: description,
-                            address: address,
-                            category: category,
-                            customCategory: customCategory,
-                            subcategory: subcategory,
-                            privacy: privacy,
-                            photoData: photoData,
-                            location: locationToUse!,
-                            loadingAlert: loadingAlert,
-                            force: force
-                        )
-                    }
+            // The place's spot comes from the map: a place picked there, or a
+            // pin dropped with press and hold. Never from typed words: an
+            // address looked up by text let anyone add "a new cafe by address"
+            // (Wes, 2026-12-03), so there's no geocoding fallback here.
+            guard let locationToUse = self.selectedLocation else {
+                loadingAlert.dismiss(animated: true) {
+                    self.endSaving()
+                    self.presentAlert(title: "Pick the place on the map",
+                                      message: "Search for it by name, or tap it on the map. Not on the map? Press and hold its spot to drop a pin.")
                 }
-            } else {
-                // Location already selected, create place directly
-                self.createPlaceWithLocation(
-                    name: name,
-                    description: description,
-                    address: address,
-                    category: category,
-                    customCategory: customCategory,
-                    subcategory: subcategory,
-                    privacy: privacy,
-                    photoData: photoData,
-                    location: locationToUse!,
-                    loadingAlert: loadingAlert,
-                    force: force
-                )
+                return
             }
+            self.createPlaceWithLocation(
+                name: name,
+                description: description,
+                address: address,
+                category: category,
+                customCategory: customCategory,
+                subcategory: subcategory,
+                privacy: privacy,
+                photoData: photoData,
+                location: locationToUse,
+                loadingAlert: loadingAlert,
+                force: force
+            )
         }
     }
     

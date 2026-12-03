@@ -16,6 +16,18 @@ extension AddPlaceViewController {
         addFromPhotosButton.addAction(UIAction { [weak self] _ in self?.onAddFromPhotos?() }, for: .touchUpInside)
     }
 
+    /// Says something on the map pill for a few seconds (e.g. a tap that
+    /// found no place: how to drop a pin instead).
+    func showMapHint(_ text: String) {
+        mapTapHint.text = text
+        mapTapHint.isHidden = false
+        UIView.animate(withDuration: 0.2) { self.mapTapHint.alpha = 1 }
+        mapHintHideWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.hideMapTapHint() }
+        mapHintHideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: work)
+    }
+
     /// The map was tapped or a place picked: the pill has done its job.
     func hideMapTapHint() {
         guard !mapTapHint.isHidden, mapTapHint.alpha > 0 else { return }

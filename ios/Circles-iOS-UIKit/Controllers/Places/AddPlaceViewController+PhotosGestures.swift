@@ -30,6 +30,11 @@ extension AddPlaceViewController: UIGestureRecognizerDelegate {
             return true
         }
         
+        // Press and hold on the map drops a pin (handleMapLongPress)
+        if gestureRecognizer is UILongPressGestureRecognizer && gestureRecognizer.view == mapView {
+            return true
+        }
+
         let location = touch.location(in: view)
 
         // Handle category dropdown tap
