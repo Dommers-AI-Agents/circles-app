@@ -1,0 +1,1 @@
+Your store can have its own app, right inside FavCircles. Customers add it from your page.
