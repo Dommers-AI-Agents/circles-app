@@ -21,5 +21,7 @@
   }
   // Secrets (set once, not in this file):
   //   npx wrangler secret put FAVCIRCLES_JWT_SECRET   <- backend JWT_SECRET
-  // Optional vars (defaults in code): MCP_AUDIENCE, FAVCIRCLES_API
+  // Optional vars (defaults in code): MCP_AUDIENCE, FAVCIRCLES_API,
+  //   FACEBOOK_LOGIN_MODE="redirect" (only after the Facebook app lists
+  //   https://mcp.favcircles.com/authorize/social/return as a Valid OAuth Redirect URI)
 }

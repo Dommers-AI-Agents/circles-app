@@ -82,19 +82,38 @@ async function main() {
   const good = await fetch(`${BASE}/authorize?${authParams(goodRedirect)}`);
   const goodBody = await good.text();
   check('login form served', good.status === 200 && goodBody.includes('<form') && goodBody.includes('FavCircles'), `status ${good.status}`);
-  const oauthReqB64 = (goodBody.match(/name="oauthReq" value="([^"]+)"/) || [])[1];
-  check('form carries oauth state', !!oauthReqB64);
+  const tx = (goodBody.match(/name="tx" id="tx" value="([^"]+)"/) || [])[1];
+  check('form carries signed oauth state (tx)', !!tx && tx.split('.').length === 3);
+  check('no editable oauthReq field', !goodBody.includes('name="oauthReq"'));
+  check('Google sign-in is a redirect, not a popup', !goodBody.includes('signInWithPopup') && goodBody.includes('mcp-signin.html'));
+  check('consent page sets the browser-binding cookie', (good.headers.get('set-cookie') || '').includes('__Host-fc_authtx='));
 
   console.log('5. login bridge rejects bad credentials');
   const badLogin = await fetch(`${BASE}/authorize`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ oauthReq: oauthReqB64 || '', email: 'sgroiwes@gmail.com', password: 'definitely-wrong-password-12345' }),
+    body: new URLSearchParams({ tx: tx || '', email: 'sgroiwes@gmail.com', password: 'definitely-wrong-password-12345' }),
     redirect: 'manual',
   });
   const badLoginBody = await badLogin.text();
   check('no redirect issued (still on login page)', badLogin.status !== 302, `status ${badLogin.status}`);
   check('error shown', badLoginBody.includes('Invalid email or password'), badLoginBody.slice(0, 120));
+
+  console.log('5b. login bridge rejects a tampered or missing tx');
+  const [h, p, sig] = (tx || 'a.b.c').split('.');
+  const forged = JSON.parse(Buffer.from(p, 'base64url').toString());
+  forged.req.redirectUri = 'https://evil.example.com/steal';
+  const tampered = `${h}.${Buffer.from(JSON.stringify(forged)).toString('base64url')}.${sig}`;
+  for (const [label, body] of [['tampered tx', { tx: tampered }], ['legacy oauthReq field', { oauthReq: Buffer.from(JSON.stringify(forged.req)).toString('base64') }]]) {
+    const r = await fetch(`${BASE}/authorize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ ...body, email: 'sgroiwes@gmail.com', password: 'x' }),
+      redirect: 'manual',
+    });
+    const t = await r.text();
+    check(`${label} -> 400 restart page, no redirect`, r.status === 400 && t.includes('Connect'), `status ${r.status}`);
+  }
 
   console.log('6. /mcp with a fake OAuth token');
   const fake = await fetch(`${BASE}/mcp`, {

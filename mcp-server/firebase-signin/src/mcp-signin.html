@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in to FavCircles</title>
+<!--
+  Popup-free Google sign-in for the FavCircles MCP connect page
+  (mcp.favcircles.com/authorize). Served from circles-app-83b67.firebaseapp.com
+  — the project's authDomain — so signInWithRedirect runs on the SAME origin as
+  Firebase's /__/auth/handler and its storage stays first-party in Safari,
+  ChatGPT's iOS sign-in sheet, Chrome Custom Tabs, etc.
+
+  Flow: mcp.favcircles.com sends ?start=google&tx=<signed tx> -> we keep the tx
+  in this tab's sessionStorage and redirect to Google -> back here ->
+  getRedirectResult -> Firebase ID token -> sign out -> hand the token to
+  mcp.favcircles.com/authorize/social/return in the URL FRAGMENT (never sent to
+  a server). The return address is hard-coded: this page is not an open redirect.
+-->
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f6f8;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;color:#555}
+  .card{background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08);padding:32px;max-width:380px;margin:16px;text-align:center}
+  h1{font-size:20px;color:#1a1a2e;margin:0 0 10px}
+</style></head><body>
+<div class="card"><h1>FavCircles</h1><p id="msg">Opening Google sign-in…</p></div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script>
+(function () {
+  var AUTH_HOST = 'circles-app-83b67.firebaseapp.com';
+  var RETURN_URL = 'https://mcp.favcircles.com/authorize/social/return';
+  var TX_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+  var TX_KEY = 'fc_mcp_tx';
+
+  function say(text) { document.getElementById('msg').textContent = text; }
+  function back(params) {
+    params.provider = 'google';
+    location.replace(RETURN_URL + '#' + new URLSearchParams(params).toString());
+  }
+
+  // Must run on the authDomain itself (not *.web.app) for first-party storage.
+  if (location.host !== AUTH_HOST) {
+    location.replace('https://' + AUTH_HOST + location.pathname + location.search);
+    return;
+  }
+
+  firebase.initializeApp({ apiKey: '__FIREBASE_API_KEY__', authDomain: AUTH_HOST, projectId: 'circles-app-83b67' });
+  var auth = firebase.auth();
+
+  // Back from Google straight onto a cached copy of this page: hand the
+  // cancel back instead of sitting on "Opening Google sign-in…".
+  window.addEventListener('pageshow', function (e) {
+    var saved = sessionStorage.getItem(TX_KEY);
+    if (e.persisted && saved) { sessionStorage.removeItem(TX_KEY); back({ tx: saved, error: 'cancelled' }); }
+  });
+
+
+  var q = new URLSearchParams(location.search);
+  var startTx = q.get('start') === 'google' ? (q.get('tx') || '') : '';
+  // Strip the query so the return trip from Google can't restart the flow.
+  if (location.search) history.replaceState(null, '', location.pathname);
+
+  if (startTx) {
+    if (startTx.length > 8192 || !TX_RE.test(startTx)) { say('This sign-in link is not valid. Go back to the app and choose Connect again.'); return; }
+    sessionStorage.setItem(TX_KEY, startTx);
+    // Never hand back a session left over from earlier: start signed out.
+    auth.signOut()
+      .then(function () {
+        var provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        return auth.signInWithRedirect(provider);
+      })
+      .catch(function (e) {
+        sessionStorage.removeItem(TX_KEY);
+        back({ tx: startTx, error: (e && e.code) || 'start_failed' });
+      });
+    return;
+  }
+
+  var tx = sessionStorage.getItem(TX_KEY) || '';
+  // Only a FRESH redirect result counts — never auth.currentUser.
+  auth.getRedirectResult()
+    .then(function (result) {
+      if (!result || !result.user) {
+        sessionStorage.removeItem(TX_KEY);
+        if (tx) back({ tx: tx, error: 'cancelled' });
+        else say('Nothing to sign in to here. Go back to the app you were connecting and choose Connect again.');
+        return;
+      }
+      return result.user.getIdToken().then(function (token) {
+        return auth.signOut().then(function () {
+          sessionStorage.removeItem(TX_KEY);
+          if (!tx) { say('This sign-in lost its connection details. Go back to the app and choose Connect again.'); return; }
+          say('Signed in. Returning to FavCircles…');
+          back({ tx: tx, token: token });
+        });
+      });
+    })
+    .catch(function (e) {
+      sessionStorage.removeItem(TX_KEY);
+      if (tx) back({ tx: tx, error: (e && e.code) || 'failed' });
+      else say('Google sign-in failed. Go back to the app and choose Connect again.');
+    });
+})();
+</script>
+</body></html>
