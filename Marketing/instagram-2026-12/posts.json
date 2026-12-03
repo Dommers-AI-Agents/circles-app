@@ -1,0 +1,41 @@
+{
+  "posts": [
+    {
+      "id": "ai-circles",
+      "emoji": "🤖",
+      "accent": "#5A4BD1",
+      "kicker": "Just ask",
+      "shot": "ai",
+      "headline": "Build your map by asking your AI assistant",
+      "chat": [
+        [
+          "You",
+          "Make a circle called Lake Wylie Fishing Holes and add my GPS spots."
+        ],
+        [
+          "Your AI assistant",
+          "Done: Stump Field, Creek Mouth Point and Old Bridge Pilings are in. 🎣"
+        ]
+      ],
+      "caption": "You don't have to tap around to build your map 🤖\n\nConnect FavCircles to Claude, ChatGPT or another AI assistant once, then just ask: \"Make a circle called Lake Wylie Fishing Holes and add my spots\", pasted straight from your GPS. It makes the circle, adds every place, keeps your notes private and hands you a link to share.\n\nWorks for anything you love: fishing holes, trails, coffee shops, date-night spots.\n\nWatch how at favcircles.com/watch. Link in bio.\n\n#ai #chatgpt #claude #fishing #favcircles"
+    },
+    {
+      "id": "fishing-circles",
+      "emoji": "🎣",
+      "accent": "#1F6F8B",
+      "kicker": "For anglers",
+      "shot": "fishing",
+      "headline": "Every fishing hole, on one map",
+      "caption": "Your best fishing holes shouldn't live only in your head 🎣\n\nMake a circle called My Fishing Holes, tap each spot right on the water and name it. Keep a private note on what's biting: only you see it. Then share the whole map with your fishing buddy, or put the link on your story.\n\nFree on the App Store. Link in bio.\n\n#bassfishing #fishing #fishinglife #lakelife #favcircles"
+    },
+    {
+      "id": "atv-circles",
+      "emoji": "🏁",
+      "accent": "#B4531A",
+      "kicker": "For riders",
+      "shot": "atv-b",
+      "headline": "Every trail you ride, on one map",
+      "caption": "Every trail, park and OHV area you ride, on one map 🏁\n\nSave the spots you ride into a circle, keep a note on conditions or which trail to take, and share it with your riding crew so everyone knows where you're headed next. Follow your favorite shop's widget to see where they ride and which shows they'll be at.\n\nFree on the App Store. Link in bio.\n\n#atv #utv #sxs #offroad #trailriding #favcircles"
+    }
+  ]
+}
