@@ -12,6 +12,9 @@
 //   character="monkee"     Fresh Monkee: the monkey crouched over a smoothie     (window code JKI750)
 //   character="caffeena"   Caffeena Coffee House: a race car driven by a coffee cup   (FHVMPK)
 //   character="port"       Port Coffee: the ship riding in a cup                (4HOA4V)
+//   character="coffee"     any coffee shop: a cup of coffee on its saucer, steam curling up, a leaf of
+//                          latte art (Wes, 2026-12-03: "more like port coffee's design. not the heart or
+//                          circle. focus on coffee"). Front says COFFEE_NAME (default FRESH COFFEE).
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -27,15 +30,17 @@ K_CUT = 0.8;                               // engraving depth
 K_NAME_MAX = 5.4; K_NAME_W = 52;
 K_TAG = "SAVE US ON FAVCIRCLES";
 K_ICONS = [["coffee", "food", "drink"], ["shop", "music", "park"]];
+K_ICONS_COFFEE = [["coffee", "togo", "bean"], ["croissant", "donut", "beans"]];
+COFFEE_NAME = "FRESH COFFEE";   // the general coffee figure's front; a shop's own name goes here
 
 function k_name_size(t) = min(K_NAME_MAX, K_NAME_W / ((cwsum(t, len(t)) + 0.12 * (len(t) - 1)) * 1.38));
 module kbase2d() { offset(r = K_CORNER) square([K_W - 2 * K_CORNER, K_D - 2 * K_CORNER], center = true); }
 module k_name2d(name) { text(name, size = k_name_size(name), font = FONT, halign = "center", valign = "center", spacing = 1.12); }
 module k_tag2d() { translate([0, K_LABEL_Y]) arc_text2d(K_TAG, LABEL_D / 2 + 4.4, 4, 0.14); }   // 4 mm caps: a paint pen fills them
-module k_side_icons(cut) {       // three categories on each side face
+module k_side_icons(cut, icons = K_ICONS) {       // three categories on each side face
   for (si = [0, 1]) for (i = [0:2])
     translate([(si == 0 ? -1 : 1) * (K_W / 2 - K_CUT), (si == 0 ? 1 : -1) * (i - 1) * 15, K_H / 2 - 0.4])
-      rotate([90, 0, si == 0 ? -90 : 90]) linear_extrude(cut) ring_icon(K_ICONS[si][i]);
+      rotate([90, 0, si == 0 ? -90 : 90]) linear_extrude(cut) k_icon(icons[si][i]);
 }
 // the stamp on the back: the mark, FAVCIRCLES, the city and year in a rounded frame, as on the Totem's
 // base (Wes, 2026-11-26: "add the Favcircles Charlotte est 2026 stamp with the heart in a circle on the
@@ -47,7 +52,18 @@ module k_stamp2d() {
   translate([-15, 1.75]) text("FAVCIRCLES", size = 3.0, font = FONT, halign = "left", valign = "center", spacing = 1.12);
   translate([-15, -2.35]) text(str(K_CITY, " · EST. 2026"), size = 2.0, font = FONT, halign = "left", valign = "center", spacing = 1.12);
 }
-module kbase(name) {
+// coffee icons (the coffee figure's sides), about 7 mm, strokes 1.2 mm or more; anything else is totem.scad's
+module k_icon(n) {
+  if (n == "bean") rotate(30) difference() { scale([0.75, 1]) circle(3.6, $fn = 32);
+    translate([0, -3.6]) hull() { translate([0.5, 0.6]) circle(0.45, $fn = 10); translate([-0.5, 3.6]) circle(0.45, $fn = 10); translate([0.5, 6.6]) circle(0.45, $fn = 10); } }
+  else if (n == "beans") { translate([-1.8, 0]) rotate(-20) scale(0.62) k_icon("bean"); translate([1.9, 0.4]) rotate(25) scale(0.62) k_icon("bean"); }
+  else if (n == "togo") { polygon([[-2.6, 2.4], [2.6, 2.4], [2, -3.6], [-2, -3.6]]); translate([0, 3]) square([6.4, 1.2], center = true); translate([0, 4]) square([4.4, 0.9], center = true); }
+  else if (n == "croissant") { translate([0, -0.6]) difference() { circle(3.8, $fn = 40); translate([0, -1.9]) circle(3.3, $fn = 40); }
+    for (a = [60, 90, 120]) translate([3.1 * cos(a), 3.1 * sin(a) - 0.6]) rotate(a) square([2.2, 0.6], center = true); }
+  else if (n == "donut") difference() { circle(3.5, $fn = 32); circle(1.3, $fn = 20); }
+  else ring_icon(n);
+}
+module kbase(name, icons = K_ICONS) {
   difference() {
     union() {
       linear_extrude(K_H - K_R) kbase2d();
@@ -57,7 +73,7 @@ module kbase(name) {
     translate([0, K_LABEL_Y, -1]) cylinder(d = TAG_D, h = 1 + K_H - LABEL_T - TAG_COVER, $fn = 128);
     translate([0, -K_D / 2 + K_CUT, K_H / 2 - 0.3]) rotate([90, 0, 0]) linear_extrude(3) k_name2d(name);
     translate([0, 0, K_H - K_CUT]) linear_extrude(3) k_tag2d();
-    k_side_icons(3);
+    k_side_icons(3, icons);
     translate([0, K_D / 2 - K_CUT, K_H / 2 - 1]) rotate([90, 0, 180]) linear_extrude(3) k_stamp2d();
     translate([0, 26, -1]) linear_extrude(1 + 0.6) mirror([0, 1, 0]) logo2d(13);
   }
@@ -295,17 +311,50 @@ module port() {
   }
 }
 
+
+// ---------- any coffee shop: a cup of coffee ----------
+// Port's cup and saucer without the ship: steam curls up off the coffee, a rosetta (leaf) of latte art
+// is cut into the coffee's surface, COFFEE and three beans on the cup's front. Same 35% larger cup.
+module cf_steam(x, y, h, a, ph) {   // a wisp: sideways at most 1 mm per mm up, so it prints without support
+  for (i = [0:13]) let(t0 = i / 14, t1 = (i + 1) / 14, r = 1.95 - 0.5 * t1)
+    hull() {
+      translate([x + a * sin(360 * t0 + ph), y, PORT_SEA - 1 + h * t0]) sphere(r + 0.5 * (t1 - t0), $fn = 24);
+      translate([x + a * sin(360 * t1 + ph), y, PORT_SEA - 1 + h * t1]) sphere(r, $fn = 24);
+    }
+}
+module cf_rosetta2d() {             // the leaf: stacked smiles, widest at the front, a stem through them (paint white)
+  translate([0, -3.6]) square([1.3, 13], center = true);
+  for (i = [0:4]) let(w = 6.6 - i * 1.05, y0 = -9.5 + i * 3) translate([0, y0 + w]) arc2d(w, 212, 328, 1.15);
+}
+module cf_cup2d() {
+  translate([0, 19]) text("COFFEE", size = 4.6, font = FONT, halign = "center", valign = "center", spacing = 1.08);
+  for (i = [-1:1]) translate([i * 7, 9.8]) rotate(-i * 20) scale(0.95) k_icon("bean");
+}
+module coffee() {
+  cylinder(r = 21.5, h = 2, $fn = 160); translate([0, 0, 1.99]) cylinder(r1 = 21.5, r2 = 20, h = 1.5, $fn = 160);   // saucer
+  translate([0, 0, 3]) scale(PORT_GROW) translate([0, 0, -3]) difference() {
+    union() {
+      difference() { union() { port_cup(); port_handle(); } translate([0, 0, PORT_SEA]) cylinder(r = 18.4, h = 5, $fn = 160); }   // the handle's top stops at the rim
+      cf_steam(-6.5, 8, 17, 2.4, 0);
+      cf_steam(0, 10, 22, 2.6, 140);
+      cf_steam(6.5, 8, 15, 2.2, 260);
+    }
+    front_cut() { cf_cup2d(); port_cup(); }
+    translate([0, 0, PORT_SEA - 0.6]) linear_extrude(2) cf_rosetta2d();
+  }
+}
+
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else port(); }
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c)); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -314,6 +363,7 @@ if (character == "show") {
   translate([0, 0, 0]) { color("#2b1707") render() base("caffeena"); color("#d49c60") render() figure("caffeena"); k_label(); }
   translate([95, 0, 0]) { color("#272b4a") render() base("port"); color("#f4f1ea") render() figure("port"); k_label(); }
 }
+else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
 else if (piece == "cup") scale(MK_S) translate([-MK_CUP[0], -MK_CUP[1], MK_SOCKET]) mk_cup_piece();   // Fresh Monkee's smoothie, standing on the plate
