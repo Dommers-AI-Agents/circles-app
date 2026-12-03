@@ -45,7 +45,7 @@ VIDEOS = {
             ("point", "Get found", "Every customer who saves your store puts you on their map, and their friends' maps.",
              "home.jpg", 0, "One. Get found. Every customer who saves your store puts you on their map, and their friends' maps."),
             ("point", "Reach them anytime", "Post specials, news and events, and they land right on your customers' phones.",
-             "specials.jpg", 300, "Two. Reach them anytime. Post specials, news and events, and they land right on your customers' phones."),
+             "specials.jpg", 280, "Two. Reach them anytime. Post specials, news and events, and they land right on your customers' phones."),
             ("point", "Loyalty that works", "Customers scan your register card and earn the points you choose. No download, no hardware.",
              "points.jpg", 0, "Three. Loyalty that works. Customers scan your register card and earn the points you choose. No download, and no hardware."),
             ("point", "Order ahead", "Customers order from your menu and pay at pickup. No fees, no cut.",
@@ -68,13 +68,13 @@ VIDEOS = {
             ("point", "Scan to earn", "Customers scan your register card and earn the points you choose. No app download, nothing to install.",
              "points.jpg", 0, "With FavCircles, customers scan your register card and earn the points you choose. No app download, and nothing to install."),
             ("point", "Never left at home", "Their card for your store lives in Apple Wallet.",
-             "points.jpg", 300, "Their card for your store lives in Apple Wallet, so it's never left at home."),
+             "points.jpg", 280, "Their card for your store lives in Apple Wallet, so it's never left at home."),
             ("point", "Redeem in one tap", "Their reward shows on their phone. Your staff tap Given, and it's done.",
-             "storecard.png", 520, "When they redeem, the reward shows on their phone. Your staff tap Given, and it's done."),
+             "storecard.png", 280, "When they redeem, the reward shows on their phone. Your staff tap Given, and it's done."),
             ("point", "Brings them back for you", "Win-back, birthday and almost-there nudges go out on their own.",
              "dash.png", 0, "And FavCircles brings them back for you. Win-back, birthday and almost-there nudges go out on their own, with bonus points if you like."),
             ("point", "More than points", "Post specials and news to your customers anytime.",
-             "specials.jpg", 300, "Unlike a points-only program, you can post specials and news to your customers anytime."),
+             "specials.jpg", 280, "Unlike a points-only program, you can post specials and news to your customers anytime."),
             ("list", "Loyalty that works", [("Scan to earn", "scan"), ("Apple Wallet card", "wallet"),
               ("Redeem in one tap", "redeem"), ("Automatic nudges", "nudges"), ("Specials and news", "specials")],
              "Scan to earn. A card in Apple Wallet. Redeem in one tap. Automatic nudges. And specials and news.", False),
@@ -92,7 +92,7 @@ VIDEOS = {
             ("point", "On their map", "And you're on their map, and their friends' maps too.",
              "home.jpg", 0, "And you're on their map, and their friends' maps too."),
             ("point", "Always up to date", "Your specials, news, events, hours and menu stay right on their phone.",
-             "storecard.png", 520, "Your specials, news, events, hours and menu stay right on their phone, with no effort from them."),
+             "storecard.png", 280, "Your specials, news, events, hours and menu stay right on their phone, with no effort from them."),
             ("point", "Rewards included", "Loyalty points and rewards, in the same place.",
              "points.jpg", 0, "And your loyalty rewards are right there too."),
             ("list", "More than a mailing list", [("Yours to reach", "reach"), ("On their friends' maps", "maps"),
@@ -130,11 +130,11 @@ VIDEOS = {
             ("point", "Birthday treats", "Birthday treats go out on their own.",
              "points.jpg", 0, "Birthday treats go out on their own."),
             ("point", "Almost there", "Customers close to a reward get a friendly reminder to come back.",
-             "points.jpg", 300, "Customers who are close to a reward get a friendly reminder to come back and get it."),
+             "points.jpg", 280, "Customers who are close to a reward get a friendly reminder to come back and get it."),
             ("point", "Bring a friend", "Customers share your store, and both earn the points you choose on the friend's first purchase.",
              "place.png", 0, "Bring a friend. Customers share your store, and both earn the points you choose when the friend makes a first purchase."),
             ("point", "See who's back", "Insights show who's new, who came back, and your busiest hours.",
-             "dash.png", 300, "And insights show you who's new, who came back, and your busiest hours."),
+             "dash.png", 280, "And insights show you who's new, who came back, and your busiest hours."),
             ("list", "Regulars on autopilot", [("Win-back nudges", "win"), ("Birthday treats", "birthday"),
               ("Almost-there reminders", "almost"), ("Bring a friend", "friend"), ("Insights", "insights")],
              "Win-back nudges. Birthday treats. Almost-there reminders. Bring a friend. And insights. All on autopilot.", False),
@@ -245,10 +245,10 @@ def scene_clip(vid, i, scene, n_points, k):
         css_top = CSS.replace("{PT}", "0")
         phone = f"{TMP}/{vid}_{i}_phone.png"
         page = f"{TMP}/{vid}_{i}_phone.html"
-        open(page, "w").write(f"<!doctype html><meta charset=utf8><style>{css_top}html,body{{width:760px;height:1100px;background:transparent}}.phone{{top:30px}}</style>"
+        open(page, "w").write(f"<!doctype html><meta charset=utf8><style>{css_top}html,body{{width:760px;height:1250px;background:transparent}}.phone{{top:30px}}</style>"
                               f"<div class=phone><div class=scr><img src='file://{SCR}/{screen}' style='margin-top:-{scroll}px'></div></div>")
         run([CHROME, "--headless", "--disable-gpu", "--hide-scrollbars", "--allow-file-access-from-files", "--default-background-color=00000000",
-             f"--screenshot={phone}", "--window-size=760,1100", f"file://{page}"])
+             f"--screenshot={phone}", "--window-size=760,1250", f"file://{page}"])
         # phone rises from below with an ease-out; text fades in quickly
         y = f"{PHONE_TOP-30}+700*pow(1-min(t/0.55\\,1)\\,3)"
         run(["ffmpeg", "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{length:.2f}", "-i", base,
