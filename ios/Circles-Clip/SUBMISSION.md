@@ -64,6 +64,20 @@ once, at/after the first build upload that contains the clip.
    > the clip saves lands on the account, so the app opens signed in with
    > the map already started and never asks those questions again.
 
+   > (2026-12-03) Friend invites: a member's own profile card or QR encodes
+   > https://api.favcircles.com/connect/<userId>?t=<signed invite>. Opening
+   > it in the clip shows who invited you, signs you up (Apple or email),
+   > connects the two accounts, and walks through the friend's profile and
+   > saved places (read-only) before the same optional steps and the app.
+
+   **Friend invites switch-on, AFTER this build is live** (the live clip
+   treats /connect as the generic Join code): `CLIP_FRIEND_INVITE=1` on the
+   backend (the /connect page then advertises the clip in Safari/Messages),
+   then `DRY_RUN=true node scripts/publish-friend-invite-clip-card.js` and
+   without DRY_RUN to register the Advanced App Clip Experience
+   `https://api.favcircles.com/connect` (Camera scans of profile QRs).
+   `CLIP_FRIEND_WALK=false` turns the app's friend-profile guide off.
+
 7. **Physical-device smoke test before submitting** (TestFlight or dev build):
    - Settings > Developer > App Clips Testing > Local Experiences: register
      `https://api.favcircles.com/s/5IRJ9M` → scan a printed QR of that URL

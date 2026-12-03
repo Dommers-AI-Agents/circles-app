@@ -113,10 +113,25 @@ final class ClipOnboardingFlow {
         let saved: Bool
     }
 
+    /// Who shared their card or profile QR (2026-12-03): the clip tours
+    /// their profile before the steps
+    struct Friend {
+        let userId: String
+        let name: String
+        let shortName: String
+        /// Connected both ways (a genuine invite); false = a request waits on them
+        var connected: Bool
+    }
+
     let session: ClipSession
     let code: String
     /// nil for the generic "Join FavCircles" code
     let store: Store?
+    /// nil unless a friend's card opened the clip
+    private(set) var friend: Friend? = nil
+    /// The account was made just now: the steps run. A returning account
+    /// goes from the friend's profile straight to the app.
+    private(set) var isNewAccount = true
     let coverURL: URL?
     private(set) var summary = ClipOnboardingSummary()
     /// Where "near you" looks: the store, else the zip they typed
@@ -137,6 +152,23 @@ final class ClipOnboardingFlow {
         }
         coverURL = preview.coverUrl.flatMap(URL.init(string:))
         origin = store?.coordinate
+    }
+
+    /// A friend's card (/connect/<userId>): their profile first, then the
+    /// steps for a new account, or the app for a returning one
+    init(session: ClipSession, friend: Friend, isNewAccount: Bool, coverURL: URL?) {
+        self.session = session
+        self.code = "connect"
+        self.store = nil
+        self.friend = friend
+        self.isNewAccount = isNewAccount
+        self.coverURL = coverURL
+        self.origin = nil
+    }
+
+    /// After the friend's profile: the steps, or (already had an account) the app
+    func screenAfterFriend() -> UIViewController {
+        isNewAccount ? screen(after: nil) : ClipAllSetViewController(flow: self)
     }
 
     /// Somewhere to look around: the store, or the zip they just gave

@@ -21,6 +21,13 @@ class ClipSceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
 
+        // A friend's own card or profile QR (/connect/<userId>?t=, 2026-12-03)
+        if let friend = connectionOptions.userActivities.lazy.compactMap({ Self.friendInvite(from: $0) }).first {
+            window.rootViewController = Self.friendRoot(friend)
+            window.makeKeyAndVisible()
+            return
+        }
+
         // The invocation URL rides in on an NSUserActivity — from the camera /
         // App Clip code at launch (connectionOptions) or later via continueUserActivity.
         let activity = connectionOptions.userActivities.first { Self.stickerCode(from: $0) != nil }
@@ -46,6 +53,11 @@ class ClipSceneDelegate: UIResponder, UIWindowSceneDelegate {
                 window.makeKeyAndVisible()
                 return
             }
+            if let friend = Self.friendInvite(from: testURL) {
+                window.rootViewController = Self.friendRoot(friend)
+                window.makeKeyAndVisible()
+                return
+            }
             code = Self.stickerCode(fromPath: testURL.path)
         }
         #endif
@@ -60,6 +72,10 @@ class ClipSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         if let scanCode = Self.scanCode(from: userActivity) {
             window?.rootViewController = Self.scanRoot(code: scanCode)
+            return
+        }
+        if let friend = Self.friendInvite(from: userActivity) {
+            window?.rootViewController = Self.friendRoot(friend)
             return
         }
         guard let code = Self.stickerCode(from: userActivity)
@@ -80,6 +96,35 @@ class ClipSceneDelegate: UIResponder, UIWindowSceneDelegate {
         let nav = UINavigationController(rootViewController: ClipScanViewController(code: code))
         nav.navigationBar.prefersLargeTitles = false
         return nav
+    }
+
+    private static func friendRoot(_ friend: FriendLink) -> UIViewController {
+        let nav = UINavigationController(rootViewController: ClipFriendInviteViewController(userId: friend.userId, inviteToken: friend.token))
+        nav.navigationBar.prefersLargeTitles = false
+        return nav
+    }
+
+    /// `/connect/<userId>?t=<invite>`: the same link the app's profile card,
+    /// QR and invite share (ShareLinks.connect / NetworkManager.connectionInviteLink)
+    struct FriendLink: Equatable {
+        let userId: String
+        let token: String?
+    }
+
+    static func friendInvite(from activity: NSUserActivity) -> FriendLink? {
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL else { return nil }
+        return friendInvite(from: url)
+    }
+
+    static func friendInvite(from url: URL) -> FriendLink? {
+        let parts = url.path.split(separator: "/").map(String.init)
+        guard parts.count >= 2, parts[0] == "connect" || (parts[0] == "app" && parts.count >= 3 && parts[1] == "connect") else { return nil }
+        let id = parts[0] == "connect" ? parts[1] : parts[2]
+        guard id.range(of: "^[A-Za-z0-9._-]{4,128}$", options: .regularExpression) != nil else { return nil }
+        let token = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "t" })?.value
+            .flatMap { $0.range(of: "^[A-Za-z0-9_-]{32}$", options: .regularExpression) != nil ? $0 : nil }
+        return FriendLink(userId: id, token: token)
     }
 
     /// `/q/<code>`: 8 easy-to-read characters, or a guide's name (the app's

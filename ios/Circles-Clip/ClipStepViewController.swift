@@ -140,8 +140,11 @@ class ClipStepViewController: UIViewController {
         guard !advanced else { return }
         advanced = true
         view.endEditing(true)
-        navigationController?.pushViewController(flow.screen(after: step), animated: true)
+        navigationController?.pushViewController(nextScreen(), animated: true)
     }
+
+    /// The screen `advance()` goes to (the friend's tour goes on to the steps)
+    func nextScreen() -> UIViewController { flow.screen(after: step) }
 
     func showError(_ message: String) {
         errorLabel.text = message

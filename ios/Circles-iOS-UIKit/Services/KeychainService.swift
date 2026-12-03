@@ -163,6 +163,7 @@ class KeychainService {
         var isNewSignIn: Bool?
         var pendingScanCode: String?
         var onboarding: ClipOnboardingSummary?  // the clip's steps after the save, as far as they got (2026-11-24)
+        var friendInvite: ClipFriendWelcome?    // a friend's card opened the clip (2026-12-03)
     }
 
     struct ClipAdoptionResult {
@@ -174,6 +175,7 @@ class KeychainService {
         var isNewSignIn: Bool? = nil        // the clip made the account just now: run the first run (2026-11-09)
         var pendingScanCode: String? = nil  // a Scan Action QR the clip opened: the app opens it too (2026-11-11)
         var onboarding: ClipOnboardingSummary? = nil  // the clip's steps after the save (2026-11-24)
+        var friendInvite: ClipFriendWelcome? = nil    // a friend's card opened the clip: their profile first (2026-12-03)
     }
 
     /// Set once this install has launched (UserDefaults is wiped with the app)
@@ -228,7 +230,8 @@ class KeychainService {
                                   unconfirmedEmail: payload.emailUnverified == true ? payload.accountEmail : nil,
                                   isNewSignIn: payload.isNewSignIn,
                                   pendingScanCode: payload.pendingScanCode,
-                                  onboarding: payload.onboarding)
+                                  onboarding: payload.onboarding,
+                                  friendInvite: payload.friendInvite)
     }
 
     // MARK: - Private Helper Methods

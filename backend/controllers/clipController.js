@@ -195,3 +195,30 @@ exports.recordStickerTap = async (req, res) => {
     res.status(500).json({ success: false, error: 'Tap not recorded' });
   }
 };
+
+// GET /api/clip/friend/:userId?t=<invite> — public. A friend's card or
+// profile QR opened in the clip (2026-12-03): who invited them, as the
+// /connect page already shows anyone, and whether the invite is genuine.
+exports.getFriendInvite = async (req, res) => {
+  try {
+    const data = await require('../services/friendInviteProfile').invitePreview(req.params.userId, req.query.t);
+    if (!data) return res.status(404).json({ success: false, error: 'This invite isn\u2019t working anymore.' });
+    return res.json({ success: true, data });
+  } catch (error) {
+    return sendServiceError(res, error, { log: '⚠️ Clip friend invite failed', fallbackMessage: 'Something went wrong' });
+  }
+};
+
+// GET /api/clip/friend/:userId/profile — signed in. The friend's circles and
+// places this person may see (after connecting, that includes the ones the
+// friend keeps for their network), for the clip's tour of their profile.
+exports.getFriendProfile = async (req, res) => {
+  try {
+    const viewerId = req.user.firebaseDocId || req.user.uid;
+    const data = await require('../services/friendInviteProfile').friendProfile(req.params.userId, viewerId);
+    if (!data) return res.status(404).json({ success: false, error: 'This profile isn\u2019t available.' });
+    return res.json({ success: true, data });
+  } catch (error) {
+    return sendServiceError(res, error, { log: '⚠️ Clip friend profile failed', fallbackMessage: 'Something went wrong' });
+  }
+};

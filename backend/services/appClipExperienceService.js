@@ -99,6 +99,16 @@ function copyFor(venue, kind, { live = true } = {}) {
       lead: null
     };
   }
+  // A friend's own card or QR (/connect/<userId>, 2026-12-03): the scanner
+  // joins, is connected to them, and is shown their map
+  if (venue.friendInvite) {
+    return {
+      title: 'See your friend\u2019s map',
+      subtitle: 'Join FavCircles and connect in one tap.',
+      hook: ['Their favorite', 'places?', 'Connect.'],
+      lead: null
+    };
+  }
   // The generic "Join FavCircles" code (coasters, anything not one store's;
   // Wes, 2026-11-07: NFC stickers on any collateral, coasters, flyers)
   if (venue.genericJoin) {
@@ -514,4 +524,30 @@ async function publishScanActionExperience({ dryRun = false } = {}) {
   return { created: data.id, status: data.attributes.status };
 }
 
-module.exports = { publishScanActionExperience, SCAN_ACTION_LINK, KINDS, HEADER_VERSION, copyFor, cardPreviewJPEG, businessCategoryFor, wrapName, headerImagePNG, fingerprintFor, syncVenue, syncVenueQuiet, publishNewVenueQuiet, removeExperience, TITLE_MAX, SUBTITLE_MAX };
+/// The one App Clip card for every friend's card and profile QR (Wes,
+/// 2026-12-03: "an introduction through the app clip rather than simply
+/// taking them to the app download page"). https://api.favcircles.com/connect
+/// covers each /connect/<userId>. Run once per change
+/// (scripts/publish-friend-invite-clip-card.js), AFTER the clip build that
+/// opens /connect links is live, together with CLIP_FRIEND_INVITE=1.
+const FRIEND_INVITE_LINK = 'https://api.favcircles.com/connect';
+async function publishFriendInviteExperience({ dryRun = false } = {}) {
+  if (!asc.configured()) return { skipped: 'not configured' };
+  const card = { genericJoin: true, friendInvite: true, venueName: 'FavCircles', venueId: 'friend-invite' };
+  const { title, subtitle } = copyFor(card, 'window');
+  const existing = await findExperienceByLink(FRIEND_INVITE_LINK);
+  if (dryRun) return { dryRun: true, link: FRIEND_INVITE_LINK, title, subtitle, existing: existing ? existing.id : null };
+  const image = await headerImagePNG(card, 'window', null);
+  const imageId = await uploadHeaderImage(image, `friend-invite-v${HEADER_VERSION}-1800x1200.jpg`);
+  if (existing) {
+    if (existing.title !== title || existing.subtitle !== subtitle || existing.status === 'REMOVED') {
+      await updateExperienceWords({ id: existing.id, title, subtitle });
+    }
+    const data = await updateExperienceImage({ id: existing.id, imageId, status: existing.status });
+    return { updated: data.id, status: data.attributes.status };
+  }
+  const data = await createExperience({ link: FRIEND_INVITE_LINK, title, subtitle, imageId, businessCategory: 'FOOD_AND_DRINK' });
+  return { created: data.id, status: data.attributes.status };
+}
+
+module.exports = { publishFriendInviteExperience, FRIEND_INVITE_LINK, publishScanActionExperience, SCAN_ACTION_LINK, KINDS, HEADER_VERSION, copyFor, cardPreviewJPEG, businessCategoryFor, wrapName, headerImagePNG, fingerprintFor, syncVenue, syncVenueQuiet, publishNewVenueQuiet, removeExperience, TITLE_MAX, SUBTITLE_MAX };

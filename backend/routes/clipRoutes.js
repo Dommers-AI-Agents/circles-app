@@ -23,5 +23,9 @@ router.post('/device', protect, clipController.registerDevice);
 // The steps after the save (2026-11-24): first favorites, and what was finished
 router.post('/favorites', protect, clipController.saveFavorites);
 router.post('/onboarding', protect, clipController.recordOnboarding);
+// A friend's card or profile QR (2026-12-03): who invited them (public), then
+// their profile once signed in and connected
+router.get('/friend/:userId', clipPreviewLimiter, clipController.getFriendInvite);
+router.get('/friend/:userId/profile', protect, clipController.getFriendProfile);
 
 module.exports = router;

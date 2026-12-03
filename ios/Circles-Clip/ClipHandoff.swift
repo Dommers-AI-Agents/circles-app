@@ -35,6 +35,18 @@ enum ClipHandoff {
         /// The steps after the save, as far as they got (2026-11-24): the
         /// app's first run skips what's done (its Models/ClipOnboardingSummary)
         var onboarding: ClipOnboardingSummary? = nil
+        /// A friend's card opened the clip (2026-12-03): the app opens on
+        /// their profile and tours it, then its own first run. Not connected
+        /// = the app sends the connect again with the invite.
+        var friendInvite: FriendInvite? = nil
+    }
+
+    /// The app decodes the same JSON (its Models/ClipFriendWelcome.swift)
+    struct FriendInvite: Codable {
+        let userId: String
+        let displayName: String
+        let inviteToken: String?
+        let connected: Bool
     }
 
     /// What the full app's first launch shows: the store's page with a
@@ -96,6 +108,13 @@ enum ClipHandoff {
     static func markScanPending(_ code: String) {
         guard var payload = read() else { return }
         payload.pendingScanCode = code
+        write(payload)
+    }
+
+    /// The friend whose card opened the clip, for the app's first launch
+    static func markFriendInvite(_ invite: FriendInvite) {
+        guard var payload = read() else { return }
+        payload.friendInvite = invite
         write(payload)
     }
 

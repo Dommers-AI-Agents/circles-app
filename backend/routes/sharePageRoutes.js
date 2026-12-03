@@ -48,6 +48,12 @@ router.get('/connect/:userId', async (req, res) => {
     : null;
   const ogTitle = safeName ? `Connect with ${safeName} on Circles` : 'Join me on Circles';
   const heading = safeName ? `${safeName} invited you to Circles` : 'Opening Circles…';
+  // The App Clip's card (join, connect, see their map) instead of the App
+  // Store, once the clip build that opens /connect is live (Wes, 2026-12-03;
+  // CLIP_FRIEND_INVITE=1, with scripts/publish-friend-invite-clip-card.js)
+  const clipBanner = process.env.CLIP_FRIEND_INVITE === '1'
+    ? '<meta name="apple-itunes-app" content="app-id=6746807095, app-clip-bundle-id=com.favcircles.circles.Clip, app-clip-display=card">'
+    : '';
 
   res.send(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -57,6 +63,7 @@ router.get('/connect/:userId', async (req, res) => {
 <meta property="og:site_name" content="Circles">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://api.favcircles.com/connect/${userId}">
+${clipBanner}
 </head>
 <body style="font-family:-apple-system,Helvetica,Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#3182CE;color:#fff;text-align:center">
 <div><h1>${heading}</h1><p>If nothing happens, get the app and join ${safeName ? 'them' : 'me'}:</p>

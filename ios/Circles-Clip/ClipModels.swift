@@ -490,3 +490,82 @@ struct ClipFavoritesResponse: Decodable {
     let success: Bool
     let data: ClipFavoritesResult
 }
+
+// MARK: - A friend's card or profile QR (/connect/<userId>, 2026-12-03)
+
+/// GET clip/friend/:userId — who invited them, before they have an account
+struct ClipFriendInvite: Decodable {
+    let userId: String
+    let displayName: String
+    let firstName: String?
+    let profilePicture: String?
+    let placesCount: Int?
+    let circlesCount: Int?
+    let profilePrivate: Bool?
+    /// The link's signed invite is genuine: connecting is one tap, no request
+    let inviteValid: Bool
+
+    /// "Wes" on buttons and hooks
+    var shortName: String { firstName?.isEmpty == false ? firstName! : displayName }
+}
+
+struct ClipFriendInviteResponse: Decodable {
+    let success: Bool
+    let data: ClipFriendInvite
+}
+
+/// GET clip/friend/:userId/profile — their circles and places, as this
+/// account may see them (after connecting, the network ones too)
+struct ClipFriendProfile: Decodable {
+    struct Person: Decodable {
+        let displayName: String?
+        let profilePicture: String?
+        let bio: String?
+        let placesCount: Int?
+        let circlesCount: Int?
+        let followersCount: Int?
+    }
+    struct Circle: Decodable {
+        let id: String
+        let name: String
+        let coverImage: String?
+        let placeCount: Int
+    }
+    struct Place: Decodable {
+        struct Point: Decodable { let lat: Double; let lng: Double }
+        let id: String
+        let name: String
+        let address: String?
+        let category: String?
+        let photoUrl: String?
+        let notes: String?
+        let circleName: String?
+        let location: Point?
+    }
+    /// They scanned their own card
+    let isSelf: Bool?
+    let user: Person?
+    let circles: [Circle]
+    let places: [Place]
+    let placesTotal: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case isSelf = "self", user, circles, places, placesTotal
+    }
+}
+
+struct ClipFriendProfileResponse: Decodable {
+    let success: Bool
+    let data: ClipFriendProfile
+}
+
+/// POST connections/invite: accepted (the invite was genuine), or a request
+/// waiting on them
+struct ClipConnectResponse: Decodable {
+    struct Connection: Decodable { let status: String? }
+    let success: Bool
+    let data: Connection?
+    let alreadyPending: Bool?
+
+    var isConnected: Bool { data?.status == "accepted" }
+}

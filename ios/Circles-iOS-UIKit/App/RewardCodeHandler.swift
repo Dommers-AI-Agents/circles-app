@@ -51,6 +51,19 @@ final class RewardCodeHandler: SceneCoordinator {
             // what they finished there (Logic/ClipFirstRunPlan)
             ClipOnboardingSummary.stash(onboarding)
         }
+        if let friend = result.friendInvite, result.adopted {
+            // A friend's card opened the clip (2026-12-03). The clip's
+            // connect didn't go through: the app sends it again, with the invite
+            if !friend.connected {
+                NetworkManager.storePendingConnectionInvite(userId: friend.userId, inviteToken: friend.inviteToken)
+            }
+            if FriendWelcomeWalk.isEnabled {
+                // Their first look at the app is that friend's profile
+                ClipFriendWelcome.stash(friend)
+            } else {
+                UserDefaults.standard.set(friend.userId, forKey: ClipFriendWelcome.handledConnectKey)
+            }
+        }
         if let welcome = result.welcome {
             // Their first look at the app is that store's page with what they
             // earned and what the points buy (Wes, 2026-10-31)
@@ -60,6 +73,10 @@ final class RewardCodeHandler: SceneCoordinator {
             if result.adopted, result.isNewSignIn == true, welcome.isOnTheirMap {
                 host?.firstSession.holdForClipWalk()
             }
+        } else if result.adopted, result.isNewSignIn == true, ClipFriendWelcome.hasStashed {
+            // Joined through a friend's card: their profile first
+            // (FriendWelcomeWalk), then the first run below
+            host?.firstSession.holdForClipWalk()
         } else if result.adopted, result.isNewSignIn == true {
             // Joined through the generic "Join FavCircles" code (no store):
             // the app's own first run — name, "What's your favorite place?",
@@ -251,6 +268,11 @@ final class RewardCodeHandler: SceneCoordinator {
         if let welcome = ClipWelcome.takeStashed() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 StickerRewardCoordinator.shared.showClipWelcome(welcome)
+            }
+        } else if let friend = ClipFriendWelcome.takeStashed() {
+            // A friend's card brought them in through the clip (2026-12-03)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                FriendWelcomeWalk.shared.start(friend)
             }
         } else if host?.firstSession.ownsAccountSafetyAsk != true,
                   let email = AccountSafetyPrompt.stashedEmail, let top = topViewController() {

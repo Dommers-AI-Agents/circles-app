@@ -160,6 +160,29 @@ final class ClipAPIClient {
         return response.data
     }
 
+    // MARK: - A friend's card or profile QR (2026-12-03)
+
+    /// Who invited them (public): name, photo, counts, whether the invite is genuine
+    func friendInvite(userId: String, token: String?) async throws -> ClipFriendInvite {
+        let query = token.map { [URLQueryItem(name: "t", value: $0)] }
+        let response: ClipFriendInviteResponse = try await request(path: "clip/friend/\(userId)", method: "GET", query: query)
+        return response.data
+    }
+
+    /// The same connect the app's invite link does: a genuine invite
+    /// connects (and follows) both ways at once; otherwise a request waits
+    func connect(userId: String, inviteToken: String?, bearer: String) async throws -> ClipConnectResponse {
+        var body: [String: Any] = ["targetUserId": userId]
+        if let inviteToken { body["inviteToken"] = inviteToken }
+        return try await request(path: "connections/invite", method: "POST", body: body, bearerToken: bearer)
+    }
+
+    /// Their circles and places, as this account may see them
+    func friendProfile(userId: String, bearer: String) async throws -> ClipFriendProfile {
+        let response: ClipFriendProfileResponse = try await request(path: "clip/friend/\(userId)/profile", method: "GET", bearerToken: bearer)
+        return response.data
+    }
+
     // MARK: - The steps after the save (2026-11-24)
 
     /// Their zip on the profile (PUT users/me derives the city): centers

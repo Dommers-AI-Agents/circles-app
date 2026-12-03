@@ -198,6 +198,12 @@ final class InviteLinkHandler: SceneCoordinator {
     }
 
     func handleConnectionInvite(from userId: String, inviteToken: String? = nil) {
+        // The first launch after the App Clip replays the friend's link the
+        // clip already connected (and the app tours their profile): once, skip
+        if ClipFriendWelcome.consumeHandledConnect(userId: userId) {
+            Logger.debug("📱 SceneDelegate: invite from \(userId) already handled in the App Clip — skipping")
+            return
+        }
         Logger.debug("📱 SceneDelegate: handleConnectionInvite called with userId: \(userId)")
         Logger.debug("📱 SceneDelegate: Current user logged in: \(AuthService.shared.isLoggedIn)")
         Logger.debug("📱 SceneDelegate: Current user ID: \(AuthService.shared.getUserId() ?? "nil")")

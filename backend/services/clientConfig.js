@@ -41,7 +41,11 @@ function buildClientConfig() {
     // (ONBOARDING_FIRST_FAVORITE=false turns the "place you love most"
     // step off; Wes, 2026-10-31)
     onboarding: {
-      firstFavorite: process.env.ONBOARDING_FIRST_FAVORITE !== 'false'
+      firstFavorite: process.env.ONBOARDING_FIRST_FAVORITE !== 'false',
+      // The friend's profile and its guide on the first launch after a
+      // friend's card brought someone in through the App Clip (2026-12-03).
+      // CLIP_FRIEND_WALK=false = the plain first run, no release.
+      friendWalk: process.env.CLIP_FRIEND_WALK !== 'false'
     },
     // The Activity feed's look (Wes, 2026-11-16): hero cards and motion for
     // check-ins, places and photos. ACTIVITY_FEED_ALIVE=false puts every

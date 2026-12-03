@@ -24,6 +24,9 @@ final class ClipAllSetViewController: ClipStepViewController, SKOverlayDelegate 
         done.spacing = 8
         done.addArrangedSubview(caption("DONE HERE"))
         var lines: [String] = []
+        if let friend = flow.friend {
+            lines.append(friend.connected ? "Connected with \(friend.shortName)" : "Request sent to \(friend.shortName)")
+        }
         if let store = flow.store {
             if store.saved {
                 lines.append(store.awardedPoints > 0 ? "\(store.name) saved · +\(store.awardedPoints) points" : "\(store.name) saved")
@@ -44,7 +47,7 @@ final class ClipAllSetViewController: ClipStepViewController, SKOverlayDelegate 
         lines.forEach { done.addArrangedSubview(line("checkmark.circle.fill", $0, tint: ClipTheme.gold)) }
         done.setCustomSpacing(16, after: done.arrangedSubviews.last!)
         done.addArrangedSubview(caption("THE APP ADDS"))
-        ["Your whole map, circles and friends' picks",
+        [flow.friend.map { "\($0.shortName)\u{2019}s places on your map, and yours" } ?? "Your whole map, circles and friends' picks",
          "Friends from your contacts, visit points nearby",
          "Store cards in Apple Wallet, widgets and more"].forEach { done.addArrangedSubview(line("plus.circle", $0, tint: UIColor.white.withAlphaComponent(0.85))) }
         let box = panel(done)

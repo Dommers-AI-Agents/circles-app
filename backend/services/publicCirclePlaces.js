@@ -28,6 +28,16 @@ async function publicCirclePlaces(circle, viewerId = null, { db = getFirestore()
   const saves = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .filter((p) => !p.deletedAt && canSeePlace(p, circle, viewerId, null));
 
+  return projectSaves(saves, { db });
+}
+
+/**
+ * Save records a viewer may already see → public fields only, newest first:
+ * the venue's name/address/photo over the save, hidden venues dropped, only
+ * the saver's public note. Shared with the App Clip's friend profile
+ * (services/friendInviteProfile.js).
+ */
+async function projectSaves(saves, { db = getFirestore() } = {}) {
   const venueIds = [...new Set(saves.map((p) => p.globalPlaceId).filter(Boolean))];
   const venues = new Map();
   await Promise.all(venueIds.map(async (id) => {
@@ -60,4 +70,4 @@ async function ownerDisplayName(ownerId, { db = getFirestore() } = {}) {
   return (doc.exists && (doc.data().displayName || doc.data().username)) || null;
 }
 
-module.exports = { publicCirclePlaces, ownerDisplayName };
+module.exports = { publicCirclePlaces, projectSaves, ownerDisplayName };
