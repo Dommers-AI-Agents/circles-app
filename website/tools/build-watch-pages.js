@@ -126,10 +126,16 @@ function pageHTML(v) {
         <section class="cta-band">
             <h2>Get FavCircles</h2>
             <p>Your favorite places, and your friends', on one map. Free.</p>
+            <div class="get-buttons">
             <a href="${APP_STORE}" target="_blank" rel="noopener" class="store-badge">
                 <span class="icon">&#63743;</span>
                 <span><span class="label">Download free on the</span><br><span class="store">App Store</span></span>
             </a>
+            <a href="https://app.favcircles.com" class="store-badge web-badge">
+                <span class="icon" aria-hidden="true">&#127760;</span>
+                <span><span class="label">On Android or a computer?</span><br><span class="store">Open in your browser</span></span>
+            </a>
+            </div>
         </section>
     ${tail}`.replace(/<footer>[\s\S]*?<\/footer>/, footerHTML()).replace(ACTIVE_STYLE, '') .replace('</head>', `${ACTIVE_STYLE}\n</head>`);
 }

@@ -163,6 +163,10 @@
         .store-badge .label { font-size: 0.75rem; opacity: 0.8; text-align: left; line-height: 1.2; }
         .store-badge .store { font-size: 1.15rem; font-weight: 600; text-align: left; line-height: 1.2; }
 
+        .get-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8rem; }
+        .web-badge { background: #fff; color: #1B1E24; border: 1px solid rgba(0, 0, 0, 0.15); }
+
+
         .hero .hero-sub {
             margin-top: 0.7rem;
             margin-bottom: 0;
@@ -582,11 +586,17 @@
             <img src="/app-icon.png" alt="FavCircles app icon" class="hero-icon">
             <h1>Every great place has a story.<br>Remember yours.</h1>
             <p>Not another social feed. FavCircles is where you keep the places that matter — and get rewarded for it.</p>
+            <div class="get-buttons">
             <a href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener" class="store-badge">
                 <span class="icon">&#63743;</span>
                 <span><span class="label">Download free on the</span><br><span class="store">App Store</span></span>
             </a>
-            <p class="hero-sub">Android coming soon.</p>
+            <a href="https://app.favcircles.com" class="store-badge web-badge">
+                <span class="icon" aria-hidden="true">&#127760;</span>
+                <span><span class="label">On Android or a computer?</span><br><span class="store">Open in your browser</span></span>
+            </a>
+            </div>
+            <p class="hero-sub">Free on iPhone, or use it in any browser.</p>
             <div><a class="watch-link" href="/watch.html">▶&nbsp; Watch how it works — 90 seconds</a></div>
             <a class="scroll-cue" href="#why" aria-label="Scroll down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></a>
         </section>

@@ -75,6 +75,10 @@
         .store-badge .icon { font-size: 1.9rem; }
         .store-badge .label { font-size: 0.75rem; opacity: 0.8; text-align: left; line-height: 1.2; }
         .store-badge .store { font-size: 1.15rem; font-weight: 600; text-align: left; line-height: 1.2; }
+
+        .get-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8rem; }
+        .web-badge { background: #fff; color: #1B1E24; border: 1px solid rgba(0, 0, 0, 0.15); }
+
         .hero-sub { margin-top: 1rem; font-size: 0.95rem; opacity: 0.85; }
 
         /* Featured player */
@@ -186,10 +190,16 @@
         <section class="cta-band">
             <h2>Get FavCircles</h2>
             <p>Your favorite places, and your friends', on one map. Free.</p>
+            <div class="get-buttons">
             <a href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener" class="store-badge">
                 <span class="icon">&#63743;</span>
                 <span><span class="label">Download free on the</span><br><span class="store">App Store</span></span>
             </a>
+            <a href="https://app.favcircles.com" class="store-badge web-badge">
+                <span class="icon" aria-hidden="true">&#127760;</span>
+                <span><span class="label">On Android or a computer?</span><br><span class="store">Open in your browser</span></span>
+            </a>
+            </div>
         </section>
     </main>
 

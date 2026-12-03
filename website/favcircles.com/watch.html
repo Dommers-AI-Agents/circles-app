@@ -77,6 +77,10 @@
         .store-badge .icon { font-size: 1.9rem; }
         .store-badge .label { font-size: 0.75rem; opacity: 0.8; text-align: left; line-height: 1.2; }
         .store-badge .store { font-size: 1.15rem; font-weight: 600; text-align: left; line-height: 1.2; }
+
+        .get-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8rem; }
+        .web-badge { background: #fff; color: #1B1E24; border: 1px solid rgba(0, 0, 0, 0.15); }
+
         .hero-sub { margin-top: 1rem; font-size: 0.95rem; opacity: 0.85; }
 
         /* Featured player */
@@ -176,11 +180,17 @@
             <img src="/app-icon.png" alt="FavCircles app icon" class="hero-icon">
             <h1>See FavCircles in action</h1>
             <p>Your favorite places — and your friends' — on one map. Here's what it actually looks like.</p>
+            <div class="get-buttons">
             <a href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener" class="store-badge">
                 <span class="icon">&#63743;</span>
                 <span><span class="label">Download free on the</span><br><span class="store">App Store</span></span>
             </a>
-            <p class="hero-sub">Free. No ads. Android coming soon.</p>
+            <a href="https://app.favcircles.com" class="store-badge web-badge">
+                <span class="icon" aria-hidden="true">&#127760;</span>
+                <span><span class="label">On Android or a computer?</span><br><span class="store">Open in your browser</span></span>
+            </a>
+            </div>
+            <p class="hero-sub">Free. No ads. iPhone app, or any browser.</p>
         </section>
 
         <div class="band" id="tour">
@@ -336,10 +346,16 @@
         <section class="cta-band">
             <h2>Ready to start your map?</h2>
             <p>Your first place earns you 25 FavCoins. Every great place has a story — remember yours.</p>
+            <div class="get-buttons">
             <a href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener" class="store-badge">
                 <span class="icon">&#63743;</span>
                 <span><span class="label">Download free on the</span><br><span class="store">App Store</span></span>
             </a>
+            <a href="https://app.favcircles.com" class="store-badge web-badge">
+                <span class="icon" aria-hidden="true">&#127760;</span>
+                <span><span class="label">On Android or a computer?</span><br><span class="store">Open in your browser</span></span>
+            </a>
+            </div>
         </section>
     </main>
 
