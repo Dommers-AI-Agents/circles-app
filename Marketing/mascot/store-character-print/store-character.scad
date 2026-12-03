@@ -15,7 +15,7 @@
 //   character="coffee"     any coffee shop: a cup of coffee on its saucer, steam curling up, a leaf of
 //                          latte art (Wes, 2026-12-03: "more like port coffee's design. not the heart or
 //                          circle. focus on coffee"). Front says COFFEE_NAME (default FRESH COFFEE).
-//   character="finders"    Finders' Coffee, South End: FIND THE GOOD cup + the finder's magnifying glass
+//   character="finders"    Finders' Coffee, South End: FIND THE GOOD cup + the finder's tool, a portafilter
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -356,12 +356,16 @@ module coffee() {
 // ---------- Finders' Coffee (South End, Charlotte): "Find the Good" ----------
 // Wes, 2026-12-03: "try again and use their about section" (finderscoffee.com: "We believe in finding
 // the good", signed "Find the Good", Wylie is "Chief Finder"). A cup of coffee with FIND THE GOOD on it,
-// steam and a latte leaf, and beside it the finder's magnifying glass standing on its handle, a coffee
+// steam and a latte leaf, and beside it the finder's tool: a portafilter (Wes, 2026-12-03: "instead of a
+// magnifying glass, can you replace the finders tool with a portafilter"), its handle raised, a coffee
 // bean in its lens: the good, found. Drawn from their words, not their logo (the site shows none).
 FD_GROW = 1.12;                 // Port's cup, a little smaller, so the glass fits beside it
 FD_CUP = [-7, 0];               // cup centre (handle to the left)
-FD_GLASS = [24, -2];            // the glass: x across, y depth
-FD_LENS_R = 12.5; FD_LENS_Z = 53; FD_LENS_T = 5;
+FD_PF = [23, -9];               // the portafilter's basket: x across, y depth (handle runs back from it)
+FD_PF_R = 11; FD_PF_H = 9;      // basket radius and height, rim included
+FD_PF_TILT = 56;                // handle elevation in degrees: its underside stays 34 degrees off vertical
+FD_PF_TURN = 12;                // handle swings this far out to the right of straight back
+FD_PF_LEN = 40;
 module fd_cup2d() {
   translate([0, 20.5]) text("FIND THE", size = 3.3, font = FONT, halign = "center", valign = "center", spacing = 1.06);
   translate([0, 14.2]) text("GOOD", size = 4.4, font = FONT, halign = "center", valign = "center", spacing = 1.1);
@@ -380,32 +384,37 @@ module fd_cup() {
     }
   }
 }
-// the magnifying glass, standing up: a turned handle, a collar, a round frame with the glass set back in
-// it, the bean it found raised on the glass. Under the frame a 45 degree neck joins the handle, so only
-// a few mm of the frame's round underside print over air (as the steam's ends do).
-FD_FRAME_T = 6; FD_GLASS_T = 3;
-module fd_frame() {
-  translate([0, 0, FD_LENS_Z]) rotate([90, 0, 0]) difference() {
-    cylinder(r = FD_LENS_R, h = FD_FRAME_T, center = true, $fn = 96);
-    cylinder(r = FD_LENS_R - 2.6, h = FD_FRAME_T + 1, center = true, $fn = 96);
-  }
-  translate([0, 0, FD_LENS_Z]) rotate([90, 0, 0]) cylinder(r = FD_LENS_R - 2.3, h = FD_GLASS_T, center = true, $fn = 96);   // the glass
-  hull() {                                                                    // the neck
-    translate([0, 0, FD_LENS_Z - FD_LENS_R + 0.8]) rotate([90, 0, 0]) cylinder(r = 4.2, h = FD_FRAME_T - 0.4, center = true, $fn = 32);
-    translate([0, 0, FD_LENS_Z - FD_LENS_R - 4]) cylinder(r = 3.0, h = 0.1, $fn = 32);
+// the portafilter, resting on its basket with the handle raised: a basket of tamped coffee with a lip
+// and two ears, a bean pressed into the puck (the good, found), a neck, and a turned handle with a
+// round end. The lip and ears flare out at 45 degrees, so nothing prints over air.
+function fd_dir() = [sin(FD_PF_TURN) * cos(FD_PF_TILT), cos(FD_PF_TURN) * cos(FD_PF_TILT), sin(FD_PF_TILT)];
+module fd_basket() {
+  cylinder(r1 = FD_PF_R - 2.2, r2 = FD_PF_R - 0.6, h = FD_PF_H - 1.6, $fn = 96);                // body, a little tapered
+  translate([0, 0, FD_PF_H - 2.4]) cylinder(r1 = FD_PF_R - 0.6, r2 = FD_PF_R + 0.8, h = 1.4, $fn = 96);   // lip flares at 45
+  translate([0, 0, FD_PF_H - 1.01]) cylinder(r = FD_PF_R + 0.8, h = 1, $fn = 96);
+  for (a = [-90, 90]) rotate(a) hull() {                                                     // the two ears that lock it in
+    translate([FD_PF_R + 0.5, 0, FD_PF_H - 1]) cube([2.6, 4.2, 2], center = true);
+    translate([FD_PF_R - 1.5, 0, FD_PF_H - 4.5]) cube([0.5, 4.2, 0.5], center = true);
   }
 }
-module fd_glass() {
-  translate([FD_GLASS[0], FD_GLASS[1], 0]) {
-    cylinder(r1 = 4.4, r2 = 3.6, h = 3, $fn = 48);                                   // foot
-    cylinder(r1 = 3.2, r2 = 2.8, h = FD_LENS_Z - FD_LENS_R - 3.9, $fn = 48);         // handle
-    for (z = [8, 14, 20]) translate([0, 0, z]) cylinder(r1 = 2.9, r2 = 3.5, h = 1.2, $fn = 40);   // grip rings (they widen upward: no overhang)
-    fd_frame();
-    // the bean it found, standing out from the glass toward the customer
-    translate([0, -FD_GLASS_T / 2 + 0.01, FD_LENS_Z]) rotate([90, 0, 0]) linear_extrude(1.4) rotate(-25) scale(1.4) k_icon("bean");
+module fd_handle() {
+  d = fd_dir();
+  start = [sin(FD_PF_TURN) * (FD_PF_R - 1), cos(FD_PF_TURN) * (FD_PF_R - 1), FD_PF_H - 4];
+  hull() { translate(start) sphere(3.1, $fn = 32); translate(start + d * 8) sphere(2.6, $fn = 32); }        // metal neck
+  hull() { translate(start + d * 8) sphere(3.0, $fn = 32); translate(start + d * (FD_PF_LEN - 4)) sphere(3.9, $fn = 40); }   // wooden grip, wider toward the end
+  translate(start + d * (FD_PF_LEN - 4)) sphere(4.3, $fn = 40);                                // round end
+  for (k = [10.5, 13.5]) hull() { translate(start + d * k) sphere(3.4, $fn = 32); translate(start + d * (k + 0.6)) sphere(3.4, $fn = 32); }   // collar rings
+}
+module fd_portafilter() {
+  translate([FD_PF[0], FD_PF[1], 0]) {
+    difference() {
+      union() { fd_basket(); fd_handle(); }
+      translate([0, 0, FD_PF_H - 1.6]) cylinder(r = FD_PF_R - 1.8, h = 5, $fn = 96);       // the tamped puck sits 1.6 mm down
+    }
+    translate([0, 0, FD_PF_H - 1.61]) linear_extrude(1.2) rotate(20) scale(1.25) k_icon("bean");   // the bean on the puck
   }
 }
-module finders() { fd_cup(); fd_glass(); }
+module finders() { fd_cup(); fd_portafilter(); }
 
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
