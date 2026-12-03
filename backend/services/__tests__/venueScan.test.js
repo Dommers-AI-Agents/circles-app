@@ -77,27 +77,70 @@ describe('menu reader', () => {
 });
 
 describe('hours reader', () => {
-  const ans = (value, confidence = 0.95) => ({ type: 'time', value, confidence, p_null: value === null ? 0.9 : 0.02 });
+  const ans = (value, confidence = 0.95) => ({ type: 'text', value, confidence, p_null: value === null ? 0.9 : 0.02 });
+  const H = (open, close, unsure = false) => ({ open, close, isClosed: false, unsure });
 
-  test('times per day, a closed day, and a day the sign doesn’t mention', () => {
-    const answers = {};
-    for (const d of hoursReader.DAYS) {
-      answers[`${d}_open`] = ans('07:00:00'); answers[`${d}_close`] = ans('15:00:00'); answers[`${d}_closed`] = { value: null };
-    }
-    answers.sun_open = ans(null); answers.sun_close = ans(null); answers.sun_closed = { type: 'text', value: 'Closed Sundays', confidence: 0.9 };
-    answers.sat_open = ans('08:00', 0.5);
-    answers.wed_open = ans(null); answers.wed_close = ans(null);
-    const { hours, found } = hoursReader.toDraft(answers);
-    expect(hours[0]).toMatchObject({ day: 0, isClosed: true, open: null });
-    expect(hours[1]).toMatchObject({ day: 1, open: '07:00', close: '15:00', isClosed: false, unsure: false });
-    expect(hours[6]).toMatchObject({ day: 6, open: '08:00', unsure: true });
-    expect(hours[3]).toMatchObject({ day: 3, open: null, close: null, isClosed: false });
-    expect(found).toBe(6);
+  test('the sign is asked for as printed text, one field a day (the model gets AM/PM wrong when asked for times)', () => {
+    const fields = hoursReader.fields();
+    expect(Object.keys(fields)).toEqual(hoursReader.DAYS.map((d) => `${d}_hours`));
+    expect(Object.values(fields).every((f) => f.type === 'text')).toBe(true);
   });
 
-  test('bad times are dropped rather than saved', () => {
-    expect(hoursReader.hhmm('25:00')).toBeNull();
-    expect(hoursReader.hhmm('7:05')).toBe('07:05');
+  test('Giddy Goat’s sign: 1:00 PM is one in the afternoon', () => {
+    const answers = {
+      sun_hours: ans('8:00 AM - 1:00 PM', 0.99), mon_hours: ans('6:30 AM - 7:00 PM', 1), tue_hours: ans('6:30 AM - 7:00 PM', 1),
+      wed_hours: ans('6:30 AM - 7:00 PM', 1), thu_hours: ans('6:30 AM - 7:00 PM', 0.99), fri_hours: ans('6:30 AM - 1:00 PM', 0.97),
+      sat_hours: ans('8:00 AM - 1:00 PM', 0.99)
+    };
+    const { hours, found } = hoursReader.toDraft(answers);
+    expect(found).toBe(7);
+    expect(hours[0]).toEqual({ day: 0, ...H('08:00', '13:00') });
+    expect(hours[1]).toEqual({ day: 1, ...H('06:30', '19:00') });
+    expect(hours[5]).toEqual({ day: 5, ...H('06:30', '13:00') });
+    expect(hours[6]).toEqual({ day: 6, ...H('08:00', '13:00') });
+  });
+
+  test.each([
+    ['6:30 AM - 1:00 PM', H('06:30', '13:00')],
+    ['11am to 9pm', H('11:00', '21:00')],
+    ['7 a.m. – 3 p.m.', H('07:00', '15:00')],
+    ['10:00AM-12:00AM', H('10:00', '00:00')],
+    ['12:00 PM - 12:30 PM', H('12:00', '12:30')],
+    ['Noon - Midnight', H('12:00', '00:00')],
+    ['5 PM - 2 AM', H('17:00', '02:00')],
+    ['1 - 5 PM', H('13:00', '17:00')],
+    ['7 - 3 PM', H('07:00', '15:00', true)],
+    ['11 - 2 AM', H('23:00', '02:00', true)],
+    ['07:00 - 15:00', H('07:00', '15:00')],
+    ['9.30 - 17.00', H('09:30', '17:00')],
+    ['9 - 5', H('09:00', '17:00', true)],
+    ['7:30 - 12', H('07:30', '12:00', true)],
+    ['11 AM - 2 PM, 5 PM - 9 PM', H('11:00', '21:00', true)],
+    ['Open 24 hours', H('00:00', '23:59')],
+    ['CLOSED', { open: null, close: null, isClosed: true, unsure: false }],
+    ['Closed Sundays', { open: null, close: null, isClosed: true, unsure: false }]
+  ])('"%s"', (printed, expected) => {
+    expect(hoursReader.parseHours(printed)).toEqual(expected);
+  });
+
+  test.each([[''], [null], ['By appointment'], ['15:00 PM'], ['Open at 7'], ['25:00 - 26:00']])('nothing to read in %j', (printed) => {
+    expect(hoursReader.parseHours(printed)).toBeNull();
+  });
+
+  test('a closed day, a day the sign doesn’t mention, a shaky read, and a guess left blank', () => {
+    const answers = {};
+    for (const d of hoursReader.DAYS) answers[`${d}_hours`] = ans('7:00 AM - 3:00 PM');
+    answers.sun_hours = ans('Closed', 0.9);
+    answers.wed_hours = ans(null);
+    answers.sat_hours = ans('8:00 AM - 3:00 PM', 0.5);
+    answers.fri_hours = ans('7:00 AM - 11:00 AM', 0.14);
+    const { hours, found } = hoursReader.toDraft(answers);
+    expect(hours[0]).toEqual({ day: 0, open: null, close: null, isClosed: true, unsure: false });
+    expect(hours[1]).toEqual({ day: 1, ...H('07:00', '15:00') });
+    expect(hours[3]).toEqual({ day: 3, open: null, close: null, isClosed: false, unsure: false });
+    expect(hours[6]).toEqual({ day: 6, ...H('08:00', '15:00', true) });
+    expect(hours[5]).toEqual({ day: 5, open: null, close: null, isClosed: false, unsure: false });
+    expect(found).toBe(5);
   });
 });
 
