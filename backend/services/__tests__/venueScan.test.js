@@ -69,6 +69,25 @@ describe('menu reader', () => {
     expect(draft.notes).toMatch(/cut off/);
   });
 
+  test('one price printed for a whole section is each item’s price (Giddy Goat: empanadas came back with none)', () => {
+    const draft = menuReader.toDraft({
+      sections: [
+        { name: 'Empanadas', price: '$4.50 each', note: '3 for $12, 6 for $22', items: [
+          { name: 'Chicken', description: 'Diced chicken, peppers, onions, egg' },
+          { name: 'Caprese' },
+          { name: 'Party box', price: '$40', description: 'A dozen' }
+        ] },
+        { name: 'Coffee', items: [{ name: 'Latte', price: '$5.50' }, { name: 'Water' }] }
+      ]
+    });
+    const [chicken, caprese, box] = draft.sections[0].items;
+    expect(chicken).toMatchObject({ price: '$4.50 each', description: 'Diced chicken, peppers, onions, egg · 3 for $12, 6 for $22' });
+    expect(caprese).toMatchObject({ price: '$4.50 each', description: '3 for $12, 6 for $22' });
+    expect(box).toMatchObject({ price: '$40', description: 'A dozen' });
+    expect(draft.sections[1].items[1]).toMatchObject({ name: 'Water', price: null, description: null });
+    expect(menuReader.TOOL.input_schema.properties.sections.items.properties).toHaveProperty('price');
+  });
+
   test('not a menu: no sections, the note explains', () => {
     const draft = menuReader.toDraft({ sections: [], notes: 'This is a photo of a dog.' });
     expect(draft.sections).toEqual([]);

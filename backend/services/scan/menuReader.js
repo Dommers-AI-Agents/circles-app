@@ -12,6 +12,9 @@ const TIMEOUT_MS = 90000;
 const SYSTEM = `You read photos of a business's menu (food, drinks, services, products or price list) and copy it exactly into the menu tool.
 - Keep the menu's own sections, in order, and its own item names and descriptions. Don't invent, translate or embellish anything.
 - price: copy it as printed ("12", "$12.50", "8 / 14", "MP", "Market price"). Leave it empty when there's none.
+- A price printed once for a group of items (in or under the heading: "EMPANADAS $4.50 each", "Burritos $12", "3 for $12") is the price of every item in that group. Put it in the section's price, and never leave those items looking free.
+- A heading that has its own items under it is a section, even inside a bigger heading ("Burritos" and "Panini" under "Burritos & Panini" are two sections). Never list a heading as an item.
+- A price is at most 20 characters. When a group deal is longer ("1 for $4.50, 3 for $12, 6 for $22"), the section's price is the price of one ("$4.50 each") and the whole deal goes in the section's note.
 - Put add-ons and sizes in the item's description unless the menu lists them as items.
 - tags: only dietary or style marks the menu shows (vegetarian, vegan, gluten-free, spicy, new). Leave empty otherwise.
 - unsure: true when the photo is blurry, cut off, or you had to guess at that item.
@@ -30,6 +33,8 @@ const TOOL = {
           type: 'object',
           properties: {
             name: { type: 'string', description: 'Section heading as printed, e.g. "Starters". Use "Menu" if there are no headings.' },
+            price: { type: 'string', description: 'Only when one price is printed for the whole section instead of on each item, e.g. "$12" or "$4.50 each". At most 20 characters.' },
+            note: { type: 'string', description: 'Only a deal or condition printed for the whole section, e.g. "3 for $12, 6 for $22".' },
             items: {
               type: 'array',
               items: {
@@ -56,7 +61,7 @@ const TOOL = {
 
 const isConfigured = () => !!process.env.ANTHROPIC_API_KEY;
 
-/** The model's tool input → a draft menu: trimmed, limits applied, ids. Pure. */
+/** The model's tool input → a draft menu: trimmed, limits applied, ids, a section's one price given to its items. Pure. */
 function toDraft(input, { now = Date.now() } = {}) {
   const { MAX_MENU_SECTIONS, MAX_MENU_ITEMS } = require('../venueStorefront');
   const clean = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -65,6 +70,10 @@ function toDraft(input, { now = Date.now() } = {}) {
   for (const [si, s] of (Array.isArray(input && input.sections) ? input.sections : []).entries()) {
     if (sections.length >= MAX_MENU_SECTIONS) break;
     const items = [];
+    // One price printed for the whole section ("EMPANADAS $4.50 each") is
+    // each item's price; its deal ("3 for $12") rides on each description.
+    const sectionPrice = clean(s && s.price, 20) || null;
+    const sectionNote = clean(s && s.note, 120);
     for (const [ii, it] of (Array.isArray(s && s.items) ? s.items : []).entries()) {
       if (itemCount >= MAX_MENU_ITEMS) break;
       const name = clean(it && it.name, 80);
@@ -72,8 +81,8 @@ function toDraft(input, { now = Date.now() } = {}) {
       items.push({
         id: `i_${now.toString(36)}_${si}_${ii}`,
         name,
-        price: clean(it.price, 20) || null,
-        description: clean(it.description, 300) || null,
+        price: clean(it.price, 20) || sectionPrice,
+        description: clean([it.description, !clean(it.price, 20) && sectionNote].filter(Boolean).join(' · '), 300) || null,
         tags: (Array.isArray(it.tags) ? it.tags : []).map((t) => clean(t, 24)).filter(Boolean).slice(0, 3),
         unsure: it.unsure === true
       });
