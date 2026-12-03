@@ -446,6 +446,8 @@ extension AddPlaceViewController {
             applePoiCategory: selectedApplePoiCategory,
             applePlaceId: selectedApplePlaceId,
             appleMatched: ApplePlaceIdentity.vouches(mapItem: selectedMapItem, savedName: name),
+            pinDropped: selectedMapItem == nil && selectedGooglePlaceDetails == nil && knownGlobalPlaceId == nil
+                && droppedPinCoordinate.map { $0.latitude == location.latitude && $0.longitude == location.longitude } == true,
             userRating: userRating,
             force: force,
             offersPostSaveNudges: true

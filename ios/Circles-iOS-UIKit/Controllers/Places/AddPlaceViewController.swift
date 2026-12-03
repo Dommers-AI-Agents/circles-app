@@ -15,6 +15,9 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
     let locationManager = CLLocationManager()
     var userLocation: CLLocation?
     var selectedLocation: CLLocationCoordinate2D?
+    /// Where the last empty-map tap dropped a pin. The save says `pinDropped`
+    /// while the place is still that spot and no Apple/Google pick replaced it.
+    var droppedPinCoordinate: CLLocationCoordinate2D?
     var currentPOIData: POIPlaceData?
     var searchCompleter = MKLocalSearchCompleter()
     var searchResults: [MKLocalSearchCompletion] = []
@@ -1161,9 +1164,10 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         addressTextView.alpha = 1.0
         categoryButton.alpha = 1.0
         
-        // Add the dropdown to the main view last so it's on top
-        view.addSubview(categoryDropdownTableView)
-        view.bringSubviewToFront(categoryDropdownTableView)
+        // The dropdown lives in the scroll view, last so it's on top, so it
+        // moves with its button when the page scrolls
+        scrollView.addSubview(categoryDropdownTableView)
+        scrollView.bringSubviewToFront(categoryDropdownTableView)
     }
     
     func setupMap() {
@@ -1229,12 +1233,16 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         // Show only parent categories in the dropdown
         // Most common categories first
         let priorityCategories: [PlaceCategory] = [
-            .restaurant, .cafe, .bar, .retail, .service, 
-            .fitness, .healthcare, .entertainment
+            .restaurant, .cafe, .bar, .retail, .service,
+            .fitness, .healthcare, .entertainment, .outdoor
         ]
         
-        // Add priority categories first
-        for category in priorityCategories {
+        // Add priority categories first, then every other category the place
+        // can have (Edit Place offers them all; Add Place used to stop at
+        // these eight, so a park, trail or fishing spot couldn't be Outdoor).
+        // Other stays behind "More...", which opens the custom-category picker.
+        let rest = PlaceCategory.allCases.filter { !priorityCategories.contains($0) && $0 != .other }
+        for category in priorityCategories + rest {
             categoryDropdownItems.append((category: category, subcategory: nil))
         }
         
@@ -1278,6 +1286,14 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
                 self.handleManualLocationTap(at: coordinate)
             }
         }
+    }
+
+    /// A spot no map knows has no photo to borrow, so the Photo box asks for
+    /// one (optional) while the place is a dropped pin (Wes, 2026-12-03)
+    func showDroppedPinPhotoPrompt(_ on: Bool) {
+        if !on { droppedPinCoordinate = nil }
+        photoLabel.text = on ? "Photo of this spot (optional)" : "Photo"
+        addPhotoButton.setTitle(on ? "Add a photo of this spot" : "Add Photo", for: .normal)
     }
 
     /// Fallback when no POI exists near the tapped point: drop a pin and
@@ -1338,6 +1354,8 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
                     self.addressTextView.text = address
                 }
                 self.selectedLocation = coordinate
+                self.droppedPinCoordinate = coordinate
+                self.showDroppedPinPhotoPrompt(true)
                 
                 // Add a pin to show the selected location
                 self.addSelectedLocationPin(at: coordinate)
@@ -1475,26 +1493,36 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         isCategoryDropdownVisible.toggle()
         
         if isCategoryDropdownVisible {
-            // Position dropdown below button
-            let buttonFrame = categoryButton.convert(categoryButton.bounds, to: view)
-            
-            // Calculate available space below button
-            let availableHeight = view.frame.height - buttonFrame.maxY - 20
-            let dropdownHeight = min(300, availableHeight)
-            
-            categoryDropdownTableView.frame = CGRect(
+            view.endEditing(true)
+            // The whole list under its button, in the scroll view's content,
+            // and the page scrolls until all of it shows above the Save bar.
+            // It used to be pinned to the screen where the button happened to
+            // be: opened low on the page it ran under the tab bar ("More..."
+            // out of reach) and stayed put while the page scrolled away.
+            let buttonFrame = categoryButton.convert(categoryButton.bounds, to: scrollView)
+            let fullHeight = CGFloat(categoryDropdownItems.count) * categoryDropdownTableView.rowHeight
+            let dropdownHeight = min(fullHeight, scrollView.bounds.height - buttonFrame.height - 24)
+            let dropdownFrame = CGRect(
                 x: Constants.Spacing.large,
                 y: buttonFrame.maxY + 4,
-                width: view.frame.width - (Constants.Spacing.large * 2),
+                width: scrollView.bounds.width - (Constants.Spacing.large * 2),
                 height: dropdownHeight
             )
-            
+            categoryDropdownTableView.frame = dropdownFrame
+
             // Ensure it's on top
-            view.bringSubviewToFront(categoryDropdownTableView)
+            scrollView.bringSubviewToFront(categoryDropdownTableView)
             categoryDropdownTableView.reloadData()
-            
+
             // Set proper layer properties for visibility
             categoryDropdownTableView.layer.zPosition = 999
+
+            let bottomOffset = dropdownFrame.maxY + 12 - scrollView.bounds.height
+            let maxOffset = max(0, scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height)
+            let target = min(bottomOffset, maxOffset)
+            if target > scrollView.contentOffset.y {
+                scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: true)
+            }
         }
         
         UIView.animate(withDuration: 0.3) {
@@ -1871,6 +1899,7 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         // Set flag to prevent auto-search while filling form
         isFillingForm = true
         resetRatingCollection()
+        showDroppedPinPhotoPrompt(false)
         
         selectedMapItem = mapItem
         selectedGooglePlaceDetails = nil // Clear Google details
@@ -2194,6 +2223,7 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
     func fillFormWithGooglePlace(_ placeDetails: GooglePlaceDetails) {
         // Store the Google Place details
         self.selectedGooglePlaceDetails = placeDetails
+        showDroppedPinPhotoPrompt(false)
         // A different venue than any earlier pick; its Google id links it
         self.knownGlobalPlaceId = nil
         

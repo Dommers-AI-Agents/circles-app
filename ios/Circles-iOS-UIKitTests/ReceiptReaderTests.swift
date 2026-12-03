@@ -116,6 +116,10 @@ struct AdminAlertRouteTests {
         #expect(PlaceApprovalCopy.ordered([a, b], focusId: "zz").map(\.id) == ["a", "b"])
         #expect(PlaceApprovalCopy.detail(b) == "1 Main St \u{00B7} 2 saves")
         #expect(PlaceApprovalCopy.done(name: "Ilios", approved: true, restored: 1) == "Ilios is public now. 1 save went back to the privacy people chose.")
+        // A dropped pin is live already: the admin only reviews it (Wes, 2026-12-03)
+        #expect(PlaceApprovalCopy.done(name: "Big Bass Cove", approved: true, restored: 0, review: true) == "Big Bass Cove is reviewed.")
+        let pin = PlaceApprovalsViewController.PendingPlace(id: "p", name: "Big Bass Cove", address: nil, category: nil, pendingSince: "2026-12-03T12:00:00.000Z", mapUrl: nil, saves: 1, savedBy: nil, review: true)
+        #expect(PlaceApprovalCopy.detail(pin).hasPrefix("1 save \u{00B7} dropped pin, live since Dec"))
     }
 }
 

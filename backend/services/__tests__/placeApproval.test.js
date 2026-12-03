@@ -56,3 +56,50 @@ test('a known business is never held; a second save of a waiting place is held p
   expect(await approval.onSaveLinked({ saveDoc: second, venueId: 'v1', venue: { approvalStatus: 'pending' }, minted: false })).toBe('held');
   expect((await mockDb.collection('places').doc('s3').get()).data()).toMatchObject({ privacy: 'private', privacyBeforeApproval: 'connections' });
 });
+
+// Wes, 2026-12-03: "I shouldn't have to approve pin drops... flag me to review
+// the place but not need to approve before it's public."
+test('a dropped pin is live at once and only flagged for review; reject still hides it', async () => {
+  mockDb.collection('globalPlaces').doc('v9').set({ name: 'Big Bass Cove', address: 'Huntersville, NC' });
+  mockDb.collection('places').doc('s9').set({ name: 'Big Bass Cove', privacy: 'public', addedBy: 'u1', globalPlaceId: 'v9', pinDropped: true });
+  const alertAdmin = jest.fn();
+  const attachPublicPhoto = jest.fn().mockResolvedValue(null);
+  const saveDoc = await mockDb.collection('places').doc('s9').get();
+  expect(await approval.onSaveLinked({ saveDoc, venueId: 'v9', venue: {}, minted: true }, { alertAdmin, attachPublicPhoto })).toBe('review');
+  expect(attachPublicPhoto).toHaveBeenCalledWith('v9', expect.objectContaining({ name: 'Big Bass Cove' }));
+
+  const venue = (await mockDb.collection('globalPlaces').doc('v9').get()).data();
+  expect(venue.approvalStatus).toBeUndefined();
+  expect(venue.reviewStatus).toBe('toReview');
+  expect(approval.isHiddenVenue(venue)).toBe(false);
+  expect((await mockDb.collection('places').doc('s9').get()).data().privacy).toBe('public');
+  expect(alertAdmin).toHaveBeenCalledWith(expect.objectContaining({ title: 'Pin to review: Big Bass Cove' }));
+
+  // A second saver of a live pin is not held
+  mockDb.collection('places').doc('s10').set({ name: 'Big Bass Cove', privacy: 'public', globalPlaceId: 'v9' });
+  const second = await mockDb.collection('places').doc('s10').get();
+  expect(await approval.onSaveLinked({ saveDoc: second, venueId: 'v9', venue, minted: false })).toBeNull();
+
+  const queue = await approval.listPending();
+  expect(queue).toEqual([expect.objectContaining({ id: 'v9', review: true })]);
+
+  // Looks good: nothing changes but the flag
+  expect(await approval.decide('v9', 'approved', 'admin')).toMatchObject({ approvalStatus: 'approved' });
+  expect((await mockDb.collection('globalPlaces').doc('v9').get()).data().reviewStatus).toBe('reviewed');
+  expect(await approval.listPending()).toEqual([]);
+});
+
+test('rejecting a dropped pin hides it and holds its saves private', async () => {
+  mockDb.collection('globalPlaces').doc('v11').set({ name: 'Not a place', reviewStatus: 'toReview' });
+  mockDb.collection('places').doc('s11').set({ name: 'Not a place', privacy: 'public', globalPlaceId: 'v11' });
+  expect(await approval.decide('v11', 'rejected', 'admin')).toMatchObject({ approvalStatus: 'rejected' });
+  expect(approval.isHiddenVenue((await mockDb.collection('globalPlaces').doc('v11').get()).data())).toBe(true);
+  expect((await mockDb.collection('places').doc('s11').get()).data()).toMatchObject({ privacy: 'private', privacyBeforeApproval: 'public' });
+});
+
+test('a hand-typed street address still waits for approval (no pinDropped)', async () => {
+  mockDb.collection('globalPlaces').doc('v12').set({ name: '300 East' });
+  mockDb.collection('places').doc('s12').set({ name: '300 East', privacy: 'public', pinDropped: false });
+  const saveDoc = await mockDb.collection('places').doc('s12').get();
+  expect(await approval.onSaveLinked({ saveDoc, venueId: 'v12', venue: {}, minted: true }, { alertAdmin: jest.fn() })).toBe('pending');
+});

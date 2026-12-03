@@ -17,6 +17,9 @@ import XCTest
 ///   `at:<x>,<y>`                              tap a point, 0–1 of the screen
 ///   `drag:<x1>,<y1>,<x2>,<y2>`                slow drag between two points
 ///   `type:<text>` / `back`                    type into the focused field / the nav bar's back button
+///   `field:<placeholder>|<text>`              focus a text field/view and type into it, key by key
+///   `pinch:<scale>[,<velocity>]`              pinch the first map (scale > 1 zooms in)
+///   `press:<x>,<y>[,<seconds>]`               long-press a point, 0–1 of the screen
 ///   `swipe:up|down|left|right` / `dump`       swipe the app / list its elements
 ///   `wait:<seconds>` / `mark:<name>` / `end`
 /// Skipped unless SHORTCUT_DEMO=1. Run with `-parallel-testing-enabled NO`.
@@ -91,7 +94,37 @@ final class ShortcutDemoUITests: XCTestCase {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: p[0], dy: p[1]))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: p[2], dy: p[3]))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
-        case "type": app.typeText(arg)
+        case "type":
+            // typing with nothing focused throws and would end the servant
+            guard app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).count > 0 else {
+                note("type: nothing has keyboard focus"); return
+            }
+            app.typeText(arg)
+        case "field":
+            // field:<placeholder or label>|<text> — focus a text field or view and type into it
+            let parts = arg.components(separatedBy: "|")
+            let key = parts[0]
+            let predicate = NSPredicate(format: "placeholderValue == %@ OR label == %@ OR identifier == %@", key, key, key)
+            let match = app.textFields.matching(predicate).firstMatch.exists
+                ? app.textFields.matching(predicate).firstMatch
+                : app.textViews.matching(predicate).firstMatch
+            guard match.waitForExistence(timeout: 5) else { note("no field \(key)"); return }
+            match.tap()
+            if parts.count > 1 {
+                Thread.sleep(forTimeInterval: 0.6)
+                for ch in parts[1] { match.typeText(String(ch)); Thread.sleep(forTimeInterval: 0.07) }
+            }
+        case "pinch":
+            // pinch:<scale>[,<velocity>] on the first map (scale > 1 zooms in)
+            let p = arg.split(separator: ",").compactMap { Double($0) }
+            let map = app.maps.firstMatch
+            guard map.waitForExistence(timeout: 4), let scale = p.first else { note("no map to pinch"); return }
+            map.pinch(withScale: CGFloat(scale), velocity: CGFloat(p.count > 1 ? p[1] : (scale > 1 ? 1.5 : -1.5)))
+        case "press":
+            // press:<x>,<y>[,<seconds>] — long-press a point, 0–1 of the screen
+            let p = arg.split(separator: ",").compactMap { Double($0) }
+            guard p.count >= 2 else { return }
+            app.coordinate(withNormalizedOffset: CGVector(dx: p[0], dy: p[1])).press(forDuration: p.count > 2 ? p[2] : 1.0)
         case "back": app.navigationBars.buttons.element(boundBy: 0).tap()
         case "swipe":
             switch arg {

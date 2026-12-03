@@ -8,6 +8,11 @@
 // venue stays out of search for everyone else, and the admin is alerted.
 // Approve → the saves get back the privacy they were saved with; Reject →
 // the place stays private to the people who saved it.
+//
+// A dropped pin (`pinDropped`: tapped on the map and named, e.g. a fishing
+// hole) is the exception (Wes, 2026-12-03): it is live at once, keeps the
+// privacy it was saved with, and only waits for the admin to look it over
+// (reviewStatus 'toReview'). Rejecting it hides it like any rejected place.
 const admin = require('firebase-admin');
 const { getFirestore } = require('../config/firebase');
 const { GLOBAL_COLLECTIONS } = require('../models/GlobalPlace');
@@ -55,13 +60,34 @@ async function onSaveLinked({ saveDoc, venueId, venue, minted }, deps = {}) {
     const db = deps.db || getFirestore();
     const save = saveDoc.data();
     const saveRef = db.collection(COLLECTIONS.PLACES).doc(saveDoc.id);
+    const alertAdmin = deps.alertAdmin || ((alert) => require('./adminAlerts').alertAdmin(alert));
+    if (minted && needsApproval(save) && save.pinDropped === true) {
+      // A spot tapped on the map and named by hand (a fishing hole, a
+      // trailhead): no map knows it, but it's a real spot, so it is live at
+      // once and the admin reviews it after (Wes, 2026-12-03: "I shouldn't
+      // have to approve pin drops... flag me to review the place but not
+      // need to approve before it's public"). Reject still hides it.
+      await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(venueId).update({
+        reviewStatus: 'toReview', reviewSince: new Date().toISOString(),
+        submittedBy: save.addedBy || null, submittedSaveId: saveDoc.id
+      });
+      alertAdmin({
+        key: `place-approval-${venueId}`,
+        title: `Pin to review: ${save.name || 'Unnamed'}`,
+        body: `"${save.name || 'Unnamed'}"\n${save.address || ''}\n\nA spot someone tapped on the map and named. It's already live; nothing to do unless it looks wrong.\nReview: admin dashboard → Approve places.`
+      });
+      // No photo from the saver: the lake's (or river's, forest's) own
+      // public photo, which the admin sees in the review row
+      const attach = deps.attachPublicPhoto || require('./publicSpotPhoto').attachPublicPhoto;
+      attach(venueId, save).catch(() => {});
+      return 'review';
+    }
     if (minted && needsApproval(save)) {
       await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(venueId).update({
         approvalStatus: 'pending', pendingSince: new Date().toISOString(),
         submittedBy: save.addedBy || null, submittedSaveId: saveDoc.id
       });
       await holdSavePrivate(saveRef, save);
-      const alertAdmin = deps.alertAdmin || require('./adminAlerts').alertAdmin;
       alertAdmin({
         // The app opens its Approve places screen for this key (NotificationTapRouter)
         key: `place-approval-${venueId}`,
@@ -83,10 +109,17 @@ async function onSaveLinked({ saveDoc, venueId, venue, minted }, deps = {}) {
 
 /** The approval queue, oldest first, with each place's saves. */
 async function listPending({ db = getFirestore() } = {}) {
-  const snap = await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).where('approvalStatus', '==', 'pending').get();
-  const rows = await Promise.all(snap.docs.map(async (doc) => {
+  const places = db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES);
+  const [pending, toReview] = await Promise.all([
+    places.where('approvalStatus', '==', 'pending').get(),
+    places.where('reviewStatus', '==', 'toReview').get()
+  ]);
+  const docs = [...pending.docs, ...toReview.docs.filter((d) => d.data().approvalStatus !== 'pending')];
+  const rows = await Promise.all(docs.map(async (doc) => {
     const v = doc.data();
     if (v.deletedAt || v.mergedInto) return null;
+    // A dropped pin is already live: the admin only looks it over
+    const review = v.reviewStatus === 'toReview' && v.approvalStatus !== 'pending';
     const saves = await db.collection(COLLECTIONS.PLACES).where('globalPlaceId', '==', doc.id).get();
     const live = saves.docs.filter((s) => !s.data().deletedAt);
     const userIds = [...new Set(live.map((s) => s.data().addedBy).filter(Boolean))];
@@ -95,7 +128,7 @@ async function listPending({ db = getFirestore() } = {}) {
     const photo = (v.photos || []).map((p) => (typeof p === 'string' ? p : p && !p.removedAt && p.url)).find(Boolean) || null;
     return {
       id: doc.id, name: v.name, address: v.address || '', category: v.category || 'other',
-      pendingSince: v.pendingSince || v.createdAt || null, photo,
+      pendingSince: (review ? v.reviewSince : v.pendingSince) || v.createdAt || null, photo, review,
       mapUrl: coords ? `https://maps.apple.com/?ll=${coords[1]},${coords[0]}&q=${encodeURIComponent(v.name || '')}` : null,
       saves: live.length,
       savedBy: users.filter((u) => u.exists).map((u) => u.data().displayName || u.data().username || 'Someone')
@@ -110,8 +143,21 @@ async function decide(venueId, decision, adminUid, { db = getFirestore() } = {})
   const ref = db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(String(venueId));
   const snap = await ref.get();
   if (!snap.exists || snap.data().deletedAt) throw new ServiceError(404, 'NOT_FOUND', 'Place not found');
-  if (snap.data().approvalStatus !== 'pending') throw new ServiceError(409, 'NOT_PENDING', 'This place is not waiting for approval');
   const now = new Date().toISOString();
+  const v = snap.data();
+  if (v.reviewStatus === 'toReview' && v.approvalStatus !== 'pending') {
+    // A live dropped pin: approve = looked at, nothing changes; reject =
+    // hidden like any rejected place, its saves private to their savers
+    if (decision === 'approved') {
+      await ref.update({ reviewStatus: 'reviewed', decidedAt: now, decidedBy: adminUid || null, updatedAt: now });
+      return { id: ref.id, approvalStatus: 'approved', restored: 0 };
+    }
+    await ref.update({ approvalStatus: 'rejected', reviewStatus: 'reviewed', decidedAt: now, decidedBy: adminUid || null, updatedAt: now });
+    const saves = await db.collection(COLLECTIONS.PLACES).where('globalPlaceId', '==', ref.id).get();
+    for (const s of saves.docs) await holdSavePrivate(s.ref, s.data());
+    return { id: ref.id, approvalStatus: 'rejected', restored: 0 };
+  }
+  if (v.approvalStatus !== 'pending') throw new ServiceError(409, 'NOT_PENDING', 'This place is not waiting for approval');
   await ref.update({ approvalStatus: decision, decidedAt: now, decidedBy: adminUid || null, updatedAt: now });
   let restored = 0;
   if (decision === 'approved') {

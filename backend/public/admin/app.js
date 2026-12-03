@@ -463,7 +463,8 @@
   }
 
   // Places nobody's map knows (services/placeApproval): approve → public,
-  // reject → stays private to the people who saved it
+  // reject → stays private to the people who saved it. Dropped pins
+  // (review: true) are already live: Looks good clears them, Hide rejects.
   function renderApprovals(d) {
     const rows = d.places || [];
     $('#apMsg').textContent = rows.length ? `${rows.length} waiting` : '';
@@ -472,8 +473,8 @@
           <div class="sub muted">${esc(p.address)} · ${esc(p.category)}${p.mapUrl ? ` · <a href="${esc(p.mapUrl)}" target="_blank" rel="noopener">Map</a>` : ''}</div></td>
         <td>${esc(p.savedBy.join(', ') || '—')}${p.saves > 1 ? ` <span class="muted">(${p.saves} saves)</span>` : ''}</td>
         <td class="muted">${p.pendingSince ? esc(ago(p.pendingSince)) : ''}</td>
-        <td style="white-space:nowrap"><button data-ap="${esc(p.id)}" data-decision="approve">Approve</button>
-          <button class="ghost" data-ap="${esc(p.id)}" data-decision="reject">Reject</button></td>
+        <td style="white-space:nowrap">${p.review ? '<span class="muted">Dropped pin · live</span> ' : ''}<button data-ap="${esc(p.id)}" data-decision="approve">${p.review ? 'Looks good' : 'Approve'}</button>
+          <button class="ghost" data-ap="${esc(p.id)}" data-decision="reject">${p.review ? 'Hide' : 'Reject'}</button></td>
       </tr>`).join('') : '<tr><td class="muted">Nothing waiting.</td></tr>';
     document.querySelectorAll('[data-ap]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;

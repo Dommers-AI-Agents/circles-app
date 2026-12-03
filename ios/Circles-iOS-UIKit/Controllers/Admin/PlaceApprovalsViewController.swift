@@ -15,6 +15,8 @@ final class PlaceApprovalsViewController: BaseViewController {
         let mapUrl: String?
         let saves: Int?
         let savedBy: [String]?
+        /// A dropped pin: already live, only waiting to be looked over
+        var review: Bool? = nil
     }
     private struct ListResponse: Codable { let places: [PendingPlace] }
     private struct DecisionResponse: Codable { let approvalStatus: String; let restored: Int? }
@@ -86,13 +88,13 @@ final class PlaceApprovalsViewController: BaseViewController {
 
     private func act(on place: PendingPlace, sourceView: UIView) {
         var actions: [(title: String, style: UIAlertAction.Style, handler: () -> Void)] = [
-            (title: "Approve", style: .default, handler: { [weak self] in self?.decide(place, approve: true) }),
-            (title: "Reject", style: .destructive, handler: { [weak self] in self?.decide(place, approve: false) })
+            (title: place.review == true ? "Looks good" : "Approve", style: .default, handler: { [weak self] in self?.decide(place, approve: true) }),
+            (title: place.review == true ? "Hide it" : "Reject", style: .destructive, handler: { [weak self] in self?.decide(place, approve: false) })
         ]
         if let mapUrl = place.mapUrl, let url = URL(string: mapUrl) {
             actions.insert((title: "See it on the map", style: .default, handler: { UIApplication.shared.open(url) }), at: 0)
         }
-        AlertPresenter.showActionSheet(title: place.name, message: PlaceApprovalCopy.decisionHelp, actions: actions,
+        AlertPresenter.showActionSheet(title: place.name, message: place.review == true ? PlaceApprovalCopy.reviewHelp : PlaceApprovalCopy.decisionHelp, actions: actions,
                                        from: self, sourceView: sourceView)
     }
 
@@ -107,7 +109,7 @@ final class PlaceApprovalsViewController: BaseViewController {
                     self.places.removeAll { $0.id == place.id }
                     self.tableView.reloadData()
                     if self.places.isEmpty { self.showEmptyState() }
-                    self.showSuccess(PlaceApprovalCopy.done(name: place.name ?? "The place", approved: approve, restored: decision.restored ?? 0))
+                    self.showSuccess(PlaceApprovalCopy.done(name: place.name ?? "The place", approved: approve, restored: decision.restored ?? 0, review: place.review == true))
                 case .failure(let error):
                     self.showError(error)
                     self.loadData()
@@ -144,6 +146,8 @@ extension PlaceApprovalsViewController: UITableViewDataSource, UITableViewDelega
 /// The words on the Approve places screen. Pure.
 enum PlaceApprovalCopy {
     static let decisionHelp = "Approve makes it a public place, and its saves go back to the privacy people chose. Reject keeps it private to the people who saved it."
+    /// A dropped pin is live already (Wes, 2026-12-03: review, don't approve)
+    static let reviewHelp = "A spot someone tapped on the map and named. It's already live. Looks good clears it; Hide it keeps it private to the people who saved it."
 
     /// The pushed place first, the rest oldest first (as the server sends them)
     static func ordered(_ places: [PlaceApprovalsViewController.PendingPlace], focusId: String?) -> [PlaceApprovalsViewController.PendingPlace] {
@@ -162,13 +166,14 @@ enum PlaceApprovalCopy {
         if let since = RewardTicketCopy.date(place.pendingSince) {
             let f = DateFormatter()
             f.dateFormat = "MMM d"
-            parts.append("waiting since " + f.string(from: since))
+            parts.append((place.review == true ? "dropped pin, live since " : "waiting since ") + f.string(from: since))
         }
         return parts.joined(separator: " \u{00B7} ")
     }
 
-    static func done(name: String, approved: Bool, restored: Int) -> String {
+    static func done(name: String, approved: Bool, restored: Int, review: Bool = false) -> String {
         guard approved else { return "Rejected. \(name) stays private to the people who saved it." }
+        if review { return "\(name) is reviewed." }
         return restored > 0 ? "\(name) is public now. \(restored) save\(restored == 1 ? "" : "s") went back to the privacy people chose."
                             : "\(name) is public now."
     }
