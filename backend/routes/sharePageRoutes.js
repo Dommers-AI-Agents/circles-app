@@ -128,6 +128,23 @@ router.get('/place/:placeId', async (req, res) => {
   const heading = name ? esc(name) : 'Opening Circles…';
   const deepLink = `circles://place/${placeId}${ref ? `?ref=${ref}` : ''}`;
 
+  // On a computer there is no app to open (Wes, 2026-12-04: "if i click that
+  // link from a pc, not ios device, it should go to the stores website or the
+  // store in the web version of favcircles"). A Mac asks exactly like an
+  // iPad, so the server can't tell them apart: the page names where a
+  // computer should go and public/landing.js sends it there when the device
+  // has no touch screen. A store's place goes to the store's website, any
+  // other place to the web app.
+  let webUrl = null;
+  let webIsStore = false;
+  try {
+    webUrl = await require('../services/venueSlugService').siteForGlobalPlace(placeId);
+    webIsStore = !!webUrl;
+    if (!webUrl && require('./webAppRoutes').webAppEnabled()) webUrl = `https://${require('./webAppRoutes').DEFAULT_HOST}/place/${placeId}`;
+  } catch (e) {
+    console.warn('Place share page: no web target:', e.message);
+  }
+
   res.send(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${ogTitle}</title>
@@ -143,9 +160,11 @@ ${photoUrl ? `<meta property="og:image" content="${esc(photoUrl)}">` : ''}
 <h1 style="margin:0 0 4px">${heading}</h1>
 ${address ? `<p style="margin:0 0 16px;opacity:.85">${esc(address)}</p>` : ''}
 <p>See it — and who recommends it — in the Circles app:</p>
-<a href="${appStoreUrl}" style="background:#fff;color:#3182CE;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Download Circles</a></div>
+<a href="${appStoreUrl}" style="background:#fff;color:#3182CE;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Download Circles</a>
+${webUrl ? `<p style="margin:18px 0 0"><a href="${esc(webUrl)}" style="color:#fff;font-weight:600">${webIsStore ? 'Visit this store’s website' : 'Open it on the web'}</a></p>` : ''}</div>
 <meta name="fc-app-link" content="${String(`${deepLink}`).replace(/"/g, '&quot;')}">
 <meta name="fc-store-url" content="${appStoreUrl}">
+${webUrl ? `<meta name="fc-web-url" content="${esc(webUrl)}">` : ''}
 <script src="/public/landing.js"></script>
 </body></html>`);
 });

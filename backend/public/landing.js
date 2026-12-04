@@ -16,6 +16,17 @@
     return el ? el.getAttribute('content') : null;
   };
 
+  // <meta name="fc-web-url">: a computer has no app to open, so it goes to
+  // the web instead (the store's website, or the web app). An iPad says it is
+  // a Mac; the touch screen tells them apart, which only the page can see.
+  var webUrl = meta('fc-web-url');
+  var ua = navigator.userAgent || '';
+  var phone = /iPhone|iPad|iPod|Android/i.test(ua) || (navigator.maxTouchPoints || 0) > 1;
+  if (webUrl && /^https:\/\/[a-z0-9.-]+\.favcircles\.com(\/|$)/.test(webUrl) && !phone) {
+    window.location.replace(webUrl);
+    return;
+  }
+
   var appLink = meta('fc-app-link');
   var storeUrl = meta('fc-store-url');
   if (appLink && /^circles:\/\//.test(appLink)) {

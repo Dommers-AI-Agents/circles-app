@@ -160,4 +160,15 @@ async function setSlug(venue, requested, { db = getFirestore() } = {}) {
   return { slug, url: pageUrl(slug) };
 }
 
-module.exports = { SLUGS, RESERVED, SITE_DOMAIN, siteHostsOn, slugify, cityFromAddress, slugCandidates, validateSlug, pageUrl, orderPageUrl, siteUrl, slugFromHost, isSiteOrigin, resolve, claim, ensureSlug, setSlug };
+/**
+ * The website of the store at this place, or null when the place has no
+ * store with an address. For links that should land on the store's own site.
+ */
+async function siteForGlobalPlace(globalPlaceId, { db = getFirestore() } = {}) {
+  if (!globalPlaceId) return null;
+  const snap = await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).where('globalPlaceId', '==', String(globalPlaceId)).get();
+  const venue = snap.docs.map((d) => d.data()).find((v) => v.active !== false && v.slug && v.isVirtual !== true);
+  return venue ? pageUrl(venue.slug) : null;
+}
+
+module.exports = { siteForGlobalPlace, SLUGS, RESERVED, SITE_DOMAIN, siteHostsOn, slugify, cityFromAddress, slugCandidates, validateSlug, pageUrl, orderPageUrl, siteUrl, slugFromHost, isSiteOrigin, resolve, claim, ensureSlug, setSlug };

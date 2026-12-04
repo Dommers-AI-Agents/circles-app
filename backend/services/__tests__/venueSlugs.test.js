@@ -97,3 +97,14 @@ describe('claiming', () => {
     expect(await slugs.resolve('nope')).toBeNull();
   });
 });
+
+describe('the website of the store at a place', () => {
+  test('a store with an address has one; no store, no address, closed or online-only has none', async () => {
+    await mockDb.collection('stickerVenues').doc('v1').set({ globalPlaceId: 'g1', slug: 'sals-bakery', active: true });
+    await mockDb.collection('stickerVenues').doc('v2').set({ globalPlaceId: 'g2', slug: null, active: true });
+    await mockDb.collection('stickerVenues').doc('v3').set({ globalPlaceId: 'g3', slug: 'gone', active: false });
+    await mockDb.collection('stickerVenues').doc('v4').set({ globalPlaceId: 'g4', slug: 'brand', active: true, isVirtual: true });
+    expect(await slugs.siteForGlobalPlace('g1')).toBe('https://order.favcircles.com/sals-bakery');
+    for (const id of ['g2', 'g3', 'g4', 'nope', '', null]) expect(await slugs.siteForGlobalPlace(id)).toBeNull();
+  });
+});
