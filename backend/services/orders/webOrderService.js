@@ -227,7 +227,7 @@ function guestView(orderId, o, venuePhone = null) {
  * Guest checkout. `honeypot` is the hidden form field bots fill in: a
  * filled one is quietly ignored (nothing written, bare success).
  */
-async function placeGuest({ slug, guest, items, note, pickup, honeypot }, { db = getFirestore(), now = new Date() } = {}) {
+async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardCheckId = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (honeypot) return { ignored: true };
   const page = await pageFor(slug, { db });
   if (!page || page.redirectTo) throw new ServiceError(404, 'store_not_found', 'That store isn’t taking online orders.');
@@ -246,7 +246,7 @@ async function placeGuest({ slug, guest, items, note, pickup, honeypot }, { db =
   if (!budget.allowed) throw new ServiceError(429, 'order_limit', 'That’s a lot of orders for one day. Try again tomorrow.');
 
   const made = await orders.createOrder(page.venue, {
-    ordering: page.ordering, customerId: null, customerName: customer.name, customer, guestKey, channel: 'web', items, note, pickup
+    ordering: page.ordering, customerId: null, customerName: customer.name, customer, guestKey, channel: 'web', items, note, pickup, cardCheckId
   }, { db, now });
   // The slug rides on the doc so the status page can offer "Order again"
   await db.collection(orders.ORDERS).doc(made.orderId).update({ slug: page.venue.slug }).catch(() => {});
@@ -255,6 +255,27 @@ async function placeGuest({ slug, guest, items, note, pickup, honeypot }, { db =
   require('./orderEmails').sendGuestPlaced(made.orderId, made.order, url)
     .catch((e) => console.error('order: guest receipt failed', e.message));
   return { order: guestView(made.orderId, { ...made.order, slug: page.venue.slug }, projection(page.venue, page.place).phone), token, statusUrl: url };
+}
+
+/**
+ * Step one at a store that asks for a card: the guest's details, cart and
+ * pickup time are checked first, then a $0 card check starts on our Stripe
+ * account. The page confirms it (Apple Pay, Google Pay or a typed card) and
+ * sends its id with the order. Keyed by the guest's phone, like the order.
+ */
+async function startGuestCardCheck({ slug, guest, items, pickup, honeypot }, { db = getFirestore(), now = new Date() } = {}) {
+  if (honeypot) throw new ServiceError(400, 'card_check_refused', 'That didn’t go through. Try again.');
+  const page = await pageFor(slug, { db });
+  if (!page || page.redirectTo || page.paused) throw new ServiceError(404, 'store_not_found', 'That store isn’t taking online orders.');
+  if (!page.ordering) throw new ServiceError(409, 'ordering_off', 'This store isn’t taking online orders right now.');
+  if (!page.ordering.requireCard) throw new ServiceError(409, 'card_not_needed', 'This store doesn’t need a card. Place the order.');
+  const customer = cleanGuest(guest);
+  rules.priceCart(page.venue.storefront.menu, items);
+  rules.pickupFor(pickup, { leadMinutes: page.ordering.leadMinutes, now });
+  const guestKey = guestKeyFor(customer.phone);
+  return require('./cardCheckService').start({
+    venueId: page.venue.venueId, requester: require('./cardCheckRules').requesterOf({ guestKey }), channel: 'web'
+  }, { db, now });
 }
 
 async function loadGuestOrder(orderId, token, { db }) {
@@ -285,4 +306,4 @@ async function cancel(orderId, token, { db = getFirestore() } = {}) {
   return guestView(orderId, fresh.data(), await venuePhoneFor(o, { db }));
 }
 
-module.exports = { TOKEN_PURPOSE, pageFor, projection, siteProjection, sitemapSlugs, photosOf, announcementsOf, scoreOf, actionsOf, signOrderToken, verifyOrderToken, statusUrl, guestView, placeGuest, status, cancel };
+module.exports = { TOKEN_PURPOSE, pageFor, projection, siteProjection, sitemapSlugs, photosOf, announcementsOf, scoreOf, actionsOf, signOrderToken, verifyOrderToken, statusUrl, guestView, placeGuest, startGuestCardCheck, status, cancel };

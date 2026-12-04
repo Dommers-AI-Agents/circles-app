@@ -3,6 +3,7 @@
 // menu, the estimate shown (payment happens at the counter), and which
 // status can follow which. orderService does the I/O.
 const { ServiceError } = require('../../utils/serviceError');
+const cardRules = require('./cardCheckRules');
 
 const STATUS = {
   PLACED: 'placed',        // sent, waiting for the store
@@ -57,7 +58,7 @@ function priceValue(price) {
 }
 
 /** Ordering as a customer sees it: on, with a menu, while the store's Business is live. Pure. */
-function orderingFor(venue, { live }) {
+function orderingFor(venue, { live, cardMode = cardRules.mode(), stripeReady = cardRules.stripeConfigured() }) {
   const o = (venue && venue.ordering) || {};
   const sections = (venue && venue.storefront && venue.storefront.menu && venue.storefront.menu.sections) || [];
   const hasItems = sections.some((s) => (s.items || []).length);
@@ -65,7 +66,14 @@ function orderingFor(venue, { live }) {
   return {
     enabled: true,
     leadMinutes: Number.isFinite(o.leadMinutes) ? o.leadMinutes : DEFAULT_LEAD_MINUTES,
-    note: o.note || null
+    note: o.note || null,
+    // The customer adds a card that's checked for $0, then pays at the
+    // counter (services/orders/cardCheckRules, 2026-12-04)
+    requireCard: cardRules.requiresCard(venue, { mode: cardMode, stripeReady }),
+    // What Apple Pay needs before the sheet opens (both public)
+    ...(cardRules.requiresCard(venue, { mode: cardMode, stripeReady })
+      ? { cardPublishableKey: process.env.STRIPE_PUBLISHABLE_KEY || null, applePayMerchantId: process.env.APPLE_PAY_MERCHANT_ID || null }
+      : {})
   };
 }
 
@@ -107,4 +115,4 @@ function pickupFor(requested, { leadMinutes = DEFAULT_LEAD_MINUTES, now = new Da
   return { asap: false, at: at.toISOString() };
 }
 
-module.exports = { STATUS, OPEN, LIMITS, DEFAULT_LEAD_MINUTES, TRANSITIONS, transition, label, priceValue, orderingFor, priceCart, pickupFor };
+module.exports = { STATUS, OPEN, LIMITS, DEFAULT_LEAD_MINUTES, TRANSITIONS, transition, label, priceValue, orderingFor, stripeConfigured: cardRules.stripeConfigured, priceCart, pickupFor };

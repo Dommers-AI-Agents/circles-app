@@ -39,6 +39,10 @@ const BUCKETS = {
   // Delivery receipts a customer sends in a day (services/receiptClaims)
   receiptClaim: { env: 'RECEIPT_CLAIM_DAILY_BUDGET', limit: 3, failOpen: true },
   webOrderPlace: { env: 'WEB_ORDER_PLACE_DAILY_BUDGET', limit: 10, failOpen: true },
+  // Card checks for orders (services/orders/cardCheckService), per app
+  // customer or web guest phone. Fail CLOSED: a loop of free card checks is
+  // how stolen cards get tested, and that risks our Stripe account
+  orderCardCheck: { env: 'ORDER_CARD_CHECK_DAILY_BUDGET', limit: 8, failOpen: false },
   // Every paid scan one PERSON starts in a day, whatever it's for and
   // whichever store (Wes, 2026-10-23: "a limit on how many scans anyone can
   // do from any place in the app"). Sits on top of venueScan, so a person

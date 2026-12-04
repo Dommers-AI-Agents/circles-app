@@ -74,3 +74,18 @@ test('"Get the app" is the store\'s window link, so an iPhone opens that store\'
       .toContain('href="https://apps.apple.com/us/app/favcircles/id6746807095" rel="noopener">Get the app');
   }
 });
+
+test('a store that asks for a card loads Stripe’s card form; one that doesn’t never loads Stripe', () => {
+  const withCard = pages.renderOrderPage(P, { base: '', canonicalUrl: 'x', cardCheck: { publishableKey: 'pk_live_x' } });
+  expect(withCard).toContain('id="cardElement"');
+  expect(withCard).toContain('<script src="https://js.stripe.com/v3/"></script>');
+  expect(withCard).toContain('never charge it; you pay at the counter');
+  const data = JSON.parse(withCard.match(/<script type="application\/json" id="menu-data">([\s\S]*?)<\/script>/)[1]);
+  expect(data.cardCheck).toEqual({ publishableKey: 'pk_live_x' });
+  // Still no inline code: Stripe's file and our own only
+  const scripts = withCard.match(/<script[^>]*>/g);
+  expect(scripts.every((s) => /type="application\/(ld\+)?json"|src="\/public\/|src="https:\/\/js\.stripe\.com\/v3\/"/.test(s))).toBe(true);
+  const plain = pages.renderOrderPage(P, { base: '', canonicalUrl: 'x' });
+  expect(plain).not.toContain('js.stripe.com');
+  expect(plain).not.toContain('cardElement');
+});

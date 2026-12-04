@@ -10,14 +10,35 @@ final class OrderService {
 
     /// `pickupAt` nil = as soon as possible
     /// `test`: the store's own team trying it as a customer (marked TEST)
-    func place(venueId: String, cart: OrderCart, note: String?, pickupAt: Date?, test: Bool = false,
+    func place(venueId: String, cart: OrderCart, note: String?, pickupAt: Date?, test: Bool = false, cardCheckId: String? = nil,
                completion: @escaping (Result<StoreOrder, APIError>) -> Void) {
         var body: [String: Any] = ["venueId": venueId, "items": cart.requestItems,
                                    "pickup": pickupAt.map { ISO8601DateFormatter().string(from: $0) } ?? "asap"]
         if test { body["test"] = true }
+        if let cardCheckId { body["cardCheckId"] = cardCheckId }
         if let note, !note.isEmpty { body["note"] = note }
         api.request(endpoint: "orders", method: .post, body: body, requiresAuth: true) { (r: Result<Envelope<StoreOrder>, APIError>) in
             completion(r.map(\.data))
+        }
+    }
+
+    struct CardCheckStart: Decodable {
+        let setupIntentId: String
+        let clientSecret: String
+        let publishableKey: String?
+        let applePayMerchantId: String?
+    }
+
+    /// A store that asks for a card: start the $0 check Apple Pay confirms.
+    /// The server checks the cart and pickup time first.
+    func startCardCheck(venueId: String, cart: OrderCart, pickupAt: Date?, test: Bool = false) async throws -> CardCheckStart {
+        var body: [String: Any] = ["venueId": venueId, "items": cart.requestItems,
+                                   "pickup": pickupAt.map { ISO8601DateFormatter().string(from: $0) } ?? "asap"]
+        if test { body["test"] = true }
+        return try await withCheckedThrowingContinuation { continuation in
+            api.request(endpoint: "orders/card-check", method: .post, body: body, requiresAuth: true) { (r: Result<Envelope<CardCheckStart>, APIError>) in
+                continuation.resume(with: r.map(\.data))
+            }
         }
     }
 
@@ -76,7 +97,9 @@ final class OrderService {
     }
 
     func saveOrdering(venueId: String, _ ordering: StoreOrdering, completion: @escaping (Result<StoreOrdering, APIError>) -> Void) {
-        let body: [String: Any] = ["enabled": ordering.enabled, "leadMinutes": ordering.leadMinutes, "note": ordering.note ?? NSNull()]
+        var body: [String: Any] = ["enabled": ordering.enabled, "leadMinutes": ordering.leadMinutes, "note": ordering.note ?? NSNull()]
+        // Sent only when this person may change it; left out, the store keeps its setting
+        if ordering.cardCheck?.available == true { body["requireCard"] = ordering.requireCard }
         api.request(endpoint: "rewards/venues/\(venueId)/ordering", method: .put, body: body, requiresAuth: true) { (r: Result<Envelope<StoreOrdering>, APIError>) in
             completion(r.map(\.data))
         }

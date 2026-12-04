@@ -248,13 +248,15 @@ const publicStorefront = (venue, { live, orderingLive = live, waitlistLive = ord
 };
 
 /** The owner's own view: everything, whether or not it's live yet. */
-const ownerStorefront = (venue) => {
+const ownerStorefront = (venue, { isSuperUser = false } = {}) => {
   const s = (venue && venue.storefront) || {};
   return {
     offeringsLabel: offeringsLabel(venue.category),
     offerings: s.offerings || { link: null, files: [], featured: [] },
     menu: s.menu || { sections: [], source: 'manual', updatedAt: null },
-    ordering: venue.ordering || { enabled: false, leadMinutes: 15, note: null },
+    // With "require a card to order" ($0 check, services/orders/cardCheckRules):
+    // whether the switch is offered to this person, and its state
+    ordering: { ...(venue.ordering || { enabled: false, leadMinutes: 15, note: null }), cardCheck: require('./orders/cardCheckRules').setting(venue, { isSuperUser }) },
     // The store's web page (services/venueSlugService): menu for everyone,
     // ordering once it's on. Null until a slug exists (virtual stores never)
     orderingPage: venue.slug ? { slug: venue.slug, url: require('./venueSlugService').pageUrl(venue.slug) } : null,

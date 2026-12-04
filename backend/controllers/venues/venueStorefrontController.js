@@ -16,7 +16,7 @@ const save = async (venueId, key, value) => {
 
 const reply = (res, venue, key, value) => {
   const merged = { ...venue, storefront: { ...(venue.storefront || {}), [key]: value } };
-  res.json({ success: true, data: storefront.ownerStorefront(merged) });
+  res.json({ success: true, data: storefront.ownerStorefront(merged, { isSuperUser: req.user && req.user.isSuperUser === true }) });
 };
 
 // @route GET /api/rewards/venues/:venueId/storefront   (owner view)
@@ -27,7 +27,7 @@ exports.getStorefront = async (req, res) => {
     await require('../../services/venueSlugService').ensureSlug(req.venue)
       .catch((e) => console.warn('Venue slug mint failed:', e.message));
   }
-  res.json({ success: true, data: storefront.ownerStorefront(req.venue) });
+  res.json({ success: true, data: storefront.ownerStorefront(req.venue, { isSuperUser: req.user && req.user.isSuperUser === true }) });
 };
 
 // @route PUT /api/rewards/venues/:venueId/slug   body: { slug }   (primary owner)

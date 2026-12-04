@@ -16,6 +16,14 @@ async function route(event) {
       return postcardMailService.handleStripeEvent(event);
     case 'charge':
       return postcardMailService.handleStripeEvent(event);
+    case 'setup_intent':
+      // A failed try at an order's $0 card check (services/orders/cardCheckService);
+      // Fridge Mail's own SetupIntents carry another kind and need nothing here
+      if (kind === 'order_card_check') {
+        if (event.type === 'setup_intent.setup_failed') return require('./orders/cardCheckService').recordFailure(event);
+        return { ignored: true };
+      }
+      return { ignored: true };
     case 'invoice':
     case 'subscription':
       return fridgeMailService.handleStripeEvent(event);

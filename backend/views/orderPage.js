@@ -191,7 +191,7 @@ const withoutHidden = (p) => {
   return v;
 };
 
-function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false } = {}) {
+function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false, cardCheck = null } = {}) {
   const p = withoutHidden(shown);
   const site = p.site || {};
   const canOrder = !!(p.ordering && p.ordering.enabled);
@@ -266,13 +266,17 @@ ${canOrder ? `
 <label class="field"><span>Email for updates (optional)</span><input name="email" type="email" autocomplete="email" maxlength="120"></label>
 <label class="field"><span>Pickup</span><select name="pickup" id="pickup"><option value="asap">As soon as it's ready (about ${p.ordering.leadMinutes} min)</option></select></label>
 <label class="field"><span>Note for the store (optional)</span><textarea name="note" maxlength="300"></textarea></label>
+${cardCheck ? `<div class="field" id="cardBox"><span>Card to hold your order</span>
+<p class="d">${esc(p.name)} asks for a card with each order. We check it for $0 and never charge it; you pay at the counter as usual.</p>
+<div id="cardElement"></div></div>` : ''}
 <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
 <p class="err" id="checkoutError" role="alert"></p>
 <button type="submit" class="primary" id="placeBtn">Place order</button>
 <div style="text-align:center"><button type="button" class="ghost" id="cartClose">Keep browsing</button></div>
 </form>
 </div></div>
-<script type="application/json" id="menu-data">${jsonBlock({ slug: p.slug, base, leadMinutes: p.ordering.leadMinutes, sections })}</script>
+<script type="application/json" id="menu-data">${jsonBlock({ slug: p.slug, base, leadMinutes: p.ordering.leadMinutes, sections, cardCheck: cardCheck ? { publishableKey: cardCheck.publishableKey } : null })}</script>
+${cardCheck ? '<script src="https://js.stripe.com/v3/"></script>' : ''}
 <script src="/public/order-page.js" defer></script>` : ''}
 </body></html>`;
 }

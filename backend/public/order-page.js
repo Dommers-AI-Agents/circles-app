@@ -16,6 +16,29 @@
   var cart = load();
   var current = null;
 
+  // ---- card check (the store asks for a card: checked for $0, never charged;
+  // services/orders/cardCheckRules). Stripe's card form, with Apple Pay and
+  // Google Pay where the browser has them.
+  var card = null;
+  function cardReady() {
+    if (!data.cardCheck) return null;
+    if (card) return card;
+    if (!window.Stripe) return null;
+    var stripe = window.Stripe(data.cardCheck.publishableKey);
+    var elements = stripe.elements({
+      mode: 'setup', currency: 'usd', setupFutureUsage: 'on_session', paymentMethodTypes: ['card'],
+      appearance: { theme: 'stripe', variables: { borderRadius: '10px' } }
+    });
+    var element = elements.create('payment', {
+      // The name the store will see comes from the form above
+      fields: { billingDetails: { name: 'never' } },
+      terms: { card: 'never' }
+    });
+    element.mount('#cardElement');
+    card = { stripe: stripe, elements: elements };
+    return card;
+  }
+
   function load() {
     try {
       var raw = JSON.parse(localStorage.getItem(cartKey) || '[]');
@@ -136,6 +159,7 @@
     if (!cart.length) return;
     renderCart(); fillPickupSlots(); errEl.textContent = '';
     cartDialog.hidden = false;
+    if (data.cardCheck && !cardReady()) errEl.textContent = 'The card form didn’t load. Check your connection and reload the page.';
     form.elements.name.focus();
   }
   document.getElementById('viewOrder').addEventListener('click', openCart);
@@ -155,9 +179,44 @@
     };
     if (!body.guest.name.trim()) { errEl.textContent = 'Tell the store who the order is for.'; return; }
     if (!body.guest.phone.trim()) { errEl.textContent = 'Add a phone number the store can call.'; return; }
-    btn.disabled = true; btn.textContent = 'Sending…';
-    fetch(apiBase + '/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); })
+    btn.disabled = true; btn.textContent = data.cardCheck ? 'Checking your card…' : 'Sending…';
+    function post(path, payload) {
+      return fetch(apiBase + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); });
+    }
+    // A store that asks for a card: the card form checks itself, the
+    // server starts a $0 check, Stripe confirms it, and its id goes with
+    // the order. Any step that fails stops with its own message.
+    function withCard() {
+      if (!data.cardCheck) return Promise.resolve(null);
+      var c = cardReady();
+      if (!c) return Promise.reject({ message: 'The card form didn’t load. Check your connection and reload the page.' });
+      return c.elements.submit().then(function (r) {
+        if (r.error) throw { message: r.error.message };
+        return post('/card-check', { guest: body.guest, items: body.items, pickup: body.pickup, website: body.website });
+      }).then(function (res) {
+        if (!res.ok || !res.body.success) throw { message: res.body.message || 'Couldn’t check the card. Try again.' };
+        return c.stripe.confirmSetup({
+          elements: c.elements,
+          clientSecret: res.body.data.clientSecret,
+          redirect: 'if_required',
+          confirmParams: {
+            return_url: location.href,
+            payment_method_data: { billing_details: { name: body.guest.name.trim(), phone: body.guest.phone.trim(), email: body.guest.email.trim() || null } }
+          }
+        });
+      }).then(function (r) {
+        if (r.error) throw { message: r.error.message || 'That card didn’t go through. Try another card.' };
+        if (!r.setupIntent || r.setupIntent.status !== 'succeeded') throw { message: 'That card didn’t go through. Try another card.' };
+        btn.textContent = 'Sending…';
+        return r.setupIntent.id;
+      });
+    }
+    withCard()
+      .then(function (cardCheckId) {
+        if (cardCheckId) body.cardCheckId = cardCheckId;
+        return post('/orders', body);
+      })
       .then(function (res) {
         if (!res.ok || !res.body.success) {
           if (res.body.code === 'menu_changed') { errEl.textContent = 'The menu just changed. Reloading it…'; setTimeout(function () { location.reload(); }, 1200); return; }
@@ -168,7 +227,10 @@
         try { localStorage.setItem('fc_order_' + d.order.orderId, d.token); localStorage.removeItem(cartKey); } catch (err) { /* ignore */ }
         location.href = base + '/o/' + encodeURIComponent(d.order.orderId) + '?t=' + encodeURIComponent(d.token);
       })
-      .catch(function () { errEl.textContent = 'No connection. Check your signal and try again.'; })
+      .catch(function (err) {
+        var offline = !err || err instanceof TypeError || !err.message;
+        errEl.textContent = offline ? 'No connection. Check your signal and try again.' : err.message;
+      })
       .then(function () { btn.disabled = false; btn.textContent = 'Place order'; });
   });
 

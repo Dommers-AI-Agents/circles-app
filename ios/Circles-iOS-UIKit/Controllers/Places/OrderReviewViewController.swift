@@ -34,7 +34,7 @@ final class OrderReviewViewController: BaseViewController {
         picker.minuteInterval = 5
         return picker
     }()
-    private lazy var placeButton = UIButton.primaryButton(title: "Place order \u{00B7} pay at pickup")
+    private lazy var placeButton = UIButton.primaryButton(title: OrderCardCheckRules.placeButtonTitle(requireCard: ordering.requireCard, testOrder: testOrder))
 
     init(venueId: String, placeName: String, ordering: StoreOrdering, cart: OrderCart, testOrder: Bool = false) {
         self.testOrder = testOrder
@@ -54,7 +54,6 @@ final class OrderReviewViewController: BaseViewController {
         tableView.delegate = self
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
         view.addSubview(tableView)
-        if testOrder { placeButton.setTitle("Place test order", for: .normal) }
         placeButton.translatesAutoresizingMaskIntoConstraints = false
         placeButton.addTarget(self, action: #selector(placeTapped), for: .touchUpInside)
         view.addSubview(placeButton)
@@ -98,8 +97,46 @@ final class OrderReviewViewController: BaseViewController {
     @objc private func placeTapped() {
         guard !cart.isEmpty else { return }
         let pickupAt: Date? = pickupLater ? max(timePicker.date, earliestPickup) : nil
+        guard ordering.requireCard else { send(pickupAt: pickupAt, cardCheckId: nil); return }
+        checkCardThenSend(pickupAt: pickupAt)
+    }
+
+    /// The store asks for a card: Apple Pay checks it for $0 (nothing is
+    /// charged), then the order goes with the check's id. Straight from the
+    /// tap, because Apple won't open the wallet after network work.
+    private func checkCardThenSend(pickupAt: Date?) {
+        guard let key = ordering.cardPublishableKey, let merchantId = ordering.applePayMerchantId else {
+            showError("Couldn\u{2019}t open Apple Pay. Close this and open the store again.")
+            return
+        }
+        guard OrderCardCheckApplePay.deviceCanPay else {
+            showError(OrderCardCheckError.applePayUnavailable.localizedDescription)
+            return
+        }
+        let venueId = self.venueId, cart = self.cart, test = self.testOrder
+        let applePay = OrderCardCheckApplePay {
+            try await OrderService.shared.startCardCheck(venueId: venueId, cart: cart, pickupAt: pickupAt, test: test)
+        }
+        placeButton.isEnabled = false
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.placeButton.isEnabled = !self.cart.isEmpty }
+            do {
+                switch try await applePay.present(placeName: self.placeName, publishableKey: key, merchantId: merchantId, from: self) {
+                case .verified(let id): self.send(pickupAt: pickupAt, cardCheckId: id)
+                case .canceled: break
+                }
+            } catch let error as APIError {
+                self.showError(error.serverMessage ?? OrderCardCheckError.declined.localizedDescription)
+            } catch {
+                self.showError(error.localizedDescription)
+            }
+        }
+    }
+
+    private func send(pickupAt: Date?, cardCheckId: String?) {
         let loading = AlertPresenter.showLoading(message: "Sending your order\u{2026}", from: self)
-        OrderService.shared.place(venueId: venueId, cart: cart, note: orderNote, pickupAt: pickupAt, test: testOrder) { [weak self] result in
+        OrderService.shared.place(venueId: venueId, cart: cart, note: orderNote, pickupAt: pickupAt, test: testOrder, cardCheckId: cardCheckId) { [weak self] result in
             DispatchQueue.main.async {
                 loading.dismiss(animated: true) {
                     guard let self else { return }
@@ -144,7 +181,7 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
         case 1: return "Usually ready in about \(ordering.leadMinutes) minutes. The store confirms your order and gives you a time.\(ordering.note.map { " \($0)" } ?? "")"
         case 3: return testOrder
             ? "A test order to your own store: it shows in Orders marked TEST, so you can accept it and see what customers see."
-            : "You pay at the counter when you pick it up. The store\u{2019}s prices apply."
+            : OrderCardCheckRules.paymentFooter(requireCard: ordering.requireCard, placeName: placeName)
         default: return nil
         }
     }

@@ -37,6 +37,9 @@ struct StoreOrder: Codable, Equatable {
     let lines: [Line]
     let note: String?
     let pickup: Pickup
+    /// The card checked for $0 when the store requires one (2026-12-04):
+    /// never charged; the name and last 4 let the counter match the customer
+    let card: OrderCard?
     let estimate: Double?
     let estimateIsPartial: Bool
     /// placed · accepted · ready · picked_up · declined · cancelled · expired
@@ -61,20 +64,54 @@ struct StoreOrder: Codable, Equatable {
     var summary: String { lines.map { "\($0.qty)\u{00D7} \($0.name)" }.joined(separator: ", ") }
 }
 
+/// The card that went with an order: brand, last 4, the wallet, the name given
+struct OrderCard: Codable, Equatable {
+    let brand: String?
+    let last4: String?
+    /// "apple_pay", "google_pay", or nil for a typed card
+    let wallet: String?
+    let name: String?
+    /// "Visa ••4242 (Apple Pay)", from the server
+    let label: String?
+}
+
+/// "Require a card to order" as the store's settings screen sees it
+struct OrderCardCheckSetting: Codable, Equatable {
+    /// Offered to this person (a super-user during the test period)
+    let available: Bool
+    let on: Bool
+    /// On and actually asked of customers (the server switch may be off)
+    let working: Bool
+    /// While working: what Apple Pay needs, for "Try it as a customer"
+    var publishableKey: String? = nil
+    var applePayMerchantId: String? = nil
+}
+
 /// Whether a store takes orders in the app, and its usual prep time
 struct StoreOrdering: Codable, Equatable {
     var enabled: Bool
     var leadMinutes: Int
     var note: String?
+    /// Customers add a card that's checked for $0, then pay at the counter
+    var requireCard: Bool
+    /// Customer side, when requireCard: what Apple Pay needs (public values)
+    var cardPublishableKey: String?
+    var applePayMerchantId: String?
+    /// Owner side: whether the switch is offered and on
+    var cardCheck: OrderCardCheckSetting?
 
-    init(enabled: Bool = false, leadMinutes: Int = 15, note: String? = nil) {
-        self.enabled = enabled; self.leadMinutes = leadMinutes; self.note = note
+    init(enabled: Bool = false, leadMinutes: Int = 15, note: String? = nil, requireCard: Bool = false) {
+        self.enabled = enabled; self.leadMinutes = leadMinutes; self.note = note; self.requireCard = requireCard
     }
-    enum CodingKeys: String, CodingKey { case enabled, leadMinutes, note }
+    enum CodingKeys: String, CodingKey { case enabled, leadMinutes, note, requireCard, cardPublishableKey, applePayMerchantId, cardCheck }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? false
         leadMinutes = (try? c.decode(Int.self, forKey: .leadMinutes)) ?? 15
         note = try? c.decodeIfPresent(String.self, forKey: .note)
+        requireCard = (try? c.decode(Bool.self, forKey: .requireCard)) ?? false
+        cardPublishableKey = try? c.decodeIfPresent(String.self, forKey: .cardPublishableKey)
+        applePayMerchantId = try? c.decodeIfPresent(String.self, forKey: .applePayMerchantId)
+        cardCheck = try? c.decodeIfPresent(OrderCardCheckSetting.self, forKey: .cardCheck)
     }
 }

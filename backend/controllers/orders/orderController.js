@@ -5,11 +5,20 @@ const { sendServiceError } = require('../../utils/serviceError');
 
 const fail = (res, error) => sendServiceError(res, error, { log: 'Order failed', fallbackCode: 'order_failed', fallbackMessage: 'Something went wrong with that order. Try again.' });
 
-// @route POST /api/orders   body: { venueId, items: [{ itemId, qty, note? }], note?, pickup: 'asap' | ISO }
+// @route POST /api/orders   body: { venueId, items: [{ itemId, qty, note? }], note?, pickup: 'asap' | ISO, cardCheckId? }
 exports.place = async (req, res) => {
   try {
-    const { venueId, items, note, pickup, test } = req.body || {};
-    res.json({ success: true, data: await orders.place({ customerId: req.user.uid, venueId, items, note, pickup, test: test === true }) });
+    const { venueId, items, note, pickup, test, cardCheckId } = req.body || {};
+    res.json({ success: true, data: await orders.place({ customerId: req.user.uid, venueId, items, note, pickup, test: test === true, cardCheckId: cardCheckId || null }) });
+  } catch (error) { fail(res, error); }
+};
+
+// @route POST /api/orders/card-check   body: { venueId, items, pickup, test? }
+// A store that asks for a card: start the $0 check the app confirms with Apple Pay
+exports.cardCheck = async (req, res) => {
+  try {
+    const { venueId, items, pickup, test } = req.body || {};
+    res.json({ success: true, data: await orders.startCardCheck({ customerId: req.user.uid, venueId, items, pickup, test: test === true }) });
   } catch (error) { fail(res, error); }
 };
 

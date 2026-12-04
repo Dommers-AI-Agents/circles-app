@@ -6,6 +6,7 @@ const orders = require('../controllers/orders/orderController');
 const router = express.Router();
 router.use(protect);
 router.post('/', orders.place);
+router.post('/card-check', orders.cardCheck);
 router.get('/mine', orders.mine);
 router.get('/:orderId', orders.get);
 router.post('/:orderId/cancel', orders.cancel);

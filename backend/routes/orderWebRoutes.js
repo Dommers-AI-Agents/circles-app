@@ -18,6 +18,8 @@ const limit = (max, windowMs = 15 * 60 * 1000) => rateLimit({
 const pageLimiter = limit(300);
 const statusLimiter = limit(400);   // a status tab polls every 10 s
 const placeLimiter = limit(20);
+// Card checks are what card testers look for: few per visitor
+const cardCheckLimiter = limit(6);
 const cancelLimiter = limit(20);
 
 const SLUG = ':slug([a-z0-9-]{3,48})';
@@ -37,6 +39,7 @@ router.post(`/api/orders/${ORDER}/cancel`, cancelLimiter, c.cancel);
 router.get(`/${SLUG}`, pageLimiter, c.page);
 router.get(`/${SLUG}/menu.json`, pageLimiter, c.menu);
 router.post(`/${SLUG}/orders`, placeLimiter, express.json({ limit: '32kb' }), c.place);
+router.post(`/${SLUG}/card-check`, cardCheckLimiter, express.json({ limit: '32kb' }), c.cardCheck);
 router.post(`/${SLUG}/waitlist`, waitlistLimiter, express.json({ limit: '8kb' }), c.joinWaitlist);
 router.use(c.notFound);
 

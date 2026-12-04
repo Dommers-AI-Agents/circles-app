@@ -20,6 +20,31 @@ const html = (res, body, { cache = 'public, max-age=60', status = 200, noindex =
   res.status(status).send(body);
 };
 
+/**
+ * A store that asks for a card loads Stripe's card form (Stripe.js), which
+ * the site-wide CSP (middleware/security: scripts from 'self' only) would
+ * block. Only that page gets Stripe's hosts added, per Stripe's CSP list.
+ */
+const STRIPE_CSP = {
+  'script-src': ['https://js.stripe.com', 'https://*.js.stripe.com'],
+  'frame-src': ['https://js.stripe.com', 'https://*.js.stripe.com', 'https://hooks.stripe.com'],
+  'connect-src': ['https://api.stripe.com']
+};
+function allowStripe(res) {
+  const current = String(res.getHeader('Content-Security-Policy') || '');
+  if (!current) return;
+  const parts = current.split(';').map((d) => d.trim()).filter(Boolean);
+  const seen = new Set();
+  const out = parts.map((d) => {
+    const [name, ...vals] = d.split(/\s+/);
+    if (!STRIPE_CSP[name]) return d;
+    seen.add(name);
+    return [name, ...vals, ...STRIPE_CSP[name].filter((h) => !vals.includes(h))].join(' ');
+  });
+  for (const name of Object.keys(STRIPE_CSP)) if (!seen.has(name)) out.push([name, "'self'", ...STRIPE_CSP[name]].join(' '));
+  res.setHeader('Content-Security-Policy', out.join(';'));
+}
+
 // @route GET /order/
 exports.index = (req, res) => res.redirect(302, 'https://favcircles.com/store-owners.html');
 
@@ -42,8 +67,12 @@ exports.page = async (req, res) => {
     }
     // The menu and ordering, plus the website parts (photos, about, what's on, score, earn, waitlist)
     const p = { ...web.projection(page.venue, page.place, { live: page.live, ordering: page.ordering }), ...(await web.siteProjection(page.venue, page.place, { live: page.live })) };
-    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore });
-    html(res, body, { noindex: page.isTestStore });
+    const cardCheck = page.ordering && page.ordering.requireCard
+      ? { publishableKey: require('../../services/stripeClient').publishableKey() } : null;
+    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore, cardCheck });
+    if (cardCheck) allowStripe(res);
+    // The card form's page must not be cached past a switch flip
+    html(res, body, { noindex: page.isTestStore, ...(cardCheck ? { cache: 'no-store' } : {}) });
   } catch (error) {
     console.error('Order page failed:', error.message);
     html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 500, cache: 'no-store', noindex: true });
@@ -63,11 +92,21 @@ exports.menu = async (req, res) => {
 // @route POST /order/:slug/orders   body: { guest:{name,phone,email}, items, note, pickup, website (honeypot) }
 exports.place = async (req, res) => {
   try {
-    const { guest, items, note, pickup, website } = req.body || {};
-    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website });
+    const { guest, items, note, pickup, website, cardCheckId } = req.body || {};
+    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website, cardCheckId: cardCheckId || null });
     if (result.ignored) return res.json({ success: true });
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: { order: result.order, token: result.token, statusUrl: `${hostFor(req)}/o/${result.order.orderId}?t=${result.token}` } });
+  } catch (error) { fail(res, error); }
+};
+
+// @route POST /order/:slug/card-check   body: { guest, items, pickup, website (honeypot) }
+// A store that asks for a card: start the $0 check the page confirms with Stripe
+exports.cardCheck = async (req, res) => {
+  try {
+    const { guest, items, pickup, website } = req.body || {};
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: await web.startGuestCardCheck({ slug: req.params.slug, guest, items, pickup, honeypot: website }) });
   } catch (error) { fail(res, error); }
 };
 

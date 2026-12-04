@@ -16,6 +16,7 @@ const dailyBudget = require('../dailyBudget');
 const { sendInBackground } = require('../notifyQuiet');
 const { escapeHtml } = require('../../utils/text');
 const rules = require('./orderRules');
+const cardRules = require('./cardCheckRules');
 const { fetchUsersById, nameOf } = require('../userLookup');
 
 const ORDERS = 'orders';
@@ -52,6 +53,9 @@ const view = (id, o, { forTeam = false, users = null } = {}) => ({
   lines: o.lines,
   note: o.note || null,
   pickup: o.pickup,
+  // The card checked for $0 when the store requires one (cardCheckRules):
+  // the name and "Visa ••4242" to match at the counter; never charged
+  card: o.card ? { brand: o.card.brand, last4: o.card.last4 || null, wallet: o.card.wallet || null, name: o.card.name || null, label: cardRules.cardLabel(o.card) } : null,
   estimate: o.estimate,
   estimateIsPartial: !!o.estimateIsPartial,
   status: o.status,
@@ -79,7 +83,25 @@ const timeText = (iso, timeZone) => {
  * email and no daily allowance spent. App Review uses it (2026-10-21).
  * Only stores whose owner pays for Business take orders: no comps.
  */
-async function place({ customerId, venueId, items, note, pickup, test = false }, { db = getFirestore(), now = new Date() } = {}) {
+async function place({ customerId, venueId, items, note, pickup, test = false, cardCheckId = null }, { db = getFirestore(), now = new Date() } = {}) {
+  const { venue, ordering } = await orderableFor({ customerId, venueId, test }, { db });
+  const open = await db.collection(ORDERS).where('customerId', '==', customerId).where('status', 'in', [...OPEN]).get();
+  if (open.size >= LIMITS.openPerCustomer) {
+    throw new ServiceError(429, 'too_many_open', 'You have a few orders in progress. Pick those up first.');
+  }
+  if (!test) {
+    const budget = await dailyBudget.consume('orderPlace', customerId);
+    if (!budget.allowed) throw new ServiceError(429, 'order_limit', 'That’s a lot of orders for one day. Try again tomorrow.');
+  }
+
+  const userDoc = await db.collection('users').doc(customerId).get();
+  const customerName = (userDoc.exists && (userDoc.data().displayName || '').trim()) || 'A customer';
+  const made = await createOrder(venue, { ordering, customerId, customerName, channel: 'app', items, note, pickup, test, cardCheckId }, { db, now });
+  return view(made.orderId, made.order);
+}
+
+/** The store, and its ordering as this customer may use it; throws when they can't order. */
+async function orderableFor({ customerId, venueId, test = false }, { db = getFirestore() } = {}) {
   const venue = await loadVenue(db, venueId);
   const live = await isVenueBusinessLive(venue);
   const onTeam = isVenueTeamMember(venue, customerId);
@@ -93,20 +115,21 @@ async function place({ customerId, venueId, items, note, pickup, test = false },
       test ? 'Add your full menu first; customers order from it.' : 'This store isn’t taking orders in the app right now.');
   }
   if (!test && onTeam) throw new ServiceError(400, 'own_store', 'To try your own store, use “Try it as a customer” in Online ordering.');
+  return { venue, ordering };
+}
 
-  const open = await db.collection(ORDERS).where('customerId', '==', customerId).where('status', 'in', [...OPEN]).get();
-  if (open.size >= LIMITS.openPerCustomer) {
-    throw new ServiceError(429, 'too_many_open', 'You have a few orders in progress. Pick those up first.');
-  }
-  if (!test) {
-    const budget = await dailyBudget.consume('orderPlace', customerId);
-    if (!budget.allowed) throw new ServiceError(429, 'order_limit', 'That’s a lot of orders for one day. Try again tomorrow.');
-  }
-
-  const userDoc = await db.collection('users').doc(customerId).get();
-  const customerName = (userDoc.exists && (userDoc.data().displayName || '').trim()) || 'A customer';
-  const made = await createOrder(venue, { ordering, customerId, customerName, channel: 'app', items, note, pickup, test }, { db, now });
-  return view(made.orderId, made.order);
+/**
+ * Step one of ordering from a store that asks for a card: the cart and
+ * pickup time are checked first (no Stripe call for an order that would be
+ * refused anyway), then a $0 card check starts. The app confirms it with
+ * Apple Pay and sends its id with the order.
+ */
+async function startCardCheck({ customerId, venueId, items, pickup, test = false }, { db = getFirestore(), now = new Date() } = {}) {
+  const { venue, ordering } = await orderableFor({ customerId, venueId, test }, { db });
+  if (!ordering.requireCard && !test) throw new ServiceError(409, 'card_not_needed', 'This store doesn’t need a card. Place the order.');
+  rules.priceCart(venue.storefront.menu, items);
+  rules.pickupFor(pickup, { leadMinutes: ordering.leadMinutes, now });
+  return require('./cardCheckService').start({ venueId: venue.venueId, requester: cardRules.requesterOf({ customerId }), channel: 'app' }, { db, now });
 }
 
 /**
@@ -115,11 +138,25 @@ async function place({ customerId, venueId, items, note, pickup, test = false },
  * `place` (app, signed in) and webOrderService.placeGuest (web, no account)
  * both end here. `ordering` is the store's live setting (rules.orderingFor).
  */
-async function createOrder(venue, { ordering, customerId = null, customerName, customer = null, guestKey = null, channel = 'app', items, note, pickup, test = false }, { db = getFirestore(), now = new Date() } = {}) {
+async function createOrder(venue, { ordering, customerId = null, customerName, customer = null, guestKey = null, channel = 'app', items, note, pickup, test = false, cardCheckId = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (!ordering) throw new ServiceError(409, 'ordering_off', 'This store isn’t taking orders right now.');
   const priced = rules.priceCart(venue.storefront.menu, items);
   const when = rules.pickupFor(pickup, { leadMinutes: ordering.leadMinutes, now });
   const ref = db.collection(ORDERS).doc();
+  // Every way in (app, web guest) ends here, so this is the one gate: a
+  // store that requires a card gets no order without a passed, unused check.
+  // A store's own test order may skip it, or run it to see how it works.
+  let card = null;
+  if ((ordering.requireCard && !test) || cardCheckId) {
+    if (!cardCheckId) {
+      throw new ServiceError(409, 'card_required', channel === 'app'
+        ? 'This store asks for a card with each order. Update FavCircles to order here.'
+        : 'This store asks for a card with each order. Add your card, then place the order.');
+    }
+    card = await require('./cardCheckService').consume({
+      setupIntentId: cardCheckId, venueId: venue.venueId, requester: cardRules.requesterOf({ customerId, guestKey }), orderId: ref.id
+    }, { db, now });
+  }
   const order = {
     venueId: venue.venueId,
     venueName: venue.name || venue.placeName || 'the store',
@@ -136,6 +173,7 @@ async function createOrder(venue, { ordering, customerId = null, customerName, c
     pickup: when,
     estimate: priced.estimate,
     estimateIsPartial: priced.estimateIsPartial,
+    ...(card ? { card } : {}),
     status: STATUS.PLACED,
     test: test === true,
     history: [{ status: STATUS.PLACED, at: now.toISOString(), by: customerId || 'guest' }],
@@ -264,24 +302,39 @@ async function act(orderId, action, { by, asGuest = false, venueId, actorId, rea
 // --------------------------------------------------------------- settings
 
 /** Owner turns ordering on/off and sets the usual prep time (Business). */
-function normalizeSettings(input = {}) {
+/**
+ * `requireCard` left out (an app from before the card check) keeps what the
+ * store had, so saving prep time from an old build never turns it off.
+ */
+function normalizeSettings(input = {}, existing = {}) {
   const lead = Math.round(Number(input.leadMinutes));
   return {
     enabled: input.enabled === true,
     leadMinutes: Number.isFinite(lead) ? Math.min(120, Math.max(5, lead)) : rules.DEFAULT_LEAD_MINUTES,
     note: String(input.note || '').trim().slice(0, 200) || null,
+    requireCard: input.requireCard === undefined ? (existing && existing.requireCard === true) : input.requireCard === true,
     updatedAt: nowIso()
   };
 }
 
-async function saveSettings(venue, input, { db = getFirestore() } = {}) {
-  const value = normalizeSettings(input);
+const cardCheckSetting = (venue, opts) => cardRules.setting(venue, opts);
+
+async function saveSettings(venue, input, { db = getFirestore(), isSuperUser = false } = {}) {
+  const existing = venue.ordering || {};
+  const value = normalizeSettings(input, existing);
   const sections = (venue.storefront && venue.storefront.menu && venue.storefront.menu.sections) || [];
   if (value.enabled && !sections.some((s) => (s.items || []).length)) {
     throw new ServiceError(400, 'no_menu', 'Add your full menu first; customers order from it.');
   }
+  const changingCard = value.requireCard !== (existing.requireCard === true);
+  if (changingCard && !cardRules.canConfigure({ isSuperUser, stripeReady: rules.stripeConfigured() })) {
+    // Turning it OFF is always allowed, so a store is never stuck asking for cards
+    if (value.requireCard) throw new ServiceError(403, 'card_check_unavailable', 'Requiring a card isn’t available for your store yet.');
+  }
   await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(venue.venueId).update({ ordering: value, updatedAt: nowIso() });
-  return value;
+  // Apple Pay on the store's own web address needs it registered with Stripe
+  if (value.requireCard && changingCard) require('./cardCheckService').registerStoreDomain(venue).catch(() => {});
+  return { ...value, cardCheck: cardCheckSetting({ ...venue, ordering: value }, { isSuperUser }) };
 }
 
 // ---------------------------------------------------------------- notices
@@ -290,7 +343,8 @@ async function notifyTeamOfNewOrder(db, orderId, o) {
   const when = o.pickup.asap ? 'as soon as possible' : `at ${timeText(o.pickup.at, o.timeZone)}`;
   const web = isGuest(o);
   const title = `${o.test ? 'Test order' : (web ? 'New web order' : 'New order')}: ${o.customerName}`;
-  const body = `${summary(o.lines)}. Pickup ${when}.${web && o.customer && o.customer.phone ? ` Call ${o.customer.phone}.` : ''} Tap to accept.`;
+  const cardLine = o.card ? ` Card checked: ${cardRules.cardLabel(o.card)}${o.card.name ? `, ${o.card.name}` : ''}.` : '';
+  const body = `${summary(o.lines)}. Pickup ${when}.${web && o.customer && o.customer.phone ? ` Call ${o.customer.phone}.` : ''}${cardLine} Tap to accept.`;
   for (const uid of o.team) {
     sendInBackground(uid, { type: 'order_new', title, body, data: { orderId, venueId: o.venueId } }, 'order_new');
   }
@@ -307,9 +361,10 @@ async function notifyTeamOfNewOrder(db, orderId, o) {
 <table style="border-collapse:collapse;font-size:15px">${rows}</table>
 ${o.note ? `<p style="margin:14px 0 0"><b>Note:</b> ${escapeHtml(o.note)}</p>` : ''}
 <p style="margin:14px 0">${escapeHtml(estimate)}</p>
+${o.card ? `<p style="margin:14px 0">✓ <b>Card checked:</b> ${escapeHtml(cardRules.cardLabel(o.card))}${o.card.name ? ` · ${escapeHtml(o.card.name)}` : ''}. Nothing was charged; they pay at the counter.</p>` : ''}
 <p style="margin:18px 0"><b>Open FavCircles to accept it</b> (your store → Orders). If nobody answers in 30 minutes, the customer is told the order wasn’t taken.</p>
 </div>`;
-  const text = `New order from ${o.customerName} (${o.venueName}), pickup ${when}\n${o.lines.map((l) => `${l.qty}x ${l.name}${l.note ? ` (${l.note})` : ''} ${l.price || ''}`).join('\n')}${o.note ? `\nNote: ${o.note}` : ''}\n${estimate}\nOpen FavCircles to accept it (your store -> Orders).`;
+  const text = `New order from ${o.customerName} (${o.venueName}), pickup ${when}\n${o.lines.map((l) => `${l.qty}x ${l.name}${l.note ? ` (${l.note})` : ''} ${l.price || ''}`).join('\n')}${o.note ? `\nNote: ${o.note}` : ''}\n${estimate}${o.card ? `\nCard checked: ${cardRules.cardLabel(o.card)}${o.card.name ? `, ${o.card.name}` : ''} (not charged).` : ''}\nOpen FavCircles to accept it (your store -> Orders).`;
   for (const d of docs) {
     const email = d.exists && d.data().email;
     if (!email) continue;
@@ -367,7 +422,9 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
   }
   // The store's waitlist ages out on the same sweep (services/waitlistService)
   const waitlist = await require('../waitlistService').sweep({ now }).catch((e) => { console.error('waitlist sweep failed', e.message); return {}; });
-  return { expired, closed, ...waitlist };
+  // Card checks nobody used are canceled at Stripe (cardCheckService)
+  const checks = await require('./cardCheckService').sweep({ db, now }).catch((e) => { console.error('card check sweep failed', e.message); return {}; });
+  return { expired, closed, ...waitlist, ...checks };
 }
 
-module.exports = { ORDERS, view, isGuest, loadVenue, createOrder, place, mine, openOrdersAtVenue, get, cancel, pickedUp, cancelAsGuest, newCount, forVenue, storeAction, normalizeSettings, saveSettings, sweep, timeText, summary };
+module.exports = { ORDERS, view, isGuest, loadVenue, createOrder, place, orderableFor, startCardCheck, cardCheckSetting, mine, openOrdersAtVenue, get, cancel, pickedUp, cancelAsGuest, newCount, forVenue, storeAction, normalizeSettings, saveSettings, sweep, timeText, summary };

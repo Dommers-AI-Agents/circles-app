@@ -148,6 +148,37 @@ async function resumeSubscription(subscriptionId) {
   return stripe().subscriptions.update(subscriptionId, { cancel_at_period_end: false });
 }
 
+// ------------------------------------------------------- order card checks
+// services/orders/cardCheckService: a $0 check of the card a customer adds
+// to an order; the card is never charged and no Customer is made.
+
+/** A SetupIntent only to check the card ($0). Cards only (Apple/Google Pay are cards), no redirects. */
+async function createCardCheck({ venueId, requester, channel }) {
+  return stripe().setupIntents.create({
+    usage: 'on_session',
+    payment_method_types: ['card'],
+    description: 'Card check for a pickup order (not charged)',
+    metadata: { kind: 'order_card_check', venueId, requester, channel }
+  });
+}
+
+/** The check with its card expanded (brand, last 4, wallet, name). */
+async function getCardCheck(id) {
+  return stripe().setupIntents.retrieve(id, { expand: ['payment_method'] });
+}
+
+/** Ends a check so its secret can't be confirmed again. */
+async function cancelSetupIntent(id) {
+  return stripe().setupIntents.cancel(id, { cancellation_reason: 'abandoned' });
+}
+
+/** Lets Apple Pay and Google Pay show on a web domain (each subdomain registers on its own). */
+async function registerPaymentMethodDomain(domainName) {
+  const existing = await stripe().paymentMethodDomains.list({ domain_name: domainName, limit: 1 });
+  if (existing.data && existing.data[0]) return existing.data[0];
+  return stripe().paymentMethodDomains.create({ domain_name: domainName });
+}
+
 /** Throws unless the raw body really came from Stripe. */
 function constructEvent(rawBody, signature) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -174,5 +205,9 @@ module.exports = {
   updateSubscriptionQuantity,
   cancelSubscriptionAtPeriodEnd,
   resumeSubscription,
+  createCardCheck,
+  getCardCheck,
+  cancelSetupIntent,
+  registerPaymentMethodDomain,
   publishableKey: () => process.env.STRIPE_PUBLISHABLE_KEY || null
 };

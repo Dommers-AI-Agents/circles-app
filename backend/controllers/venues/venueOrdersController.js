@@ -26,7 +26,7 @@ exports.act = async (req, res) => {
   } catch (error) { fail(res, error); }
 };
 
-// @route PUT /api/rewards/venues/:venueId/ordering   body: { enabled, leadMinutes, note? }
+// @route PUT /api/rewards/venues/:venueId/ordering   body: { enabled, leadMinutes, note?, requireCard? }
 exports.saveSettings = async (req, res) => {
-  try { res.json({ success: true, data: await orders.saveSettings(req.venue, req.body || {}) }); } catch (error) { fail(res, error); }
+  try { res.json({ success: true, data: await orders.saveSettings(req.venue, req.body || {}, { isSuperUser: req.user.isSuperUser === true }) }); } catch (error) { fail(res, error); }
 };

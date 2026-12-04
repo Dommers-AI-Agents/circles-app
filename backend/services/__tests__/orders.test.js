@@ -85,7 +85,7 @@ describe('rules', () => {
   });
 
   test('ordering shows only when on, with a menu, while Business is live', () => {
-    expect(rules.orderingFor(VENUE, { live: true })).toEqual({ enabled: true, leadMinutes: 15, note: null });
+    expect(rules.orderingFor(VENUE, { live: true })).toEqual({ enabled: true, leadMinutes: 15, note: null, requireCard: false });
     expect(rules.orderingFor(VENUE, { live: false })).toBeNull();
     expect(rules.orderingFor({ ...VENUE, ordering: { enabled: false } }, { live: true })).toBeNull();
     expect(rules.orderingFor({ ...VENUE, storefront: { menu: { sections: [] } } }, { live: true })).toBeNull();

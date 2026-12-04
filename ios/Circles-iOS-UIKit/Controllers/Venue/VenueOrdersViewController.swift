@@ -108,7 +108,8 @@ final class VenueOrdersViewController: BaseViewController {
         default:
             return
         }
-        AlertPresenter.showActionSheet(title: "\(order.customerName)\u{2019}s order", message: order.summary, actions: actions, from: self, sourceView: view)
+        let message = [order.summary, OrderCardCheckRules.cardLine(order.card)].compactMap { $0 }.joined(separator: "\n")
+        AlertPresenter.showActionSheet(title: "\(order.customerName)\u{2019}s order", message: message, actions: actions, from: self, sourceView: view)
     }
 
     private func chooseReadyTime(_ order: StoreOrder, from view: UIView) {
@@ -194,6 +195,8 @@ extension VenueOrdersViewController: UITableViewDataSource, UITableViewDelegate 
         var detail = o.lines.map { line in "\(line.qty)\u{00D7} \(line.name)\(line.note.map { " (\($0))" } ?? "")" }.joined(separator: "\n")
         if let note = o.note { detail += "\nNote: \(note)" }
         if let est = OrderCart.estimateText(total: o.estimate, partial: o.estimateIsPartial) { detail += "\n\(est) at the counter" }
+        // The card they added (checked for $0, not charged): match it at pickup
+        if let card = OrderCardCheckRules.cardLine(o.card) { detail += "\n\(card)" }
         config.secondaryText = detail
         config.secondaryTextProperties.numberOfLines = 0
         config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
@@ -229,6 +232,7 @@ final class VenueOrderingSettingsViewController: BaseViewController {
     private lazy var pageButton = UIButton.secondaryButton(title: "Your ordering page")
     private let page: StorefrontOrderingPage?
     private let enabledSwitch = UISwitch()
+    private let cardSwitch = UISwitch()
     private let leadStepper = UIStepper()
     private let leadLabel = UILabel()
     private lazy var noteField = VenueFormLayout.textField(placeholder: "Call if you\u{2019}re running late", text: ordering.note ?? "")
@@ -271,6 +275,15 @@ final class VenueOrderingSettingsViewController: BaseViewController {
         stack.addArrangedSubview(VenueFormLayout.field("Usual prep time", leadRow,
             hint: VenueFormLayout.hintLabel("The earliest pickup customers can choose. You set the actual ready time when you accept each order.")))
         stack.addArrangedSubview(VenueFormLayout.field("A line for customers (optional)", noteField))
+        // "Require a card to order" (2026-12-04): shown only where the server
+        // offers it (a super-user during the test period), or while it's on
+        if ordering.cardCheck?.available == true || ordering.requireCard {
+            cardSwitch.isOn = ordering.requireCard
+            cardSwitch.isEnabled = ordering.cardCheck?.available == true || ordering.requireCard
+            stack.addArrangedSubview(VenueFormLayout.toggleRow("Require a card to order", cardSwitch))
+            stack.addArrangedSubview(VenueFormLayout.hintLabel(
+                "Customers add a card with Apple Pay or on your web page. It\u{2019}s checked for $0 and never charged; they still pay you at the counter. You see their name and card (Visa \u{2022}\u{2022}4242) on each order, which stops prank orders."))
+        }
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         stack.addArrangedSubview(saveButton)
         if hasMenu {
@@ -298,7 +311,11 @@ final class VenueOrderingSettingsViewController: BaseViewController {
     /// The owner orders from their own menu (marked TEST), then sees it in Orders
     @objc private func tryTapped() {
         guard let menu, !menu.isEmpty else { return }
-        let settings = StoreOrdering(enabled: true, leadMinutes: Int(leadStepper.value), note: ordering.note)
+        var settings = StoreOrdering(enabled: true, leadMinutes: Int(leadStepper.value), note: ordering.note,
+                                     requireCard: ordering.cardCheck?.working == true)
+        // With the card switch on, the test order runs the card check too
+        settings.cardPublishableKey = ordering.cardCheck?.publishableKey
+        settings.applePayMerchantId = ordering.cardCheck?.applePayMerchantId
         let menuVC = PlaceMenuViewController(menu: menu, label: label, placeName: venueName,
                                              ordering: settings, venueId: venueId, testOrder: true)
         let nav = UINavigationController(rootViewController: menuVC)
@@ -311,8 +328,14 @@ final class VenueOrderingSettingsViewController: BaseViewController {
     }
 
     @objc private func saveTapped() {
-        let next = StoreOrdering(enabled: enabledSwitch.isOn, leadMinutes: Int(leadStepper.value),
-                                 note: (noteField.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? nil : noteField.text)
+        var next = StoreOrdering(enabled: enabledSwitch.isOn, leadMinutes: Int(leadStepper.value),
+                                 note: (noteField.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? nil : noteField.text,
+                                 requireCard: cardSwitch.isOn)
+        // Sent only when this person may change it (OrderService.saveOrdering);
+        // turning it off is always allowed
+        if ordering.cardCheck?.available == true || (ordering.requireCard && !cardSwitch.isOn) {
+            next.cardCheck = OrderCardCheckSetting(available: true, on: cardSwitch.isOn, working: false)
+        }
         let loading = AlertPresenter.showLoading(message: "Saving\u{2026}", from: self)
         OrderService.shared.saveOrdering(venueId: venueId, next) { [weak self] result in
             DispatchQueue.main.async {

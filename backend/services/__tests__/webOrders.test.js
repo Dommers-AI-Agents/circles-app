@@ -75,7 +75,7 @@ describe('the page', () => {
     expect(p.hours[1].text).toBe('7 AM–3:30 PM');
     expect(p.hours[2].text).toBe('7 AM–12 PM, 2–6 PM');
     expect(p.hours[3].text).toBe('Closed');
-    expect(p.ordering).toEqual({ enabled: true, leadMinutes: 15, note: 'Ring the bell' });
+    expect(p.ordering).toEqual({ enabled: true, leadMinutes: 15, note: 'Ring the bell', requireCard: false });
     expect(p.menu.sections.map((s) => s.name)).toEqual(['Pastries', 'Specials']);
     // The window link is public (it's the sticker in the window: it saves the
     // store, never pays a visit) and is what "Get the app" opens; the register
