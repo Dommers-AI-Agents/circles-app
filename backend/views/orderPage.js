@@ -1,5 +1,5 @@
 // backend/views/orderPage.js — a store's public page behind
-// order.favcircles.com/<slug> (services/orders/webOrderService): its website
+// <slug>.favcircles.com and order.favcircles.com/<slug> (services/orders/webOrderService): its website
 // (Wes, 2026-11-09) — photos, about, hours, buttons, what's on, the menu with
 // ordering when it's on, the waitlist when it's on, how to earn here. Server
 // renders it all so the page reads without JavaScript;
@@ -54,6 +54,7 @@ input,textarea,select{width:100%;border:1px solid var(--line);border-radius:10px
 .status ul{list-style:none;padding:0;margin:14px 0 0}.status li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)}
 footer{margin-top:40px;text-align:center;color:var(--muted);font-size:14px}footer a.inapp{display:inline-block;margin-top:12px;font-weight:600}footer a.get{display:inline-block;margin-top:8px;background:var(--brand);color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:700}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.actions a{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-weight:600;text-decoration:none;color:var(--ink)}.actions a.go{background:var(--brand);border-color:var(--brand);color:#fff}
+.headline{margin:6px 0 0;font-size:20px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}.tagline{margin:6px 0 0;font-size:16px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
 .about{margin:14px 0 0;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
 .score{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 0}.score div{flex:1 1 140px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.score b{display:block;font-size:22px}.score span{color:var(--muted);font-size:13px}
 .photos{display:flex;gap:8px;overflow-x:auto;margin:16px -16px 0;padding:0 16px;scrollbar-width:none}.photos::-webkit-scrollbar{display:none}.photos img{flex:0 0 auto;width:220px;height:160px;object-fit:cover;border-radius:14px;background:var(--line)}
@@ -171,13 +172,35 @@ const waitlistHtml = (p, base) => p.waitlist && p.waitlist.enabled ? `<section c
  * when it's on, and how to earn here. `base` is '' on the ordering host
  * and '/order' on the API host, so links work on both.
  */
-function renderOrderPage(p, { base = '', canonicalUrl, noindex = false } = {}) {
+// The owner's choices (venueStorefront.siteSettings): a hidden section is
+// taken out of the data before anything is drawn, so it is gone from the
+// page, its description and what search engines are told alike. Hiding the
+// menu takes ordering with it; the cover photo and the name always stay.
+const withoutHidden = (p) => {
+  const hidden = new Set((p.site && p.site.hide) || []);
+  if (!hidden.size) return p;
+  const v = { ...p };
+  if (hidden.has('photos')) v.photos = [];
+  if (hidden.has('about')) v.description = null;
+  if (hidden.has('hours')) v.hours = null;
+  if (hidden.has('score')) v.score = null;
+  if (hidden.has('news')) v.announcements = [];
+  if (hidden.has('menu')) { v.menu = { ...(p.menu || {}), sections: [] }; v.ordering = null; }
+  if (hidden.has('waitlist')) v.waitlist = null;
+  if (hidden.has('rewards')) v.earn = null;
+  return v;
+};
+
+function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false } = {}) {
+  const p = withoutHidden(shown);
+  const site = p.site || {};
   const canOrder = !!(p.ordering && p.ordering.enabled);
   const sections = (p.menu && p.menu.sections) || [];
   const hasMenu = sections.length > 0;
   const title = canOrder ? `Order from ${p.name}` : `${p.name}${p.address ? ` · ${p.address.split(',').slice(-2).join(',').trim()}` : ''}`;
   const description = p.description
     ? p.description.slice(0, 155)
+    : site.tagline ? site.tagline.slice(0, 155)
     : canOrder
       ? `Order ahead from ${p.name} and pay at pickup.${p.address ? ` ${p.address}.` : ''}`
       : `${p.name}: hours, photos, what's on${hasMenu ? `, the ${p.offeringsLabel.toLowerCase()}` : ''} and rewards.${p.address ? ` ${p.address}.` : ''}`;
@@ -189,12 +212,29 @@ function renderOrderPage(p, { base = '', canonicalUrl, noindex = false } = {}) {
     ...(p.website ? [{ label: 'Website', url: p.website, go: false }] : []),
     ...((p.actions || []).map((a) => ({ label: a.label, url: a.url, go: a.key === 'reserve' || a.key === 'order' })))
   ];
+  // The blocks under the header, in their usual order; the owner may move one first
+  const block = {
+    photos: photos.length ? `<div class="photos">${photos.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : '',
+    news: announcementsHtml(p.announcements),
+    waitlist: waitlistHtml(p, base),
+    menu: `${hasMenu ? `<section class="site" id="menu-top"><h2>${esc(canOrder ? `Order from the ${p.offeringsLabel.toLowerCase()}` : p.offeringsLabel)}</h2></section>` : ''}
+${hasMenu && sections.length > 1 ? `<nav class="chips" aria-label="${esc(p.offeringsLabel)} sections">${sections.map((s, i) => `<a class="chip${i === 0 ? ' on' : ''}" href="#s-${esc(s.id)}">${esc(s.name)}</a>`).join('')}</nav>` : ''}
+<main id="menu">
+${sections.map((s) => `<section class="menu" id="s-${esc(s.id)}"><h2>${esc(s.name)}</h2>${s.items.map((i) => itemHtml(i, canOrder)).join('')}</section>`).join('')}
+</main>`,
+    rewards: earnHtml(p.earn, p.name)
+  };
+  const order = ['photos', 'news', 'waitlist', 'menu', 'rewards'];
+  if (site.first && order.includes(site.first)) order.unshift(...order.splice(order.indexOf(site.first), 1));
+  const blocks = order.map((k) => block[k]);
   return `${head({ title, description, url: canonicalUrl, image: p.coverPhotoUrl, noindex, extraMeta: jsonLd(p, canonicalUrl) })}
 <body>
 ${p.coverPhotoUrl ? `<div class="cover" style="background-image:url('${esc(p.coverPhotoUrl)}')" role="img" aria-label="${esc(p.name)}"></div>` : ''}
 <div class="wrap">
 <header class="head">
 <h1>${esc(p.name)}</h1>
+${site.headline ? `<p class="headline">${esc(site.headline)}</p>` : ''}
+${site.tagline ? `<p class="tagline">${esc(site.tagline)}</p>` : ''}
 ${p.address ? `<p class="meta"><a href="${esc(mapsHref)}" target="_blank" rel="noopener">${esc(p.address)}</a></p>` : ''}
 ${p.phone ? `<p class="meta"><a href="tel:${esc(p.phone.replace(/[^+\d]/g, ''))}">${esc(p.phone)}</a></p>` : ''}
 ${hoursHtml(p.hours)}
@@ -203,15 +243,7 @@ ${p.description ? `<p class="about">${esc(p.description)}</p>` : ''}
 ${scoreHtml(p.score)}
 ${canOrder ? `<p class="lead">Order ahead · <b>pay at pickup</b> · usually ready in ${p.ordering.leadMinutes} min${p.ordering.note ? `<br><span class="meta">${esc(p.ordering.note)}</span>` : ''}</p>` : ''}
 </header>
-${photos.length ? `<div class="photos">${photos.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : ''}
-${announcementsHtml(p.announcements)}
-${waitlistHtml(p, base)}
-${hasMenu ? `<section class="site" id="menu-top"><h2>${esc(canOrder ? `Order from the ${p.offeringsLabel.toLowerCase()}` : p.offeringsLabel)}</h2></section>` : ''}
-${hasMenu && sections.length > 1 ? `<nav class="chips" aria-label="${esc(p.offeringsLabel)} sections">${sections.map((s, i) => `<a class="chip${i === 0 ? ' on' : ''}" href="#s-${esc(s.id)}">${esc(s.name)}</a>`).join('')}</nav>` : ''}
-<main id="menu">
-${sections.map((s) => `<section class="menu" id="s-${esc(s.id)}"><h2>${esc(s.name)}</h2>${s.items.map((i) => itemHtml(i, canOrder)).join('')}</section>`).join('')}
-</main>
-${earnHtml(p.earn, p.name)}
+${blocks.join('\n')}
 ${footer(p)}
 </div>
 ${canOrder ? `
@@ -265,7 +297,7 @@ function renderNotFound({ base = '' } = {}) {
   return `${head({ title: 'This store isn’t on FavCircles yet', description: 'This store doesn’t have a FavCircles page yet.', url: `${base}/`, noindex: true })}
 <body><div class="wrap"><header class="head"><h1>This store isn’t on FavCircles yet</h1>
 <p class="meta">This store doesn’t have a FavCircles page, or the address has changed.</p>
-<p class="lead">Run a store? <a href="https://favcircles.com/store-owners.html">Your store page, ordering and waitlist are part of FavCircles Business</a>.</p></header>
+<p class="lead">Run a store? <a href="https://favcircles.com/store-owners.html">Every store on FavCircles gets its own website</a>.</p></header>
 <footer>Powered by <b>FavCircles</b> · <a class="get" href="${APP_STORE_URL}">Get the app</a></footer></div></body></html>`;
 }
 

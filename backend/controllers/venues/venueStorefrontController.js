@@ -31,7 +31,7 @@ exports.getStorefront = async (req, res) => {
 };
 
 // @route PUT /api/rewards/venues/:venueId/slug   body: { slug }   (primary owner)
-// The store's web address, order.favcircles.com/<slug>. Old addresses keep
+// The store's web address (<slug>.favcircles.com and order.favcircles.com/<slug>). Old addresses keep
 // working as redirects.
 exports.setSlug = async (req, res) => {
   try {
@@ -96,6 +96,21 @@ exports.updateActions = async (req, res) => {
     reply(res, req.venue, 'actions', value);
   } catch (error) {
     console.error('❌ Failed to update actions:', error);
+    res.status(500).json({ success: false, error: 'Failed to save' });
+  }
+};
+
+// @route PUT /api/rewards/venues/:venueId/storefront/site   (the store's team)
+//        body: { headline, tagline, hide: [section], first: section|null }
+// The owner's choices about the store's website; replaced whole.
+exports.updateSite = async (req, res) => {
+  try {
+    const { value, errors } = storefront.normalizeSite(req.body || {});
+    if (errors.length) return res.status(400).json({ success: false, error: errors.join('. ') });
+    await save(req.venue.venueId, 'site', value);
+    reply(res, req.venue, 'site', value);
+  } catch (error) {
+    console.error('❌ Failed to update the site:', error);
     res.status(500).json({ success: false, error: 'Failed to save' });
   }
 };

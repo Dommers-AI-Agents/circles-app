@@ -147,6 +147,55 @@ const normalizeActions = (input = {}) => {
   return { value: out, errors };
 };
 
+// The store's website (services/orders/webOrderService, views/orderPage):
+// what the owner chooses about it (Wes, 2026-12-04: "Yes owner controls").
+// A line of their own under the name, a sentence under that, which sections
+// to leave out, and which one comes first. Everything else on the page is
+// what they already keep in Manage Store.
+const SITE_SECTIONS = ['photos', 'about', 'hours', 'score', 'news', 'menu', 'waitlist', 'rewards'];
+const SITE_SECTION_LABELS = {
+  photos: 'Photos', about: 'About', hours: 'Hours', score: 'Ratings', news: 'What’s on',
+  menu: 'Menu and ordering', waitlist: 'Waitlist', rewards: 'Rewards'
+};
+// The blocks below the header, in their usual order; one may be moved first
+const SITE_BLOCKS = ['photos', 'news', 'waitlist', 'menu', 'rewards'];
+const MAX_SITE_HEADLINE = 80;
+const MAX_SITE_TAGLINE = 200;
+
+const normalizeSite = (input = {}) => {
+  const errors = [];
+  const text = (v, max, name) => {
+    const t = String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (t.length > max) errors.push(`${name} can be up to ${max} characters`);
+    return t.slice(0, max) || null;
+  };
+  const hide = Array.isArray(input.hide) ? input.hide.map(String) : [];
+  const unknown = hide.filter((k) => !SITE_SECTIONS.includes(k));
+  if (unknown.length) errors.push(`hide takes: ${SITE_SECTIONS.join(', ')}`);
+  const first = input.first === undefined || input.first === null || input.first === '' ? null : String(input.first);
+  if (first && !SITE_BLOCKS.includes(first)) errors.push(`first takes: ${SITE_BLOCKS.join(', ')}`);
+  return {
+    value: {
+      headline: text(input.headline, MAX_SITE_HEADLINE, 'The headline'),
+      tagline: text(input.tagline, MAX_SITE_TAGLINE, 'The tagline'),
+      hide: SITE_SECTIONS.filter((k) => hide.includes(k)),
+      first: first && SITE_BLOCKS.includes(first) ? first : null
+    },
+    errors
+  };
+};
+
+/** What the page reads: always whole, whatever is stored. */
+const siteSettings = (venue) => {
+  const s = (venue && venue.storefront && venue.storefront.site) || {};
+  return {
+    headline: typeof s.headline === 'string' && s.headline.trim() ? s.headline.trim().slice(0, MAX_SITE_HEADLINE) : null,
+    tagline: typeof s.tagline === 'string' && s.tagline.trim() ? s.tagline.trim().slice(0, MAX_SITE_TAGLINE) : null,
+    hide: Array.isArray(s.hide) ? SITE_SECTIONS.filter((k) => s.hide.includes(k)) : [],
+    first: SITE_BLOCKS.includes(s.first) ? s.first : null
+  };
+};
+
 const hiddenButtons = (s) => (s && s.actions && Array.isArray(s.actions.hide)
   ? HIDEABLE_BUTTONS.filter((k) => s.actions.hide.includes(k)) : []);
 
@@ -209,6 +258,13 @@ const ownerStorefront = (venue) => {
     // The store's web page (services/venueSlugService): menu for everyone,
     // ordering once it's on. Null until a slug exists (virtual stores never)
     orderingPage: venue.slug ? { slug: venue.slug, url: require('./venueSlugService').pageUrl(venue.slug) } : null,
+    // The owner's choices about that page, and what there is to choose from
+    site: siteSettings(venue),
+    siteOptions: {
+      sections: SITE_SECTIONS.map((key) => ({ key, label: SITE_SECTION_LABELS[key] })),
+      first: SITE_BLOCKS.map((key) => ({ key, label: SITE_SECTION_LABELS[key] })),
+      maxHeadline: MAX_SITE_HEADLINE, maxTagline: MAX_SITE_TAGLINE
+    },
     actions: { ...Object.fromEntries(ACTION_KEYS.map((k) => [k, (s.actions && s.actions[k]) || null])), hide: hiddenButtons(s) },
     gallery: Array.isArray(s.gallery) ? s.gallery : []
   };
@@ -218,6 +274,7 @@ module.exports = {
   MAX_FEATURED_ITEMS, MAX_MENU_FILES, MAX_GALLERY_PHOTOS, MAX_TAGS_PER_ITEM,
   MAX_MENU_SECTIONS, MAX_MENU_ITEMS,
   ACTION_KEYS, ACTION_LABELS, HIDEABLE_BUTTONS,
+  SITE_SECTIONS, SITE_SECTION_LABELS, SITE_BLOCKS, MAX_SITE_HEADLINE, MAX_SITE_TAGLINE, normalizeSite, siteSettings,
   offeringsLabel, normalizeOfferings, normalizeActions, normalizeGallery, normalizeMenu, hasMenu,
   publicStorefront, ownerStorefront
 };

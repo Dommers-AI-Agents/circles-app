@@ -4,11 +4,14 @@
 // onto the same paths in server.js, so links use `base` to fit either.
 const web = require('../../services/orders/webOrderService');
 const pages = require('../../views/orderPage');
+const slugs = require('../../services/venueSlugService');
 const { sendServiceError } = require('../../utils/serviceError');
 
 const fail = (res, error) => sendServiceError(res, error, { log: 'Web order failed', fallbackCode: 'order_failed', fallbackMessage: 'Something went wrong with that order. Try again.' });
 const baseFor = (req) => (req.orderHost ? '' : '/order');
-const hostFor = (req) => (req.orderHost ? 'https://order.favcircles.com' : `https://${req.get('host') || 'api.favcircles.com'}/order`);
+// The address this request was asked at: a store's own host, the ordering host, or /order on the API host
+const hostFor = (req) => (req.siteHost ? `https://${req.siteHost}`
+  : req.orderHost ? 'https://order.favcircles.com' : `https://${req.get('host') || 'api.favcircles.com'}/order`);
 
 const html = (res, body, { cache = 'public, max-age=60', status = 200, noindex = false } = {}) => {
   res.set('Content-Type', 'text/html; charset=utf-8');
@@ -23,12 +26,14 @@ exports.index = (req, res) => res.redirect(302, 'https://favcircles.com/store-ow
 // @route GET /order/:slug
 exports.page = async (req, res) => {
   try {
+    // A store's own address shows that store only: another store's path goes to its own address
+    if (req.siteSlug && req.params.slug !== req.siteSlug) return res.redirect(302, slugs.siteUrl(req.params.slug));
     const page = await web.pageFor(req.params.slug);
-    if (page && page.redirectTo) return res.redirect(301, `${baseFor(req)}/${page.redirectTo}`);
+    if (page && page.redirectTo) return res.redirect(301, req.siteSlug ? slugs.siteUrl(page.redirectTo) : `${baseFor(req)}/${page.redirectTo}`);
     if (!page) return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
     // The menu and ordering, plus the website parts (photos, about, what's on, score, earn, waitlist)
     const p = { ...web.projection(page.venue, page.place, { live: page.live, ordering: page.ordering }), ...(await web.siteProjection(page.venue, page.place, { live: page.live })) };
-    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: `https://order.favcircles.com/${p.slug}`, noindex: page.isTestStore });
+    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore });
     html(res, body, { noindex: page.isTestStore });
   } catch (error) {
     console.error('Order page failed:', error.message);
@@ -136,10 +141,12 @@ exports.leaveWaitlist = async (req, res) => {
 // @route GET /order/sitemap.xml — every public store page (cached an hour)
 exports.sitemap = async (req, res) => {
   try {
-    const rows = await web.sitemapSlugs();
-    const urls = rows.map((r) => `<url><loc>https://order.favcircles.com/${r.slug}</loc>${r.updatedAt ? `<lastmod>${String(r.updatedAt).slice(0, 10)}</lastmod>` : ''}</url>`).join('');
+    // A store's own address lists itself; the ordering host lists every store at its main address
+    const rows = req.siteSlug ? [{ slug: req.siteSlug }] : await web.sitemapSlugs();
+    const urls = rows.map((r) => `<url><loc>${req.siteSlug ? slugs.siteUrl(r.slug) : slugs.pageUrl(r.slug)}</loc>${r.updatedAt ? `<lastmod>${String(r.updatedAt).slice(0, 10)}</lastmod>` : ''}</url>`).join('');
     res.set('Content-Type', 'application/xml; charset=utf-8');
-    res.set('Cache-Control', 'public, max-age=3600');
+    // Per-host answers are never shared between hosts by a cache in front
+    res.set('Cache-Control', req.siteSlug ? 'no-store' : 'public, max-age=3600');
     res.send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
   } catch (error) {
     console.error('Sitemap failed:', error.message);
@@ -150,8 +157,8 @@ exports.sitemap = async (req, res) => {
 // @route GET /order/robots.txt
 exports.robots = (req, res) => {
   res.set('Content-Type', 'text/plain');
-  res.set('Cache-Control', 'public, max-age=86400');
-  res.send('User-agent: *\nAllow: /\nDisallow: /o/\nDisallow: /api/\nSitemap: https://order.favcircles.com/sitemap.xml\n');
+  res.set('Cache-Control', req.siteHost ? 'no-store' : 'public, max-age=86400');
+  res.send(`User-agent: *\nAllow: /\nDisallow: /o/\nDisallow: /api/\nSitemap: ${req.siteHost ? `https://${req.siteHost}` : 'https://order.favcircles.com'}/sitemap.xml\n`);
 };
 
 // Anything else under /order is a page, not an API: say so in HTML

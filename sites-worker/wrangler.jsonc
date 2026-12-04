@@ -1,0 +1,21 @@
+{
+  // A store's own address, <slug>.favcircles.com (Wes, 2026-12-04).
+  // Cloud Run can't answer a wildcard host, so this Worker does: it sits on
+  // the proxied wildcard record and hands each request to the backend with
+  // the host it was asked for (backend/middleware/storeSiteHost.js).
+  "name": "favcircles-sites",
+  "main": "src/index.js",
+  "compatibility_date": "2025-03-10",
+  "routes": [{ "pattern": "*.favcircles.com/*", "zone_name": "favcircles.com" }],
+  "observability": { "enabled": true },
+  "vars": {
+    // Cloud Run directly: api/order.favcircles.com are grey-cloud CNAMEs in
+    // this zone, and same-zone fetches loop on Google's https redirect
+    // (same note as mcp-server/worker/wrangler.jsonc).
+    "ORIGIN": "https://circles-backend-kcyohp6zra-uc.a.run.app"
+  }
+  // Secret (set once, not in this file):
+  //   npx wrangler secret put SITE_PROXY_KEY   <- backend/.env SITE_PROXY_KEY
+  // DNS (once): AAAA  *  100::  proxied. Named records (api, app, order,
+  // mail, mcp) win over the wildcard and never reach this Worker.
+}

@@ -34,8 +34,30 @@ describe('slugify', () => {
     expect(() => slugs.validateSlug('admin')).toThrow(expect.objectContaining({ code: 'bad_slug' }));
     expect(() => slugs.validateSlug('has space')).toThrow(expect.objectContaining({ code: 'bad_slug' }));
   });
-  test('the page URL', () => {
+  test('the page URL: the ordering host until store addresses are switched on', () => {
+    delete process.env.STORE_SITE_HOSTS;
     expect(slugs.pageUrl('wooden-robot-brewery')).toBe('https://order.favcircles.com/wooden-robot-brewery');
+    process.env.STORE_SITE_HOSTS = '1';
+    expect(slugs.pageUrl('wooden-robot-brewery')).toBe('https://wooden-robot-brewery.favcircles.com');
+    expect(slugs.orderPageUrl('wooden-robot-brewery')).toBe('https://order.favcircles.com/wooden-robot-brewery');
+    delete process.env.STORE_SITE_HOSTS;
+  });
+  test('a store address is a subdomain: only a real slug, never a name the site uses', () => {
+    expect(slugs.slugFromHost('wooden-robot.favcircles.com')).toBe('wooden-robot');
+    expect(slugs.slugFromHost('Wooden-Robot.FavCircles.com:443')).toBe('wooden-robot');
+    for (const host of ['favcircles.com', 'api.favcircles.com', 'order.favcircles.com', 'mcp.favcircles.com', 'mail.favcircles.com',
+      'www.favcircles.com', 'a.b.favcircles.com', 'ab.favcircles.com', 'wooden-robot.favcircles.com.evil.example', 'wooden-robot.example.com', '']) {
+      expect(slugs.slugFromHost(host)).toBeNull();
+    }
+    expect(slugs.isSiteOrigin('https://wooden-robot.favcircles.com')).toBe(true);
+    for (const origin of ['http://wooden-robot.favcircles.com', 'https://wooden-robot.favcircles.com.evil.example', 'https://api.favcircles.com', 'https://wooden-robot.favcircles.com/x', null]) {
+      expect(slugs.isSiteOrigin(origin)).toBe(false);
+    }
+  });
+  test('host names cannot be taken as a store address', () => {
+    for (const name of ['mail', 'mcp', 'www', 'api', 'app', 'order', 'support']) {
+      expect(() => slugs.validateSlug(name)).toThrow(expect.objectContaining({ code: 'bad_slug' }));
+    }
   });
 });
 

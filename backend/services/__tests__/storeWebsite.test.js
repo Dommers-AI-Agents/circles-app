@@ -99,10 +99,95 @@ test('a store without a menu still has a page, and it renders every section with
   expect(html).not.toMatch(/ownerUserId|insightsCache/);
 });
 
-test('the sitemap lists public Business stores with a slug, never test stores', async () => {
+test('the sitemap lists every store with a slug, on Business or not, never test stores', async () => {
   expect((await web.sitemapSlugs()).map((r) => r.slug)).toEqual(['sals-coffee']);
   mockLive.value = false;
-  expect(await web.sitemapSlugs()).toEqual([]);
+  expect((await web.sitemapSlugs()).map((r) => r.slug)).toEqual(['sals-coffee']);
+});
+
+test('a store not on Business still has its page: no ordering, rewards or waitlist on it', async () => {
+  mockLive.value = false;
+  const page = await web.pageFor('sals-coffee');
+  expect(page).toMatchObject({ live: false, ordering: null });
+  const p = { ...web.projection(page.venue, page.place, { live: page.live, ordering: page.ordering }), ...(await web.siteProjection(page.venue, page.place, { live: page.live })) };
+  const html = pages.renderOrderPage(p, { canonicalUrl: 'https://sals-coffee.favcircles.com' });
+  expect(html).toContain("Sal&#39;s Coffee");
+  expect(html).toContain('Third-wave coffee');
+  expect(html).not.toContain('id="waitlist"');
+  expect(html).not.toContain('Earn rewards here');
+  expect(html).not.toContain('order-page.js');
+});
+
+describe('the owner\'s choices about the page', () => {
+  const sf = require('../venueStorefront');
+  const MENU = { sections: [{ id: 's1', name: 'Coffee', items: [{ id: 'i1', name: 'Latte', price: '5' }] }] };
+  const draw = async (site, extra = {}) => {
+    const venue = { ...VENUE, ordering: { enabled: true, leadMinutes: 15 }, storefront: { ...VENUE.storefront, menu: MENU, site }, ...extra };
+    const p = {
+      ...web.projection(venue, PLACE, { live: true, ordering: { enabled: true, leadMinutes: 15, note: null } }),
+      ...(await web.siteProjection(venue, PLACE, { live: true }))
+    };
+    return pages.renderOrderPage(p, { canonicalUrl: 'https://sals-coffee.favcircles.com' });
+  };
+
+  test('what is saved: trimmed text, known sections only, one block first', () => {
+    expect(sf.normalizeSite({ headline: '  Charlotte\'s   friendliest cup ', tagline: '', hide: ['score', 'photos'], first: 'menu' })).toEqual({
+      value: { headline: "Charlotte's friendliest cup", tagline: null, hide: ['photos', 'score'], first: 'menu' }, errors: []
+    });
+    expect(sf.normalizeSite({ hide: ['name'] }).errors[0]).toMatch(/hide takes/);
+    expect(sf.normalizeSite({ first: 'about' }).errors[0]).toMatch(/first takes/);
+    expect(sf.normalizeSite({ headline: 'x'.repeat(81) }).errors[0]).toMatch(/80 characters/);
+    expect(sf.normalizeSite({}).value).toEqual({ headline: null, tagline: null, hide: [], first: null });
+  });
+
+  test('what is read is always whole, whatever is stored', () => {
+    expect(sf.siteSettings({})).toEqual({ headline: null, tagline: null, hide: [], first: null });
+    expect(sf.siteSettings({ storefront: { site: { headline: 7, hide: 'x', first: 'nope' } } })).toEqual({ headline: null, tagline: null, hide: [], first: null });
+    expect(sf.ownerStorefront({ ...VENUE, storefront: { site: { headline: 'Hi' } } }).site.headline).toBe('Hi');
+    expect(sf.ownerStorefront(VENUE).siteOptions.sections.map((x) => x.key)).toEqual(sf.SITE_SECTIONS);
+  });
+
+  test('the headline and tagline sit under the name; the name stays the title', async () => {
+    const html = await draw({ headline: 'Friendliest <cup> in town', tagline: 'Roasted here every morning.' });
+    expect(html).toContain('<h1>Sal&#39;s Coffee</h1>');
+    expect(html).toContain('<p class="headline">Friendliest &lt;cup&gt; in town</p>');
+    expect(html).toContain('<p class="tagline">Roasted here every morning.</p>');
+    expect(html).toMatch(/<title>Order from Sal&#39;s Coffee<\/title>/);
+    expect(html).toContain('"name":"Sal\'s Coffee"');
+  });
+
+  test('a hidden section is gone from the page and from what search engines are told', async () => {
+    const all = await draw({});
+    expect(all).toContain('class="score"');
+    expect(all).toContain('aggregateRating');
+    expect(all).toContain('id="news"');
+    expect(all).toContain('Third-wave coffee');
+    const html = await draw({ hide: ['score', 'news', 'about', 'photos', 'rewards', 'hours'] });
+    expect(html).not.toContain('class="score"');
+    expect(html).not.toContain('aggregateRating');
+    expect(html).not.toContain('id="news"');
+    expect(html).not.toContain('Third-wave coffee');
+    expect(html).not.toContain('https://img/1.jpg');
+    expect(html).not.toContain('Earn rewards here');
+    expect(html).toContain('img/cover.jpg'); // the cover always stays
+    expect(html).toContain('order-page.js'); // the menu was not hidden
+  });
+
+  test('hiding the menu takes ordering with it', async () => {
+    const html = await draw({ hide: ['menu'] });
+    expect(html).not.toContain('Latte');
+    expect(html).not.toContain('order-page.js');
+    expect(html).not.toContain('OrderAction');
+    expect(html).not.toContain('id="menu-data"');
+  });
+
+  test('one block can come first', async () => {
+    const usual = await draw({});
+    expect(usual.indexOf('id="news"')).toBeLessThan(usual.indexOf('id="menu-top"'));
+    const html = await draw({ first: 'menu' });
+    expect(html.indexOf('id="menu-top"')).toBeLessThan(html.indexOf('id="news"'));
+    expect(html.indexOf('id="menu-top"')).toBeLessThan(html.indexOf('class="photos"'));
+  });
 });
 
 test('a web guest joins by email, reads their spot with the token, is emailed when called, and can leave', async () => {

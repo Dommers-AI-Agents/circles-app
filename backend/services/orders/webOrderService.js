@@ -33,7 +33,7 @@ const coverPhotoOf = (place) => {
 
 /**
  * The store behind a slug, or null when there's no page to show (unknown
- * slug, store gone, not on Business, no menu). A retired alias answers
+ * slug, store gone). A retired alias answers
  * { redirectTo } so old links still land.
  */
 async function pageFor(slug, { db = getFirestore() } = {}) {
@@ -43,10 +43,11 @@ async function pageFor(slug, { db = getFirestore() } = {}) {
   if (!venue || venue.active === false) return null;
   if (hit.retired && venue.slug && venue.slug !== slug) return { redirectTo: venue.slug };
   if (!venue.slug || venue.slug !== slug) return null;
+  // Every store on FavCircles has a page (Wes, 2026-12-04: "set it up for
+  // every claimed store (or ones opened with store admin, like the QR codes
+  // today)" — a stickerVenues row exists only for those). Ordering, rewards
+  // and the waitlist are still sections that need Business.
   const live = await isVenueBusinessLive(venue);
-  // Every Business store has a page (Wes, 2026-11-09: it is the store's
-  // website); the menu and ordering are sections of it when they exist
-  if (!live) return null;
   let place = null;
   if (venue.globalPlaceId) {
     const doc = await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(venue.globalPlaceId).get().catch(() => null);
@@ -136,18 +137,18 @@ async function siteProjection(venue, place, { live = true } = {}) {
     earn: live ? await earnOf(venue) : null,
     actions: actionsOf(venue),
     waitlist: require('../waitlistService').waitlistFor(venue, { live }),
-    location: coords
+    location: coords,
+    site: require('../venueStorefront').siteSettings(venue)
   };
 }
 
-/** The stores with a public page, for the sitemap: active, on Business, with a slug, not test stores. */
+/** The stores with a public page, for the sitemap: active, with a slug, not test stores. */
 async function sitemapSlugs({ db = getFirestore() } = {}) {
   const snap = await db.collection('stickerVenues').where('active', '==', true).get();
   const out = [];
   for (const doc of snap.docs) {
-    const v = { venueId: doc.id, ...doc.data() };
+    const v = doc.data();
     if (!v.slug || v.isTestStore === true) continue;
-    if (!(await isVenueBusinessLive(v))) continue;
     out.push({ slug: v.slug, updatedAt: v.updatedAt || null });
   }
   return out.sort((a, b) => a.slug.localeCompare(b.slug));
@@ -199,6 +200,7 @@ function verifyOrderToken(token, orderId) {
   }
 }
 
+// Links in emails: the shared host carries /o/<id> for every store
 const base = () => process.env.ORDER_PAGE_BASE_URL || 'https://order.favcircles.com';
 const statusUrl = (orderId, token = signOrderToken(orderId)) => `${base()}/o/${orderId}?t=${token}`;
 

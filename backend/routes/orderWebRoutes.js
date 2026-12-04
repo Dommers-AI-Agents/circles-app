@@ -4,11 +4,15 @@
 // the general limiter doesn't apply: each route carries its own.
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = rateLimit;
 const c = require('../controllers/orders/orderWebController');
 
 const router = express.Router();
 const limit = (max, windowMs = 15 * 60 * 1000) => rateLimit({
   windowMs, max, standardHeaders: true, legacyHeaders: false,
+  // On a store's own address the request comes through the sites Worker,
+  // which says who the visitor is (middleware/storeSiteHost checks its key)
+  keyGenerator: (req) => ipKeyGenerator(req.siteClientIp || req.ip),
   message: { success: false, code: 'rate_limited', message: 'Too many requests. Try again in a few minutes.' }
 });
 const pageLimiter = limit(300);

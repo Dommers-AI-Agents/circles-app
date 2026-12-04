@@ -83,6 +83,9 @@ app.use((req, res, next) => {
 // order.favcircles.com/<slug> is the same app: the ordering host is folded
 // onto /order (routes/orderWebRoutes) so one router serves both hosts.
 // /order, /public and /.well-known already mean the same thing there.
+// A store's own address, <slug>.favcircles.com, arrives from the sites Worker
+// (middleware/storeSiteHost) and lands on the same router.
+app.use(require('./middleware/storeSiteHost').storeSiteHost);
 const ORDER_HOST = (process.env.ORDER_PAGE_BASE_URL || 'https://order.favcircles.com').replace(/^https?:\/\//, '').split('/')[0];
 app.use((req, res, next) => {
   const host = String(req.headers.host || '').split(':')[0].toLowerCase();
@@ -119,7 +122,9 @@ const corsOptions = {
     if (process.env.NODE_ENV === 'production') {
       // Exact match: the old startsWith let look-alikes such as
       // https://favcircles.com.evil.example through (security audit 2026-10-01)
-      if (allowedOrigins.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin)) {
+      // A store's own address (<slug>.favcircles.com) posts orders to itself
+      if (allowedOrigins.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin)
+        || require('./services/venueSlugService').isSiteOrigin(origin)) {
         callback(null, true);
       } else {
         console.warn(`🚫 CORS blocked origin: ${origin}`);

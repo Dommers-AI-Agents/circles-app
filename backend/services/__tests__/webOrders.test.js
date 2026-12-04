@@ -79,12 +79,13 @@ describe('the page', () => {
     expect(p.windowUrl).toBe('https://api.favcircles.com/s/WIN123');
     expect(JSON.stringify({ ...p, windowUrl: null })).not.toMatch(/WIN123|REG123|ownerUserId|mgr/);
   });
-  test('ordering off: the page stays (menu only); no menu: the page stays as the store\'s website; not on Business: no page', async () => {
+  test('ordering off: the page stays (menu only); no menu: the page stays as the store\'s website; not on Business: the page stays, with no ordering', async () => {
     await mockDb.collection('stickerVenues').doc('v1').set({ ...VENUE, ordering: { enabled: false } });
     let page = await web.pageFor('test-bakery');
     expect(page.ordering).toBeNull();
     mockLive.value = false;
-    expect(await web.pageFor('test-bakery')).toBeNull();
+    page = await web.pageFor('test-bakery');
+    expect(page).toMatchObject({ live: false, ordering: null });
     mockLive.value = true;
     await mockDb.collection('stickerVenues').doc('v1').set({ ...VENUE, storefront: { menu: { sections: [] } } });
     page = await web.pageFor('test-bakery');

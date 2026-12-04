@@ -116,6 +116,8 @@ describe('what the customer sees', () => {
       menu: { sections: [], source: 'manual', updatedAt: null },
       ordering: { enabled: false, leadMinutes: 15, note: null },
       orderingPage: null,
+      site: { headline: null, tagline: null, hide: [], first: null },
+      siteOptions: expect.objectContaining({ maxHeadline: 80, maxTagline: 200 }),
       actions: { reserve: null, order: null, catering: null, book: null, menu: null, hide: [] },
       gallery: []
     });

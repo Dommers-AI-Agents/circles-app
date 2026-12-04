@@ -234,6 +234,7 @@ const storefront = require('../controllers/venues/venueStorefrontController');
 router.get('/venues/:venueId/storefront', requireVenueOwner, storefront.getStorefront);
 router.put('/venues/:venueId/slug', requireVenueOwner, storefront.setSlug); // the store's web address (order.favcircles.com/<slug>)
 router.put('/venues/:venueId/storefront/actions', requireVenueOwner, storefront.updateActions);
+router.put('/venues/:venueId/storefront/site', requireVenueOwner, storefront.updateSite); // the owner's choices about the store's website
 router.put('/venues/:venueId/storefront/offerings', requireVenueOwner, requireOwnerPremium, storefront.updateOfferings);
 router.put('/venues/:venueId/storefront/gallery', requireVenueOwner, requireOwnerPremium, storefront.updateGallery);
 // The full menu, and scans (menu photo / hours sign / flyer → a draft), Business

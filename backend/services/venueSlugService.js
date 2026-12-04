@@ -12,8 +12,22 @@ const { nowIso } = require('../utils/ids');
 const SLUGS = 'venueSlugs';
 const ORDER_PAGE_BASE = process.env.ORDER_PAGE_BASE_URL || 'https://order.favcircles.com';
 
-// Paths the ordering host serves itself, and words that would mislead
+// A store's own address, <slug>.favcircles.com (Wes, 2026-12-04: "should we
+// offer stores a basic website such as store-name.favcircles.com"). A
+// Cloudflare Worker (sites-worker/) answers the wildcard and hands the
+// request to this server (middleware/storeSiteHost). STORE_SITE_HOSTS=1 makes
+// it the address the owner is given and search engines are told; unset, that
+// stays order.favcircles.com/<slug>. Both addresses always work.
+const SITE_DOMAIN = (process.env.STORE_SITE_DOMAIN || 'favcircles.com').toLowerCase();
+const siteHostsOn = () => process.env.STORE_SITE_HOSTS === '1';
+
+// Paths the ordering host serves itself, words that would mislead, and
+// host names favcircles.com uses or may use (a slug is also a subdomain)
 const RESERVED = new Set([
+  'mail', 'mcp', 'email', 'smtp', 'imap', 'pop', 'pop3', 'ftp', 'sftp', 'webmail', 'cpanel', 'whm',
+  'autodiscover', 'autoconfig', 'ns1', 'ns2', 'mx', 'dev', 'staging', 'status', 'help', 'support',
+  'blog', 'docs', 'cdn', 'img', 'images', 'media', 'files', 'store', 'stores', 'shop', 'pay', 'billing',
+  'account', 'accounts', 'auth', 'oauth', 'sso', 'dashboard', 'widgets', 'site', 'sites', 'web', 'link', 'links',
   'o', 'api', 'public', 'admin', 'app', 's', 'place', 'user', 'connect', 'circle', 'video', 'share',
   'static', 'assets', 'health', 'order', 'orders', 'favcircles', 'www', 'demo', 'test', 'menu',
   'favicon.ico', 'robots.txt', 'well-known', 'login', 'signup'
@@ -65,7 +79,26 @@ function validateSlug(slug) {
   return s;
 }
 
-const pageUrl = (slug) => `${ORDER_PAGE_BASE}/${slug}`;
+/** The address on the shared ordering host; always works. */
+const orderPageUrl = (slug) => `${ORDER_PAGE_BASE}/${slug}`;
+/** The store's own address. */
+const siteUrl = (slug) => `https://${slug}.${SITE_DOMAIN}`;
+/** The address the owner is given and search engines are told. */
+const pageUrl = (slug) => (siteHostsOn() ? siteUrl(slug) : orderPageUrl(slug));
+
+/** "wooden-robot.favcircles.com" → "wooden-robot"; null for any other host. */
+function slugFromHost(host) {
+  const h = String(host || '').split(':')[0].toLowerCase();
+  if (!h.endsWith(`.${SITE_DOMAIN}`)) return null;
+  const label = h.slice(0, -(SITE_DOMAIN.length + 1));
+  return SLUG_RE.test(label) && label.length >= MIN && !RESERVED.has(label) ? label : null;
+}
+
+/** A browser Origin that is a store's own address (exact shape, https only). */
+const isSiteOrigin = (origin) => {
+  const m = /^https:\/\/([^/:]+)$/.exec(String(origin || ''));
+  return !!(m && slugFromHost(m[1]));
+};
 
 /** { venueId, retired } for a slug or a retired alias; null when unknown. */
 async function resolve(slug, { db = getFirestore() } = {}) {
@@ -127,4 +160,4 @@ async function setSlug(venue, requested, { db = getFirestore() } = {}) {
   return { slug, url: pageUrl(slug) };
 }
 
-module.exports = { SLUGS, RESERVED, slugify, cityFromAddress, slugCandidates, validateSlug, pageUrl, resolve, claim, ensureSlug, setSlug };
+module.exports = { SLUGS, RESERVED, SITE_DOMAIN, siteHostsOn, slugify, cityFromAddress, slugCandidates, validateSlug, pageUrl, orderPageUrl, siteUrl, slugFromHost, isSiteOrigin, resolve, claim, ensureSlug, setSlug };
