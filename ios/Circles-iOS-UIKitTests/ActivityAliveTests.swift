@@ -33,6 +33,36 @@ struct ActivityRowStyleTests {
                                                                             detail: "5 exercises · 54 min", chip: "🏋️ Workout", tint: .workout))))
     }
 
+    /// Wes, 2026-12-04, on a workout with no gym photo: "It's just blank blue"
+    @Test func aWorkoutsCardListsWhatWasDone() throws {
+        let json = """
+        {"_id":"w","type":"workout_shared","actorId":"u1","targetType":"workout","targetId":"p","targetName":"Chest and Back",
+         "timestamp":"2026-12-04T12:45:00Z","metadata":{"workoutDetail":"7 exercises · 62 min · 1 PR","workoutMore":2,
+         "workoutExercises":[{"name":"Bench Press","best":"185 lb × 8","pr":true},{"name":"Row","best":null,"pr":false},{"name":""}]}}
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let row = try decoder.decode(Activity.self, from: Data(json.utf8))
+        guard case .hero(.poster(let poster)) = ActivityRowStyle.style(single: row) else { Issue.record("not a poster"); return }
+        #expect(poster.lines == [.init(name: "Bench Press", value: "185 lb × 8", highlighted: true),
+                                 .init(name: "Row", value: nil, highlighted: false)])
+        #expect(poster.more == 2)
+        // An older row, or one the server couldn't fill: the card as before
+        let bare = activity(.workoutShared, workoutDetail: "5 exercises · 54 min")
+        guard case .hero(.poster(let plain)) = ActivityRowStyle.style(single: bare) else { Issue.record("not a poster"); return }
+        #expect(plain.lines.isEmpty && plain.more == 0)
+    }
+
+    @Test func aSmallCardShowsFewerLinesAndCountsTheRest() {
+        let row = ActivityPosterLines.rowHeight
+        #expect(ActivityPosterLines.plan(lines: 5, more: 2, height: row * 6) == .init(shown: 5, more: 2))
+        #expect(ActivityPosterLines.plan(lines: 5, more: 0, height: row * 5) == .init(shown: 5, more: 0))
+        #expect(ActivityPosterLines.plan(lines: 5, more: 2, height: row * 5 + 4) == .init(shown: 4, more: 3))
+        #expect(ActivityPosterLines.plan(lines: 5, more: 0, height: row * 3) == .init(shown: 2, more: 3))
+        #expect(ActivityPosterLines.plan(lines: 3, more: 0, height: 4) == .init(shown: 0, more: 0))
+        #expect(ActivityPosterLines.plan(lines: 0, more: 0, height: 200) == .init(shown: 0, more: 0))
+    }
+
     @Test func rowsWithPicturesBecomeHeroCards() {
         let pin = ActivityRowStyle.Coordinate(latitude: 35.2, longitude: -80.8)
         #expect(ActivityRowStyle.style(single: activity(.checkIn, photo: "p.jpg", lat: 35.2, lng: -80.8)) == .hero(.checkIn(photo: "p.jpg", pin: pin)))

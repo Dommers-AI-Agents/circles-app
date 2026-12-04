@@ -705,7 +705,8 @@ const trackWorkoutShared = async (userId, { postId, summary, audience, audienceL
     audienceListId: audienceListId || null,
     workoutDetail: parts.join(' · ') || null,
     placePhoto: place.placePhoto || null,
-    workoutPlaceName: place.placeName || null
+    workoutPlaceName: place.placeName || null,
+    ...require('../workoutActivityLines').linesFor(summary)
   });
 };
 

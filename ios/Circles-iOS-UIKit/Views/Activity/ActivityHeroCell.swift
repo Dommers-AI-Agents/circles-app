@@ -547,7 +547,7 @@ final class ActivityHeroCell: UITableViewCell {
             // The workout's card over the gym's photo, sharp, darkened at
             // the bottom so the name and stats read
             posterView.isHidden = false
-            posterView.configure(poster)
+            posterView.configure(poster, listsLines: false)
             posterView.showPhoto(url: photo)
             chip.text = poster.chip
             chip.isHidden = poster.chip == nil
