@@ -128,6 +128,15 @@ export default {
       return resourceMetadata(url.origin, `${url.origin}/mcp`);
     }
 
+    // OpenAI plugin directory domain verification: the portal gives a token
+    // and reads it back from here as plain text (nothing else in the body).
+    //   npx wrangler secret put OPENAI_APPS_CHALLENGE
+    if (url.pathname === "/.well-known/openai-apps-challenge") {
+      const token = (env as any).OPENAI_APPS_CHALLENGE as string | undefined;
+      if (!token) return new Response("Not found", { status: 404 });
+      return new Response(token, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+
     if (url.pathname === "/" || url.pathname === "/health") {
       return Response.json({ ok: true, service: "favcircles-mcp", transport: "streamable-http", endpoint: "/mcp", publicEndpoint: "/public/mcp" });
     }

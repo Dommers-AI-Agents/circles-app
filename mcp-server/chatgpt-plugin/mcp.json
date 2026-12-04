@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "favcircles": {
+      "type": "streamable-http",
+      "url": "https://mcp.favcircles.com/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": { "mode": "cimd" },
+            "authorizationUrl": "https://mcp.favcircles.com/authorize",
+            "tokenUrl": "https://mcp.favcircles.com/token",
+            "registrationUrl": "https://mcp.favcircles.com/register",
+            "authorizationServerBase": "https://mcp.favcircles.com",
+            "resource": "https://mcp.favcircles.com/mcp",
+            "baseScopes": ["favcircles:read", "favcircles:write"]
+          }
+        }
+      }
+    }
+  }
+}
