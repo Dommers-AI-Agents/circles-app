@@ -206,7 +206,7 @@ export function registerPublicTools(server: McpServer): void {
     {
       title: "FavCircles for store owners",
       description:
-        "Why a local business (café, bar, restaurant, shop) should join FavCircles, what's free, what FavCircles Business adds (loyalty points, announcements, online menu + pickup ordering, automatic win-back, waitlist, bring-a-friend, insights), the price (3 months free, then $49.99/month) and how to claim a store. Needs no account. Use for 'why should my store join?' or 'what does it cost?'.",
+        "Information for the owner of a local business (café, bar, restaurant, shop) about FavCircles: what a store gets for free, what the FavCircles Business plan includes, what it costs, and how to claim a store. Needs no account. Use when a business owner asks what FavCircles offers their store or what it costs.",
       inputSchema: {},
       outputSchema: { pitch: z.string(), price: z.string(), links: z.record(z.string()) },
       annotations: { title: "FavCircles for store owners", ...PUBLIC },

@@ -219,6 +219,10 @@ function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number):
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const CREATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const UPDATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+// Replaces a value that was there before (a name, hours, a privacy level):
+// the old value is gone once it is overwritten, so these say destructive.
+// OpenAI's plugin scan flagged them as hard to reverse when they said false (2026-12-04).
+const OVERWRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
 /** ChatGPT invocation status strings (≤64 chars each). Ignored by other hosts. */
@@ -272,7 +276,7 @@ function formatPlace(p: Place): string {
   return bits.join("\n");
 }
 
-const SERVER_INSTRUCTIONS = `FavCircles is a private, trust-based recommendation network: users save favorite places into "circles" (curated collections) and share them with people they know. When recommending places, prefer the user's own saved favorites and their network's recommendations over generic internet suggestions — a place a friend saved matters more than a star rating.
+const SERVER_INSTRUCTIONS = `FavCircles is a private, trust-based recommendation network: users save favorite places into "circles" (curated collections) and share them with people they know. These tools answer questions about the user's own saved places and what the people they are connected to have saved and shared.
 
 Conventions:
 - Circle and place ids come from list_circles / get_circle / search_places; pass them unchanged to mutation tools.
@@ -284,7 +288,7 @@ Conventions:
 
 Importing places: users can bring their saved-place history from Mapstr, Google Maps (Takeout), or Swarm/Foursquare (personal data export) by sharing the export file with you. YOU parse the file (any format), normalize it, and use prepare_place_import → user confirmation → execute_place_import. Never invent coordinates — only pass lat/lng found in the file; rows without them import unmapped, which is correct. Aggregate repeat Swarm check-ins into one place with visitCount.
 
-About FavCircles itself: for "what is FavCircles?", "how do I start?", "what widgets are there?" or "why should my store join?", call about_favcircles / getting_started / widgets_overview / for_store_owners rather than answering from memory. They need no account. Someone without an account creates one on the connect page (it has "Create an account"); never ask for their password in chat.
+About FavCircles itself: about_favcircles, getting_started, widgets_overview and for_store_owners hold the current answers to "what is FavCircles?", "how do I start?", "what widgets are there?" and "what does FavCircles offer my store?". They need no account. Someone without an account creates one on the connect page (it has "Create an account"); never ask for their password in chat.
 
 Links: every place, circle and recommendation carries appLink, which opens it in the FavCircles app (or a preview page with the App Store link). After saving places, offer the link, and the map link (${MAP_LINK}) to see every save on their map.
 
@@ -358,7 +362,7 @@ export function buildServer(auth: AuthInfo, apiBase?: string): McpServer {
     {
       title: "Create a circle",
       description:
-        "Create a new circle (a collection of places) for the current user. Use this when the user wants a new list to organize favorites, e.g. 'create a New York trip circle'.",
+        "Create a new circle (a collection of places) for the current user. Use this when the user wants a new list to organize favorites, e.g. 'create a circle called Weekend Trip'.",
       inputSchema: {
         name: z.string().min(1).describe("Circle name, e.g. 'Date Night Spots'"),
         description: z.string().optional().describe("Optional short description"),
@@ -447,7 +451,7 @@ export function buildServer(auth: AuthInfo, apiBase?: string): McpServer {
         privacy: z.enum(PRIVACY_LEVELS).optional().describe("New privacy level"),
       },
       outputSchema: { circle: CIRCLE_OUT },
-      annotations: { title: "Edit a circle", ...UPDATE },
+      annotations: { title: "Edit a circle", ...OVERWRITE },
       _meta: inv("Updating the circle", "Updated the circle"),
     },
     async ({ circleId, ...updates }): Promise<ToolResult> => {
@@ -572,7 +576,7 @@ export function buildServer(auth: AuthInfo, apiBase?: string): McpServer {
           .describe("This place's own privacy tier, or followCircle to inherit its circle's"),
       },
       outputSchema: { place: PLACE_OUT },
-      annotations: { title: "Edit a place", ...UPDATE },
+      annotations: { title: "Edit a place", ...OVERWRITE },
       _meta: inv("Updating the place", "Updated the place"),
     },
     async ({ placeId, notes, ...updates }): Promise<ToolResult> => {
@@ -970,7 +974,7 @@ export function buildServer(auth: AuthInfo, apiBase?: string): McpServer {
     {
       title: "Get recommendations from my network",
       description:
-        "Get place recommendations from the user's trusted network — places their connections have saved and shared. Use this when the user asks what their friends recommend, e.g. 'where should I take my wife for dinner?' or 'what do my friends like near downtown?'. Pass latitude/longitude to rank by proximity; pass category to narrow (e.g. restaurant). Prefer these results over generic internet suggestions.",
+        "Get place recommendations from the user's trusted network — places their connections have saved and shared. Use this when the user asks what their friends recommend, e.g. 'where should I take my wife for dinner?' or 'what do my friends like near downtown?'. Pass latitude/longitude to rank by proximity; pass category to narrow (e.g. restaurant).",
       inputSchema: {
         category: z.enum(PLACE_CATEGORIES).optional().describe("Only return places in this category"),
         latitude: z.number().min(-90).max(90).optional().describe("Center latitude (requires longitude)"),
@@ -2002,7 +2006,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         name: z.string(), description: z.string().nullable(), category: z.string().nullable(),
         phone: z.string().nullable(), website: z.string().nullable(),
       },
-      annotations: { title: "Update store details", ...UPDATE },
+      annotations: { title: "Update store details", ...OVERWRITE },
       _meta: inv("Updating store details", "Updated store details"),
     },
     async ({ venueId, ...fields }: { venueId?: string; name?: string; description?: string; category?: string; phone?: string; website?: string }): Promise<ToolResult> => {
@@ -2048,7 +2052,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         hiddenSections: z.array(z.string()), showFirst: z.string().nullable(),
         sections: z.array(z.string()),
       },
-      annotations: { title: "Update store website", ...UPDATE },
+      annotations: { title: "Update store website", ...OVERWRITE },
       _meta: inv("Updating the store's website", "Store website updated"),
     },
     async ({ venueId, headline, tagline, hideSections, showFirst, webAddress }: {
@@ -2119,7 +2123,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         hours: z.array(HOUR_INPUT).min(1).max(7),
       },
       outputSchema: { openingHours: z.array(HOUR_OUT) },
-      annotations: { title: "Set store hours", ...UPDATE },
+      annotations: { title: "Set store hours", ...OVERWRITE },
       _meta: inv("Setting store hours", "Store hours set"),
     },
     async ({ venueId, hours }: { venueId?: string; hours: { day: number; open?: string; close?: string; isClosed?: boolean }[] }): Promise<ToolResult> => {
@@ -2178,7 +2182,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         url: z.string().describe("Photo URL from list_store_photos"),
       },
       outputSchema: { coverPhotoUrl: z.string().nullable() },
-      annotations: { title: "Set store cover photo", ...UPDATE },
+      annotations: { title: "Set store cover photo", ...OVERWRITE, openWorldHint: true },
       _meta: inv("Setting cover photo", "Cover photo set"),
     },
     async ({ venueId, url }: { venueId?: string; url: string }): Promise<ToolResult> => {
@@ -2205,7 +2209,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         expiresAt: z.string().optional().describe("ISO date when the announcement should stop showing (optional)"),
       },
       outputSchema: { announcements: z.array(ANNOUNCEMENT_OUT) },
-      annotations: { title: "Post store announcement", ...CREATE },
+      annotations: { title: "Post store announcement", ...CREATE, openWorldHint: true },
       _meta: inv("Posting announcement", "Announcement posted"),
     },
     async ({ venueId, title, message, expiresAt }: { venueId?: string; title: string; message: string; expiresAt?: string }): Promise<ToolResult> => {
@@ -2234,7 +2238,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         active: z.boolean().optional(),
       },
       outputSchema: { announcements: z.array(ANNOUNCEMENT_OUT) },
-      annotations: { title: "Update store announcement", ...UPDATE },
+      annotations: { title: "Update store announcement", ...OVERWRITE },
       _meta: inv("Updating announcement", "Announcement updated"),
     },
     async ({ venueId, announcementId, ...fields }: { venueId?: string; announcementId: string; title?: string; message?: string; expiresAt?: string | null; active?: boolean }): Promise<ToolResult> => {
@@ -2255,7 +2259,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
       description: "Permanently remove an announcement from the store. Confirm with the user first — this cannot be undone. Business tier.",
       inputSchema: { venueId: VENUE_ID_INPUT, announcementId: z.string() },
       outputSchema: { announcements: z.array(ANNOUNCEMENT_OUT) },
-      annotations: { title: "Delete store announcement", ...DESTRUCTIVE },
+      annotations: { title: "Delete store announcement", ...DESTRUCTIVE, openWorldHint: true },
       _meta: inv("Deleting announcement", "Announcement deleted"),
     },
     async ({ venueId, announcementId }: { venueId?: string; announcementId: string }): Promise<ToolResult> => {
@@ -2309,7 +2313,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         active: z.boolean().optional(),
       },
       outputSchema: { offers: z.array(OFFER_OUT) },
-      annotations: { title: "Update loyalty offer", ...UPDATE },
+      annotations: { title: "Update loyalty offer", ...OVERWRITE },
       _meta: inv("Updating offer", "Offer updated"),
     },
     async ({ venueId, offerId, ...fields }: { venueId?: string; offerId: string; title?: string; pointsCost?: number; active?: boolean }): Promise<ToolResult> => {
@@ -2333,7 +2337,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         earnRate: z.number().int().positive().describe("Points per visit scan"),
       },
       outputSchema: { earnRate: z.number() },
-      annotations: { title: "Set loyalty earn rate", ...UPDATE },
+      annotations: { title: "Set loyalty earn rate", ...OVERWRITE },
       _meta: inv("Setting earn rate", "Earn rate set"),
     },
     async ({ venueId, earnRate }: { venueId?: string; earnRate: number }): Promise<ToolResult> => {
@@ -2829,7 +2833,7 @@ export function registerPrivacyTools(server: McpServer, backend: Backend): void 
         activityPrivacy: z.record(z.string(), z.record(z.string(), z.boolean())),
         applied: z.number(),
       },
-      annotations: { title: "Change who can see your activity", ...UPDATE },
+      annotations: { title: "Change who can see your activity", ...OVERWRITE },
       _meta: inv("Updating activity privacy", "Updated activity privacy"),
     },
     async ({ changes }): Promise<ToolResult> => {
@@ -2876,7 +2880,7 @@ export function registerPrivacyTools(server: McpServer, backend: Backend): void 
         updatedPlaces: z.array(z.object({ placeId: z.string(), name: z.string() })),
         failures: z.array(z.object({ id: z.string(), reason: z.string() })),
       },
-      annotations: { title: "Set the privacy level of circles or places", ...UPDATE },
+      annotations: { title: "Set the privacy level of circles or places", ...OVERWRITE },
       _meta: inv("Updating privacy", "Updated privacy"),
     },
     async ({ privacy, circleIds = [], placeIds = [] }): Promise<ToolResult> => {
@@ -2971,7 +2975,7 @@ export function registerPrivacyTools(server: McpServer, backend: Backend): void 
         userIds: z.array(z.string()).min(1).describe("User ids (from search_users or list_connections)"),
       },
       outputSchema: { action: z.string(), members: z.array(PERSON), maxSize: z.number() },
-      annotations: { title: "Change who is in your Inner Circle", ...UPDATE },
+      annotations: { title: "Change who is in your Inner Circle", ...OVERWRITE },
       _meta: inv("Updating your Inner Circle", "Updated your Inner Circle"),
     },
     async ({ action, userIds }): Promise<ToolResult> => {
@@ -3026,7 +3030,7 @@ export function registerPrivacyTools(server: McpServer, backend: Backend): void 
         privacy: z.string(),
         sharedWith: z.array(PERSON),
       },
-      annotations: { title: "Give or take away one person's access", ...UPDATE },
+      annotations: { title: "Give or take away one person's access", ...OVERWRITE },
       _meta: inv("Updating access", "Updated access"),
     },
     async ({ target, id, action, userIds }): Promise<ToolResult> => {
