@@ -22,6 +22,7 @@ export default {
     if (host === `www.${DOMAIN}`) return Response.redirect(`https://${DOMAIN}${url.pathname}${url.search}`, 301);
     const label = host.endsWith(`.${DOMAIN}`) ? host.slice(0, -(DOMAIN.length + 1)) : null;
     if (label && OWN.has(label)) return fetch(request);
+    if (url.protocol === 'http:' && storeLabel(host)) return Response.redirect(`https://${host}${url.pathname}${url.search}`, 301);
     if (!storeLabel(host) || !env.SITE_PROXY_KEY) {
       return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain', 'X-Robots-Tag': 'noindex' } });
     }
