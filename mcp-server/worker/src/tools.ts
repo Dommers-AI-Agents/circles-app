@@ -373,7 +373,7 @@ export function buildServer(auth: AuthInfo, apiBase?: string): McpServer {
         privacy: z
           .enum(PRIVACY_LEVELS)
           .optional()
-          .describe("Who can see it: public, myNetwork (default), or private"),
+          .describe("Who can see it: public (the default, anyone), myNetwork (your connections), innerCircle (the few people you chose) or private (only you)"),
       },
       outputSchema: { circle: CIRCLE_OUT },
       annotations: { title: "Create a circle", ...CREATE },
