@@ -138,3 +138,20 @@ test('the host adds a walk-in by name: no scan, no account, nobody pushed', asyn
   expect(mockPush).not.toHaveBeenCalled();
   expect((await wl.line(venueDoc)).map((e) => e.name)).toEqual(['Smith party']);
 });
+
+// Wes, 2026-12-04: the scan window must never put someone ahead of a party
+// that scanned later but joined first. The line is by join time only.
+test('an earlier scan does not jump the line: order is by when each party joined', async () => {
+  const presence = require('../waitlistPresence');
+  // Ana scanned 50 minutes ago, Ben 2 minutes ago
+  await mockDb.collection('waitlistPresence').doc('v1_ana').set({ venueId: 'v1', userId: 'ana', scannedAt: at(50) });
+  await mockDb.collection('waitlistPresence').doc('v1_ben').set({ venueId: 'v1', userId: 'ben', scannedAt: at(2) });
+  // Ben joins first, then a walk-in, then a web guest, then Ana
+  await wl.join({ venueId: 'v1', userId: 'ben', partySize: 2, name: 'Ben', now: NOW });
+  await wl.addWalkIn(venue, { name: 'Walk In', partySize: 3, now: new Date(NOW.getTime() + 60000) });
+  await wl.joinGuest({ venueId: 'v1', name: 'Web Guest', email: 'web@example.com', partySize: 2,
+    presenceToken: presence.signWebToken('v1'), now: new Date(NOW.getTime() + 120000) });
+  const ana = await wl.join({ venueId: 'v1', userId: 'ana', partySize: 2, now: new Date(NOW.getTime() + 180000) });
+  expect(ana.position).toBe(4);
+  expect((await wl.line(venue)).map((e) => e.name)).toEqual(['Ben', 'Walk In', 'Web Guest', 'Ana']);
+});
