@@ -53,7 +53,7 @@
               "description": "List the signed-in user's circles.",
               "prompt": "What circles do I have in FavCircles?",
               "tools_triggered": "list_circles",
-              "expected_behavior": "Lists the test account's circles by name with how many places each holds (for example Coffee, Date Night and Weekend Trips)."
+              "expected_behavior": "Lists the test account's circles by name with how many places each holds (Coffee and Date Night)."
             },
             {
               "description": "Search the user's saved places.",
