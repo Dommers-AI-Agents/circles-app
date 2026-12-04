@@ -45,26 +45,6 @@ final class ActivityPosterView: UIView {
         return label
     }()
 
-    /// The poster's symbol again, huge and faint, behind a list of lines
-    private let watermark: UIImageView = {
-        let view = UIImageView()
-        view.contentMode = .scaleAspectFit
-        view.tintColor = UIColor.white.withAlphaComponent(0.13)
-        view.isHidden = true
-        return view
-    }()
-    /// A workout's exercises: name on the left, best set on the right
-    private let linesView = UIView()
-    private var lineRows: [(name: UILabel, value: UILabel)] = []
-    private let moreLabel: UILabel = {
-        let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-        label.textColor = UIColor.white.withAlphaComponent(0.75)
-        return label
-    }()
-    private var lines: [ActivityRowStyle.Line] = []
-    private var moreCount = 0
-
     override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
@@ -78,9 +58,6 @@ final class ActivityPosterView: UIView {
         wash.startPoint = CGPoint(x: 0, y: 0)
         wash.endPoint = CGPoint(x: 1, y: 1)
         layer.addSublayer(wash)
-        addSubview(watermark)
-        addSubview(linesView)
-        linesView.addSubview(moreLabel)
         addSubview(symbolView)
         addSubview(titleLabel)
         addSubview(detailLabel)
@@ -107,76 +84,12 @@ final class ActivityPosterView: UIView {
         CATransaction.setDisableActions(true)
         wash.frame = bounds
         CATransaction.commit()
-        layoutLines()
     }
 
-    /// Lines start under the chip and stop above the title; the ones that
-    /// don't fit on a small phone are counted into "+ N more".
-    private func layoutLines() {
-        guard !lines.isEmpty else { return }
-        let side = bounds.height * 0.9
-        watermark.transform = .identity
-        watermark.frame = CGRect(x: bounds.width - side * 0.72, y: bounds.height - side * 0.80, width: side, height: side)
-        watermark.transform = CGAffineTransform(rotationAngle: -.pi / 10)
-        let top: CGFloat = 50
-        let bottom = titleLabel.frame.minY - 8
-        linesView.frame = CGRect(x: 16, y: top, width: bounds.width - 32, height: max(0, bottom - top))
-        let plan = ActivityPosterLines.plan(lines: lines.count, more: moreCount, height: linesView.bounds.height)
-        for (index, row) in lineRows.enumerated() {
-            let shown = index < plan.shown
-            row.name.isHidden = !shown
-            row.value.isHidden = !shown
-            guard shown else { continue }
-            let y = CGFloat(index) * ActivityPosterLines.rowHeight
-            let valueWidth = min(row.value.intrinsicContentSize.width, linesView.bounds.width * 0.5)
-            row.value.frame = CGRect(x: linesView.bounds.width - valueWidth, y: y, width: valueWidth, height: ActivityPosterLines.rowHeight)
-            row.name.frame = CGRect(x: 0, y: y, width: max(0, linesView.bounds.width - valueWidth - 10), height: ActivityPosterLines.rowHeight)
-        }
-        moreLabel.isHidden = plan.more == 0
-        moreLabel.text = "+ \(plan.more) more"
-        moreLabel.frame = CGRect(x: 0, y: CGFloat(plan.shown) * ActivityPosterLines.rowHeight, width: linesView.bounds.width, height: ActivityPosterLines.rowHeight)
-    }
-
-    private func setLines(_ newLines: [ActivityRowStyle.Line], more: Int, symbol: String) {
-        lines = newLines
-        moreCount = more
-        lineRows.forEach { $0.name.removeFromSuperview(); $0.value.removeFromSuperview() }
-        lineRows = newLines.map { line in
-            let name = UILabel()
-            let text = NSMutableAttributedString(string: line.name, attributes: [
-                .font: UIFont.systemFont(ofSize: 16, weight: .semibold), .foregroundColor: UIColor.white])
-            if line.highlighted {
-                text.append(NSAttributedString(string: "  PR", attributes: [
-                    .font: UIFont.systemFont(ofSize: 12, weight: .heavy),
-                    .foregroundColor: UIColor(red: 1, green: 0.84, blue: 0.30, alpha: 1)]))
-            }
-            name.attributedText = text
-            name.lineBreakMode = .byTruncatingTail
-            let value = UILabel()
-            value.text = line.value
-            value.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
-            value.textColor = UIColor.white.withAlphaComponent(0.88)
-            value.textAlignment = .right
-            linesView.addSubview(name)
-            linesView.addSubview(value)
-            return (name, value)
-        }
-        let listed = !newLines.isEmpty
-        linesView.isHidden = !listed
-        watermark.isHidden = !listed
-        watermark.image = listed ? UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 160, weight: .bold)) : nil
-        // The list takes the corner the symbol sat in, and the room a long title would wrap into
-        symbolView.isHidden = listed
-        titleLabel.numberOfLines = listed ? 1 : 3
-        setNeedsLayout()
-    }
-
-    /// `listsLines: false` for a card that is about to show a real photo
-    func configure(_ poster: ActivityRowStyle.Poster, listsLines: Bool = true) {
+    func configure(_ poster: ActivityRowStyle.Poster) {
         photoLoadId = nil
         symbolView.image = UIImage(systemName: poster.symbol)
         symbolView.isHidden = false
-        setLines(listsLines ? poster.lines : [], more: listsLines ? poster.more : 0, symbol: poster.symbol)
         titleLabel.text = poster.title
         detailLabel.text = poster.detail
         detailLabel.isHidden = poster.detail == nil
@@ -222,7 +135,6 @@ final class ActivityPosterView: UIView {
         photoLoadId = nil
         backdrop.image = nil
         symbolView.image = nil
-        setLines([], more: 0, symbol: "")
         titleLabel.text = nil
         detailLabel.text = nil
     }

@@ -704,9 +704,9 @@ const trackWorkoutShared = async (userId, { postId, summary, audience, audienceL
     workoutAudience: audience,
     audienceListId: audienceListId || null,
     workoutDetail: parts.join(' · ') || null,
-    placePhoto: place.placePhoto || null,
-    workoutPlaceName: place.placeName || null,
-    ...require('../workoutActivityLines').linesFor(summary)
+    // No gym check-in: a photo of a weight room, never the bare card
+    placePhoto: place.placePhoto || require('../workoutStockPhoto').stockPhotoFor(postId),
+    workoutPlaceName: place.placeName || null
   });
 };
 

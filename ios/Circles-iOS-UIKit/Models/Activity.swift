@@ -139,13 +139,6 @@ struct Activity: Codable {
 }
 
 // MARK: - Activity Metadata
-/// One exercise on a shared workout's card: "Bench Press", "185 lb × 8", a personal record or not
-struct WorkoutLine: Codable, Equatable {
-    let name: String
-    var best: String? = nil
-    var pr: Bool? = nil
-}
-
 struct ActivityMetadata: Codable {
     let comment: String?
     let placePhoto: String?
@@ -169,10 +162,6 @@ struct ActivityMetadata: Codable {
     let workoutDetail: String?  // "6 exercises · 42 min · 2 PRs"
     /// The gym the author checked into for this workout; its photo rides in placePhoto (rows from 2026-11-19)
     var workoutPlaceName: String? = nil
-    /// The first few exercises with their best set, for the card (rows from 2026-12-04; older ones are filled when read)
-    var workoutExercises: [WorkoutLine]? = nil
-    /// How many more exercises there were than `workoutExercises` lists
-    var workoutMore: Int? = nil
     let runId: String?  // Posted run the row opens
     let runDetail: String?  // "3.10 mi · 26:40 · 8:36/mi"
     let imageUrl: String?  // Postcard / Fridge Mail picture

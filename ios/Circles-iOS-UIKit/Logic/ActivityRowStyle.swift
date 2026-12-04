@@ -51,18 +51,6 @@ enum ActivityRowStyle: Equatable {
         let detail: String?
         let chip: String?
         let tint: Tint
-        /// What the card lists above its title: a workout's exercises
-        /// (Wes, 2026-12-04: "It's just blank blue"). Empty for other kinds.
-        var lines: [Line] = []
-        /// How many more there were than `lines` holds
-        var more: Int = 0
-    }
-
-    /// One listed line: "Bench Press" · "185 lb × 8" · a personal record
-    struct Line: Equatable {
-        let name: String
-        let value: String?
-        let highlighted: Bool
     }
 
     /// Up to this many photos in a stack
@@ -178,11 +166,7 @@ enum ActivityRowStyle: Equatable {
         case .workoutShared:
             // "5 exercises · 54 min · Dowd YMCA" when it knows the gym
             let line = [nonEmpty(meta?.workoutDetail), nonEmpty(meta?.workoutPlaceName)].compactMap { $0 }.joined(separator: " · ")
-            let lines = (meta?.workoutExercises ?? []).compactMap { exercise in
-                nonEmpty(exercise.name).map { Line(name: $0, value: nonEmpty(exercise.best), highlighted: exercise.pr == true) }
-            }
-            return Poster(symbol: "dumbbell.fill", title: name, detail: nonEmpty(line), chip: "🏋️ Workout", tint: tint,
-                          lines: lines, more: lines.isEmpty ? 0 : max(0, meta?.workoutMore ?? 0))
+            return Poster(symbol: "dumbbell.fill", title: name, detail: nonEmpty(line), chip: "🏋️ Workout", tint: tint)
         case .runShared:
             return Poster(symbol: "figure.run", title: "Went for a run", detail: nonEmpty(meta?.runDetail), chip: nonEmpty(meta?.runDetail).map { "🏃 \($0)" } ?? "🏃 Run", tint: tint)
         case .postcardSent, .postcardMailed:
