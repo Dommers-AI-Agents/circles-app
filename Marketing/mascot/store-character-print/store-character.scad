@@ -485,7 +485,7 @@ module rh_trunk() {                // back, hump and rump
 }
 module rh_head() {                 // neck, skull and the long square-lipped snout, lowered until the chin meets the base;
   hull() {                         // the neck's underside climbs back from there to the chest at 45 degrees
-    translate(RH_SHOULDER + [6, 0, 0]) sphere(11.5, $fn = 64);
+    translate([12, 0, 28.4]) sphere(10, $fn = 64);              // the neck: small enough that its underside stays at 45
     translate(RH_SKULL) scale([1, 0.92, 1]) sphere(9.5, $fn = 64);
     translate(RH_SNOUT) scale([1, 0.95, 1]) sphere(7, $fn = 64);
     for (s = [-1, 1]) translate([RH_SNOUT[0] - 3, s * 3.2, 2]) sphere(2, $fn = 24);
