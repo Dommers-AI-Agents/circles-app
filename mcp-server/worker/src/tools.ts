@@ -214,7 +214,9 @@ function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number):
 
 // ---- tool annotations (reviewed at ChatGPT App Directory submission) --------
 
-const READ = { readOnlyHint: true, openWorldHint: false };
+// Every tool states all three of readOnlyHint, destructiveHint and openWorldHint:
+// the ChatGPT plugin directory's scan requires each one explicitly.
+const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const CREATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const UPDATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
@@ -1730,7 +1732,7 @@ const ANNOUNCEMENT_OUT = z.object({
 });
 
 function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
-  const OWNER = { readOnlyHint: true, openWorldHint: false };
+  const OWNER = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
   function storeStruct(v: import("./backend").OwnerVenue) {
     const s = v.stats || {};
@@ -2419,7 +2421,8 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
       description: "Re-send the store's window sticker and register-card QR codes to the owner's email on file (for printing replacements).",
       inputSchema: { venueId: VENUE_ID_INPUT },
       outputSchema: { emailedTo: z.string() },
-      annotations: { title: "Email store QR codes", ...CREATE },
+      // Sends an email outside FavCircles (to the store's contact address)
+      annotations: { title: "Email store QR codes", ...CREATE, openWorldHint: true },
       _meta: inv("Emailing QR codes", "QR codes emailed"),
     },
     async ({ venueId }: { venueId?: string }): Promise<ToolResult> => {
