@@ -103,6 +103,7 @@ async function addPlaceToFollowCircle(circle, globalPlaceRef, globalData, userId
   if (softDeleted) {
     await softDeleted.ref.update({ deletedAt: null, updatedAt: now });
     await db.collection(COLLECTIONS.CIRCLES).doc(circle.id).update({
+      places: FieldValue.arrayUnion(softDeleted.id),
       placesCount: FieldValue.increment(1),
       updatedAt: now
     });
@@ -126,7 +127,12 @@ async function addPlaceToFollowCircle(circle, globalPlaceRef, globalData, userId
   // createPlace's allowlist doesn't carry globalPlaceId — stamp it so the save
   // doc is linked without re-running resolution
   await placeRef.update({ globalPlaceId: globalPlaceRef.id });
+  // The circle's own list of its places: readers that load many circles at
+  // once (POST /places/batch, the AI connector's get_circle) go by it, so a
+  // follow that only wrote the save doc left "Places I Follow" reading empty
+  // there while its count said 11 (Wes, 2026-12-04, in ChatGPT)
   await db.collection(COLLECTIONS.CIRCLES).doc(circle.id).update({
+    places: FieldValue.arrayUnion(placeRef.id),
     placesCount: FieldValue.increment(1),
     updatedAt: now
   });
@@ -178,6 +184,7 @@ async function unfollowPlace(userId, globalPlaceRef) {
     }
     if (activeDocs.length > 0) {
       await circleDoc.ref.update({
+        places: FieldValue.arrayRemove(...activeDocs.map((doc) => doc.id)),
         placesCount: FieldValue.increment(-activeDocs.length),
         updatedAt: now
       });
