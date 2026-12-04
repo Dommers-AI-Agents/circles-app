@@ -68,6 +68,8 @@ const ownerVenueInfo = (venue) => ({
   // Exact URL encoded in the printed window sticker, so the in-app QR
   // renders identically to the physical one
   windowStickerUrl: rewardService.stickerUrl(venue.windowCode),
+  // The store's own website (services/venueSlugService); null until it has an address
+  websiteUrl: venue.slug ? require('./venueSlugService').pageUrl(venue.slug) : null,
   ownerUserId: venue.ownerUserId || null,
   managerUserIds: venueManagerIds(venue),
   earnRate: rewardService.effectiveEarnRate(venue),

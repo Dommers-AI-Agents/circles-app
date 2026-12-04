@@ -1814,8 +1814,11 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         if (stores.length === 0) {
           return ok(await noStoreMessage(), { count: 0, stores: [] });
         }
+        // Text only (the output schema is unchanged): the store's own website,
+        // so "what's my store's website?" has an answer in every client
+        const sites = new Map(venues.map((v) => [v.venueId, v.websiteUrl || null]));
         const lines = stores.map((s) =>
-          `- ${s.storeName} (venueId: ${s.venueId})${s.businessTier ? " · Business" : " · free tier"}\n  saves ${s.saves} · followers ${s.followers} · visits ${s.visits} · scans ${s.scans} · redemptions ${s.redemptions}`);
+          `- ${s.storeName} (venueId: ${s.venueId})${s.businessTier ? " · Business" : " · free tier"}\n  saves ${s.saves} · followers ${s.followers} · visits ${s.visits} · scans ${s.scans} · redemptions ${s.redemptions}${sites.get(s.venueId) ? `\n  website: ${sites.get(s.venueId)} (its headline, sections and order: update_store_website)` : ""}`);
         return ok(`You manage ${stores.length} store(s):\n\n${lines.join("\n")}`, { count: stores.length, stores });
       } catch (e) {
         return storeErr(e);
@@ -2569,7 +2572,8 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         const text = `${venue.venueName}: ${done} of ${steps.length} setup steps done.\n\n` +
           steps.map((x) => `${x.done ? "✅" : "⬜"} ${x.step}: ${x.detail}${x.done ? "" : `\n   → ${x.how}`}`).join("\n") +
           (next ? `\n\nNext: ${next.step}. ${next.how}` : "\n\nEverything's set up.") +
-          (storePageLink ? `\nYour store's page: ${storePageLink}` : "");
+          (storePageLink ? `\nYour store's page: ${storePageLink}` : "") +
+          (venue.websiteUrl ? `\nYour store's website: ${venue.websiteUrl}` : "");
         return ok(text, {
           store: venue.venueName, venueId: venue.venueId, done, total: steps.length, steps,
           nextStep: next ? `${next.step}: ${next.how}` : null, storePageLink,

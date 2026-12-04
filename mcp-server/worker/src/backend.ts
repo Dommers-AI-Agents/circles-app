@@ -814,6 +814,8 @@ export interface OwnerVenue {
   waitlist?: Record<string, any> | null;
   referrals?: Record<string, any> | null;
   isPrimaryOwner?: boolean;
+  /** The store's own website, e.g. https://wooden-robot.favcircles.com */
+  websiteUrl?: string | null;
 }
 
 export interface VenueDashboard {
