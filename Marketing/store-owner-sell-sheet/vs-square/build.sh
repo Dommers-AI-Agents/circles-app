@@ -1,10 +1,15 @@
 #!/bin/sh
-# Renders FavCircles-vs-Square.html to a two-page US Letter PDF and a page-1 thumbnail.
+# Renders both pages to US Letter PDFs plus proof/thumbnail images:
+#   FavCircles-vs-Square.html          -> internal battle card (2 pages)
+#   FavCircles-Switch-from-Square.html -> customer-facing one-pager
 set -e
 cd "$(dirname "$0")"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-"$CHROME" --headless=new --disable-gpu --no-pdf-header-footer \
-  --print-to-pdf=FavCircles-vs-Square.pdf "file://$PWD/FavCircles-vs-Square.html" 2>/dev/null
-"$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=880,2280 \
-  --screenshot=proof.png "file://$PWD/FavCircles-vs-Square.html" 2>/dev/null
-echo "Built FavCircles-vs-Square.pdf and proof.png"
+for name in FavCircles-vs-Square FavCircles-Switch-from-Square; do
+  "$CHROME" --headless=new --disable-gpu --no-pdf-header-footer \
+    --print-to-pdf="$name.pdf" "file://$PWD/$name.html" 2>/dev/null
+  "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=880,1120 \
+    --screenshot="$name-proof.png" "file://$PWD/$name.html" 2>/dev/null
+  sips -Z 640 "$name-proof.png" --out "$name-thumb.png" >/dev/null
+done
+echo "Built the PDFs, proofs and thumbnails"

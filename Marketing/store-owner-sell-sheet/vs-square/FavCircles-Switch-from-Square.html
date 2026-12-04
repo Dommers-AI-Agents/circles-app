@@ -1,0 +1,209 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch From Square</title>
+<!--
+  Customer-facing one-pager for stores on Square (Wes, 2026-12-03): why to
+  switch their loyalty to FavCircles. Same look as the store sell sheet.
+  Build: ./build.sh  (renders both this and the internal battle card)
+  Copy rules (store-starter-kit + store-owner-pitch-message memories): no
+  points cap or default points, no texting/SMS, pickup ordering only, only
+  features that exist today, "saves your store", circles are not a selling
+  point. Square facts must stay true and dated (prices: square.com US).
+-->
+<style>
+  @page { size: letter; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root{
+    --indigo:#667eea; --violet:#764ba2; --ink:#15171C; --gunmetal:#3A3F47;
+    --paper:#FCFBFD; --panel:#F3F1F9; --line:#E2DEEC;
+    --gold:#F0A93B; --gold-deep:#C77F14; --blue:#2F7BD0;
+    --body:#3C3A45; --muted:#736F80;
+  }
+  html, body { background:#E9E6EF; }
+  body{ font-family:"Helvetica Neue", Helvetica, Arial, sans-serif; color:var(--body);
+        -webkit-print-color-adjust:exact; print-color-adjust:exact;
+        display:flex; justify-content:center; padding:32px 8px; }
+  .sheet{ width:8.5in; height:11in; background:var(--paper); display:flex; flex-direction:column;
+          overflow:hidden; box-shadow:0 18px 60px rgba(21,23,28,.28); }
+  @media print{ body{ padding:0; background:var(--paper); display:block; } .sheet{ box-shadow:none; } }
+  .serif{ font-family:Georgia, "Times New Roman", serif; }
+  .eyebrow{ font-size:9.5px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; }
+
+  .hero{ background:linear-gradient(135deg, var(--indigo) 0%, var(--violet) 100%); color:#fff; padding:20px 44px 18px; }
+  .hero-top{ display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .hero-top img{ width:36px; height:36px; border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,.25); }
+  .wordmark{ font-size:21px; font-weight:700; }
+  .hero-top .eyebrow{ margin-left:auto; color:rgba(255,255,255,.85); }
+  .hero h1{ font-size:31px; line-height:1.13; font-weight:700; text-wrap:balance; margin-bottom:10px; }
+  .hero p{ font-size:12.5px; line-height:1.5; color:rgba(255,255,255,.93); max-width:7in; margin-bottom:13px; }
+  .badge{ display:inline-block; background:var(--gold); color:#241A05; font-size:11px; font-weight:700; padding:6px 13px; border-radius:999px; }
+
+  .main{ flex:1; display:flex; flex-direction:column; justify-content:space-evenly; padding:4px 44px 10px; }
+  .sec-label{ color:var(--violet); margin-bottom:9px; }
+
+  /* the picture: two phones */
+  .compare{ display:grid; grid-template-columns:1fr auto 1fr; gap:16px; align-items:center; margin:6px 0 8px; }
+  .col{ display:flex; gap:14px; align-items:center; }
+  .phone{ flex:0 0 1.6in; height:2.3in; border-radius:18px; border:5px solid #1D1F24; background:#fff; overflow:hidden;
+          display:flex; flex-direction:column; font-size:7.4px; color:#222; box-shadow:0 6px 18px rgba(21,23,28,.18); }
+  .say h3{ font-size:13.5px; color:var(--ink); line-height:1.25; margin-bottom:5px; }
+  .say p{ font-size:10.2px; line-height:1.45; }
+  .arrow{ font-size:22px; color:var(--violet); font-weight:700; }
+
+  /* plain points page */
+  .plain{ background:#F6F6F6; padding:8px 8px; gap:5px; }
+  .plain .bal{ background:#fff; border-radius:7px; text-align:center; padding:9px 0 8px; color:#555; }
+  .plain .bal b{ display:block; font-size:15px; color:#111; margin-top:2px; }
+  .plain .tile{ background:#fff; border:1px solid #E5E5E5; border-radius:6px; padding:6px 7px; display:flex; gap:6px; align-items:center; color:#888; }
+  .plain .lock{ width:13px; height:13px; border-radius:3px; background:#EEE; display:flex; align-items:center; justify-content:center; font-size:7px; }
+  .plain .form{ border:1px dashed #D5D5D5; border-radius:6px; padding:6px 7px; color:#999; }
+  .plain .form i{ display:block; height:7px; background:#EEE; border-radius:2px; margin-top:4px; }
+
+  /* FavCircles store page */
+  .fav .top{ padding:6px 8px 5px; display:flex; justify-content:space-between; align-items:center; }
+  .fav .top b{ font-size:10px; color:#111; }
+  .fav .tag{ background:#E8742C; color:#fff; border-radius:7px; padding:1px 5px; font-size:6.5px; }
+  .fav .photo{ height:0.66in; background:url(img/store-photo.jpg) center 45%/cover; }
+  .fav .body{ padding:6px 8px; display:flex; flex-direction:column; gap:5px; }
+  .fav .btns{ display:flex; gap:4px; }
+  .fav .btn{ background:var(--blue); color:#fff; border-radius:4px; padding:3px 6px; font-weight:700; font-size:7px; }
+  .fav .btn.o{ background:#fff; color:var(--blue); border:1px solid var(--blue); }
+  .fav .hours{ color:#666; }
+  .fav .card{ background:#F0F1F6; border-radius:6px; padding:5px 6px; }
+  .fav .card b{ color:#111; display:block; }
+  .fav .row{ display:flex; justify-content:space-between; align-items:center; }
+  .fav .redeem{ background:var(--blue); color:#fff; border-radius:3px; padding:1px 4px; font-size:6.5px; font-weight:700; }
+  .fav .order{ background:var(--blue); color:#fff; border-radius:5px; text-align:center; padding:5px 0; font-weight:700; font-size:7.6px; }
+
+  /* why switch */
+  .why{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px 20px; }
+  .why .w b{ display:block; font-size:12px; color:var(--ink); line-height:1.25; margin-bottom:3px; }
+  .why .w > span{ font-size:10px; line-height:1.45; display:block; }
+  .why .ic{ font-size:11px; margin-right:5px; }
+
+  /* table */
+  table{ width:100%; border-collapse:collapse; }
+  th{ font-size:9px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); text-align:left; padding:0 8px 5px 0; border-bottom:1px solid var(--line); }
+  th.fc{ color:var(--violet); }
+  td{ font-size:10px; line-height:1.3; padding:4px 8px 4px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:first-child{ color:var(--ink); font-weight:700; width:27%; }
+  td.fc{ color:var(--ink); }
+  td.fc::before{ content:"✓ "; color:var(--violet); font-weight:700; }
+  tr.price td{ border-bottom:0; padding-top:7px; }
+  tr.price td.fc{ color:var(--violet); font-weight:700; font-size:11.5px; }
+  .fine{ font-size:8px; color:var(--muted); margin-top:5px; line-height:1.4; }
+
+  .steps{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 16px; }
+  .steps b{ display:block; font-size:11px; color:var(--ink); margin-bottom:3px; }
+  .steps > div > span{ font-size:10px; line-height:1.45; display:block; }
+  .pts{ color:var(--gold-deep); font-weight:700; }
+
+  .footer{ background:linear-gradient(135deg, var(--gunmetal) 0%, var(--ink) 100%); color:#fff; padding:14px 44px; display:flex; align-items:center; gap:20px; }
+  .qr{ flex:0 0 auto; background:#fff; border-radius:8px; padding:5px; width:80px; height:80px; }
+  .qr img{ display:block; width:70px; height:70px; }
+  .cta h2{ font-size:16px; font-weight:700; margin-bottom:4px; }
+  .cta p{ font-size:10.2px; line-height:1.5; color:rgba(255,255,255,.82); max-width:4.9in; }
+  .cta a{ color:var(--gold); text-decoration:none; font-weight:700; }
+  .foot-right{ margin-left:auto; text-align:right; font-size:9.5px; color:rgba(255,255,255,.65); line-height:1.8; white-space:nowrap; }
+  .foot-right b{ color:#fff; font-size:11px; display:block; }
+</style>
+
+<div class="sheet">
+  <header class="hero">
+    <div class="hero-top">
+      <img src="img/app-icon-256.png" alt="FavCircles app icon">
+      <span class="wordmark serif">FavCircles</span>
+      <span class="eyebrow">For stores on Square</span>
+    </div>
+    <h1 class="serif">Keep Square for payments. Move your regulars to&nbsp;FavCircles.</h1>
+    <p>Square Loyalty counts points. FavCircles gives your regulars a page for your store that they actually open,
+       with your photos, specials, menu, rewards and ordering in one place, and it puts your store on their friends' maps.</p>
+    <span class="badge">First 3 months free&ensp;·&ensp;then $49.99 / month&ensp;·&ensp;cancel anytime</span>
+  </header>
+
+  <main class="main">
+    <section class="compare">
+      <div class="col">
+        <div class="phone plain">
+          <div class="bal">Balance<b>4 Stars</b></div>
+          <div class="tile"><span class="lock">🔒</span>100 Stars · Americano</div>
+          <div class="tile"><span class="lock">🔒</span>200 Stars · Any drink</div>
+          <div class="tile"><span class="lock">🔒</span>300 Stars · Cheesecake</div>
+          <div class="form">Join our mailing list<i></i><i></i></div>
+        </div>
+        <div class="say">
+          <div class="eyebrow sec-label">Points-only loyalty</div>
+          <h3 class="serif">A balance they see after a text, then forget.</h3>
+          <p>Your website, online ordering, rewards and mailing list each live in a different place.</p>
+        </div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="col">
+        <div class="phone fav">
+          <div class="top"><b>Your Bakery</b><span class="tag">Café</span></div>
+          <div class="photo"></div>
+          <div class="body">
+            <div class="btns"><span class="btn">Check In</span><span class="btn o">Follow 🔔</span></div>
+            <div class="hours">Open today: 7 AM – 3 PM</div>
+            <div class="card"><b>📣 Pumpkin bread is back</b>Through November. Order ahead and skip the line.</div>
+            <div class="card row"><b>Free drip coffee</b><span class="redeem">Redeem</span></div>
+            <div class="order">Order ahead · see the menu</div>
+          </div>
+        </div>
+        <div class="say">
+          <div class="eyebrow sec-label">FavCircles</div>
+          <h3 class="serif">Your store's own page, in an app they open between visits.</h3>
+          <p>Everything about your store in one place, right next to their map and their friends' favorite spots.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="eyebrow sec-label">Why stores switch</div>
+      <div class="why">
+        <div class="w"><b><span class="ic">🏠</span>One place, not four</b>
+          <span>Photos, hours, menu, specials, rewards and ordering on one page, in the app and on the web.</span></div>
+        <div class="w"><b><span class="ic">🗺️</span>On their friends' maps</b>
+          <span>When a customer saves your store, it shows up on their map and their friends' maps. New faces find you free.</span></div>
+        <div class="w"><b><span class="ic">🔔</span>Reach everyone who follows you</b>
+          <span>Post a special, news or an event and it reaches your followers, with an alert for anyone who turns it on.</span></div>
+        <div class="w"><b><span class="ic">🛍️</span>Pickup ordering, no per-order fee</b>
+          <span>Your menu in the app and on your own ordering page. Customers order ahead and pay at the counter.</span></div>
+        <div class="w"><b><span class="ic">🙂</span>Know your regulars by face</b>
+          <span>See who's earning and redeeming, with the name and photo they share. Monthly insights show what's working.</span></div>
+        <div class="w"><b><span class="ic">💳</span>Their card in Apple Wallet</b>
+          <span>Points for your store on their lock screen, with your store's photo, updated the moment they earn.</span></div>
+      </div>
+    </section>
+
+    <section>
+      <table>
+        <tr><th></th><th>Square Loyalty</th><th class="fc">FavCircles</th></tr>
+        <tr><td>What customers see</td><td>A points balance and locked rewards</td><td class="fc">Your store page: photos, specials, menu, rewards</td></tr>
+        <tr><td>New customers</td><td>Nothing that helps new customers find you</td><td class="fc">On customers' maps and their friends' maps</td></tr>
+        <tr><td>Telling regulars about a special</td><td>Square Marketing, a separate monthly bill by list size</td><td class="fc">Included: posts and alerts to your followers</td></tr>
+        <tr><td>Online ordering</td><td>Card fees on every order</td><td class="fc">Pickup ordering, no per-order fee</td></tr>
+        <tr><td>Works with</td><td>Square registers only</td><td class="fc">Any register, including Square</td></tr>
+        <tr class="price"><td>Monthly cost</td><td>$45–$105 per location for Loyalty, plus Marketing</td><td class="fc">$49.99 for all of it</td></tr>
+      </table>
+      <div class="fine">Square prices are Square's published US list prices as of December 2026; Loyalty rises with monthly loyalty visits.
+        Square, Square Loyalty and Square Marketing are trademarks of Block, Inc.; FavCircles is not affiliated with Block.</div>
+    </section>
+
+    <section class="steps">
+      <div><b>1 &nbsp;We set you up</b><span>Your window sticker, register card and table tents are provided. Nothing to install, no hardware.</span></div>
+      <div><b>2 &nbsp;Your regulars scan in</b><span>The window sticker opens right on their phone, no download needed. They save your store and earn the <span class="pts">welcome points you choose</span>.</span></div>
+      <div><b>3 &nbsp;Keep Square for payments</b><span>Run both for a month if you like. When your regulars are on FavCircles, drop Square Loyalty.</span></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="qr"><img src="img/qr.svg" alt="QR code to FavCircles on the App Store"></div>
+    <div class="cta">
+      <h2 class="serif">Scan to download, then claim your store.</h2>
+      <p>Want us to set you up directly? Email <a href="mailto:wesley@favcircles.com">wesley@favcircles.com</a></p>
+    </div>
+    <div class="foot-right"><b>FavCircles.com</b>No contracts · No hardware<br>Cancel anytime</div>
+  </footer>
+</div>

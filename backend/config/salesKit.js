@@ -47,6 +47,13 @@ const SALES_KIT = [
         action: 'Open PDF to print'
       },
       {
+        title: 'Switch from Square (one-pager)',
+        sub: 'For stores on Square: keep Square for payments, move your regulars to FavCircles. Side-by-side, why stores switch, Square vs FavCircles table, three steps to switch. US Letter, one side.',
+        url: `${KIT}/switch-from-square.pdf`,
+        thumb: `${KIT}/switch-from-square.png`,
+        action: 'Open PDF to print'
+      },
+      {
         title: 'Business cards',
         sub: 'Print file for the printer (yours and the brand ambassador card).',
         url: `${KIT}/business-cards.pdf`,
