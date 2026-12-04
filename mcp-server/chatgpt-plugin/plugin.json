@@ -3,9 +3,19 @@
   "name": "favcircles",
   "version": "1.0.0",
   "description": "Your favorite places and your friends' recommendations, from FavCircles.",
-  "author": { "name": "FavCircles", "email": "wesley@favcircles.com", "url": "https://favcircles.com" },
+  "author": {
+    "name": "FavCircles",
+    "email": "wesley@favcircles.com",
+    "url": "https://favcircles.com"
+  },
   "homepage": "https://favcircles.com",
-  "keywords": ["places", "recommendations", "restaurants", "travel", "local business"],
+  "keywords": [
+    "places",
+    "recommendations",
+    "restaurants",
+    "travel",
+    "local business"
+  ],
   "extensions": {
     "com.openai": {
       "interface": {
@@ -42,31 +52,31 @@
             {
               "description": "List the signed-in user's circles.",
               "prompt": "What circles do I have in FavCircles?",
-              "tools_triggered": ["list_circles"],
+              "tools_triggered": "list_circles",
               "expected_behavior": "Lists the test account's circles by name with how many places each holds (for example Coffee, Date Night and Weekend Trips)."
             },
             {
               "description": "Search the user's saved places.",
               "prompt": "Find the coffee places I've saved in FavCircles.",
-              "tools_triggered": ["search_places"],
+              "tools_triggered": "search_places",
               "expected_behavior": "Returns the coffee shops saved in the test account, each with its name, address, the circle it is in and a link that opens it in FavCircles."
             },
             {
               "description": "Recommendations from the user's network.",
               "prompt": "What places do my FavCircles friends recommend?",
-              "tools_triggered": ["get_network_recommendations"],
+              "tools_triggered": "get_network_recommendations",
               "expected_behavior": "Returns places saved by the test account's connection, each attributed to the friend who saved it. It never invents places or attributions."
             },
             {
               "description": "Create a circle.",
               "prompt": "Create a FavCircles circle called Weekend Trip.",
-              "tools_triggered": ["create_circle"],
+              "tools_triggered": "create_circle",
               "expected_behavior": "Creates an empty circle named Weekend Trip in the test account and confirms it with a link that opens the circle."
             },
             {
               "description": "Audit who can see the user's circles and places.",
               "prompt": "Who can see my circles and places on FavCircles?",
-              "tools_triggered": ["get_privacy_overview"],
+              "tools_triggered": "get_privacy_overview",
               "expected_behavior": "Summarizes each circle's privacy level, any places whose privacy differs from their circle, the Inner Circle list, and the account's activity visibility."
             }
           ],
@@ -93,7 +103,9 @@
         "commerce_description": "This plugin does not sell products or process payments."
       },
       "publication": {
-        "countries": ["US"],
+        "countries": [
+          "US"
+        ],
         "release_notes": "First release: find your saved places, see friends' recommendations, organize circles, import places, manage privacy, and manage your store."
       }
     }
