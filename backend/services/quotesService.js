@@ -299,7 +299,9 @@ class QuotesService {
       type: 'daily_quote',
       title: 'A line for you',
       body,
-      data: { type: 'daily_quote', quoteId: quote.id }
+      // The text rides along so the reel shows the tapped quote at once,
+      // before its feed request comes back (Wes, 2026-12-04: slow to load)
+      data: { type: 'daily_quote', quoteId: quote.id, text: quote.text, ...(quote.author ? { author: quote.author } : {}) }
     });
 
     let emailed = false;

@@ -2,6 +2,7 @@
 const { getFirestore } = require('../config/firebase');
 const { chunk } = require('../utils/firestoreChunks');
 const { COLLECTIONS } = require('../models/FirestoreModels');
+const { historyGate } = require('./sseLiveChanges');
 
 const db = getFirestore();
 
@@ -83,10 +84,12 @@ class SSEService {
     const unsubscribers = [];
 
     // Listen for new connection requests
+    const isHistory1 = historyGate();
     const connectionListener = db.collection(COLLECTIONS.CONNECTIONS)
       .where('connectedUserId', '==', userId)
       .where('status', '==', 'pending')
       .onSnapshot((snapshot) => {
+        if (isHistory1()) return; // what already existed: not news
         snapshot.docChanges().forEach(change => {
           if (change.type === 'added') {
             const connection = { id: change.doc.id, ...change.doc.data() };
@@ -101,9 +104,11 @@ class SSEService {
     unsubscribers.push(connectionListener);
 
     // Listen for connection status changes (for requests sent by this user)
+    const isHistory2 = historyGate();
     const sentConnectionListener = db.collection(COLLECTIONS.CONNECTIONS)
       .where('userId', '==', userId)
       .onSnapshot((snapshot) => {
+        if (isHistory2()) return; // what already existed: not news
         snapshot.docChanges().forEach(change => {
           if (change.type === 'modified') {
             const connection = { id: change.doc.id, ...change.doc.data() };
@@ -126,12 +131,14 @@ class SSEService {
     unsubscribers.push(sentConnectionListener);
 
     // Listen for new messages
+    const isHistory3 = historyGate();
     const messageListener = db.collection(COLLECTIONS.MESSAGES)
       .where('recipientId', '==', userId)
       .where('read', '==', false)
       .orderBy('timestamp', 'desc')
       .limit(1)
       .onSnapshot((snapshot) => {
+        if (isHistory3()) return; // what already existed: not news
         snapshot.docChanges().forEach(change => {
           if (change.type === 'added') {
             const message = { id: change.doc.id, ...change.doc.data() };
@@ -205,12 +212,14 @@ class SSEService {
     unsubscribers.push(userListener);
 
     // Listen for new suggestions
+    const isHistory4 = historyGate();
     const suggestionListener = db.collection(COLLECTIONS.SUGGESTIONS)
       .where('toUserId', '==', userId)
       .where('isRead', '==', false)
       .orderBy('createdAt', 'desc')
       .limit(1)
       .onSnapshot((snapshot) => {
+        if (isHistory4()) return; // what already existed: not news
         snapshot.docChanges().forEach(change => {
           if (change.type === 'added') {
             const suggestion = { id: change.doc.id, ...change.doc.data() };
@@ -225,12 +234,14 @@ class SSEService {
     unsubscribers.push(suggestionListener);
 
     // Listen for new notifications
+    const isHistory5 = historyGate();
     const notificationListener = db.collection(COLLECTIONS.NOTIFICATIONS)
       .where('userId', '==', userId)
       .where('read', '==', false)
       .orderBy('createdAt', 'desc')
       .limit(1)
       .onSnapshot((snapshot) => {
+        if (isHistory5()) return; // what already existed: not news
         snapshot.docChanges().forEach(change => {
           if (change.type === 'added') {
             const notification = { id: change.doc.id, ...change.doc.data() };
@@ -321,11 +332,13 @@ class SSEService {
           // A listener error is logged, not thrown: an unhandled error
           // here used to take the whole SSE session's watches down.
           for (const idsChunk of chunk(Array.from(connectedUserIds))) {
+            const isHistory6 = historyGate();
             const activityListener = db.collection(COLLECTIONS.ACTIVITIES)
               .where('actorId', 'in', idsChunk)
               .orderBy('timestamp', 'desc')
               .limit(5)
               .onSnapshot((snapshot) => {
+                if (isHistory6()) return; // what already existed: not news
                 snapshot.docChanges().forEach(change => {
                   if (change.type !== 'added') return;
                   const activity = { id: change.doc.id, ...change.doc.data() };

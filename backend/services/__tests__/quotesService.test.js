@@ -79,6 +79,11 @@ describe('delivery', () => {
     // Which of the motivation quotes is chosen is deliberately not fixed; that
     // it came from the chosen topic, and reads with its author, is.
     expect(['Start where you are. — Arthur Ashe', 'Keep going.']).toContain(payload.body);
+    // The reel shows the tapped quote from the push itself, before its feed loads
+    expect(payload.data.quoteId).toBeTruthy();
+    expect(payload.body.startsWith(payload.data.text)).toBe(true);
+    if (payload.data.author) expect(payload.body).toBe(`${payload.data.text} — ${payload.data.author}`);
+    else expect(payload.data).not.toHaveProperty('author');
   });
 
   test('the same instant is the wrong hour for someone three zones west', async () => {
