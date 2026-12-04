@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "favcircles-mcp",
   "main": "src/index.ts",
+  // Refuse to deploy with stale packages: on 2026-12-04 a deploy from a Mac
+  // whose node_modules still held workers-oauth-provider 0.8.3 (package.json
+  // asks for 1.4) took ChatGPT sign-in down ("missing client_secret").
+  "build": { "command": "npm ls --depth=0 > /dev/null 2>&1 || (echo 'node_modules does not match package.json: run npm install, then deploy again' && exit 1)" },
   "compatibility_date": "2025-03-10",
   // global_fetch_strictly_public is required for CIMD client registration
   // (URL-formatted client_ids, ChatGPT's preferred method).
