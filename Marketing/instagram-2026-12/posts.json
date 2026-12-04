@@ -36,6 +36,25 @@
       "shot": "atv-b",
       "headline": "Every trail you ride, on one map",
       "caption": "Every trail, park and OHV area you ride, on one map 🏁\n\nSave the spots you ride into a circle, keep a note on conditions or which trail to take, and share it with your riding crew so everyone knows where you're headed next. Follow your favorite shop's widget to see where they ride and which shows they'll be at.\n\nFree on the App Store. Link in bio.\n\n#atv #utv #sxs #offroad #trailriding #favcircles"
+    },
+    {
+      "id": "claude-directory",
+      "emoji": "✨",
+      "accent": "#C15F3C",
+      "kicker": "New",
+      "shot": "map-south-end",
+      "headline": "FavCircles is now in Claude",
+      "chat": [
+        [
+          "You",
+          "Which coffee places have I saved near South End?"
+        ],
+        [
+          "Claude",
+          "Here are the ones on your map, plus two your friends saved nearby. ☕"
+        ]
+      ],
+      "caption": "FavCircles is now in Claude's connector directory ✨\n\nConnect once, then just ask: \"Which coffee places have I saved?\" \"What do my friends recommend for dinner near me?\" \"Make a circle for our beach trip and add these spots.\" Claude works with your real map: your circles, your saved places and the ones your friends shared with you. You decide who sees what, same as in the app.\n\nHow to connect: in Claude, open Settings → Connectors and search FavCircles. Sign in, approve, done.\n\nSteps at favcircles.com/connect-claude.html. Link in bio.\n\n#claude #ai #aiassistant #localfavorites #favcircles"
     }
   ]
 }
