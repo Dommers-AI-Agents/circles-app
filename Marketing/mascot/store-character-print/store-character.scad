@@ -432,29 +432,32 @@ module finders() { fd_cup(); fd_portafilter(); }
 // Wes, 2026-12-04: "Design a 3d model for Rhino market." (rhinomarket.com: family-run market and deli,
 // six Charlotte shops, known for its sandwiches.) The rhino stands in profile across the back of the
 // base, facing right with its head lowered, as in their logo: big front horn, small second horn,
-// shoulder hump. Its chin rests on a deli sandwich, which is also what carries the head while it
-// prints. Armour folds, eye, mouth, toes and a map pin on the haunch are engraved on both sides.
+// shoulder hump, nose down to a deli sandwich lying on the base in front of it. Armour folds, eye,
+// mouth, toes and a map pin on the haunch are engraved on both sides.
+// Wes, 2026-12-04: "the sandwich looks like its in his mouth, and why is there extra material between
+// his legs?" So the sandwich lies clear of the head, the chin comes down to the base on its own, and
+// the belly is open: its underside is a short flat bridge from the back legs to the front ones.
 RH_HAUNCH = [-22, 0, 24.5]; RH_HAUNCH_R = 15.5;
 RH_SHOULDER = [2, 0, 27]; RH_SHOULDER_R = 16.5;
-RH_SKULL = [20, 0, 25]; RH_SNOUT = [30, 0, 17];
+RH_SKULL = [19, 0, 21]; RH_SNOUT = [29.5, 0, 11.5];
 RH_LEGS = [-25, 6];                    // short thick legs, at x
 RH_LEG_Y = 7.4; RH_LEG_R = 7;
-RH_SW = [30, 0];                       // the sandwich, lying front to back under the chin
-module rh_sw2d(d = 0) { offset(r = 6.4 + d) square([0.6, 17], center = true); }   // 13.4 x 29.8
-module rh_lettuce2d() { rh_sw2d(-0.5); for (y = [-12.5:2.5:12.5]) for (s = [-1, 1]) translate([s * 5.15, y]) circle(1.25, $fn = 20);
-  for (x = [-3.6, 0, 3.6]) for (s = [-1, 1]) translate([x, s * 13.6]) circle(1.25, $fn = 20); }
+RH_SW = [25.5, -18];                   // the sandwich, lying on the base on the customer's side of the nose
+module rh_sw2d(d = 0) { offset(r = 6.4 + d) square([0.6, 9.2], center = true); }   // 13.4 x 22
+module rh_lettuce2d() { rh_sw2d(-0.5); for (y = [-7.5:2.5:7.5]) for (s = [-1, 1]) translate([s * 5.15, y]) circle(1.25, $fn = 20);
+  for (x = [-3.6, 0, 3.6]) for (s = [-1, 1]) translate([x, s * 9.7]) circle(1.25, $fn = 20); }
 module rh_sandwich() {
-  translate([RH_SW[0], RH_SW[1], 0]) difference() {
+  translate([RH_SW[0], RH_SW[1], 0]) rotate(90) difference() {
     union() {
       linear_extrude(3.0) rh_sw2d();                                                        // bottom of the roll
       translate([0, 0, 2.99]) linear_extrude(1.2, scale = [1.14, 1.06]) rh_lettuce2d();     // lettuce, frilled, starting inside the roll and flaring out at 45
       translate([0, 0, 4.18]) linear_extrude(1.3) rh_sw2d(-0.7);                            // the meat
       hull() { translate([0, 0, 5.47]) linear_extrude(0.01) rh_sw2d(-0.7); translate([0, 0, 6.5]) linear_extrude(0.01) rh_sw2d(0.3); }   // cheese, widening to the roll
-      hull() for (y = [-8.5, 8.5]) translate([0, y, 6.5]) scale([1, 1, 0.66]) intersection() { sphere(6.7, $fn = 64); translate([-8, -8, 0]) cube(16); }   // top of the roll
+      hull() for (y = [-4.6, 4.6]) translate([0, y, 6.5]) scale([1, 1, 0.66]) intersection() { sphere(6.7, $fn = 64); translate([-8, -8, 0]) cube(16); }   // top of the roll
     }
-    // sesame seeds on the two ends the snout leaves showing
-    for (p = [[-2.4, -11.6, 20], [1.8, -10, -30], [3.4, -12.8, 60], [-0.6, -13.6, -10], [-3.4, 10.4, -40], [1.2, 11.6, 25], [3.6, 9.6, 70], [-1.2, 13.6, 0]])
-      translate([p[0], p[1], 6.5 + 0.66 * sqrt(max(1, 44.9 - p[0] * p[0] - pow(max(0, abs(p[1]) - 8.5), 2))) - 0.5]) rotate(p[2]) scale([1.9, 1, 1]) cylinder(r = 0.6, h = 3, $fn = 16);
+    // sesame seeds
+    for (p = [[-2.4, -7.6, 20], [1.8, -6, -30], [3.2, -8.6, 60], [-0.6, -9.3, -10], [-3.4, 6.4, -40], [1.2, 7.6, 25], [3.4, 5, 70], [-1.2, 9.2, 0], [-2.8, -2.4, 50], [0.4, -1.2, -20], [3, -3.6, 10], [-0.8, 2.6, 35], [2.6, 1.4, -45]])
+      translate([p[0], p[1], 6.5 + 0.66 * sqrt(max(1, 44.9 - p[0] * p[0] - pow(max(0, abs(p[1]) - 4.6), 2))) - 0.5]) rotate(p[2]) scale([1.9, 1, 1]) cylinder(r = 0.6, h = 3, $fn = 16);
   }
 }
 module rh_legs() {
@@ -463,16 +466,16 @@ module rh_legs() {
     translate([x, s * RH_LEG_Y, 0]) cylinder(r1 = RH_LEG_R + 1.2, r2 = RH_LEG_R, h = 4.2, $fn = 64);                                      // the foot spreads
   }
 }
-// under the belly: the body's own underside would hang flat, so it comes down to the legs and rises
-// between them as an arch with 45 degree sides (and a smaller arch between left and right)
+// under the belly: open. The underside leaves each leg at 45 degrees and then runs flat, a bridge the
+// printer lays from the back legs to the front ones (11 mm) and from left to right (4 mm)
 module rh_under() {
   difference() {
     union() {
       rotate([90, 0, 0]) linear_extrude(23.4, center = true)
-        polygon([[-33, -1], [-18, -1], [-18, 0.4], [-9.5, 8.9], [-1, 0.4], [-1, -1], [12, -1], [12, 22], [-33, 22]]);
+        polygon([[-33, -1], [-18, -1], [-18, 6], [-15, 9], [-4, 9], [-1, 6], [-1, -1], [12, -1], [12, 22], [-33, 22]]);
       rh_legs();
     }
-    rotate([90, 0, 90]) translate([0, 0, -50]) linear_extrude(62) polygon([[-4.2, -1], [-4.2, 2.5], [0, 6.7], [4.2, 2.5], [4.2, -1]]);
+    rotate([90, 0, 90]) translate([0, 0, -50]) linear_extrude(66) polygon([[-4.5, -1], [-4.5, 5.5], [-2, 8], [2, 8], [4.5, 5.5], [4.5, -1]]);
   }
 }
 module rh_trunk() {                // back, hump and rump
@@ -480,31 +483,31 @@ module rh_trunk() {                // back, hump and rump
   hull() { translate(RH_SHOULDER + [-1, 0, 9.5]) scale([1.25, 0.8, 1]) sphere(6.8, $fn = 64); translate(RH_SHOULDER) sphere(RH_SHOULDER_R - 1, $fn = 64); }   // the hump
   rh_under();
 }
-module rh_head() {                 // neck, skull and the long square-lipped snout; the throat runs down to the base behind the sandwich
-  hull() {
+module rh_head() {                 // neck, skull and the long square-lipped snout, lowered until the chin meets the base;
+  hull() {                         // the neck's underside climbs back from there to the chest at 45 degrees
     translate(RH_SHOULDER + [6, 0, 0]) sphere(11.5, $fn = 64);
     translate(RH_SKULL) scale([1, 0.92, 1]) sphere(9.5, $fn = 64);
-    translate(RH_SNOUT) scale([1, 0.95, 1]) sphere(7.5, $fn = 64);
-    translate([RH_SNOUT[0], 0, 2]) sphere(2, $fn = 24);
-    translate([19, 0, 4]) sphere(4, $fn = 32);
+    translate(RH_SNOUT) scale([1, 0.95, 1]) sphere(7, $fn = 64);
+    for (s = [-1, 1]) translate([RH_SNOUT[0] - 3, s * 3.2, 2]) sphere(2, $fn = 24);
+    for (s = [-1, 1]) translate([12.6, s * 5.5, 16.4]) sphere(2, $fn = 24);
   }
-  hull() {                          // the wide lip, its underside running down into the sandwich
-    translate(RH_SNOUT + [3.6, 0, -1.2]) scale([1, 1.5, 1]) sphere(4.6, $fn = 48); translate(RH_SNOUT) sphere(6, $fn = 32);
-    translate([RH_SNOUT[0] + 3.2, 0, 8.4]) sphere(0.8, $fn = 16);
+  hull() {                          // the wide lip
+    translate(RH_SNOUT + [3.4, 0, -1]) scale([1, 1.5, 1]) sphere(4.6, $fn = 48); translate(RH_SNOUT) sphere(6, $fn = 32);
+    translate([RH_SNOUT[0] + 2.6, 0, 0.8]) sphere(0.8, $fn = 16);
   }
 }
 module rh_horns() {
-  P = [[33.2, 20.6, 4.3], [35.4, 28, 3.5], [36.8, 33.5, 2.6], [37.2, 38.5, 1.7], [36.8, 42.5, 0.9]];    // x, z, radius: curving up and a touch back
+  P = [[32.4, 14.2, 4.3], [35, 22.5, 3.5], [36.6, 28.5, 2.6], [37.2, 33.5, 1.7], [36.9, 37.5, 0.9]];    // x, z, radius: curving up and a touch back
   for (i = [0:len(P) - 2]) hull() for (j = [i, i + 1]) translate([P[j][0], 0, P[j][1]]) sphere(P[j][2], $fn = 40);
-  hull() { translate([25.6, 0, 30]) sphere(3.3, $fn = 40); translate([26.4, 0, 37.6]) sphere(1, $fn = 24); }
+  hull() { translate([25, 0, 24.6]) sphere(3.3, $fn = 40); translate([26.2, 0, 32]) sphere(1, $fn = 24); }
 }
 module rh_ears() {
-  for (s = [-1, 1]) hull() { translate([18.5, s * 6, 32.3]) sphere(3.2, $fn = 40); translate([16.6, s * 8.4, 39]) scale([1, 0.6, 1]) sphere(3.4, $fn = 40); translate([15.6, s * 9.2, 44]) sphere(1, $fn = 20); }
+  for (s = [-1, 1]) hull() { translate([18.6, s * 6, 28.4]) sphere(3.2, $fn = 40); translate([17.4, s * 8.6, 35]) scale([1, 0.6, 1]) sphere(3.4, $fn = 40); translate([16.8, s * 9.6, 40]) sphere(1, $fn = 20); }
 }
 module rh_tail() {                 // hanging down the rump, lying on it all the way, a tuft at the end
   T = [[-36.2, 30], [-37.3, 25], [-36.6, 20], [-35, 16.5], [-33.9, 14]];
   for (i = [0:len(T) - 2]) hull() for (j = [i, i + 1]) translate([T[j][0], 0, T[j][1]]) sphere(2.1, $fn = 32);
-  hull() { translate([-33.9, 0, 12.5]) scale([1, 0.85, 1]) sphere(3.1, $fn = 32); translate([-32.4, 0, 7.4]) sphere(0.6, $fn = 12); }
+  hull() { translate([-34.1, 0, 13.4]) scale([1, 0.85, 1]) sphere(2.8, $fn = 32); translate([-32.9, 0, 9]) sphere(0.6, $fn = 12); }
 }
 module rh_solid() { rh_trunk(); rh_head(); rh_horns(); rh_ears(); rh_tail(); }
 // engraved on both sides (x across, y up)
@@ -515,10 +518,10 @@ module rh_folds2d() {
   for (x = RH_LEGS) for (o = [-3.2, 0, 3.2]) translate([x + o - 0.55, -1]) square([1.1, 4.8]);   // three toes a foot
 }
 module rh_face2d() {
-  translate([21.6, 27.2]) circle(1.55, $fn = 28);                                     // eye
-  translate([21.6, 27.4]) arc2d(3.5, 35, 150, 1.0);                                   // its lid
-  translate([35.6, 19.8]) scale([1.3, 1]) circle(0.95, $fn = 20);                     // nostril
-  translate([30, 25]) arc2d(9.6, 244, 300, 1.1);                                    // the mouth, a small smile
+  translate([20.8, 23.4]) circle(1.55, $fn = 28);                                     // eye
+  translate([20.8, 23.6]) arc2d(3.5, 35, 150, 1.0);                                   // its lid
+  translate([34.8, 14]) scale([1.3, 1]) circle(0.95, $fn = 20);                       // nostril
+  translate([29.5, 18.4]) arc2d(9.6, 244, 300, 1.1);                                  // the mouth, a small smile
 }
 module rh_pin2d() { translate([-24, 29.5]) difference() { mini_pin2d(10); translate([0, 1.95]) circle(1.3, $fn = 32); } }
 module rh_cuts() {
