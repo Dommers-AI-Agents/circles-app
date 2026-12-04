@@ -217,13 +217,16 @@ function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number):
 // Every tool states all three of readOnlyHint, destructiveHint and openWorldHint:
 // the ChatGPT plugin directory's scan requires each one explicitly.
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-const CREATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
-const UPDATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+// Every tool that writes says open-world: what it saves lives on FavCircles'
+// servers, where the user's connections, a store's customers or the public
+// can see it. OpenAI's plugin scan flags a write that says false (2026-12-04).
+const CREATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
+const UPDATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 // Replaces a value that was there before (a name, hours, a privacy level):
 // the old value is gone once it is overwritten, so these say destructive.
 // OpenAI's plugin scan flagged them as hard to reverse when they said false (2026-12-04).
-const OVERWRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
-const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+const OVERWRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true };
+const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true };
 
 /** ChatGPT invocation status strings (≤64 chars each). Ignored by other hosts. */
 function inv(invoking: string, invoked: string): Record<string, unknown> {

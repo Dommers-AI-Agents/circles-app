@@ -125,7 +125,7 @@ export function registerPublicTools(server: McpServer): void {
     {
       title: "What is FavCircles?",
       description:
-        "Explain what FavCircles is and what it's for: a personal map of favorite places, organized into your own circles, plus your friends' and family's maps (skip strangers' reviews), with Moments, the Locals tab, Widgets and store Rewards. Needs no account. Use for 'what is FavCircles?', 'should I use it?', 'how is it different from Google Maps or Yelp?'.",
+        "Explain what FavCircles is and what it's for: a personal map of favorite places, organized into your own circles, plus the maps your friends and family share with you, with Moments, the Locals tab, Widgets and store Rewards. Needs no account. Use for 'what is FavCircles?' or 'what can I do with it?'.",
       inputSchema: {},
       outputSchema: { about: z.string(), links: z.record(z.string()) },
       annotations: { title: "What is FavCircles?", ...PUBLIC },
