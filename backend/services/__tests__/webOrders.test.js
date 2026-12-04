@@ -3,7 +3,11 @@ const { FakeFirestore } = require('../../__fixtures__/fakeFirestore');
 const mockDb = new FakeFirestore({ namespaced: true });
 jest.mock('../../config/firebase', () => ({ getFirestore: () => mockDb, FieldValue: require('../../__fixtures__/fakeFirestore').FakeFieldValue }));
 const mockLive = { value: true };
-jest.mock('../ownerSubscriptionService', () => ({ isVenueBusinessLive: async () => mockLive.value }));
+jest.mock('../ownerSubscriptionService', () => ({
+  isVenueBusinessLive: async () => mockLive.value,
+  venueLoyaltyStatus: async () => ({ active: mockLive.value, reason: mockLive.value ? 'owner_premium' : 'lapsed' }),
+  loyaltyNeverStarted: async () => true
+}));
 const mockPushes = [];
 jest.mock('../notifyQuiet', () => ({ sendInBackground: (uid, n) => mockPushes.push({ uid, ...n }) }));
 const mockMails = [];

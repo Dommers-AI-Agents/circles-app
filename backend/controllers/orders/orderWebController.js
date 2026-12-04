@@ -31,6 +31,15 @@ exports.page = async (req, res) => {
     const page = await web.pageFor(req.params.slug);
     if (page && page.redirectTo) return res.redirect(301, req.siteSlug ? slugs.siteUrl(page.redirectTo) : `${baseFor(req)}/${page.redirectTo}`);
     if (!page) return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
+    // Business ran out: the site waits, nothing is lost (web.pageFor)
+    if (page.paused) {
+      const g = (page.place && page.place.googleData) || {};
+      return html(res, pages.renderPausedPage({
+        name: page.venue.venueName || page.venue.placeName || 'This store',
+        address: page.venue.placeAddress || (page.place && page.place.address) || null,
+        phone: g.phone || (page.place && page.place.phone) || null
+      }), { cache: 'no-store', noindex: true });
+    }
     // The menu and ordering, plus the website parts (photos, about, what's on, score, earn, waitlist)
     const p = { ...web.projection(page.venue, page.place, { live: page.live, ordering: page.ordering }), ...(await web.siteProjection(page.venue, page.place, { live: page.live })) };
     const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore });
@@ -45,7 +54,7 @@ exports.page = async (req, res) => {
 exports.menu = async (req, res) => {
   try {
     const page = await web.pageFor(req.params.slug);
-    if (!page || page.redirectTo) return res.status(404).json({ success: false, code: 'store_not_found', message: 'That store isn’t taking online orders.' });
+    if (!page || page.redirectTo || page.paused) return res.status(404).json({ success: false, code: 'store_not_found', message: 'That store isn’t taking online orders.' });
     res.set('Cache-Control', 'public, max-age=60');
     res.json({ success: true, data: web.projection(page.venue, page.place, { live: page.live, ordering: page.ordering }) });
   } catch (error) { fail(res, error); }

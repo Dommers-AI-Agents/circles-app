@@ -301,4 +301,21 @@ function renderNotFound({ base = '' } = {}) {
 <footer>Powered by <b>FavCircles</b> · <a class="get" href="${APP_STORE_URL}">Get the app</a></footer></div></body></html>`;
 }
 
-module.exports = { renderOrderPage, renderOrderStatusPage, renderNotFound, priceText };
+/**
+ * A store whose Business ran out: its site is kept but not shown (Wes,
+ * 2026-12-04). The name, where it is and how to call stay; the owner is told
+ * how to bring the site back as they left it.
+ */
+function renderPausedPage({ name, address, phone }) {
+  const mapsHref = address ? `https://maps.apple.com/?q=${encodeURIComponent(address)}` : null;
+  return `${head({ title: `${name} · website coming soon`, description: `${name}'s website is coming soon.`, url: 'https://favcircles.com/store-owners.html', noindex: true })}
+<body><div class="wrap"><header class="head"><h1>${esc(name)}</h1>
+<p class="headline">This website is coming soon.</p>
+${address ? `<p class="meta"><a href="${esc(mapsHref)}" target="_blank" rel="noopener">${esc(address)}</a></p>` : ''}
+${phone ? `<p class="meta"><a href="tel:${esc(phone.replace(/[^+\d]/g, ''))}">${esc(phone)}</a></p>` : ''}
+<div class="note" style="margin-top:22px"><b>Is this your store?</b><p>Your website, menu, rewards and customers are saved. Sign up for FavCircles Business again in the app (Me → My Storefront) and your site comes back exactly as you left it.</p></div>
+<div class="actions"><a class="go" href="https://favcircles.com/store-owners.html">See FavCircles Business</a></div></header>
+<footer>Powered by <b>FavCircles</b> · <a class="get" href="${APP_STORE_URL}">Get the app</a></footer></div></body></html>`;
+}
+
+module.exports = { renderPausedPage, renderOrderPage, renderOrderStatusPage, renderNotFound, priceText };

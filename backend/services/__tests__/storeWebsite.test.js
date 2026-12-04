@@ -6,9 +6,11 @@ const { FakeFirestore, FakeFieldValue: MockFieldValue } = require('../../__fixtu
 const mockDb = new FakeFirestore({ namespaced: true });
 jest.mock('../../config/firebase', () => ({ getFirestore: () => mockDb, FieldValue: MockFieldValue, admin: { firestore: { FieldValue: MockFieldValue } } }));
 const mockLive = { value: true };
+const mockNeverStarted = { value: true };
 jest.mock('../ownerSubscriptionService', () => ({
   isVenueBusinessLive: async () => mockLive.value,
-  venueLoyaltyStatus: async () => ({ active: mockLive.value, reason: 'owner_premium' })
+  venueLoyaltyStatus: async () => ({ active: mockLive.value, reason: mockLive.value ? 'owner_premium' : 'lapsed' }),
+  loyaltyNeverStarted: async () => mockNeverStarted.value
 }));
 jest.mock('../../config/secrets', () => ({ jwtSecret: () => 'test-secret-test-secret-test-secret' }));
 const mockMails = [];
@@ -116,6 +118,23 @@ test('a store not on Business still has its page: no ordering, rewards or waitli
   expect(html).not.toContain('id="waitlist"');
   expect(html).not.toContain('Earn rewards here');
   expect(html).not.toContain('order-page.js');
+});
+
+test('a store whose Business ran out keeps its site behind "coming soon"; one that never started is shown', async () => {
+  mockLive.value = false;
+  mockNeverStarted.value = true;
+  expect((await web.pageFor('sals-coffee')).paused).toBe(false);
+  mockNeverStarted.value = false;
+  const page = await web.pageFor('sals-coffee');
+  expect(page.paused).toBe(true);
+  const html = pages.renderPausedPage({ name: "Sal's Coffee", address: '1 Elm St, Charlotte, NC 28202', phone: '(704) 555-0199' });
+  expect(html).toContain('This website is coming soon.');
+  expect(html).toContain('comes back exactly as you left it');
+  expect(html).toContain('name="robots" content="noindex"');
+  expect(html).not.toContain('Third-wave coffee');
+  mockLive.value = true;
+  expect((await web.pageFor('sals-coffee')).paused).toBe(false);
+  mockNeverStarted.value = true;
 });
 
 describe('the owner\'s choices about the page', () => {

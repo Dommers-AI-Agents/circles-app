@@ -53,7 +53,18 @@ async function pageFor(slug, { db = getFirestore() } = {}) {
     const doc = await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(venue.globalPlaceId).get().catch(() => null);
     place = doc && doc.exists ? doc.data() : null;
   }
-  return { venue, place, live, ordering: rules.orderingFor(venue, { live }), isTestStore: venue.isTestStore === true };
+  // A store whose Business ran out keeps everything, but its site waits
+  // behind a "coming soon" page until the owner signs up again (Wes,
+  // 2026-12-04: "The site should stay there but not be accessible and simply
+  // have a sign up or coming soon. This way the store owner can sign up again
+  // and start where they left off"). A store that never started is shown.
+  let paused = false;
+  if (!live) {
+    const subs = require('../ownerSubscriptionService');
+    const status = await subs.venueLoyaltyStatus(venue).catch(() => ({ active: true }));
+    paused = !status.active && status.reason === 'lapsed' && !(await subs.loyaltyNeverStarted(venue));
+  }
+  return { venue, place, live, paused, ordering: rules.orderingFor(venue, { live }), isTestStore: venue.isTestStore === true };
 }
 
 const MAX_PHOTOS = 8;
