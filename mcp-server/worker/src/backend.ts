@@ -610,6 +610,27 @@ export class Backend {
     return res.data;
   }
 
+  /** The owner's storefront: the website address and the owner's choices about the page. */
+  async getStoreWebsite(venueId: string): Promise<StoreWebsite> {
+    const res = await this.request<{ data: StoreWebsite }>(
+      "GET", `/rewards/venues/${encodeURIComponent(venueId)}/storefront`);
+    return res.data;
+  }
+
+  /** Replace the owner's choices about the store's website (whole block). */
+  async setStoreWebsite(venueId: string, site: StoreWebsiteSettings): Promise<StoreWebsite> {
+    const res = await this.request<{ data: StoreWebsite }>(
+      "PUT", `/rewards/venues/${encodeURIComponent(venueId)}/storefront/site`, site);
+    return res.data;
+  }
+
+  /** Change the store's web address (primary owner only). */
+  async setStoreWebAddress(venueId: string, slug: string): Promise<{ slug: string; url: string }> {
+    const res = await this.request<{ data: { slug: string; url: string } }>(
+      "PUT", `/rewards/venues/${encodeURIComponent(venueId)}/slug`, { slug });
+    return res.data;
+  }
+
   /** The venue record. GET /places/global/:id answers { data: { globalPlace, … } }. */
   async getGlobalPlace(globalPlaceId: string): Promise<VenueRecord> {
     const res = await this.request<{ place?: any; data?: any }>(
@@ -851,4 +872,17 @@ export interface VenueAnnouncement {
   message: string;
   expiresAt?: string | null;
   active?: boolean;
+}
+
+export interface StoreWebsiteSettings {
+  headline: string | null;
+  tagline: string | null;
+  hide: string[];
+  first: string | null;
+}
+
+export interface StoreWebsite {
+  orderingPage?: { slug: string; url: string } | null;
+  site?: StoreWebsiteSettings;
+  siteOptions?: { sections: { key: string; label: string }[]; first: { key: string; label: string }[] };
 }

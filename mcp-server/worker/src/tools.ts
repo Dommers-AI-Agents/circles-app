@@ -2020,6 +2020,75 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
     }
   );
 
+  const SITE_SECTIONS = ["photos", "about", "hours", "score", "news", "menu", "waitlist", "rewards"] as const;
+  const SITE_FIRST = ["photos", "news", "waitlist", "menu", "rewards"] as const;
+
+  server.registerTool(
+    "update_store_website",
+    {
+      title: "Update store website",
+      description:
+        "Every store on FavCircles has its own website (your-store.favcircles.com) showing what the owner keeps in FavCircles: photos, about, hours, buttons, what's on, menu and ordering, waitlist, rewards. This tool reads it (call with only venueId) and changes how it reads: a headline and a tagline under the store's name, which sections to hide, which section comes first, and the web address itself. Only the fields you pass change. The page's content is edited with the other store tools (update_store_details for the description, phone and website; set_store_hours; post_store_announcement; set_store_cover_photo). Changing webAddress is for the store's primary owner; the old address keeps working as a redirect. Confirm the exact wording and the new address with the user before saving.",
+      inputSchema: {
+        venueId: VENUE_ID_INPUT,
+        headline: z.string().max(80).optional().describe("A line of the owner's own under the store name (up to 80 characters). Empty string removes it."),
+        tagline: z.string().max(200).optional().describe("A sentence under the headline (up to 200 characters). Empty string removes it."),
+        hideSections: z.array(z.enum(SITE_SECTIONS)).optional().describe("The sections to leave off the page; replaces the current list (pass [] to show everything). score = the ratings, news = what's on, menu also takes online ordering off the page."),
+        showFirst: z.enum([...SITE_FIRST, "default"]).optional().describe("Which section comes first under the header; 'default' restores the usual order."),
+        webAddress: z.string().regex(/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/).optional().describe("New address: 3 to 48 lowercase letters, numbers and dashes, e.g. 'wooden-robot' for wooden-robot.favcircles.com."),
+      },
+      outputSchema: {
+        url: z.string().nullable(), webAddress: z.string().nullable(),
+        headline: z.string().nullable(), tagline: z.string().nullable(),
+        hiddenSections: z.array(z.string()), showFirst: z.string().nullable(),
+        sections: z.array(z.string()),
+      },
+      annotations: { title: "Update store website", ...UPDATE },
+      _meta: inv("Updating the store's website", "Store website updated"),
+    },
+    async ({ venueId, headline, tagline, hideSections, showFirst, webAddress }: {
+      venueId?: string; headline?: string; tagline?: string; hideSections?: string[]; showFirst?: string; webAddress?: string;
+    }): Promise<ToolResult> => {
+      try {
+        const venue = await resolveVenue(venueId);
+        let current = await backend.getStoreWebsite(venue.venueId);
+        const was = current.site ?? { headline: null, tagline: null, hide: [], first: null };
+        const changed: string[] = [];
+        if (headline !== undefined || tagline !== undefined || hideSections !== undefined || showFirst !== undefined) {
+          current = await backend.setStoreWebsite(venue.venueId, {
+            headline: headline !== undefined ? headline : was.headline,
+            tagline: tagline !== undefined ? tagline : was.tagline,
+            hide: hideSections !== undefined ? hideSections : was.hide,
+            first: showFirst !== undefined ? (showFirst === "default" ? null : showFirst) : was.first,
+          });
+          changed.push("the page");
+        }
+        let page = current.orderingPage ?? null;
+        if (webAddress !== undefined && webAddress !== page?.slug) {
+          page = await backend.setStoreWebAddress(venue.venueId, webAddress);
+          changed.push("the address");
+        }
+        const site = current.site ?? was;
+        const structured = {
+          url: page?.url ?? null, webAddress: page?.slug ?? null,
+          headline: site.headline ?? null, tagline: site.tagline ?? null,
+          hiddenSections: site.hide ?? [], showFirst: site.first ?? null,
+          sections: [...SITE_SECTIONS],
+        };
+        const lines = [
+          `${venue.venueName}'s website: ${page?.url ?? "being set up; open Manage Store in the app once and it gets its address"}`,
+          `Headline: ${site.headline ?? "none"}`,
+          `Tagline: ${site.tagline ?? "none"}`,
+          `Hidden sections: ${site.hide?.length ? site.hide.join(", ") : "none"}`,
+          `First section: ${site.first ?? "the usual order (photos, what's on, waitlist, menu, rewards)"}`,
+        ];
+        return ok(`${changed.length ? `Saved ${changed.join(" and ")}. ` : ""}${lines.join("\n")}`, structured);
+      } catch (e) {
+        return storeErr(e);
+      }
+    }
+  );
+
   const HOUR_INPUT = z.object({
     day: z.number().int().min(0).max(6).describe("0 = Sunday, 1 = Monday … 6 = Saturday"),
     open: z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/).optional().describe("Opening time, 24h HH:MM"),
@@ -2489,7 +2558,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
           { step: "Loyalty points", done: business && (venue.earnRate ?? 0) > 0, detail: business ? `Customers earn ${venue.earnRate ?? 0} point(s) per visit.` : `Customers earn points at your register${biz}.`, how: "set_store_earn_rate (you choose how many)." },
           { step: "Rewards to redeem", done: offers.length > 0, detail: offers.length ? `${offers.length} reward(s): ${offers.map((o) => `${o.title} (${o.pointsCost} pts)`).join(", ")}.` : `No rewards yet${biz}.`, how: "create_store_offer" },
           { step: "Announce a special", done: anns.length > 0, detail: anns.length ? `${anns.length} active announcement(s).` : `Nothing posted yet${biz}. Announcements reach your followers and nearby customers in Locals.`, how: "post_store_announcement" },
-          { step: "Online menu and pickup ordering", done: venue.orderingEnabled === true, detail: venue.orderingEnabled ? "Ordering is on." : `Off${biz}. Photograph your menu and it becomes an order-ahead menu in the app and on order.favcircles.com.`, how: "In the app: Manage Store → Ordering." },
+          { step: "Online menu and pickup ordering", done: venue.orderingEnabled === true, detail: venue.orderingEnabled ? "Ordering is on." : `Off${biz}. Photograph your menu and it becomes an order-ahead menu in the app and on your store's website.`, how: "In the app: Manage Store → Ordering." },
           { step: "Automatic nudges", done: nudges.length > 0, detail: nudges.length ? `On: ${nudges.join(", ")}.` : `Off${biz}. Win-back, birthday and almost-there nudges bring customers back for you.`, how: "In the app: Manage Store → Automations." },
           { step: "Waitlist", done: venue.waitlist?.enabled === true, detail: venue.waitlist?.enabled ? "On." : `Off${biz} (optional, for places with a line).`, how: "In the app: Manage Store → Waitlist." },
           { step: "Bring a friend", done: venue.referrals?.enabled === true, detail: venue.referrals?.enabled ? "On." : `Off${biz}. When a customer's friend makes a first purchase, both earn the points you set.`, how: "In the app: Manage Store → Bring a friend." },

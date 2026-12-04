@@ -134,6 +134,12 @@ class VenueManageViewController: BaseViewController {
         case .orderPage:
             let vc = VenueOrderPageViewController(venueId: venueId, venueName: venueName, page: storefront?.orderingPage,
                                                   orderingOn: storefront?.ordering?.enabled == true)
+            vc.site = storefront?.site
+            vc.siteOptions = storefront?.siteOptions
+            vc.onSiteSaved = { [weak self] fresh in
+                self?.storefront = fresh
+                self?.reload()
+            }
             vc.onChanged = { [weak self] _ in
                 guard let self else { return }
                 RewardsService.shared.fetchStorefront(venueId: self.venueId) { result in

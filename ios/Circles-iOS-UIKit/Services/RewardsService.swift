@@ -703,6 +703,15 @@ class RewardsService {
         }
     }
 
+    /// The owner's choices about the store's website; replaced whole
+    func updateStorefrontSite(venueId: String, site: StorefrontSite, completion: @escaping (Result<VenueStorefront, Error>) -> Void) {
+        apiService.request(endpoint: "rewards/venues/\(venueId)/storefront/site", method: .put,
+                           body: StoreSiteForm.body(site), requiresAuth: true) {
+            (result: Result<RewardsEnvelope<VenueStorefront>, APIError>) in
+            completion(result.map { $0.data }.mapError { $0 as Error })
+        }
+    }
+
     /// Each block is replaced whole — the editor holds the full list.
     func updateStorefrontActions(venueId: String, actions: StorefrontActions, completion: @escaping (Result<VenueStorefront, Error>) -> Void) {
         putStorefront(venueId: venueId, block: "actions", body: actions.asBody, completion: completion)
@@ -1444,8 +1453,12 @@ struct VenueStorefront: Codable {
     /// The store's web page (order.favcircles.com/<slug>), owner view only;
     /// nil until the server has minted one (online-only stores never)
     let orderingPage: StorefrontOrderingPage?
+    /// The owner's choices about that page, and what there is to choose from
+    /// (owner view only; nil from a server without them)
+    var site: StorefrontSite? = nil
+    var siteOptions: StorefrontSiteOptions? = nil
 
-    enum CodingKeys: String, CodingKey { case offeringsLabel, offerings, menu, ordering, actions, gallery, orderingPage }
+    enum CodingKeys: String, CodingKey { case offeringsLabel, offerings, menu, ordering, actions, gallery, orderingPage, site, siteOptions }
     init(offeringsLabel: String, offerings: StorefrontOfferings?, menu: StorefrontMenu? = nil, ordering: StoreOrdering? = nil,
          actions: StorefrontActions?, gallery: [StorefrontGalleryPhoto], orderingPage: StorefrontOrderingPage? = nil) {
         self.offeringsLabel = offeringsLabel; self.offerings = offerings; self.menu = menu; self.ordering = ordering
@@ -1460,7 +1473,42 @@ struct VenueStorefront: Codable {
         actions = try? c.decodeIfPresent(StorefrontActions.self, forKey: .actions)
         gallery = (try? c.decode([StorefrontGalleryPhoto].self, forKey: .gallery)) ?? []
         orderingPage = try? c.decodeIfPresent(StorefrontOrderingPage.self, forKey: .orderingPage)
+        site = try? c.decodeIfPresent(StorefrontSite.self, forKey: .site)
+        siteOptions = try? c.decodeIfPresent(StorefrontSiteOptions.self, forKey: .siteOptions)
     }
+}
+
+/// How the owner wants the store's website to read (Wes, 2026-12-04): a line
+/// of their own under the name, a sentence under that, the sections left
+/// out, and the one that comes first
+struct StorefrontSite: Codable, Equatable {
+    var headline: String?
+    var tagline: String?
+    var hide: [String]
+    var first: String?
+
+    init(headline: String? = nil, tagline: String? = nil, hide: [String] = [], first: String? = nil) {
+        self.headline = headline; self.tagline = tagline; self.hide = hide; self.first = first
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        headline = try? c.decodeIfPresent(String.self, forKey: .headline)
+        tagline = try? c.decodeIfPresent(String.self, forKey: .tagline)
+        hide = (try? c.decode([String].self, forKey: .hide)) ?? []
+        first = try? c.decodeIfPresent(String.self, forKey: .first)
+    }
+}
+
+/// The sections a page has and the ones that can lead it; the server names them
+struct StorefrontSiteOptions: Codable, Equatable {
+    struct Option: Codable, Equatable {
+        let key: String
+        let label: String
+    }
+    let sections: [Option]
+    let first: [Option]
+    var maxHeadline: Int? = nil
+    var maxTagline: Int? = nil
 }
 
 /// A store's public ordering page: its address (slug) and full URL
