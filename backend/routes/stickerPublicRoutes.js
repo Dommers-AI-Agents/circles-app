@@ -55,6 +55,11 @@ router.get('/:code', async (req, res) => {
           venue, tag: req.query?.t ? String(req.query.t) : null, couponId
         }).catch((error) => { console.error('⚠️ Store web page preview failed:', error.message); return null; });
         if (preview) {
+          // Opened from the store's QR (not an email's ?web=1 button or a
+          // preview): the page may join the store's line for the next hour
+          if (preview.waitlist && req.query?.web !== '1') {
+            preview.presenceToken = require('../services/waitlistPresence').signWebToken(venue.venueId);
+          }
           res.set('Cache-Control', 'no-store');
           return res.send(renderStorePage(preview));
         }

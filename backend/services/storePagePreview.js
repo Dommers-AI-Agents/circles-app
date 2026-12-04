@@ -21,7 +21,7 @@ const storeWebPageEnabled = () => process.env.STORE_WEB_PAGE !== 'false';
  * Pure: the page's data from what was looked up.
  * `venue` is rewardService.findVenueByCode's result (it carries `kind`).
  */
-const assemble = ({ venue, code, isRegister, loyaltyLive, coverUrl, globalPlaceId, coupon, tag }) => {
+const assemble = ({ venue, code, isRegister, loyaltyLive, coverUrl, globalPlaceId, coupon, tag, waitlist = null, orderUrl = null }) => {
   const offers = loyaltyLive ? rewardProgress.rewardLadder(activeOffers(venue)) : [];
   const scanPoints = !loyaltyLive ? 0
     : isRegister ? rewardService.effectiveEarnRate(venue) : rewardService.effectiveSavePoints(venue);
@@ -38,7 +38,12 @@ const assemble = ({ venue, code, isRegister, loyaltyLive, coverUrl, globalPlaceI
     scanPoints,
     earnRate: loyaltyLive ? rewardService.effectiveEarnRate(venue) : null,
     offers,
-    coupon: coupon && coupon.available !== false ? { couponId: coupon.couponId, title: coupon.title } : null
+    coupon: coupon && coupon.available !== false ? { couponId: coupon.couponId, title: coupon.title } : null,
+    // The store's line, while it's taking one (2026-12-04): the page offers
+    // "Waiting for a table?" when it was opened from the QR (presenceToken)
+    waitlist: waitlist || null,
+    // Order ahead while they wait, where the store takes orders online
+    orderUrl: orderUrl || null
   };
 };
 
@@ -57,7 +62,14 @@ async function previewForCode(code, { tag = null, couponId = null, venue: known 
     venueGlobalPlaceId(venue).catch(() => null)
   ]);
   const coupon = couponId ? require('./storeCoupons').preview(venue, couponId) : null;
-  return assemble({ venue, code, isRegister, loyaltyLive, coverUrl: gallery.coverUrl, globalPlaceId, coupon, tag });
+  const { isVenueBusinessLive } = require('./ownerSubscriptionService');
+  const waitlistSettings = require('./waitlistService').settingsOf(venue);
+  const businessLive = (waitlistSettings.enabled || (venue.ordering && venue.ordering.enabled === true))
+    ? await isVenueBusinessLive(venue).catch(() => false) : false;
+  const waitlist = waitlistSettings.enabled && businessLive ? { enabled: true, quoteMinutes: waitlistSettings.quoteMinutes } : null;
+  const orderUrl = businessLive && venue.ordering && venue.ordering.enabled === true && venue.slug
+    ? `https://order.favcircles.com/${venue.slug}` : null;
+  return assemble({ venue, code, isRegister, loyaltyLive, coverUrl: gallery.coverUrl, globalPlaceId, coupon, tag, waitlist, orderUrl });
 }
 
 module.exports = { storeWebPageEnabled, assemble, previewForCode };

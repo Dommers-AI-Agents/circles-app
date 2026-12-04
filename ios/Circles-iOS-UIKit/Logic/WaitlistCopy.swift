@@ -24,6 +24,23 @@ enum WaitlistCopy {
     }
 
     static let joinButton = "Join the line"
+
+    // MARK: Joining takes a scan (Wes, 2026-12-04)
+
+    /// The place page row when they haven't scanned the store's code lately
+    static let scanToJoinRow = "Scan the QR code at the store to join the line"
+
+    /// Right after a scan: "Waiting for a table?"
+    static func scanPromptTitle(storeName: String) -> String { "Waiting for a table at \(storeName)?" }
+
+    static func scanPromptMessage(quoteMinutes: Int) -> String {
+        "Join the line and we'll notify your phone when your table is ready. About \(quoteMinutes) minutes per party ahead of you."
+    }
+
+    static let scanPromptNo = "No"
+
+    /// In line, at a store that takes orders online
+    static let orderAheadButton = "Order ahead while you wait"
     static let leaveButton = "Leave the line"
     static let calledFooter = "They'll hold it for 15 minutes."
 
@@ -37,6 +54,7 @@ enum WaitlistCopy {
     /// "Ana · party of 2 · 12 min"; called: "Ana · party of 2 · called 3 min ago"
     static func hostRow(_ entry: WaitlistEntry, now: Date = Date()) -> String {
         var parts = [entry.name ?? "Guest", entry.partySize == 1 ? "party of 1" : "party of \(entry.partySize)"]
+        if entry.walkIn == true { parts.append("walk-in") }
         if entry.isCalled, let called = entry.notifiedAt.flatMap(parseISO) {
             parts.append("called \(minutesText(since: called, now: now))")
         } else if let joined = entry.joinedAt.flatMap(parseISO) {
@@ -60,8 +78,19 @@ enum WaitlistCopy {
 
     static func settingsFooter(enabled: Bool, quoteMinutes: Int) -> String {
         enabled
-            ? "Customers join from your window sticker, your place page or your web page, see their place in line, and get a notification when you tap Notify. The quote is \(quoteMinutes) minutes per party ahead."
-            : "Off. Turn it on and customers can join the line from your window sticker or your place page instead of waiting at the door."
+            ? "Customers join by scanning your window or register QR code at the store, see their place in line, and get a notification when you tap Notify. Add a walk-in by name with +. The quote is \(quoteMinutes) minutes per party ahead."
+            : "Off. Turn it on and customers at the store join the line by scanning your window or register QR code instead of waiting at the door."
+    }
+
+    // MARK: Walk-ins (host, 2026-12-04)
+
+    static let walkInTitle = "Add a walk-in"
+    static let walkInMessage = "Their name and party size. They don't need the app: call them up when their table is ready."
+
+    /// "4" → 4; blank or nonsense → 2; clamped to 1…12 like the guest stepper
+    static func walkInPartySize(_ text: String?) -> Int {
+        guard let value = Int((text ?? "").trimmingCharacters(in: .whitespaces)) else { return 2 }
+        return min(12, max(1, value))
     }
 
     /// Manage Store row subtitle

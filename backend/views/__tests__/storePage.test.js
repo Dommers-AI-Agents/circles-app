@@ -61,3 +61,18 @@ test("the photo's address is kept as stored and cannot break out of the style", 
   expect(cssUrl('http://x/a.jpg')).toBeNull();
   expect(cssUrl(null)).toBeNull();
 });
+
+// The store's line (2026-12-04): offered only on a page opened from its QR
+test('the waitlist shows only with the QR\'s presence token; No thanks and order-ahead ride along', () => {
+  const waitlist = { enabled: true, quoteMinutes: 15 };
+  expect(renderStorePage({ ...P, waitlist })).not.toContain('id="waitlist"');
+  const html = renderStorePage({ ...P, waitlist, presenceToken: 'tok.en', orderUrl: 'https://order.favcircles.com/sals' });
+  expect(html).toContain('Waiting for a table?');
+  expect(html).toContain('id="waitlistNo"');
+  expect(html).toContain('Order ahead while you wait');
+  expect(html).toContain('<script src="/public/store-waitlist.js" defer>');
+  expect(html).not.toMatch(/ on\w+="/);
+  const data = JSON.parse(html.match(/<script type="application\/json" id="waitlist-data">([\s\S]*?)<\/script>/)[1]);
+  expect(data).toMatchObject({ venueId: 'v1', presence: 'tok.en', joinUrl: '/order/api/waitlist/join', base: '/order' });
+  expect(renderStorePage({ ...P, waitlist, presenceToken: 'tok.en' })).not.toContain('Order ahead while you wait');
+});

@@ -3726,8 +3726,22 @@ extension PlaceDetailViewController: PlaceVenueRewardsViewDelegate {
 
     /// The store's waitlist: join, or see your place in line (2026-11-09)
     func placeVenueView(_ view: PlaceVenueRewardsView, didTapWaitlist waitlist: StoreWaitlist, entry: WaitlistEntry?, venue: PlaceVenue) {
-        let status = WaitlistStatusViewController(venue: venue, waitlist: waitlist, entry: entry)
+        presentWaitlist(waitlist, entry: entry, venueId: venue.venueId, venueName: venue.venueName)
+    }
+
+    /// The join / your-spot sheet, from the store card or right after a scan
+    /// (Wes, 2026-12-04), with "Order ahead while you wait" where the store
+    /// takes orders online. `onClose` runs when the sheet goes away.
+    func presentWaitlist(_ waitlist: StoreWaitlist, entry: WaitlistEntry?, venueId: String, venueName: String,
+                         onClose: (() -> Void)? = nil) {
+        let status = WaitlistStatusViewController(venueId: venueId, venueName: venueName, waitlist: waitlist, entry: entry)
         status.onChanged = { [weak self] _ in self?.venueLoader.loadVenueRewards() }
+        status.onClose = onClose
+        status.orderAhead = (isAvailable: { [weak self] in
+                                 guard let self else { return false }
+                                 return self.placeVenueData?.isOwner != true && self.orderingMenu(from: self.placeVenueData) != nil
+                             },
+                             open: { [weak self] in self?.orderTapped() })
         if let presentation = status.sheetPresentationController {
             presentation.detents = [.medium(), .large()]
             presentation.prefersGrabberVisible = true

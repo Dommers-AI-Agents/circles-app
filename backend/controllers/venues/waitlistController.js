@@ -53,3 +53,12 @@ exports.act = async (req, res) => {
     res.json({ success: true, data: await waitlist.act(req.venue, req.params.entryId, req.params.action) });
   } catch (error) { fail(res, error, 'update the waitlist'); }
 };
+
+// @route POST /api/rewards/venues/:venueId/waitlist/walk-ins   body: { name, partySize }
+// A walk-in the host adds by name (Wes, 2026-12-04): no scan, no account
+exports.addWalkIn = async (req, res) => {
+  try {
+    const { name, partySize } = req.body || {};
+    res.json({ success: true, data: await waitlist.addWalkIn(req.venue, { name, partySize }) });
+  } catch (error) { fail(res, error, 'add the walk-in'); }
+};

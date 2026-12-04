@@ -86,14 +86,32 @@ exports.cancel = async (req, res) => {
 
 // ---- the waitlist on the store's page (services/waitlistService, web guests)
 
-// @route POST /order/:slug/waitlist   body: { name, email, partySize, website (honeypot) }
+// @route POST /order/:slug/waitlist   body: { name, email, partySize, presence, website (honeypot) }
+// Joining needs `presence`, the token the store's QR page carries (Wes,
+// 2026-12-04: only from the store's QR): services/waitlistPresence
 exports.joinWaitlist = async (req, res) => {
   try {
-    const { name, email, partySize, website } = req.body || {};
+    const { name, email, partySize, presence, website } = req.body || {};
     if (website) return res.json({ success: true }); // a bot filled the hidden field
     const page = await web.pageFor(req.params.slug);
     if (!page || page.redirectTo) return res.status(404).json({ success: false, code: 'store_not_found', message: 'That store isn’t on FavCircles.' });
-    const result = await require('../../services/waitlistService').joinGuest({ venueId: page.venue.venueId, name, email, partySize });
+    const result = await require('../../services/waitlistService').joinGuest({ venueId: page.venue.venueId, name, email, partySize, presenceToken: presence });
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: result });
+  } catch (error) { fail(res, error); }
+};
+
+// @route POST /order/api/waitlist/join   body: { venueId, presence, name, email, partySize, website }
+// The store's QR page (views/storePage.js) joins here: the page itself is
+// the proof (its `presence` token is minted when the QR is opened)
+exports.joinWaitlistFromQr = async (req, res) => {
+  try {
+    const { venueId, name, email, partySize, presence, website } = req.body || {};
+    if (website) return res.json({ success: true });
+    if (typeof venueId !== 'string' || !/^[A-Za-z0-9_-]{4,64}$/.test(venueId)) {
+      return res.status(400).json({ success: false, code: 'bad_store', message: 'That store isn’t on FavCircles.' });
+    }
+    const result = await require('../../services/waitlistService').joinGuest({ venueId, name, email, partySize, presenceToken: presence });
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: result });
   } catch (error) { fail(res, error); }

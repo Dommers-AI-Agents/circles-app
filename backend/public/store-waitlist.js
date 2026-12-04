@@ -1,6 +1,10 @@
-// The waitlist on a store's web page (views/orderPage.js): join with a name,
-// party size and email; then the place in line, polled every 15 s. The
-// entry's token lives in localStorage so a reopened tab finds its spot.
+// The waitlist on a store's web pages: join with a name, party size and email;
+// then the place in line, polled every 15 s. The entry's token lives in
+// localStorage so a reopened tab finds its spot.
+// Joining takes the store's QR (Wes, 2026-12-04): the QR page
+// (views/storePage.js) carries `presence`, minted when the QR was opened, and
+// joins at /order/api/waitlist/join. The order page (views/orderPage.js) has
+// no form, only a spot already taken; `data.joinUrl` null = no form.
 (function () {
   var box = document.getElementById('waitlist');
   if (!box) return;
@@ -9,7 +13,13 @@
   var status = document.getElementById('waitlistStatus');
   var err = document.getElementById('waitlistError');
   var leaveBtn = document.getElementById('waitlistLeave');
-  var key = 'favcircles.waitlist.' + data.slug;
+  var key = data.key || ('favcircles.waitlist.' + data.slug);
+  var joinUrl = data.joinUrl || null;
+  var orderLink = document.getElementById('waitlistOrder');
+  if (!joinUrl) form.hidden = true;
+  // "No thanks" on the QR page: not waiting, so the offer goes away
+  var no = document.getElementById('waitlistNo');
+  if (no) no.addEventListener('click', function () { box.hidden = true; });
   var timer = null;
 
   function saved() { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
@@ -17,7 +27,10 @@
 
   function show(entry) {
     var open = entry.status === 'waiting' || entry.status === 'notified';
-    form.hidden = open;
+    form.hidden = open || !joinUrl;
+    if (orderLink) orderLink.hidden = !open;
+    var scanNote = document.getElementById('waitlistScan');
+    if (scanNote) scanNote.hidden = open;
     status.hidden = !open && entry.status !== 'seated';
     leaveBtn.hidden = !open;
     if (entry.status === 'notified') {
@@ -39,7 +52,7 @@
     fetch(data.base + '/api/waitlist/' + encodeURIComponent(s.entryId) + '?t=' + encodeURIComponent(s.token))
       .then(function (r) { return r.json(); })
       .then(function (body) {
-        if (!body.success) { remember(null); form.hidden = false; status.hidden = true; leaveBtn.hidden = true; return; }
+        if (!body.success) { remember(null); form.hidden = !joinUrl; status.hidden = true; leaveBtn.hidden = true; return; }
         show(body.data);
         if (body.data.status === 'waiting' || body.data.status === 'notified') timer = setTimeout(function () { poll(s); }, 15000);
       })
@@ -52,9 +65,9 @@
     var f = new FormData(form);
     var btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
-    fetch(data.base + '/' + encodeURIComponent(data.slug) + '/waitlist', {
+    fetch(joinUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: f.get('name'), email: f.get('email'), partySize: Number(f.get('party')), website: f.get('website') })
+      body: JSON.stringify({ venueId: data.venueId, presence: data.presence, name: f.get('name'), email: f.get('email'), partySize: Number(f.get('party')), website: f.get('website') })
     })
       .then(function (r) { return r.json(); })
       .then(function (body) {
@@ -72,7 +85,7 @@
     var s = saved();
     if (!s) return;
     fetch(data.base + '/api/waitlist/' + encodeURIComponent(s.entryId) + '/leave?t=' + encodeURIComponent(s.token), { method: 'POST' })
-      .then(function () { remember(null); clearTimeout(timer); form.hidden = false; status.hidden = true; leaveBtn.hidden = true; });
+      .then(function () { remember(null); clearTimeout(timer); form.hidden = !joinUrl; status.hidden = true; leaveBtn.hidden = true; if (orderLink) orderLink.hidden = true; });
   });
 
   var existing = saved();

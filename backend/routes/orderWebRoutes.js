@@ -24,6 +24,7 @@ const waitlistLimiter = limit(30);
 router.get('/', c.index);
 router.get('/sitemap.xml', pageLimiter, c.sitemap);
 router.get('/robots.txt', pageLimiter, c.robots);
+router.post('/api/waitlist/join', waitlistLimiter, express.json({ limit: '8kb' }), c.joinWaitlistFromQr);
 router.get(`/api/waitlist/${ENTRY}`, statusLimiter, c.waitlistStatus);
 router.post(`/api/waitlist/${ENTRY}/leave`, waitlistLimiter, c.leaveWaitlist);
 router.get(`/o/${ORDER}`, pageLimiter, c.statusPage);

@@ -85,6 +85,37 @@ const leadFor = (p) => {
 };
 
 /**
+ * "Waiting for a table?" (Wes, 2026-12-04): only on a page opened from the
+ * store's QR (`presenceToken`), which is what lets it join the line. No
+ * thanks hides it. After joining: the place in line, and Order ahead when
+ * the store takes orders online. public/store-waitlist.js runs it.
+ */
+const waitlistPanel = (p) => {
+  if (!p.waitlist || !p.presenceToken) return '';
+  const data = { venueId: p.venueId, presence: p.presenceToken, base: '/order', joinUrl: '/order/api/waitlist/join',
+    key: `favcircles.waitlist.qr.${p.venueId}` };
+  const party = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}"${n === 2 ? ' selected' : ''}>${n}</option>`).join('');
+  return `<section class="panel" id="waitlist">
+<style>#waitlist .big{font-size:20px;font-weight:800;margin:0 0 4px}#waitlist .sub{margin:0;color:var(--soft);font-size:15px}#waitlist select{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:17px;background:rgba(255,255,255,.95);color:#1B1E24;margin-bottom:12px}#waitlist .hp{position:absolute;left:-9999px}</style>
+<div id="waitlistStatus" aria-live="polite" hidden></div>
+<form id="waitlistForm" novalidate>
+<p class="lead" style="margin:0 0 12px"><b>Waiting for a table?</b> Join ${esc(p.name)}'s line. About ${p.waitlist.quoteMinutes} minutes per party ahead of you, and we'll email you the moment your table is ready.</p>
+<label class="f" for="wl-name">Your name</label><input type="text" id="wl-name" name="name" autocomplete="name" maxlength="60" required>
+<label class="f" for="wl-party">Party of</label><select id="wl-party" name="party">${party}</select>
+<label class="f" for="wl-email">Email for the "table's ready" note</label><input type="email" id="wl-email" name="email" autocomplete="email" required maxlength="120">
+<div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+<p class="err" id="waitlistError" role="alert"></p>
+<button type="submit" class="primary">Join the line</button>
+<button type="button" class="ghost" id="waitlistNo">No thanks</button>
+</form>
+${p.orderUrl ? `<p id="waitlistOrder" hidden style="margin:12px 0 0"><a class="primary" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(p.orderUrl)}">Order ahead while you wait</a></p>` : ''}
+<div style="text-align:center"><button type="button" class="ghost" id="waitlistLeave" hidden>Leave the line</button></div>
+<script type="application/json" id="waitlist-data">${jsonBlock(data)}</script>
+<script src="/public/store-waitlist.js" defer></script>
+</section>`;
+};
+
+/**
  * `p` is services/storePagePreview's data. Everything from the store is
  * escaped; the script reads the same data from the JSON block.
  */
@@ -114,6 +145,7 @@ function renderStorePage(p) {
   <p class="store">${esc(p.name)}</p>
   ${p.address ? `<p class="addr">${esc(p.address)}</p>` : ''}
   ${coupon}
+  ${waitlistPanel(p)}
 
   <section class="panel" id="step-email">
     <p class="lead" style="margin:0 0 14px">${leadFor(p)}</p>

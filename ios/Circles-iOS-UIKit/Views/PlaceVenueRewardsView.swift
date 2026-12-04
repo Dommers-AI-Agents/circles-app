@@ -219,7 +219,8 @@ class PlaceVenueRewardsView: UIView {
                                                                      ordering: storefront.ordering, venue: venue))
             }
             if let waitlist = storefront.waitlist, waitlist.enabled, data.isOwner != true || viewAsCustomer {
-                containerStack.addArrangedSubview(makeWaitlistButton(waitlist, entry: data.myWaitlist, venue: venue))
+                containerStack.addArrangedSubview(makeWaitlistButton(waitlist, entry: data.myWaitlist,
+                                                                     canJoin: data.waitlistCanJoin != false, venue: venue))
             }
             if let offerings = storefront.offerings, !offerings.isEmpty {
                 if !offerings.featured.isEmpty {
@@ -790,9 +791,27 @@ class PlaceVenueRewardsView: UIView {
         return button
     }
 
-    /// The store's waitlist: join, or your place in line (2026-11-09)
-    private func makeWaitlistButton(_ waitlist: StoreWaitlist, entry: WaitlistEntry?, venue: PlaceVenue) -> UIView {
+    /// The store's waitlist: join, or your place in line (2026-11-09).
+    /// Joining takes a scan of the store's code in the last hour (Wes,
+    /// 2026-12-04): without one the row says to scan, and does nothing.
+    private func makeWaitlistButton(_ waitlist: StoreWaitlist, entry: WaitlistEntry?, canJoin: Bool, venue: PlaceVenue) -> UIView {
         let open = entry.flatMap { $0.isOpen ? $0 : nil }
+        if open == nil, !canJoin {
+            let icon = UIImageView(image: UIImage(systemName: "qrcode.viewfinder"))
+            icon.tintColor = .secondaryLabel
+            icon.setContentHuggingPriority(.required, for: .horizontal)
+            let label = UILabel()
+            label.text = WaitlistCopy.scanToJoinRow
+            label.font = .systemFont(ofSize: 15)
+            label.textColor = .secondaryLabel
+            label.numberOfLines = 0
+            let row = UIStackView(arrangedSubviews: [icon, label])
+            row.spacing = 8
+            row.alignment = .center
+            row.isLayoutMarginsRelativeArrangement = true
+            row.layoutMargins = UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4)
+            return row
+        }
         let button = UIButton.secondaryButton(title: open.map(WaitlistCopy.placeRow) ?? WaitlistCopy.joinButton)
         button.setImage(UIImage(systemName: open == nil ? "person.3.sequence" : "clock.badge.checkmark"), for: .normal)
         button.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)

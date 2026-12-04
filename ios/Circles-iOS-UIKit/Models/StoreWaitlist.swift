@@ -31,7 +31,20 @@ struct WaitlistEntry: Codable, Equatable {
     let estimateMinutes: Int?
     let holdMinutes: Int?
     let alreadyInLine: Bool?
+    /// Added by the host by name at the stand (2026-12-04): no phone to notify
+    var walkIn: Bool? = nil
 
     var isOpen: Bool { status == "waiting" || status == "notified" }
     var isCalled: Bool { status == "notified" }
+}
+
+/// The store's waitlist as a scan answers it (2026-12-04): the app asks
+/// "Waiting for a table?" right after scanning the window or register code.
+/// `canJoin` false = the phone was clearly away from the store.
+struct ScanWaitlist: Codable, Equatable {
+    let enabled: Bool
+    let quoteMinutes: Int
+    let canJoin: Bool?
+
+    var waitlist: StoreWaitlist { StoreWaitlist(enabled: enabled, quoteMinutes: quoteMinutes) }
 }

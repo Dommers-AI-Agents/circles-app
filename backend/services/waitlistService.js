@@ -98,6 +98,7 @@ const entryView = (id, e, quoteMinutes) => ({
   placeId: e.placeId || null,
   userId: e.userId,
   name: e.name || null,
+  walkIn: e.walkIn === true,
   partySize: e.partySize,
   status: e.status,
   joinedAt: e.joinedAt,
@@ -146,7 +147,7 @@ const verifyGuestToken = (token, entryId) => {
  * and an email, which is where "your table is ready" goes. Returns the entry
  * and a token for its status.
  */
-async function joinGuest({ venueId, name, email, partySize, now = new Date() }) {
+async function joinGuest({ venueId, name, email, partySize, presenceToken = null, now = new Date() }) {
   const venue = await loadVenue(venueId);
   const settings = settingsOf(venue);
   const { isVenueBusinessLive } = require('./ownerSubscriptionService');
@@ -162,6 +163,11 @@ async function joinGuest({ venueId, name, email, partySize, now = new Date() }) 
   const open = await openEntries(venue.venueId);
   const same = open.find((e) => e.guest && e.guest.email === address);
   if (same) return { entry: entryView(same.id, same, same.quoteMinutes), token: signGuestToken(same.id), alreadyInLine: true };
+  // Only from the store's QR page, opened in the last hour (waitlistPresence)
+  const presence = require('./waitlistPresence');
+  if (!presence.verifyWebToken(presenceToken, venue.venueId)) {
+    throw new ServiceError(403, 'scan_required', presence.scanFirstMessage(venue.venueName));
+  }
 
   const { venueGlobalPlaceId } = require('./venueHelpers');
   const placeId = await venueGlobalPlaceId(venue).catch(() => null);
@@ -217,6 +223,12 @@ async function join({ venueId, userId, partySize, name = null, now = new Date() 
   const party = normalizeParty(partySize);
   const existing = await mine(venue.venueId, userId);
   if (existing) return { ...existing, alreadyInLine: true };
+  // Only at the store: a scan of its window or register code in the last
+  // hour (services/waitlistPresence; Wes, 2026-12-04)
+  const presence = require('./waitlistPresence');
+  if (!(await presence.scannedRecently(venue.venueId, userId, { now }))) {
+    throw new ServiceError(403, 'scan_required', presence.scanFirstMessage(venue.venueName));
+  }
 
   let displayName = String(name || '').trim().slice(0, LIMITS.nameMax);
   if (!displayName) {
@@ -270,6 +282,29 @@ async function act(venue, entryId, action, { now = new Date() } = {}) {
   if (action === 'notify') pushGuest(updated, 'ready');
   if (action === 'remove') pushGuest(updated, 'removed');
   return entryView(doc.id, updated, settingsOf(venue).quoteMinutes);
+}
+
+/**
+ * The host adds a walk-in by name on their own screen (Wes, 2026-12-04): no
+ * scan, no account, no email; the host calls them in person. Works whenever
+ * the host's screen does (the route checks the owner and the plan).
+ */
+async function addWalkIn(venue, { name, partySize, now = new Date() } = {}) {
+  const displayName = String(name || '').trim().replace(/\s+/g, ' ').slice(0, LIMITS.nameMax);
+  if (displayName.length < 1) throw new ServiceError(400, 'bad_name', 'Who is the table for?');
+  const party = normalizeParty(partySize);
+  const settings = settingsOf(venue);
+  const { venueGlobalPlaceId } = require('./venueHelpers');
+  const placeId = await venueGlobalPlaceId(venue).catch(() => null);
+  const id = newId();
+  const entry = {
+    venueId: venue.venueId, venueName: venue.venueName || null, placeId: placeId || null,
+    userId: null, walkIn: true, name: displayName, partySize: party,
+    status: STATUS.WAITING, joinedAt: now.toISOString(), quoteMinutes: settings.quoteMinutes
+  };
+  await db().collection(ENTRIES).doc(id).set(entry);
+  const placed = (await openEntries(venue.venueId)).find((e) => e.id === id);
+  return entryView(id, placed || { ...entry, position: 1 }, settings.quoteMinutes);
 }
 
 async function saveSettings(venue, input) {
@@ -359,6 +394,6 @@ async function sweep({ now = new Date() } = {}) {
 module.exports = {
   ENTRIES, STATUS, OPEN, LIMITS,
   settingsOf, normalizeSettings, waitlistFor, withPositions, estimateMinutes, normalizeParty,
-  line, count, mine, join, leave, act, saveSettings, sweep,
+  line, count, mine, join, leave, act, addWalkIn, saveSettings, sweep,
   joinGuest, guestStatus, leaveGuest, signGuestToken, verifyGuestToken
 };

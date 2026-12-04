@@ -156,18 +156,12 @@ const earnHtml = (earn, name) => {
 const waitlistHtml = (p, base) => p.waitlist && p.waitlist.enabled ? `<section class="site" id="waitlist"><h2>Waitlist</h2>
 <div class="wait">
 <div id="waitlistStatus" aria-live="polite" hidden></div>
-<form id="waitlistForm" novalidate>
-<p class="sub">Join the line here. The host quotes about ${p.waitlist.quoteMinutes} minutes per party ahead of you, and you'll get an email the moment your table is ready.</p>
-<div class="inline"><label class="field"><span>Your name</span><input name="name" autocomplete="name" required maxlength="60"></label>
-<label class="field" style="flex:0 0 110px"><span>Party of</span><select name="party">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}"${n === 2 ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
-<label class="field"><span>Email for the "table's ready" note</span><input name="email" type="email" autocomplete="email" required maxlength="120"></label>
-<div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+<p class="sub" id="waitlistScan">Waiting for a table? Scan the QR code at ${esc(p.name || 'the store')} to join the line. The host quotes about ${p.waitlist.quoteMinutes} minutes per party ahead of you.</p>
+<form id="waitlistForm" hidden novalidate></form>
 <p class="err" id="waitlistError" role="alert"></p>
-<button type="submit" class="primary">Join the line</button>
-</form>
 <div style="text-align:center"><button type="button" class="ghost danger" id="waitlistLeave" hidden>Leave the line</button></div>
 </div>
-<script type="application/json" id="waitlist-data">${jsonBlock({ slug: p.slug, base })}</script>
+<script type="application/json" id="waitlist-data">${jsonBlock({ slug: p.slug, base, joinUrl: null })}</script>
 <script src="/public/store-waitlist.js" defer></script>
 </section>` : '';
 

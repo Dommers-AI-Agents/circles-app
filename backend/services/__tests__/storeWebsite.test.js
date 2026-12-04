@@ -87,7 +87,8 @@ test('a store without a menu still has a page, and it renders every section with
   expect(html).not.toContain('>Gone<');
   expect(html).toContain('FavCircles score');
   expect(html).toContain('4.6★');
-  expect(html).toContain('Join the line');
+  expect(html).toContain('Scan the QR code at'); // joining is only from the store's QR page (2026-12-04)
+  expect(html).not.toContain('<button type="submit" class="primary">Join the line');
   expect(html).toContain('store-waitlist.js');
   expect(html).toContain('Every visit earns 25 points');
   expect(html).toContain('href="https://resy.example/sals"');
@@ -107,7 +108,11 @@ test('the sitemap lists public Business stores with a slug, never test stores', 
 test('a web guest joins by email, reads their spot with the token, is emailed when called, and can leave', async () => {
   await expect(waitlist.joinGuest({ venueId: 'v1', name: 'A', email: 'ana@example.com', partySize: 2 })).rejects.toThrow(/who the table is for/);
   await expect(waitlist.joinGuest({ venueId: 'v1', name: 'Ana', email: 'nope', partySize: 2 })).rejects.toThrow(/email/);
-  const joined = await waitlist.joinGuest({ venueId: 'v1', name: 'Ana Ruiz', email: 'Ana@Example.com', partySize: 2, now: NOW });
+  // Only from the store's QR page (its presence token; 2026-12-04)
+  await expect(waitlist.joinGuest({ venueId: 'v1', name: 'Ana Ruiz', email: 'ana@example.com', partySize: 2, now: NOW })).rejects.toMatchObject({ code: 'scan_required' });
+  const presence = require('../waitlistPresence');
+  await expect(waitlist.joinGuest({ venueId: 'v1', name: 'Ana Ruiz', email: 'ana@example.com', partySize: 2, presenceToken: presence.signWebToken('v2'), now: NOW })).rejects.toMatchObject({ code: 'scan_required' });
+  const joined = await waitlist.joinGuest({ venueId: 'v1', name: 'Ana Ruiz', email: 'Ana@Example.com', partySize: 2, presenceToken: presence.signWebToken('v1'), now: NOW });
   expect(joined.entry).toMatchObject({ name: 'Ana Ruiz', partySize: 2, status: 'waiting', position: 1, estimateMinutes: 20 });
   expect(typeof joined.token).toBe('string');
   expect(mockPushes[0]).toMatchObject({ uid: 'owner', type: 'waitlist_joined' });

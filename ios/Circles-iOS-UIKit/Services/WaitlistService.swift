@@ -48,6 +48,14 @@ final class WaitlistService {
         }
     }
 
+    /// A walk-in the host adds by name at the stand (2026-12-04)
+    func addWalkIn(venueId: String, name: String, partySize: Int, completion: @escaping (Result<WaitlistEntry, APIError>) -> Void) {
+        api.request(endpoint: "rewards/venues/\(venueId)/waitlist/walk-ins", method: .post,
+                    body: ["name": name, "partySize": partySize], requiresAuth: true) {
+            (r: Result<Envelope<WaitlistEntry>, APIError>) in completion(r.map(\.data))
+        }
+    }
+
     enum HostAction: String { case notify, seat, remove }
 
     func act(venueId: String, entryId: String, action: HostAction, completion: @escaping (Result<WaitlistEntry, APIError>) -> Void) {

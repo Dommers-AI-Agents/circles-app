@@ -105,6 +105,33 @@ exports.codeName = async (req, res) => {
   }
 };
 
+/**
+ * Stamps the scan as presence for the store's line (unless the phone was
+ * clearly away) and returns the store's waitlist for the response:
+ * { waitlist: { enabled, quoteMinutes }, myWaitlist } while it's taking one,
+ * else {}. Never fails the scan.
+ */
+async function waitlistAfterScan(req, venue, userId) {
+  try {
+    let away = scanLocationCheck(req.body, venue) === 'far';
+    if (away) {
+      const scanner = (await db.collection(COLLECTIONS.USERS).doc(userId).get()).data();
+      if (isLocationExemptTester(scanner)) away = false;
+    }
+    const waitlist = require('../../services/waitlistService');
+    if (!away) await require('../../services/waitlistPresence').recordScan(venue.venueId, userId);
+    const settings = waitlist.settingsOf(venue);
+    if (!settings.enabled || !(await isVenueBusinessLive(venue))) return {};
+    return {
+      waitlist: { enabled: true, quoteMinutes: settings.quoteMinutes, canJoin: !away },
+      myWaitlist: await waitlist.mine(venue.venueId, userId).catch(() => null)
+    };
+  } catch (error) {
+    console.error('⚠️ Waitlist after scan failed:', error.message);
+    return {};
+  }
+}
+
 exports.scan = async (req, res) => {
   try {
     const userId = req.user.uid;
@@ -151,6 +178,12 @@ exports.scan = async (req, res) => {
     // needed. A window sticker's tag, or no tag, stays a window scan.
     const pointsTag = venue.kind === 'window' ? nfcStickers.pointsStickerTag(venue, req.body.t || req.body.tag) : null;
     const scanKind = pointsTag ? 'register' : venue.kind;
+
+    // Only someone at the store joins its line (Wes, 2026-12-04): this scan
+    // is that proof for the next hour, unless the phone was clearly away
+    // (services/waitlistPresence). The response carries the store's waitlist
+    // so the app can ask "Waiting for a table?" right away.
+    const waitlistBlock = await waitlistAfterScan(req, venue, userId);
 
     if (scanKind === 'window') {
       // The store's web page (views/storePage.js) says so: its visit was
@@ -229,7 +262,8 @@ exports.scan = async (req, res) => {
           ...(loyaltyLive ? { earnRate, nextReward: next, nextRewardLine: rewardProgress.nextRewardLine(next) } : {}),
           // The store's card is already in Apple Wallet: the clip offers to open it
           ...(loyaltyLive ? { inWallet: await require('../../services/wallet/walletPassService').isInWallet(userId, venue.venueId) } : {}),
-          offers
+          offers,
+          ...waitlistBlock
         }
       });
     }
@@ -264,6 +298,7 @@ exports.scan = async (req, res) => {
           kind: 'register',
           venue: publicVenueInfo(venue),
           awarded: null,
+          ...waitlistBlock,
           loyaltyPaused: true,
           // 'not_started' (owner never subscribed) or 'paused' (it ran out)
           loyaltyState: (await loyaltyNeverStarted(venue)) ? 'not_started' : 'paused',
@@ -356,7 +391,8 @@ exports.scan = async (req, res) => {
         nextReward: rewardProgress.nextReward(offers, venueBalance, earnRate),
         nextRewardLine: rewardProgress.nextRewardLine(rewardProgress.nextReward(offers, venueBalance, earnRate)),
         // The store's card is already in Apple Wallet: the clip offers to open it
-        inWallet: await require('../../services/wallet/walletPassService').isInWallet(userId, venue.venueId)
+        inWallet: await require('../../services/wallet/walletPassService').isInWallet(userId, venue.venueId),
+        ...waitlistBlock
       }
     });
   } catch (error) {
@@ -750,7 +786,10 @@ exports.getVenueByPlace = async (req, res) => {
         storefront: require('../../services/venueStorefront').publicStorefront(venue, {
           live: venueLoyaltyLive,
           // Order ahead takes a paid Business subscription; a comp doesn't count
-          orderingLive: venue.ordering && venue.ordering.enabled === true ? await isVenueBusinessLive(venue) : false
+          orderingLive: venue.ordering && venue.ordering.enabled === true ? await isVenueBusinessLive(venue) : false,
+          // The waitlist takes Business too, ordering or not (it used to hide
+          // whenever online ordering was off; 2026-12-04)
+          waitlistLive: require('../../services/waitlistService').settingsOf(venue).enabled ? await isVenueBusinessLive(venue) : false
         }),
         balance,
         venueBalance,
@@ -760,6 +799,9 @@ exports.getVenueByPlace = async (req, res) => {
         myOrder: myOrders[0] || null,
         // The caller's spot in the store's waitlist, if any (2026-11-09)
         myWaitlist: await require('../../services/waitlistService').mine(venue.venueId, req.user.uid).catch(() => null),
+        // Joining needs a scan of the store's code in the last hour; without
+        // one the page says "Scan the QR code at the store" (2026-12-04)
+        waitlistCanJoin: await require('../../services/waitlistPresence').scannedRecently(venue.venueId, req.user.uid).catch(() => false),
         // Bring a friend: the offer and the caller's own invite link, while it's on (2026-11-09)
         referral: isOwner ? null : require('../../services/storeReferrals').publicReferral(venue, req.user.uid, { live: venueLoyaltyLive }),
         // Coupons the caller claimed here that are still open (2026-11-14)

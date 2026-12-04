@@ -91,10 +91,14 @@ final class StickerRewardCoordinator: NSObject {
                             return
                         }
                         self?.showStorePage(for: scan.venue) {
-                            if scan.kind == "register" {
-                                self?.handleRegisterScan(scan, code: code)
-                            } else {
-                                self?.handleWindowScan(scan, code: code)
+                            // "Waiting for a table?" first (Wes, 2026-12-04);
+                            // No, or once the line's sheet closes, the usual sheet
+                            self?.offerWaitlistIfWaiting(scan) {
+                                if scan.kind == "register" {
+                                    self?.handleRegisterScan(scan, code: code)
+                                } else {
+                                    self?.handleWindowScan(scan, code: code)
+                                }
                             }
                         }
                     case .failure(let error):
@@ -243,6 +247,40 @@ final class StickerRewardCoordinator: NSObject {
     /// Opens the store's place page on the current tab (unless it's already
     /// the page on screen), then runs `then` over it. Falls back to `then`
     /// alone when the store has no place or the page can't load.
+    /// The store takes a waitlist and this scan proves they're there (Wes,
+    /// 2026-12-04: only a scan of the window or register code lets someone
+    /// join): "Waiting for a table?" with Join the line / No. Join opens the
+    /// line's sheet on the store's page; `then` runs after No, or once that
+    /// sheet closes. Already in line: their spot is on the page, no question.
+    private func offerWaitlistIfWaiting(_ scan: RewardScanData, then: @escaping () -> Void) {
+        guard ScanWaitlistPrompt.shouldAsk(waitlist: scan.waitlist, myWaitlist: scan.myWaitlist, notAtStore: scan.notAtStore),
+              let waitlist = scan.waitlist, let presenter = presenter else { return then() }
+        let name = scan.venue.venueName
+        AlertPresenter.showAlert(
+            title: WaitlistCopy.scanPromptTitle(storeName: name),
+            message: WaitlistCopy.scanPromptMessage(quoteMinutes: waitlist.quoteMinutes),
+            actions: [
+                (title: WaitlistCopy.joinButton, style: .default, handler: { [weak self] in
+                    guard let page = self?.storePageOnTop(venueId: scan.venue.venueId, globalPlaceId: scan.venue.globalPlaceId) else {
+                        return then()
+                    }
+                    page.presentWaitlist(waitlist.waitlist, entry: nil, venueId: scan.venue.venueId, venueName: name, onClose: then)
+                }),
+                (title: WaitlistCopy.scanPromptNo, style: .cancel, handler: then)
+            ],
+            from: presenter)
+    }
+
+    /// The store's page the scan just opened, if it's the one showing
+    private func storePageOnTop(venueId: String, globalPlaceId: String?) -> PlaceDetailViewController? {
+        let nav = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController as? CirclesTabBarController }
+            .first?.selectedViewController as? UINavigationController
+        guard let page = nav?.topViewController as? PlaceDetailViewController else { return nil }
+        if let globalPlaceId, page.shownGlobalPlaceId != globalPlaceId { return nil }
+        return page
+    }
+
     private func showStorePage(for venue: RewardVenue, then: @escaping () -> Void) {
         guard let placeId = venue.globalPlaceId,
               let tabBar = UIApplication.shared.connectedScenes

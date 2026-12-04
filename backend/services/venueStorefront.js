@@ -171,7 +171,7 @@ const normalizeGallery = (input = []) => {
  * has Business for this venue, or it's comped). Actions always show; the
  * label rides along so the client never has to know the category rule.
  */
-const publicStorefront = (venue, { live, orderingLive = live }) => {
+const publicStorefront = (venue, { live, orderingLive = live, waitlistLive = orderingLive }) => {
   const s = (venue && venue.storefront) || {};
   const actions = {};
   ACTION_KEYS.forEach((k) => { actions[k] = (s.actions && s.actions[k]) || null; });
@@ -181,7 +181,7 @@ const publicStorefront = (venue, { live, orderingLive = live }) => {
   const gallery = live && Array.isArray(s.gallery) ? s.gallery : [];
   const menu = live && hasMenu(s.menu) ? { sections: s.menu.sections, updatedAt: s.menu.updatedAt || null } : null;
   const hasOfferings = !!(offerings && (offerings.link || (offerings.files || []).length || (offerings.featured || []).length));
-  const waitlist = require('./waitlistService').waitlistFor(venue, { live: orderingLive });
+  const waitlist = require('./waitlistService').waitlistFor(venue, { live: waitlistLive });
   if (!hasAnyAction && !hasOfferings && !gallery.length && !menu && !waitlist) return null;
   return {
     offeringsLabel: offeringsLabel(venue.category),

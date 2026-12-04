@@ -1079,6 +1079,11 @@ struct RewardScanData: Codable {
     /// A flyer's coupon (2026-11-14): claimed by a window scan with ?c=, or
     /// opened as a counter ticket by the register scan. Lenient: never sinks the scan.
     @LenientlyDecoded var coupon: ScanCouponResult?
+    /// The store's line, while it takes one (2026-12-04): the scan is what
+    /// lets them join for the next hour. Lenient: never sinks the scan.
+    @LenientlyDecoded var waitlist: ScanWaitlist?
+    /// Their open spot there, if they're already in line
+    @LenientlyDecoded var myWaitlist: WaitlistEntry?
 
     /// The scan in the store's own terms: balance here, and the next reward
     var rewardDetails: RewardsAvailability.Details {
@@ -1361,6 +1366,10 @@ struct PlaceVenueData: Codable {
     @LenientlyDecoded var myOrders: [StoreOrder]?
     /// The caller's open spot in the store's waitlist, if any (2026-11-09)
     @LenientlyDecoded var myWaitlist: WaitlistEntry?
+    /// Joining takes a scan of the store's code in the last hour (2026-12-04);
+    /// false = the page says to scan instead of offering Join. nil (older
+    /// servers) = offer Join, the server decides.
+    @LenientlyDecoded var waitlistCanJoin: Bool?
     /// Bring a friend: the store's offer and the caller's invite link, while it's on (2026-11-09)
     @LenientlyDecoded var referral: StoreReferral?
     /// The store's own widget, when it has a live one: the ⋯ menu offers

@@ -6,13 +6,19 @@ import UIKit
 /// place page's store card.
 final class WaitlistStatusViewController: BaseViewController {
 
-    private let venue: PlaceVenue
+    private let venueId: String
+    private let venueName: String
     private let waitlist: StoreWaitlist
     private var entry: WaitlistEntry?
     private var poller: Timer?
     private var observer: NSObjectProtocol?
     /// The place page refreshes its row from this
     var onChanged: ((WaitlistEntry?) -> Void)?
+    /// "Order ahead while you wait" (Wes, 2026-12-04): shown while they're in
+    /// line and the store's page says it takes orders; opens the page's menu
+    var orderAhead: (isAvailable: () -> Bool, open: () -> Void)?
+    /// The sheet went away (the scan's walk carries on from here)
+    var onClose: (() -> Void)?
 
     override var loadsDataOnViewDidLoad: Bool { true }
 
@@ -29,11 +35,13 @@ final class WaitlistStatusViewController: BaseViewController {
     }()
     private lazy var joinButton = UIButton.primaryButton(title: WaitlistCopy.joinButton)
     private lazy var leaveButton = UIButton.secondaryButton(title: WaitlistCopy.leaveButton)
+    private lazy var orderAheadButton = UIButton.secondaryButton(title: WaitlistCopy.orderAheadButton)
     private let statusLabel = UILabel()
     private let footerLabel = UILabel()
 
-    init(venue: PlaceVenue, waitlist: StoreWaitlist, entry: WaitlistEntry?) {
-        self.venue = venue
+    init(venueId: String, venueName: String, waitlist: StoreWaitlist, entry: WaitlistEntry?) {
+        self.venueId = venueId
+        self.venueName = venueName
         self.waitlist = waitlist
         self.entry = entry
         super.init(nibName: nil, bundle: nil)
@@ -68,7 +76,7 @@ final class WaitlistStatusViewController: BaseViewController {
         partyRow.axis = .horizontal
         partyRow.distribution = .equalSpacing
 
-        let stack = UIStackView(arrangedSubviews: [titleLabel, bodyLabel, partyRow, joinButton, statusLabel, footerLabel, leaveButton])
+        let stack = UIStackView(arrangedSubviews: [titleLabel, bodyLabel, partyRow, joinButton, statusLabel, footerLabel, orderAheadButton, leaveButton])
         stack.axis = .vertical
         stack.spacing = 14
         stack.setCustomSpacing(6, after: titleLabel)
@@ -81,6 +89,7 @@ final class WaitlistStatusViewController: BaseViewController {
         ])
         joinButton.addTarget(self, action: #selector(joinTapped), for: .touchUpInside)
         leaveButton.addTarget(self, action: #selector(leaveTapped), for: .touchUpInside)
+        orderAheadButton.addTarget(self, action: #selector(orderAheadTapped), for: .touchUpInside)
         observer = NotificationCenter.default.addObserver(forName: .waitlistChanged, object: nil, queue: .main) { [weak self] _ in self?.loadData() }
         render()
     }
@@ -91,8 +100,23 @@ final class WaitlistStatusViewController: BaseViewController {
         poller = nil
     }
 
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || presentingViewController == nil {
+            let close = onClose
+            onClose = nil
+            close?()
+        }
+    }
+
+    @objc private func orderAheadTapped() {
+        guard let open = orderAhead?.open else { return }
+        onClose = nil
+        dismiss(animated: true) { open() }
+    }
+
     override func loadData(completion: (() -> Void)? = nil) {
-        WaitlistService.shared.mine(venueId: venue.venueId) { [weak self] result in
+        WaitlistService.shared.mine(venueId: venueId) { [weak self] result in
             DispatchQueue.main.async {
                 completion?()
                 guard let self else { return }
@@ -116,7 +140,7 @@ final class WaitlistStatusViewController: BaseViewController {
 
     private func render() {
         let inLine = entry?.isOpen == true
-        titleLabel.text = inLine ? venue.venueName : WaitlistCopy.joinTitle(storeName: venue.venueName)
+        titleLabel.text = inLine ? venueName : WaitlistCopy.joinTitle(storeName: venueName)
         bodyLabel.text = WaitlistCopy.joinExplanation(quoteMinutes: waitlist.quoteMinutes)
         bodyLabel.isHidden = inLine
         partyLabel.text = WaitlistCopy.partyLine(Int(partyStepper.value))
@@ -125,6 +149,7 @@ final class WaitlistStatusViewController: BaseViewController {
         statusLabel.isHidden = !inLine
         footerLabel.isHidden = !inLine
         leaveButton.isHidden = !inLine
+        orderAheadButton.isHidden = !(inLine && (orderAhead?.isAvailable() ?? false))
         if let entry, inLine {
             statusLabel.text = WaitlistCopy.statusLine(entry)
             footerLabel.text = entry.isCalled ? WaitlistCopy.calledFooter : WaitlistCopy.partyLine(entry.partySize) + " · we'll notify this phone when your table is ready."
@@ -137,7 +162,7 @@ final class WaitlistStatusViewController: BaseViewController {
 
     @objc private func joinTapped() {
         joinButton.isEnabled = false
-        WaitlistService.shared.join(venueId: venue.venueId, partySize: Int(partyStepper.value)) { [weak self] result in
+        WaitlistService.shared.join(venueId: venueId, partySize: Int(partyStepper.value)) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.joinButton.isEnabled = true

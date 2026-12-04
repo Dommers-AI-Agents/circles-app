@@ -45,6 +45,10 @@ final class VenueWaitlistViewController: BaseViewController {
         if navigationController?.viewControllers.first === self {
             navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         }
+        // A walk-in by name, no app needed (Wes, 2026-12-04)
+        navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "person.badge.plus"),
+                                                            primaryAction: UIAction { [weak self] _ in self?.addWalkIn() })
+        navigationItem.rightBarButtonItem?.accessibilityLabel = WaitlistCopy.walkInTitle
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Cell")
@@ -108,6 +112,31 @@ final class VenueWaitlistViewController: BaseViewController {
                     self.enabledSwitch.isOn = previous.enabled
                     self.tableView.reloadData()
                     self.showError(error.serverMessage ?? "Couldn\u{2019}t save.")
+                }
+            }
+        }
+    }
+
+    /// The host adds a party at the stand: name and party size
+    private func addWalkIn() {
+        AlertPresenter.showMultiFieldInput(
+            title: WaitlistCopy.walkInTitle,
+            message: WaitlistCopy.walkInMessage,
+            fields: [(placeholder: "Name", keyboardType: .default, initialText: nil),
+                     (placeholder: "Party size (2)", keyboardType: .numberPad, initialText: nil)],
+            confirmTitle: "Add",
+            from: self
+        ) { [weak self] values in
+            guard let self else { return }
+            let name = (values.first ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !name.isEmpty else { return self.showError("Add the name the table is for.") }
+            let party = WaitlistCopy.walkInPartySize(values.count > 1 ? values[1] : nil)
+            WaitlistService.shared.addWalkIn(venueId: self.venueId, name: name, partySize: party) { result in
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success: self.loadData()
+                    case .failure(let error): self.showError(error.serverMessage ?? "Couldn\u{2019}t add the walk-in.")
+                    }
                 }
             }
         }

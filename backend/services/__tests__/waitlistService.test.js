@@ -23,6 +23,11 @@ beforeEach(async () => {
   await mockDb.collection('stickerVenues').doc('v1').set(venue);
   await mockDb.collection('stickerVenues').doc('v2').set({ ...venue, venueName: 'Off', waitlist: { enabled: false } });
   await mockDb.collection('users').doc('ana').set({ firstName: 'Ana', displayName: 'Ana Lopez' });
+  // Everyone in these tests scanned the store's code five minutes ago
+  mockDb.rows('waitlistPresence').clear();
+  for (const uid of ['ana', 'ben', 'cy']) {
+    await mockDb.collection('waitlistPresence').doc(`v1_${uid}`).set({ venueId: 'v1', userId: uid, scannedAt: at(5) });
+  }
 });
 
 test('settings fill defaults and refuse bad values; customers see the list only while it is on', () => {
@@ -100,4 +105,36 @@ test('the sweep expires called parties after 15 minutes (told) and stale waiting
   expect((await mockDb.collection('waitlistEntries').doc('waiting').get()).data().status).toBe('waiting');
   expect(mockPush).toHaveBeenCalledTimes(1);
   expect(mockPush.mock.calls[0][1].title).toContain('went to the next party');
+});
+
+// Only at the store (Wes, 2026-12-04): a scan of its code in the last hour
+test('joining needs a scan of the store in the last hour; someone already in line keeps their spot', async () => {
+  await expect(wl.join({ venueId: 'v1', userId: 'dee', partySize: 2, now: NOW })).rejects.toMatchObject({ status: 403, code: 'scan_required' });
+  await expect(wl.join({ venueId: 'v1', userId: 'dee', partySize: 2, now: NOW })).rejects.toThrow("Scan the QR code at Sal's to join the line.");
+  await mockDb.collection('waitlistPresence').doc('v1_dee').set({ venueId: 'v1', userId: 'dee', scannedAt: at(61) });
+  await expect(wl.join({ venueId: 'v1', userId: 'dee', partySize: 2, now: NOW })).rejects.toMatchObject({ code: 'scan_required' });
+  await mockDb.collection('waitlistPresence').doc('v1_dee').set({ venueId: 'v1', userId: 'dee', scannedAt: at(59) });
+  const joined = await wl.join({ venueId: 'v1', userId: 'dee', partySize: 2, now: NOW });
+  expect(joined.status).toBe('waiting');
+  // Two hours later the scan is old, but the spot is still theirs
+  const later = new Date(NOW.getTime() + 120 * 60000);
+  const again = await wl.join({ venueId: 'v1', userId: 'dee', partySize: 2, now: later });
+  expect(again).toMatchObject({ alreadyInLine: true, entryId: joined.entryId });
+});
+
+test('a scan at another store does not count', async () => {
+  await mockDb.collection('waitlistPresence').doc('v9_eve').set({ venueId: 'v9', userId: 'eve', scannedAt: at(1) });
+  await expect(wl.join({ venueId: 'v1', userId: 'eve', partySize: 2, now: NOW })).rejects.toMatchObject({ code: 'scan_required' });
+});
+
+test('the host adds a walk-in by name: no scan, no account, nobody pushed', async () => {
+  const venueDoc = { ...venue };
+  await expect(wl.addWalkIn(venueDoc, { name: '  ', partySize: 2 })).rejects.toThrow(/Who is the table for/);
+  const walkIn = await wl.addWalkIn(venueDoc, { name: 'Smith  party', partySize: 4, now: NOW });
+  expect(walkIn).toMatchObject({ name: 'Smith party', partySize: 4, status: 'waiting', userId: null, walkIn: true, position: 1 });
+  mockPush.mockClear();
+  const called = await wl.act(venueDoc, walkIn.entryId, 'notify', { now: NOW });
+  expect(called.status).toBe('notified');
+  expect(mockPush).not.toHaveBeenCalled();
+  expect((await wl.line(venueDoc)).map((e) => e.name)).toEqual(['Smith party']);
 });
