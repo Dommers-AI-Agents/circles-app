@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Your favorite places and your friends' recommendations, from FavCircles.",
   "author": {
-    "name": "FavCircles",
+    "name": "Favcircles",
     "email": "wesley@favcircles.com",
     "url": "https://favcircles.com"
   },
@@ -22,7 +22,7 @@
         "displayName": "FavCircles",
         "shortDescription": "Places from people you trust",
         "longDescription": "FavCircles is a personal map of your favorite places, organized into circles and shared with people you know. Connect it to find places you saved, see what your friends recommend near you, compare favorites with a friend, organize places into circles, import saved places from other apps, and control who can see each circle and place. Store owners can manage their store: details and hours, announcements, rewards, and their store's website.",
-        "developerName": "FavCircles",
+        "developerName": "Favcircles",
         "category": "Travel",
         "capabilities": [
           "Find places you saved",
