@@ -33,6 +33,9 @@ struct WaitlistEntry: Codable, Equatable {
     let alreadyInLine: Bool?
     /// Added by the host by name at the stand (2026-12-04): no phone to notify
     var walkIn: Bool? = nil
+    /// The phone looked away from the store when they scanned (2026-12-04):
+    /// let in anyway, flagged for the host
+    var locationUnconfirmed: Bool? = nil
 
     var isOpen: Bool { status == "waiting" || status == "notified" }
     var isCalled: Bool { status == "notified" }

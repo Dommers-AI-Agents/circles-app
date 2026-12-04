@@ -16,21 +16,18 @@ struct WaitlistScanGateTests {
     private let on = ScanWaitlist(enabled: true, quoteMinutes: 15, canJoin: true)
 
     @Test func asksAfterAScanAtAStoreTakingAWaitlist() {
-        #expect(ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: nil, notAtStore: nil))
-        #expect(ScanWaitlistPrompt.shouldAsk(waitlist: ScanWaitlist(enabled: true, quoteMinutes: 15, canJoin: nil), myWaitlist: nil, notAtStore: false))
+        #expect(ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: nil))
+        #expect(ScanWaitlistPrompt.shouldAsk(waitlist: ScanWaitlist(enabled: true, quoteMinutes: 15, canJoin: nil), myWaitlist: nil))
         // A spot that's over doesn't stop a new one
-        #expect(ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: entry("seated"), notAtStore: nil))
+        #expect(ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: entry("seated")))
     }
 
     @Test func noQuestionWhenThereIsNothingToAsk() {
-        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: nil, myWaitlist: nil, notAtStore: nil))
-        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: ScanWaitlist(enabled: false, quoteMinutes: 15, canJoin: true), myWaitlist: nil, notAtStore: nil))
-        // Away from the store
-        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: nil, notAtStore: true))
-        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: ScanWaitlist(enabled: true, quoteMinutes: 15, canJoin: false), myWaitlist: nil, notAtStore: nil))
+        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: nil, myWaitlist: nil))
+        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: ScanWaitlist(enabled: false, quoteMinutes: 15, canJoin: true), myWaitlist: nil))
         // Already in line: their spot is on the page
-        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: entry("waiting"), notAtStore: nil))
-        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: entry("notified"), notAtStore: nil))
+        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: entry("waiting")))
+        #expect(!ScanWaitlistPrompt.shouldAsk(waitlist: on, myWaitlist: entry("notified")))
     }
 
     @Test func promptWords() {
@@ -48,6 +45,18 @@ struct WaitlistScanGateTests {
         #expect(WaitlistCopy.walkInPartySize("lots") == 2)
         #expect(WaitlistCopy.walkInPartySize("40") == 12)
         #expect(WaitlistCopy.walkInPartySize("0") == 1)
+    }
+
+    @Test func locationThatFailedStillGetsAsked() {
+        // Wes, 2026-12-04: "allow them if the location check fails"
+        #expect(ScanWaitlistPrompt.shouldAsk(waitlist: ScanWaitlist(enabled: true, quoteMinutes: 15, canJoin: false), myWaitlist: nil))
+    }
+
+    @Test func hostRowFlagsAnUnconfirmedLocation() {
+        var e = entry("waiting")
+        e.locationUnconfirmed = true
+        #expect(WaitlistCopy.hostRow(e).contains("location not confirmed"))
+        #expect(!WaitlistCopy.hostRow(entry("waiting")).contains("location"))
     }
 
     @Test func hostRowMarksWalkIns() {

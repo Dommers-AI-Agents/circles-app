@@ -113,17 +113,16 @@ exports.codeName = async (req, res) => {
  */
 async function waitlistAfterScan(req, venue, userId) {
   try {
-    let away = scanLocationCheck(req.body, venue) === 'far';
-    if (away) {
-      const scanner = (await db.collection(COLLECTIONS.USERS).doc(userId).get()).data();
-      if (isLocationExemptTester(scanner)) away = false;
-    }
+    // Either code lets them join, and a location check that fails never
+    // stops them (Wes, 2026-12-04): what the phone said rides along to the
+    // host as "location not confirmed"
+    const location = scanLocationCheck(req.body, venue);
     const waitlist = require('../../services/waitlistService');
-    if (!away) await require('../../services/waitlistPresence').recordScan(venue.venueId, userId);
+    await require('../../services/waitlistPresence').recordScan(venue.venueId, userId, { location });
     const settings = waitlist.settingsOf(venue);
     if (!settings.enabled || !(await isVenueBusinessLive(venue))) return {};
     return {
-      waitlist: { enabled: true, quoteMinutes: settings.quoteMinutes, canJoin: !away },
+      waitlist: { enabled: true, quoteMinutes: settings.quoteMinutes, canJoin: true },
       myWaitlist: await waitlist.mine(venue.venueId, userId).catch(() => null)
     };
   } catch (error) {

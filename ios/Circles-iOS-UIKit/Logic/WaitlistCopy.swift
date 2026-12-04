@@ -55,6 +55,7 @@ enum WaitlistCopy {
     static func hostRow(_ entry: WaitlistEntry, now: Date = Date()) -> String {
         var parts = [entry.name ?? "Guest", entry.partySize == 1 ? "party of 1" : "party of \(entry.partySize)"]
         if entry.walkIn == true { parts.append("walk-in") }
+        if entry.locationUnconfirmed == true { parts.append(locationUnconfirmedTag) }
         if entry.isCalled, let called = entry.notifiedAt.flatMap(parseISO) {
             parts.append("called \(minutesText(since: called, now: now))")
         } else if let joined = entry.joinedAt.flatMap(parseISO) {
@@ -85,6 +86,9 @@ enum WaitlistCopy {
     // MARK: Walk-ins (host, 2026-12-04)
 
     static let walkInTitle = "Add a walk-in"
+
+    /// Host row: the phone looked away from the store at the scan
+    static let locationUnconfirmedTag = "location not confirmed"
     static let walkInMessage = "Their name and party size. They don't need the app: call them up when their table is ready."
 
     /// "4" → 4; blank or nonsense → 2; clamped to 1…12 like the guest stepper

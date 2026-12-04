@@ -99,6 +99,7 @@ const entryView = (id, e, quoteMinutes) => ({
   userId: e.userId,
   name: e.name || null,
   walkIn: e.walkIn === true,
+  locationUnconfirmed: e.locationUnconfirmed === true,
   partySize: e.partySize,
   status: e.status,
   joinedAt: e.joinedAt,
@@ -226,7 +227,8 @@ async function join({ venueId, userId, partySize, name = null, now = new Date() 
   // Only at the store: a scan of its window or register code in the last
   // hour (services/waitlistPresence; Wes, 2026-12-04)
   const presence = require('./waitlistPresence');
-  if (!(await presence.scannedRecently(venue.venueId, userId, { now }))) {
+  const scan = await presence.recentScan(venue.venueId, userId, { now });
+  if (!scan) {
     throw new ServiceError(403, 'scan_required', presence.scanFirstMessage(venue.venueName));
   }
 
@@ -241,7 +243,9 @@ async function join({ venueId, userId, partySize, name = null, now = new Date() 
   const entry = {
     venueId: venue.venueId, venueName: venue.venueName || null, placeId: placeId || null,
     userId: String(userId), name: displayName, partySize: party,
-    status: STATUS.WAITING, joinedAt: now.toISOString(), quoteMinutes: settings.quoteMinutes
+    status: STATUS.WAITING, joinedAt: now.toISOString(), quoteMinutes: settings.quoteMinutes,
+    // The phone looked away from the store at the scan: let in, flagged for the host
+    ...(scan.location === 'far' ? { locationUnconfirmed: true } : {})
   };
   await db().collection(ENTRIES).doc(id).set(entry);
   notifyTeam(venue, entry).catch((e) => console.error('waitlist: team push failed', e.message));

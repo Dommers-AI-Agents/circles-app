@@ -252,8 +252,9 @@ final class StickerRewardCoordinator: NSObject {
     /// join): "Waiting for a table?" with Join the line / No. Join opens the
     /// line's sheet on the store's page; `then` runs after No, or once that
     /// sheet closes. Already in line: their spot is on the page, no question.
+    /// A location check that said "away" still asks (the host sees it flagged).
     private func offerWaitlistIfWaiting(_ scan: RewardScanData, then: @escaping () -> Void) {
-        guard ScanWaitlistPrompt.shouldAsk(waitlist: scan.waitlist, myWaitlist: scan.myWaitlist, notAtStore: scan.notAtStore),
+        guard ScanWaitlistPrompt.shouldAsk(waitlist: scan.waitlist, myWaitlist: scan.myWaitlist),
               let waitlist = scan.waitlist, let presenter = presenter else { return then() }
         let name = scan.venue.venueName
         AlertPresenter.showAlert(

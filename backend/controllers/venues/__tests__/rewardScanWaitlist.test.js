@@ -1,6 +1,7 @@
-// A scan of the store's code is the proof that lets someone join its line for
-// the next hour (Wes, 2026-12-04), unless the phone was clearly away. The
-// scan's answer carries the store's waitlist so the app can ask right away.
+// A scan of the store's window or register code lets someone join its line
+// for the next hour (Wes, 2026-12-04). A location check that fails never
+// stops them; what it said is kept for the host. The scan's answer carries
+// the store's waitlist so the app can ask right away.
 jest.mock('../../../config/firebase', () => ({ getFirestore: () => ({ collection: () => ({ doc: () => ({ get: async () => ({ data: () => ({}) }) }) }) }) }));
 const mockStamp = jest.fn(async () => {});
 jest.mock('../../../services/waitlistPresence', () => ({ recordScan: (...a) => mockStamp(...a) }));
@@ -48,15 +49,20 @@ beforeEach(() => {
 
 test('a register scan at the store stamps presence and offers the line', async () => {
   const out = await run({ code: 'REG001', location: atStore });
-  expect(mockStamp).toHaveBeenCalledWith('v1', 'u1');
+  expect(mockStamp).toHaveBeenCalledWith('v1', 'u1', { location: 'near' });
   expect(out.data.waitlist).toEqual({ enabled: true, quoteMinutes: 20, canJoin: true });
   expect(out.data.myWaitlist).toBeNull();
 });
 
-test('a scan clearly away from the store stamps nothing and cannot join', async () => {
+test('a scan whose location check fails still lets them join, marked far for the host', async () => {
   const out = await run({ code: 'REG001', location: farAway });
-  expect(mockStamp).not.toHaveBeenCalled();
-  expect(out.data.waitlist).toMatchObject({ canJoin: false });
+  expect(mockStamp).toHaveBeenCalledWith('v1', 'u1', { location: 'far' });
+  expect(out.data.waitlist).toMatchObject({ canJoin: true });
+  mockStamp.mockClear();
+  mockVenue.kind = 'window';
+  const windowOut = await run({ code: 'WIN001', atStore: false });
+  expect(mockStamp).toHaveBeenCalledWith('v1', 'u1', { location: 'far' });
+  expect(windowOut.data.waitlist).toMatchObject({ canJoin: true });
 });
 
 test('someone already in line gets their spot back with the scan', async () => {
@@ -75,6 +81,6 @@ test('a store not taking a waitlist: the scan still stamps, nothing offered', as
 test('a window scan stamps and offers the line too', async () => {
   mockVenue.kind = 'window';
   const out = await run({ code: 'WIN001' });
-  expect(mockStamp).toHaveBeenCalledWith('v1', 'u1');
+  expect(mockStamp).toHaveBeenCalledWith('v1', 'u1', { location: 'unknown' });
   expect(out.data).toMatchObject({ kind: 'window', waitlist: { canJoin: true } });
 });

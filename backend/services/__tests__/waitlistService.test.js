@@ -155,3 +155,12 @@ test('an earlier scan does not jump the line: order is by when each party joined
   expect(ana.position).toBe(4);
   expect((await wl.line(venue)).map((e) => e.name)).toEqual(['Ben', 'Walk In', 'Web Guest', 'Ana']);
 });
+
+// Wes, 2026-12-04: "allow them if the location check fails" — in line, flagged
+test('a scan whose location check said away still joins, marked for the host', async () => {
+  await mockDb.collection('waitlistPresence').doc('v1_fay').set({ venueId: 'v1', userId: 'fay', scannedAt: at(3), location: 'far' });
+  const fay = await wl.join({ venueId: 'v1', userId: 'fay', partySize: 2, name: 'Fay', now: NOW });
+  expect(fay).toMatchObject({ status: 'waiting', locationUnconfirmed: true });
+  const ana = await wl.join({ venueId: 'v1', userId: 'ana', partySize: 2, now: NOW });
+  expect(ana.locationUnconfirmed).toBe(false);
+});

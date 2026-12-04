@@ -247,8 +247,12 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         Task { @MainActor in
             // Register codes: Apple can confirm the phone is at the store
             // (no prompt). Only a clear "not here" withholds the visit points.
+            // Window codes too where the store takes a waitlist (Wes,
+            // 2026-12-04): the answer goes to the host as "location not
+            // confirmed" and never stops them joining the line.
             var atStore: Bool?
-            if preview.kind == "register", preview.loyaltyLive == true {
+            if (preview.kind == "register" && preview.loyaltyLive == true)
+                || (preview.kind != "register" && preview.waitlist?.enabled == true) {
                 atStore = await invocation.confirmAtStore(latitude: preview.location?.latitude,
                                                           longitude: preview.location?.longitude)
             }
