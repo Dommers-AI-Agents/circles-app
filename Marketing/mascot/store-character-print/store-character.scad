@@ -16,6 +16,7 @@
 //                          latte art (Wes, 2026-12-03: "more like port coffee's design. not the heart or
 //                          circle. focus on coffee"). Front says COFFEE_NAME (default FRESH COFFEE).
 //   character="finders"    Finders' Coffee, South End: FIND THE GOOD cup + the finder's tool, a portafilter
+//   character="rhino"      Rhino Market & Deli: the rhino, head down over a deli sandwich
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -33,6 +34,7 @@ K_TAG = "SAVE US ON FAVCIRCLES";
 K_ICONS = [["coffee", "food", "drink"], ["shop", "music", "park"]];
 K_ICONS_COFFEE = [["coffee", "togo", "bean"], ["croissant", "donut", "beans"]];
 K_ICONS_FINDERS = [["coffee", "bean", "leaf"], ["madeleine", "togo", "beans"]];   // leaf = their matcha, madeleine = Littl Madeleine
+K_ICONS_RHINO = [["coffee", "sandwich", "beer"], ["shop", "food", "drink"]];   // the deli counter, local beer, the market
 COFFEE_NAME = "FRESH COFFEE";   // the general coffee figure's front; a shop's own name goes here
 
 function k_name_size(t) = min(K_NAME_MAX, K_NAME_W / ((cwsum(t, len(t)) + 0.12 * (len(t) - 1)) * 1.38));
@@ -69,6 +71,16 @@ module k_icon(n) {
     translate([0, -2.4]) intersection() { circle(5, $fn = 48); translate([-5, 0]) square([10, 5.2]); }
     for (a = [35, 62, 90, 118, 145]) translate([0, -2.4]) rotate(a) translate([1.6, -0.3]) square([3.6, 0.6]);
     translate([0, -2.4]) circle(1, $fn = 16);
+  }
+  else if (n == "sandwich") {      // two halves of a bun, the filling between
+    translate([0, 0.9]) intersection() { scale([1, 0.62]) circle(3.7, $fn = 40); translate([-4, 0]) square([8, 4]); }
+    translate([0, -0.3]) square([7.4, 1.2], center = true);
+    translate([0, -2.4]) offset(r = 0.5) square([6.2, 1.2], center = true);
+  }
+  else if (n == "beer") {          // a mug with its handle and a head of foam
+    translate([-0.8, -0.8]) square([4.6, 5.4], center = true);
+    translate([2.2, -0.9]) difference() { circle(2.1, $fn = 24); circle(0.9, $fn = 16); translate([-3, -3]) square([3, 6]); }
+    for (x = [-2.4, -0.8, 0.8]) translate([x, 2.3]) circle(1.25, $fn = 20);
   }
   else ring_icon(n);
 }
@@ -416,17 +428,121 @@ module fd_portafilter() {
 }
 module finders() { fd_cup(); fd_portafilter(); }
 
+// ---------- Rhino Market & Deli: the rhino, head down over a sandwich ----------
+// Wes, 2026-12-04: "Design a 3d model for Rhino market." (rhinomarket.com: family-run market and deli,
+// six Charlotte shops, known for its sandwiches.) The rhino stands in profile across the back of the
+// base, facing right with its head lowered, as in their logo: big front horn, small second horn,
+// shoulder hump. Its chin rests on a deli sandwich, which is also what carries the head while it
+// prints. Armour folds, eye, mouth, toes and a map pin on the haunch are engraved on both sides.
+RH_HAUNCH = [-22, 0, 24.5]; RH_HAUNCH_R = 15.5;
+RH_SHOULDER = [2, 0, 27]; RH_SHOULDER_R = 16.5;
+RH_SKULL = [20, 0, 25]; RH_SNOUT = [30, 0, 17];
+RH_LEGS = [-25, 6];                    // short thick legs, at x
+RH_LEG_Y = 7.4; RH_LEG_R = 7;
+RH_SW = [30, 0];                       // the sandwich, lying front to back under the chin
+module rh_sw2d(d = 0) { offset(r = 6.4 + d) square([0.6, 17], center = true); }   // 13.4 x 29.8
+module rh_lettuce2d() { rh_sw2d(-0.5); for (y = [-12.5:2.5:12.5]) for (s = [-1, 1]) translate([s * 5.15, y]) circle(1.25, $fn = 20);
+  for (x = [-3.6, 0, 3.6]) for (s = [-1, 1]) translate([x, s * 13.6]) circle(1.25, $fn = 20); }
+module rh_sandwich() {
+  translate([RH_SW[0], RH_SW[1], 0]) difference() {
+    union() {
+      linear_extrude(3.0) rh_sw2d();                                                        // bottom of the roll
+      translate([0, 0, 2.99]) linear_extrude(1.2, scale = [1.14, 1.06]) rh_lettuce2d();     // lettuce, frilled, starting inside the roll and flaring out at 45
+      translate([0, 0, 4.18]) linear_extrude(1.3) rh_sw2d(-0.7);                            // the meat
+      hull() { translate([0, 0, 5.47]) linear_extrude(0.01) rh_sw2d(-0.7); translate([0, 0, 6.5]) linear_extrude(0.01) rh_sw2d(0.3); }   // cheese, widening to the roll
+      hull() for (y = [-8.5, 8.5]) translate([0, y, 6.5]) scale([1, 1, 0.66]) intersection() { sphere(6.7, $fn = 64); translate([-8, -8, 0]) cube(16); }   // top of the roll
+    }
+    // sesame seeds on the two ends the snout leaves showing
+    for (p = [[-2.4, -11.6, 20], [1.8, -10, -30], [3.4, -12.8, 60], [-0.6, -13.6, -10], [-3.4, 10.4, -40], [1.2, 11.6, 25], [3.6, 9.6, 70], [-1.2, 13.6, 0]])
+      translate([p[0], p[1], 6.5 + 0.66 * sqrt(max(1, 44.9 - p[0] * p[0] - pow(max(0, abs(p[1]) - 8.5), 2))) - 0.5]) rotate(p[2]) scale([1.9, 1, 1]) cylinder(r = 0.6, h = 3, $fn = 16);
+  }
+}
+module rh_legs() {
+  for (x = RH_LEGS) for (s = [-1, 1]) {
+    hull() { translate([x, s * RH_LEG_Y, 0]) cylinder(r = RH_LEG_R, h = 9, $fn = 64); translate([x, s * 5.5, 20]) sphere(10, $fn = 64); }   // a thick thigh, blending into the body
+    translate([x, s * RH_LEG_Y, 0]) cylinder(r1 = RH_LEG_R + 1.2, r2 = RH_LEG_R, h = 4.2, $fn = 64);                                      // the foot spreads
+  }
+}
+// under the belly: the body's own underside would hang flat, so it comes down to the legs and rises
+// between them as an arch with 45 degree sides (and a smaller arch between left and right)
+module rh_under() {
+  difference() {
+    union() {
+      rotate([90, 0, 0]) linear_extrude(23.4, center = true)
+        polygon([[-33, -1], [-18, -1], [-18, 0.4], [-9.5, 8.9], [-1, 0.4], [-1, -1], [12, -1], [12, 22], [-33, 22]]);
+      rh_legs();
+    }
+    rotate([90, 0, 90]) translate([0, 0, -50]) linear_extrude(62) polygon([[-4.2, -1], [-4.2, 2.5], [0, 6.7], [4.2, 2.5], [4.2, -1]]);
+  }
+}
+module rh_trunk() {                // back, hump and rump
+  hull() { translate(RH_HAUNCH) sphere(RH_HAUNCH_R, $fn = 96); translate(RH_SHOULDER) sphere(RH_SHOULDER_R, $fn = 96); }
+  hull() { translate(RH_SHOULDER + [-1, 0, 9.5]) scale([1.25, 0.8, 1]) sphere(6.8, $fn = 64); translate(RH_SHOULDER) sphere(RH_SHOULDER_R - 1, $fn = 64); }   // the hump
+  rh_under();
+}
+module rh_head() {                 // neck, skull and the long square-lipped snout; the throat runs down to the base behind the sandwich
+  hull() {
+    translate(RH_SHOULDER + [6, 0, 0]) sphere(11.5, $fn = 64);
+    translate(RH_SKULL) scale([1, 0.92, 1]) sphere(9.5, $fn = 64);
+    translate(RH_SNOUT) scale([1, 0.95, 1]) sphere(7.5, $fn = 64);
+    translate([RH_SNOUT[0], 0, 2]) sphere(2, $fn = 24);
+    translate([19, 0, 4]) sphere(4, $fn = 32);
+  }
+  hull() {                          // the wide lip, its underside running down into the sandwich
+    translate(RH_SNOUT + [3.6, 0, -1.2]) scale([1, 1.5, 1]) sphere(4.6, $fn = 48); translate(RH_SNOUT) sphere(6, $fn = 32);
+    translate([RH_SNOUT[0] + 3.2, 0, 8.4]) sphere(0.8, $fn = 16);
+  }
+}
+module rh_horns() {
+  P = [[33.2, 20.6, 4.3], [35.4, 28, 3.5], [36.8, 33.5, 2.6], [37.2, 38.5, 1.7], [36.8, 42.5, 0.9]];    // x, z, radius: curving up and a touch back
+  for (i = [0:len(P) - 2]) hull() for (j = [i, i + 1]) translate([P[j][0], 0, P[j][1]]) sphere(P[j][2], $fn = 40);
+  hull() { translate([25.6, 0, 30]) sphere(3.3, $fn = 40); translate([26.4, 0, 37.6]) sphere(1, $fn = 24); }
+}
+module rh_ears() {
+  for (s = [-1, 1]) hull() { translate([18.5, s * 6, 32.3]) sphere(3.2, $fn = 40); translate([16.6, s * 8.4, 39]) scale([1, 0.6, 1]) sphere(3.4, $fn = 40); translate([15.6, s * 9.2, 44]) sphere(1, $fn = 20); }
+}
+module rh_tail() {                 // hanging down the rump, lying on it all the way, a tuft at the end
+  T = [[-36.2, 30], [-37.3, 25], [-36.6, 20], [-35, 16.5], [-33.9, 14]];
+  for (i = [0:len(T) - 2]) hull() for (j = [i, i + 1]) translate([T[j][0], 0, T[j][1]]) sphere(2.1, $fn = 32);
+  hull() { translate([-33.9, 0, 12.5]) scale([1, 0.85, 1]) sphere(3.1, $fn = 32); translate([-32.4, 0, 7.4]) sphere(0.6, $fn = 12); }
+}
+module rh_solid() { rh_trunk(); rh_head(); rh_horns(); rh_ears(); rh_tail(); }
+// engraved on both sides (x across, y up)
+module rh_folds2d() {
+  translate([-33, 25]) arc2d(20, -50, 52, 1.3);            // front of the rump plate
+  translate([17, 26]) arc2d(18, 126, 230, 1.3);            // back of the shoulder plate
+  translate([2, 28]) arc2d(14.5, -46, 44, 1.3);            // the neck
+  for (x = RH_LEGS) for (o = [-3.2, 0, 3.2]) translate([x + o - 0.55, -1]) square([1.1, 4.8]);   // three toes a foot
+}
+module rh_face2d() {
+  translate([21.6, 27.2]) circle(1.55, $fn = 28);                                     // eye
+  translate([21.6, 27.4]) arc2d(3.5, 35, 150, 1.0);                                   // its lid
+  translate([35.6, 19.8]) scale([1.3, 1]) circle(0.95, $fn = 20);                     // nostril
+  translate([30, 25]) arc2d(9.6, 244, 300, 1.1);                                    // the mouth, a small smile
+}
+module rh_pin2d() { translate([-24, 29.5]) difference() { mini_pin2d(10); translate([0, 1.95]) circle(1.3, $fn = 32); } }
+module rh_cuts() {
+  front_cut() { rh_folds2d(); rh_trunk(); }
+  front_cut(1.2) { rh_face2d(); rh_head(); }
+  front_cut(2 * K_CUT) { rh_pin2d(); rh_trunk(); }
+}
+module rhino() {
+  difference() { rh_solid(); rh_cuts(); mirror([0, 1, 0]) rh_cuts(); }
+  rh_sandwich();
+}
+
+
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else port(); }
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -436,6 +552,7 @@ if (character == "show") {
   translate([95, 0, 0]) { color("#272b4a") render() base("port"); color("#f4f1ea") render() figure("port"); k_label(); }
 }
 else if (character == "finders_show") { color("#2d3a2e") render() base("finders"); color("#efe6d6") render() figure("finders"); k_label(); }
+else if (character == "rhino_show") { color("#5c4a3c") render() base("rhino"); color("#bc5a3a") render() figure("rhino"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
