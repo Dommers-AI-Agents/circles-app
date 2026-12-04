@@ -99,6 +99,25 @@ enum PendingLink: Equatable {
 /// at least two parts, `shareToken` needing three, `settings` only for
 /// `settings:notifications` and `settings:follow-requests`; anything else is
 /// nil (no navigation).
+extension PendingLink {
+    /// A place inside the tab bar (a widget page, an item in a widget, a home
+    /// tab): once the tab bar is the root there is nothing to wait for, so a
+    /// cold-launch push or link opens it at once instead of after the fixed
+    /// 1 s settle (Wes, 2026-12-04: a quote push and a How Are You push
+    /// "took a long time"). Every case DeepLinkCoordinator sends to
+    /// navigateToWidget belongs here.
+    var opensInTabBar: Bool {
+        switch self {
+        case .widget, .homeTab, .quote, .workout, .postcardOrder, .motivationSend, .postcardShare,
+             .eventInvite, .eventOpen, .clubJoin, .clubOpen, .dogPost, .dailyDog, .motivationVideo,
+             .runOpen, .runJoin, .careAnswer, .fridgeMailCard:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 enum PendingLinkParser {
     static func parse(_ link: String) -> PendingLink? {
         switch link {

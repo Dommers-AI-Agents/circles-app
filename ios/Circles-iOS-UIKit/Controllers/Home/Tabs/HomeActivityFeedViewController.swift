@@ -27,6 +27,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     /// New rows exist server-side that this list hasn't merged yet (a live
     /// event or your own check-in arrived while another home tab was showing).
     private var hasUnmergedActivity = false
+    private var refreshCoalescer = RefreshCoalescer()
 
     // Pagination
     private var currentOffset = 0
@@ -373,9 +374,19 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
             return
         }
 
+        // A burst of live events folds into one fetch plus one follow-up
+        guard refreshCoalescer.request() else { return }
+        fetchNewestActivities()
+    }
+
+    private func fetchNewestActivities() {
         ActivityService.shared.getNetworkActivities(limit: 5, offset: 0) { [weak self] result in
             guard let self = self else { return }
             DispatchQueue.main.async {
+                defer {
+                    // Events arrived while this ran: one more fetch covers them all
+                    if self.refreshCoalescer.finish() { self.fetchNewestActivities() }
+                }
                 switch result {
                 case .success(let response):
                     let newActivities = response.activities

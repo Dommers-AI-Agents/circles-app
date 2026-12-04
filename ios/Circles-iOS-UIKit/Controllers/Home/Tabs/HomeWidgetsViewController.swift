@@ -158,8 +158,13 @@ final class HomeWidgetsViewController: BaseViewController, HomeContentTab {
               let descriptor = model.descriptors.first(where: { $0.id == "quotes" }) else { return nil }
         let context = model.context(for: descriptor)
         let hosting = UIHostingController(rootView: AnyView(EmptyView()))
-        hosting.rootView = QuoteReelScreen.view(context: context, startId: quoteId) { [weak hosting] in
-            hosting?.dismiss(animated: true)
+        let close: () -> Void = { [weak hosting] in hosting?.dismiss(animated: true) }
+        // The tapped push's own text shows at once, before the feed loads
+        if let preview = QuoteLaunchPreview.take(id: quoteId) {
+            hosting.rootView = QuoteReelScreen.view(context: context, startId: quoteId, text: preview.text,
+                                                    author: preview.author, onClose: close)
+        } else {
+            hosting.rootView = QuoteReelScreen.view(context: context, startId: quoteId, onClose: close)
         }
         hosting.modalPresentationStyle = .fullScreen
         return hosting

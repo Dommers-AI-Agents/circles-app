@@ -538,11 +538,7 @@ final class DeepLinkCoordinator: SceneCoordinator {
         // A widget or a home tab is a place inside the tab bar, so once the
         // tab bar is the root there is nothing left to wait for, cold launch
         // included: the app opens on it, not on Home and then it.
-        var landsInTabBar = false
-        switch link {
-        case .widget, .homeTab: landsInTabBar = window?.rootViewController is CirclesTabBarController
-        default: break
-        }
+        let landsInTabBar = link.opensInTabBar && window?.rootViewController is CirclesTabBarController
         if immediately || landsInTabBar {
             perform()
         } else {

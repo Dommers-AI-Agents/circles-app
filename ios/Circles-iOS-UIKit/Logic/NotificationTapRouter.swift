@@ -13,7 +13,9 @@ enum NotificationDestination: Equatable {
     /// "Your postcard is printing": the postcard page opened on that card's detail.
     case postcardOrder(id: String)
     /// The quote of the day: the Quotes page opened on that quote in the reel.
-    case dailyQuote(id: String)
+    /// `text`/`author` are the push's own copy of the quote, so the reel
+    /// shows it before its feed loads (absent on pushes sent before 2026-12-04).
+    case dailyQuote(id: String, text: String? = nil, author: String? = nil)
     /// Coach Mane's "Send to someone": Motivation opened on that line with
     /// the send sheet up.
     case motivationSend(lineId: String)
@@ -182,7 +184,9 @@ enum NotificationTapRouter {
             if let lineId = string("lineId", in: userInfo) { return .motivationSend(lineId: lineId) }
             return .homeWidget(id: "motivation")
         case "daily_quote":
-            if let quoteId = string("quoteId", in: userInfo) { return .dailyQuote(id: quoteId) }
+            if let quoteId = string("quoteId", in: userInfo) {
+                return .dailyQuote(id: quoteId, text: string("text", in: userInfo), author: string("author", in: userInfo))
+            }
             return .homeWidget(id: "quotes")
         // An answer, or something said about one: open that answer (Wes,
         // 2026-10-08: "Sal: Sleep 6/10" opened the front page)

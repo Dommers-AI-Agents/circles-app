@@ -61,4 +61,19 @@ struct PendingLinkParserTests {
         #expect(PendingLinkParser.parse("circle:c1:extra") == .circle(id: "c1"))
         #expect(PendingLinkParser.parse("shareToken:c1:tok:more") == .shareToken(circleId: "c1", shareToken: "tok"))
     }
+
+    /// A cold-launch push into a widget opens as soon as the tab bar is up,
+    /// with no fixed 1 s settle (Wes, 2026-12-04: quote and How Are You pushes)
+    @Test func everyWidgetItemLinkOpensInTheTabBar() {
+        let widgetLinks = ["widget:quotes", "quote:q1", "workout:t1", "postcard-order:o1", "motivation-send:0a1b2c3d",
+                           "postcard-share:abcdefghijklmnopqrst", "event:abcdefghijklmnopqrst", "event-id:e1",
+                           "run-id:r1", "run-token:t1", "care-ask:a1"]
+        for raw in widgetLinks {
+            let link = PendingLinkParser.parse(raw)
+            #expect(link != nil, "\(raw) should parse")
+            #expect(link?.opensInTabBar == true, "\(raw)")
+        }
+        #expect(PendingLinkParser.parse("circle:c1")?.opensInTabBar == false)
+        #expect(PendingLinkParser.parse("network")?.opensInTabBar == false)
+    }
 }

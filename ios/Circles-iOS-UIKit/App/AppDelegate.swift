@@ -668,7 +668,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         case .postcardOrder(let id):
             postOrStashDeepLink(navName: Notification.Name.navigateToHomeWidget.rawValue, pending: "postcard-order:\(id)",
                                 object: "postcard", userInfo: ["orderId": id])
-        case .dailyQuote(let id):
+        case .dailyQuote(let id, let text, let author):
+            // Kept in memory for the reel, which shows it before its feed
+            // loads; a cold launch's stashed "quote:<id>" can't carry it
+            if let text { QuoteLaunchPreview.remember(id: id, text: text, author: author) }
             postOrStashDeepLink(navName: Notification.Name.navigateToHomeWidget.rawValue, pending: "quote:\(id)",
                                 object: "quotes", userInfo: ["quoteId": id])
         case .eventInvite(let token):

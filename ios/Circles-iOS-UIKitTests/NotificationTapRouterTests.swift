@@ -185,6 +185,13 @@ struct DailyQuoteTapTests {
                 == .dailyQuote(id: "ashe-start"))
     }
 
+    @Test func theQuoteTextRidesAlongForTheReel() {
+        let info: [AnyHashable: Any] = ["type": "daily_quote", "quoteId": "ashe-start",
+                                        "text": "Start where you are.", "author": "Arthur Ashe"]
+        #expect(NotificationTapRouter.destination(for: info)
+                == .dailyQuote(id: "ashe-start", text: "Start where you are.", author: "Arthur Ashe"))
+    }
+
     @Test func withoutAnIdItStillOpensTheWidget() {
         // An older server, or a quote retired since — the page is better than
         // nowhere, which is where these taps used to go.
