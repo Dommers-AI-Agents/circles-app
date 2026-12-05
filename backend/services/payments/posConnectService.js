@@ -1,5 +1,5 @@
 // backend/services/payments/posConnectService.js — connecting a store's own
-// payment system (Square, Stripe, Clover, Toast) so online orders are paid
+// payment system (Square or Stripe) so online orders are paid
 // on the store's account. Only the store's primary owner (or a super-user)
 // connects or disconnects: it moves money. Behind the server switch
 // POS_PAYMENTS: 'off', 'test' (default; super-users only, so Wes tries it

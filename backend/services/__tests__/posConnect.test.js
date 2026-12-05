@@ -46,6 +46,7 @@ describe('who may connect', () => {
     expect(() => connections.readState(q.get('state'), 'stripe')).toThrow(expect.objectContaining({ code: 'connect_expired' }));
     await expect(pos.startConnect({ venueId: 'v1' }, 'square', { userId: 'owner', isPrimaryOwner: true })).rejects.toMatchObject({ code: 'pos_connect_not_allowed' });
     await expect(pos.startConnect({ venueId: 'v1' }, 'toast', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_supported' });
+    await expect(pos.startConnect({ venueId: 'v1' }, 'clover', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_supported' });
   });
 });
 

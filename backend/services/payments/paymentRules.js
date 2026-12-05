@@ -1,5 +1,5 @@
 // backend/services/payments/paymentRules.js — paying for an order on the
-// STORE's own payment account (Square, Stripe, Clover, Toast), phase 2 of
+// STORE's own payment account (Square or Stripe), phase 2 of
 // online ordering (Wes, 2026-12-05: "start the process of integrating into
 // the top 4 pos systems"). Pure rules; services/payments/* does the I/O.
 //
@@ -10,11 +10,11 @@
 //               is placed, charged when it's picked up (or when the store
 //               accepts it, the store's choice), released if it's declined,
 //               cancelled or never answered. Whether a released hold is free
-//               differs by provider (Stripe: free; Square and Clover: not
-//               documented, ask before promising it).
+//               differs by provider (Stripe: free; Square: not documented,
+//               ask before promising it).
 const { ServiceError } = require('../../utils/serviceError');
 
-const PROVIDERS = ['square', 'stripe', 'clover', 'toast'];
+const PROVIDERS = ['square', 'stripe'];
 const MODES = ['counter', 'pos'];
 const CAPTURE_ON = ['pickup', 'accept'];
 const TIP_PERCENTS = [10, 15, 18, 20];

@@ -1,12 +1,12 @@
 // backend/services/payments/connections.js — a store's link to its own
-// payment system (Square, Stripe, Clover, Toast). One doc per store,
+// payment system (Square or Stripe). One doc per store,
 // `venuePaymentConnections/{venueId}`: which provider, the merchant and
 // location ids, and the tokens SEALED (utils/secretBox) — a token can take
 // payments on the store's account, so it is never stored in the clear and
 // never sent to the app or the web page.
 //
 // Connecting is the provider's own sign-in (OAuth): the owner taps Connect,
-// signs in at Square/Stripe/Clover/Toast, and comes back to
+// signs in at Square or Stripe, and comes back to
 // /api/pos/:provider/callback with a code. `state` is a short-lived signed
 // token naming the store and the person, so a callback can only land on the
 // store that asked.

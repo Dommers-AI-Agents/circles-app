@@ -7,11 +7,12 @@ const { ServiceError } = require('../../../utils/serviceError');
 const ADAPTERS = {
   stripe: () => require('./stripeConnect'),
   square: () => require('./square')
-  // clover (needs Clover App Market approval) and toast (needs Toast partner
-  // approval, pay at pickup first) come next
 };
+// Square and Stripe only for now (Wes, 2026-12-05: "Let's do square and
+// stripe for now. The others we won't integrate with right now."). Clover
+// and Toast need their own approvals first; see the commit log.
 
-const LABELS = { square: 'Square', stripe: 'Stripe', clover: 'Clover', toast: 'Toast' };
+const LABELS = { square: 'Square', stripe: 'Stripe' };
 
 function adapter(provider) {
   const load = ADAPTERS[provider];

@@ -1,4 +1,4 @@
-// backend/routes/posRoutes.js — where Square, Stripe, Clover and Toast send
+// backend/routes/posRoutes.js — where Square and Stripe send
 // a store owner back after they connect (services/payments/posConnectService).
 // Public: the signed `state` names the store and the person.
 const express = require('express');
@@ -14,7 +14,7 @@ const page = (title, body, ok) => `<!doctype html><html lang="en"><head><meta ch
 <body><main><div class="mark">${ok ? '✓' : '!'}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p><p><b>You can close this page and go back to FavCircles.</b></p></main></body></html>`;
 
 // @route GET /api/pos/:provider/callback?code&state (&error)
-router.get('/:provider(square|stripe|clover|toast)/callback', limiter, async (req, res) => {
+router.get('/:provider(square|stripe)/callback', limiter, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
   try {
