@@ -1,0 +1,57 @@
+import Testing
+import Foundation
+@testable import Circles_iOS
+
+/// The tiles under a place's photo (Wes, 2026-12-04): the store's Order, line
+/// and rewards first, Check in always, Directions and Call fill the rest.
+struct PlaceActionBarPlanTests {
+    private func entry(_ status: String, position: Int? = 3, minutes: Int? = 30) -> WaitlistEntry {
+        WaitlistEntry(entryId: "e1", venueId: "v1", venueName: "Sal's", placeId: nil, userId: "u1", name: "Ana",
+                      partySize: 2, status: status, joinedAt: nil, notifiedAt: nil, position: position,
+                      estimateMinutes: minutes, holdMinutes: 15, alreadyInLine: nil)
+    }
+
+    @Test func aStoreWithEverythingOn() {
+        let facts = PlaceActionBarFacts(takesOrders: true, waitlistOn: true, rewardsPoints: 120, hasPhone: true)
+        #expect(PlaceActionBarPlan.tiles(facts) == [.order, .line(.join), .rewards(points: 120), .checkIn])
+    }
+
+    @Test func aPlainPlaceFillsWithDirectionsAndCall() {
+        #expect(PlaceActionBarPlan.tiles(PlaceActionBarFacts(hasPhone: true)) == [.checkIn, .directions, .call])
+        #expect(PlaceActionBarPlan.tiles(PlaceActionBarFacts(hasPhone: false)) == [.checkIn, .directions])
+    }
+
+    @Test func aStoreWithOnlyRewards() {
+        let facts = PlaceActionBarFacts(rewardsPoints: 0, hasPhone: true)
+        #expect(PlaceActionBarPlan.tiles(facts) == [.rewards(points: 0), .checkIn, .directions, .call])
+        #expect(PlaceActionBarPlan.tiles(facts)[0].look.subtitle == "Earn points")
+    }
+
+    @Test func theLineTileFollowsTheirSpot() {
+        var facts = PlaceActionBarFacts(waitlistOn: true)
+        facts.canJoinLine = false
+        #expect(PlaceActionBarPlan.lineState(facts) == .scanFirst)
+        facts.myWaitlist = entry("waiting")
+        #expect(PlaceActionBarPlan.lineState(facts) == .inLine(position: 3, minutes: 30))
+        #expect(PlaceActionTile.line(.inLine(position: 3, minutes: 30)).look.title == "#3 in line")
+        #expect(PlaceActionTile.line(.inLine(position: 3, minutes: 30)).look.subtitle == "~30 min")
+        facts.myWaitlist = entry("notified")
+        #expect(PlaceActionBarPlan.lineState(facts) == .ready)
+        facts.myWaitlist = entry("seated")
+        facts.canJoinLine = true
+        #expect(PlaceActionBarPlan.lineState(facts) == .join)
+    }
+
+    @Test func theStoresTeamGetsItsTools() {
+        let facts = PlaceActionBarFacts(isTeam: true, takesOrders: true, waitlistOn: true, rewardsPoints: nil, hasPhone: true)
+        #expect(PlaceActionBarPlan.tiles(facts) == [.manageStore, .storeOrders, .hostLine, .checkIn])
+        #expect(PlaceActionBarPlan.tiles(PlaceActionBarFacts(isTeam: true)) == [.manageStore, .checkIn, .directions])
+    }
+
+    @Test func checkInAlwaysHasATile() {
+        let facts = PlaceActionBarFacts(takesOrders: true, waitlistOn: true, rewardsPoints: 5, hasPhone: true)
+        let tiles = PlaceActionBarPlan.tiles(facts)
+        #expect(tiles.count == PlaceActionBarPlan.maxTiles)
+        #expect(tiles.last == .checkIn)
+    }
+}

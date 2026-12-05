@@ -243,6 +243,28 @@ class PlaceDetailViewController: BaseViewController {
     private let checkInInfoButton: UIButton = PlaceDetailViewFactory.checkInInfoButton()
     private let getRewardsButton: UIButton = PlaceDetailViewFactory.getRewardsButton()
     private let orderButton: UIButton = PlaceDetailViewFactory.orderButton()
+    /// The row of tiles under the photo (Wes, 2026-12-04): a store's Order,
+    /// line and rewards, then Check in (Logic/PlaceActionBarPlan). With
+    /// PlaceActionBarPreference off, the old check-in strip shows instead.
+    private let actionBarView = PlaceActionBarView()
+    /// The check-in history under the bar: same words and ⓘ as the strip
+    private let actionCaptionInfoButton: UIButton = PlaceDetailViewFactory.checkInInfoButton()
+    private let actionCaptionLabel: UILabel = PlaceDetailViewFactory.checkInHistoryLabel()
+    private lazy var actionCaptionRow: UIStackView = {
+        let row = UIStackView(arrangedSubviews: [actionCaptionInfoButton, actionCaptionLabel, UIView()])
+        row.axis = .horizontal
+        row.spacing = 6
+        row.alignment = .center
+        return row
+    }()
+    /// The strip, or the bar and its caption, under the photo
+    private lazy var topActionsStack: UIStackView = {
+        let stack = UIStackView(arrangedSubviews: [checkInStripView, actionBarView, actionCaptionRow])
+        stack.axis = .vertical
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        return stack
+    }()
 
     // Add to Circle: compact pill in the action row, left of Follow — same
     // size and style family (they're sibling actions; this one also picks
@@ -756,7 +778,7 @@ class PlaceDetailViewController: BaseViewController {
             guard let self else { return }
             RewardTicketBar.present(ticket, from: self)
         }
-        contentView.addSubview(checkInStripView)
+        contentView.addSubview(topActionsStack)
         // The ⓘ leads the row, before Check In, instead of squeezed between
         // the buttons (Wes, 2026-11-02)
         checkInStripView.addArrangedSubview(checkInInfoButton)
@@ -773,6 +795,13 @@ class PlaceDetailViewController: BaseViewController {
         checkInInfoButton.addTarget(self, action: #selector(checkInInfoTapped), for: .touchUpInside)
         getRewardsButton.addTarget(self, action: #selector(getRewardsTapped), for: .touchUpInside)
         orderButton.addTarget(self, action: #selector(orderTapped), for: .touchUpInside)
+        actionBarView.onTap = { [weak self] tile in self?.actionTileTapped(tile) }
+        actionCaptionInfoButton.addTarget(self, action: #selector(checkInInfoTapped), for: .touchUpInside)
+        actionCaptionLabel.isUserInteractionEnabled = true
+        actionCaptionLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(checkInInfoTapped)))
+        NotificationCenter.default.addObserver(self, selector: #selector(actionBarPreferenceChanged),
+                                               name: PlaceActionBarPreference.changed, object: nil)
+        refreshActionBar()
 
         // Add info container after image view
         contentView.addSubview(infoContainerView)
@@ -930,7 +959,7 @@ class PlaceDetailViewController: BaseViewController {
         navigationItem.rightBarButtonItems = [moreButton, navigationItem.rightBarButtonItem!, checkInBarButton]
         
         // Layout constraints
-        let bannerGap = checkInStripView.topAnchor.constraint(equalTo: orderBannerView.bottomAnchor, constant: 0)
+        let bannerGap = topActionsStack.topAnchor.constraint(equalTo: orderBannerView.bottomAnchor, constant: 0)
         orderBannerGap = bannerGap
         NSLayoutConstraint.activate([
             // Scroll view
@@ -988,11 +1017,11 @@ class PlaceDetailViewController: BaseViewController {
 
             // Check-in strip — under the banner (or the photo, when the banner is hidden)
             bannerGap,
-            checkInStripView.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
-            checkInStripView.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium),
+            topActionsStack.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
+            topActionsStack.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium),
 
             // Info container view - positioned below the strip with padding
-            infoContainerView.topAnchor.constraint(equalTo: checkInStripView.bottomAnchor, constant: Constants.Spacing.small),
+            infoContainerView.topAnchor.constraint(equalTo: topActionsStack.bottomAnchor, constant: Constants.Spacing.small),
             infoContainerView.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor),
             infoContainerView.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor),
             infoContainerView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
@@ -1870,6 +1899,59 @@ class PlaceDetailViewController: BaseViewController {
         checkInHistoryLabel.isHidden = line == nil
         checkInHereButton.isHidden = line != nil
         checkInInfoButton.isHidden = line != nil
+        // Under the bar: the history, or what a check-in is (the bar has the button)
+        actionCaptionLabel.text = line ?? "What's a check-in?"
+    }
+
+    // MARK: - Action bar (2026-12-04)
+
+    /// Re-plans the tiles from the store data (and the owner's customer preview)
+    func refreshActionBar() {
+        let on = PlaceActionBarPreference.isOn
+        checkInStripView.isHidden = on
+        actionBarView.isHidden = !on
+        actionCaptionRow.isHidden = !on
+        guard on else { return }
+        let facts = PlaceActionBarPlan.facts(from: placeVenueData, viewAsCustomer: venueRewardsView.viewAsCustomer,
+                                             hasPhone: effectivePhone != nil)
+        actionBarView.configure(tiles: PlaceActionBarPlan.tiles(facts))
+    }
+
+    @objc private func actionBarPreferenceChanged() {
+        refreshActionBar()
+    }
+
+    private func actionTileTapped(_ tile: PlaceActionTile) {
+        switch tile {
+        case .order:
+            orderTapped()
+        case .line(let state):
+            guard let venue = placeVenueData?.venue, let waitlist = placeVenueData?.storefront?.waitlist else { return }
+            presentWaitlist(waitlist, entry: placeVenueData?.myWaitlist, venueId: venue.venueId, venueName: venue.venueName,
+                            needsScan: state == .scanFirst)
+        case .rewards:
+            getRewardsTapped()
+        case .checkIn:
+            checkInRowButtonTapped()
+        case .directions:
+            directionsButtonTapped()
+        case .call:
+            phoneButtonTapped()
+        case .manageStore:
+            if let venue = placeVenueData?.venue { openVenueManagement(venue) }
+        case .storeOrders:
+            if let venue = placeVenueData?.venue { placeVenueViewDidTapOrders(venueRewardsView, venue: venue) }
+        case .hostLine:
+            guard let venue = placeVenueData?.venue else { return }
+            let host = VenueWaitlistViewController(venueId: venue.venueId, settings: placeVenueData?.storefront?.waitlist)
+            let nav = UINavigationController(rootViewController: host)
+            present(nav, animated: true)
+        }
+    }
+
+    /// Where a guide points for "check in": the tile, or the strip's button
+    private var checkInGuideTarget: UIView {
+        actionBarView.isHidden ? checkInHereButton : (actionBarView.tileView(kind: "checkIn") ?? checkInHereButton)
     }
 
     @objc private func checkInInfoTapped() {
@@ -3733,8 +3815,9 @@ extension PlaceDetailViewController: PlaceVenueRewardsViewDelegate {
     /// (Wes, 2026-12-04), with "Order ahead while you wait" where the store
     /// takes orders online. `onClose` runs when the sheet goes away.
     func presentWaitlist(_ waitlist: StoreWaitlist, entry: WaitlistEntry?, venueId: String, venueName: String,
-                         onClose: (() -> Void)? = nil) {
-        let status = WaitlistStatusViewController(venueId: venueId, venueName: venueName, waitlist: waitlist, entry: entry)
+                         needsScan: Bool = false, onClose: (() -> Void)? = nil) {
+        let status = WaitlistStatusViewController(venueId: venueId, venueName: venueName, waitlist: waitlist, entry: entry,
+                                                  needsScan: needsScan)
         status.onChanged = { [weak self] _ in self?.venueLoader.loadVenueRewards() }
         status.onClose = onClose
         status.orderAhead = (isAvailable: { [weak self] in
@@ -3961,6 +4044,7 @@ extension PlaceDetailViewController: PlaceOwnerPreviewDelegate {
     func ownerPreviewDidToggle(_ viewingAsCustomer: Bool) {
         venueRewardsView.viewAsCustomer = viewingAsCustomer
         venueRewardsView.configure(with: placeVenueData)
+        refreshActionBar()
         ownerPreviewNavButton?.image = UIImage(systemName: viewingAsCustomer ? "eye.slash" : "eye")
     }
 
@@ -3995,6 +4079,7 @@ extension PlaceDetailViewController: VenueRewardsLoaderDelegate {
         // team has Manage Store). Same menu as the store card's button.
         orderButton.isHidden = data.isOwner == true || orderingMenu(from: data) == nil
         refreshPlaceActions()
+        refreshActionBar()
         // The customer's open order, above everything else on the page
         // The customer's open reward ticket and open orders, first thing on the page
         let ticket = data.isOwner == true ? nil : data.venue.flatMap {
@@ -4158,7 +4243,7 @@ extension PlaceDetailViewController {
         }
         let visible = { (view: UIView) -> UIView? in view.isHidden || view.window == nil ? nil : view }
         ScreenGuide.run([
-            ScreenGuide.Stop(copy: copy[0], target: { [weak self] in self.flatMap { visible($0.checkInHereButton) } }, prepare: top),
+            ScreenGuide.Stop(copy: copy[0], target: { [weak self] in self.flatMap { visible($0.checkInGuideTarget) } }, prepare: top),
             ScreenGuide.Stop(copy: copy[1], target: { [weak self] in self.flatMap { visible($0.addPhotoButton) } }, prepare: top),
             ScreenGuide.Stop(copy: copy[2], target: { [weak self] in self.flatMap { visible($0.directionsRowButton) } },
                              prepare: { [weak self] in if let self { scrollTo(self.directionsRowButton) } }),

@@ -70,6 +70,8 @@ class SettingsViewController: BaseTableViewController {
         case chatLook
         /// Grouped activities as one swipeable card, on this phone (2026-11-24)
         case groupPages
+        /// Order, the line, rewards and Check in as tiles under a place's photo (2026-12-04)
+        case placeActionBar
 
         var title: String {
             switch self {
@@ -81,6 +83,7 @@ class SettingsViewController: BaseTableViewController {
             case .livelyFeed: return ActivityFeedPreference.rowTitle
             case .chatLook: return ChatLookPreference.rowTitle
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
+            case .placeActionBar: return PlaceActionBarPreference.rowTitle
             }
         }
     }
@@ -249,6 +252,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func groupPagesToggled(_ toggle: UISwitch) {
         ActivityFeedPreference.groupPagesOnThisPhone = toggle.isOn
+    }
+
+    @objc private func placeActionBarToggled(_ toggle: UISwitch) {
+        PlaceActionBarPreference.onThisPhone = toggle.isOn
     }
 
     @objc private func chatLookToggled(_ toggle: UISwitch) {
@@ -865,6 +872,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .placeActionBar:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = PlaceActionBarPreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "square.grid.4x3.fill")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = PlaceActionBarPreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(placeActionBarToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 }
             }
             
@@ -1094,7 +1117,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages:
+                case .livelyFeed, .chatLook, .groupPages, .placeActionBar:
                     break
                 }
             }

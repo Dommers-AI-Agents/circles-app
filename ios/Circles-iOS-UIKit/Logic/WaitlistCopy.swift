@@ -39,6 +39,11 @@ enum WaitlistCopy {
 
     static let scanPromptNo = "No"
 
+    /// The line's sheet before they've scanned (the place page's Line tile)
+    static let scanToJoinTitle = "Scan the QR code at the door"
+    static let scanToJoinDetail = "Point your camera at the code in the window or at the register, and you can join right away."
+    static let scanToJoinButton = "Scan the code"
+
     /// In line, at a store that takes orders online
     static let orderAheadButton = "Order ahead while you wait"
     static let leaveButton = "Leave the line"

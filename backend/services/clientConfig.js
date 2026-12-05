@@ -60,6 +60,12 @@ function buildClientConfig() {
     // The chat screen's look (Wes, 2026-11-23): color wash, grouped bubbles,
     // day dividers. CHAT_POLISHED=false puts every phone back on the classic
     // chat at its next launch, no release.
+    // The place page's row of tiles under the photo (Wes, 2026-12-04):
+    // Order, the line, rewards and Check in. PLACE_ACTION_BAR=false puts
+    // every phone back on the old check-in strip at its next launch.
+    placePage: {
+      actionBar: process.env.PLACE_ACTION_BAR !== 'false'
+    },
     chat: {
       polished: process.env.CHAT_POLISHED !== 'false'
     },

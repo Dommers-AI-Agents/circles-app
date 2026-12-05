@@ -39,7 +39,12 @@ final class WaitlistStatusViewController: BaseViewController {
     private let statusLabel = UILabel()
     private let footerLabel = UILabel()
 
-    init(venueId: String, venueName: String, waitlist: StoreWaitlist, entry: WaitlistEntry?) {
+    /// Joining takes a scan of the store's code (Wes, 2026-12-04): this sheet
+    /// says so and opens the scanner instead of offering Join
+    private let needsScan: Bool
+
+    init(venueId: String, venueName: String, waitlist: StoreWaitlist, entry: WaitlistEntry?, needsScan: Bool = false) {
+        self.needsScan = needsScan
         self.venueId = venueId
         self.venueName = venueName
         self.waitlist = waitlist
@@ -109,6 +114,20 @@ final class WaitlistStatusViewController: BaseViewController {
         }
     }
 
+    /// The app's own QR scanner: scanning the store's code lets them join
+    /// (the scan asks "Waiting for a table?")
+    private func openScanner() {
+        guard let presenter = presentingViewController else { return }
+        let close = onClose
+        onClose = nil
+        dismiss(animated: true) {
+            let nav = UINavigationController(rootViewController: RewardScannerViewController())
+            nav.modalPresentationStyle = .fullScreen
+            presenter.present(nav, animated: true)
+            close?()
+        }
+    }
+
     @objc private func orderAheadTapped() {
         guard let open = orderAhead?.open else { return }
         onClose = nil
@@ -144,12 +163,21 @@ final class WaitlistStatusViewController: BaseViewController {
         bodyLabel.text = WaitlistCopy.joinExplanation(quoteMinutes: waitlist.quoteMinutes)
         bodyLabel.isHidden = inLine
         partyLabel.text = WaitlistCopy.partyLine(Int(partyStepper.value))
-        partyLabel.superview?.isHidden = inLine
+        partyLabel.superview?.isHidden = inLine || needsScan
         joinButton.isHidden = inLine
+        joinButton.setTitle(needsScan && !inLine ? WaitlistCopy.scanToJoinButton : WaitlistCopy.joinButton, for: .normal)
         statusLabel.isHidden = !inLine
         footerLabel.isHidden = !inLine
         leaveButton.isHidden = !inLine
-        orderAheadButton.isHidden = !(inLine && (orderAhead?.isAvailable() ?? false))
+        let offersOrder = orderAhead?.isAvailable() ?? false
+        orderAheadButton.isHidden = !((inLine || needsScan) && offersOrder)
+        if needsScan, !inLine {
+            statusLabel.isHidden = false
+            statusLabel.font = .systemFont(ofSize: 17, weight: .semibold)
+            statusLabel.text = WaitlistCopy.scanToJoinTitle
+            footerLabel.isHidden = false
+            footerLabel.text = WaitlistCopy.scanToJoinDetail
+        }
         if let entry, inLine {
             statusLabel.text = WaitlistCopy.statusLine(entry)
             footerLabel.text = entry.isCalled ? WaitlistCopy.calledFooter : WaitlistCopy.partyLine(entry.partySize) + " · we'll notify this phone when your table is ready."
@@ -161,6 +189,7 @@ final class WaitlistStatusViewController: BaseViewController {
     }
 
     @objc private func joinTapped() {
+        if needsScan, entry?.isOpen != true { return openScanner() }
         joinButton.isEnabled = false
         WaitlistService.shared.join(venueId: venueId, partySize: Int(partyStepper.value)) { [weak self] result in
             DispatchQueue.main.async {

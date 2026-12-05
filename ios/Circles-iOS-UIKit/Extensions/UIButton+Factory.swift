@@ -336,6 +336,42 @@ extension UIButton {
 
     /// A tappable card: a tinted icon tile, a title with a line under it, and
     /// a chevron ("Add places from your photos" on Add Place).
+    /// One tile of a place page's action bar (2026-12-04): a symbol over a
+    /// short title and an optional line under it. Style it with `styleActionTile`.
+    static func actionTile() -> UIButton {
+        var config = UIButton.Configuration.filled()
+        config.cornerStyle = .large
+        config.imagePlacement = .top
+        config.imagePadding = 5
+        config.titleAlignment = .center
+        config.titlePadding = 1
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 2, bottom: 9, trailing: 2)
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
+        let button = UIButton(configuration: config)
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.translatesAutoresizingMaskIntoConstraints = false
+        return button
+    }
+
+    /// Colors and words for an action tile: `background`/`foreground` per tile style
+    func styleActionTile(symbol: String, title: String, subtitle: String?, background: UIColor, foreground: UIColor) {
+        guard var config = configuration else { return }
+        config.image = UIImage(systemName: symbol)
+        config.baseBackgroundColor = background
+        config.baseForegroundColor = foreground
+        config.attributedTitle = AttributedString(title, attributes: AttributeContainer([
+            .font: UIFont.systemFont(ofSize: 13, weight: .bold)
+        ]))
+        config.attributedSubtitle = subtitle.map {
+            AttributedString($0, attributes: AttributeContainer([
+                .font: UIFont.systemFont(ofSize: 11, weight: .semibold),
+                .foregroundColor: foreground.withAlphaComponent(0.8)
+            ]))
+        }
+        configuration = config
+        accessibilityLabel = [title, subtitle].compactMap { $0 }.joined(separator: ", ")
+    }
+
     static func cardButton(title: String, subtitle: String, systemName: String) -> UIButton {
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = Constants.Colors.secondaryBackground

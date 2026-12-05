@@ -40,6 +40,11 @@ struct ClientConfig: Codable, Equatable {
         var groupPages: Bool?
     }
 
+    /// The place page's row of tiles under the photo (2026-12-04). Missing = on.
+    struct PlacePage: Codable, Equatable {
+        var actionBar: Bool?
+    }
+
     /// The chat screen's look (2026-11-23): `polished` off = the classic
     /// chat on every phone, no release. Missing = on.
     struct Chat: Codable, Equatable {
@@ -62,6 +67,7 @@ struct ClientConfig: Codable, Equatable {
     var tips: [Tip]?
     var activityFeed: ActivityFeed?
     var chat: Chat?
+    var placePage: PlacePage? = nil
 
     /// Offline fallback only — the server is the source.
     static let builtIn = ClientConfig(
@@ -74,7 +80,8 @@ struct ClientConfig: Codable, Equatable {
         onboarding: Onboarding(firstFavorite: true, friendWalk: true),
         tips: nil,
         activityFeed: ActivityFeed(alive: true, groupPages: true),
-        chat: Chat(polished: true))
+        chat: Chat(polished: true),
+        placePage: PlacePage(actionBar: true))
 }
 
 final class ClientConfigService {
