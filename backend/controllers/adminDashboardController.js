@@ -59,3 +59,10 @@ exports.placeDecision = async (req, res) => {
     sendServiceError(res, error, { log: 'Place approval failed', fallbackMessage: 'Could not update the place' });
   }
 };
+
+// Friend coins (Wes, 2026-12-05): a 3D-printed coin for an early power user
+// (services/scanActionService friendCoin). Make one, list them, switch one off.
+const scanActions = () => require('../services/scanActionService');
+exports.friendCoins = handle(async (req) => ({ coins: await scanActions().listFriendCoins(req.query.userId || null) }));
+exports.createFriendCoin = handle(async (req) => ({ coin: await scanActions().createFriendCoin(req.user, req.body || {}) }));
+exports.setFriendCoinActive = handle(async (req) => ({ coin: await scanActions().setFriendCoinActive(req.params.code, (req.body || {}).active === true) }));

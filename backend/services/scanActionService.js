@@ -11,6 +11,13 @@
 //   storeSetup  a super-user's QR for one store: whoever redeems it first
 //               becomes its owner (pre-approved), then the rewards setup
 //   guides      fixed codes from config/scanGuides (no doc, never expire)
+//   friendCoin  a 3D-printed coin a super-user gives an early power user
+//               (Wes, 2026-12-05): scan or tap it and the App Clip signs the
+//               friend up, connects them to the coin's owner and tours the
+//               owner's profile, places and map. The CODE is the invite: the
+//               owner's signed token never leaves the server, so switching a
+//               lost coin off (active: false) stops it connecting anyone
+//               (a scan then only sends a request). Never expires.
 //
 // What a QR hands over is the VENUE (name, address, spot, category, a public
 // photo), never anyone's notes. A creator may only put a place in a QR when
@@ -309,6 +316,57 @@ class ScanActionService {
     throw new ServiceError(400, 'invalid_store', 'Pick a store');
   }
 
+  // ── Friend coins ─────────────────────────────────────────────────────────
+
+  /** A super-user makes a coin for `userId`; `name` is what's printed on its back (default: their first name). */
+  async createFriendCoin(admin, { userId, name } = {}) {
+    if (!admin || admin.isSuperUser !== true) throw new ServiceError(403, 'forbidden', 'Only FavCircles staff make coins');
+    const { invitePreview } = require('./friendInviteProfile');
+    const owner = await invitePreview(userId, null, { db: this.db });
+    if (!owner) throw new ServiceError(404, 'user_not_found', 'No such person');
+    const printed = clip(name, 14) || owner.firstName || owner.displayName.split(/\s+/)[0];
+    const code = await this.uniqueCode();
+    const nowIso = new Date(this._now()).toISOString();
+    const doc = {
+      kind: 'friendCoin', code, userId: owner.userId, createdBy: owner.userId, madeBy: admin.uid,
+      name: printed, active: true, createdAt: nowIso, deletedAt: null, expiresAt: null, scans: 0, taps: 0
+    };
+    await this.col.doc(code).set(doc);
+    return { code, url: urlFor(code), userId: owner.userId, name: printed, ownerName: owner.displayName, active: true, createdAt: nowIso };
+  }
+
+  /** Switch a coin off (lost) or back on. */
+  async setFriendCoinActive(rawCode, active) {
+    const code = normalizeCode(rawCode);
+    const data = code ? await this.readDoc(code) : null;
+    if (!data || data.kind !== 'friendCoin') throw new ServiceError(404, 'not_found', 'No such coin');
+    await this.col.doc(code).update({ active: active === true, activeChangedAt: new Date(this._now()).toISOString() });
+    return { code, active: active === true };
+  }
+
+  /** Every coin, or one person's, newest first. */
+  async listFriendCoins(userId = null) {
+    let query = this.col.where('kind', '==', 'friendCoin');
+    if (userId) query = query.where('userId', '==', String(userId));
+    const snap = await query.get();
+    return snap.docs.map((d) => {
+      const c = d.data();
+      return { code: d.id, url: urlFor(d.id), userId: c.userId, name: c.name, active: c.active !== false, scans: c.scans || 0, createdAt: c.createdAt, lastScannedAt: c.lastScannedAt || null };
+    }).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
+
+  /**
+   * The owner's signed invite, server-side only, when `rawCode` is a live coin
+   * of `targetId`; null otherwise (a switched-off coin just sends a request).
+   */
+  async coinInviteToken(rawCode, targetId) {
+    const code = normalizeCode(rawCode);
+    if (!code || !targetId) return null;
+    const data = await this.readDoc(code);
+    if (!data || data.kind !== 'friendCoin' || data.active === false || String(data.userId) !== String(targetId)) return null;
+    return require('./connectionRequestPolicy').signInviteToken(data.userId);
+  }
+
   async readDoc(code) {
     const doc = await this.col.doc(code).get();
     return doc.exists ? doc.data() : null;
@@ -370,6 +428,19 @@ class ScanActionService {
       places: []
     };
 
+    if (data.kind === 'friendCoin') {
+      const { invitePreview } = require('./friendInviteProfile');
+      const preview = await invitePreview(data.userId, null, { db: this.db });
+      if (!preview) throw new ServiceError(404, 'not_found', 'This code isn’t one of ours');
+      out.title = data.name || preview.firstName || preview.displayName;
+      out.friend = { ...preview, inviteValid: data.active !== false, coinName: data.name || null };
+      if (countScan && viewerId !== data.userId) {
+        this.col.doc(code).update({ scans: FieldValue.increment(1), lastScannedAt: new Date(this._now()).toISOString() })
+          .catch((error) => console.warn(`[scan-action] coin scan count ${code}: ${error.message}`));
+      }
+      return out;
+    }
+
     if (data.kind === 'storeSetup') {
       out.store = {
         ...data.store,
@@ -415,6 +486,8 @@ class ScanActionService {
     if (!data) throw new ServiceError(404, 'not_found', 'This code isn’t one of ours');
 
     if (data.kind === 'storeSetup') return this.redeemStoreSetup(code, data, user, input);
+    // A coin connects through POST /connections/invite { coinCode }
+    if (data.kind === 'friendCoin') throw new ServiceError(400, 'nothing_to_complete', 'Connect from the coin’s invite');
     if (this.isExpired(data)) throw new ServiceError(410, 'expired', 'This QR has expired. Ask for a new one.');
 
     const wanted = Array.isArray(input.globalPlaceIds) && input.globalPlaceIds.length

@@ -88,8 +88,13 @@ extension ProfileViewController {
                              }),
             ScreenGuide.Stop(copy: copy[1], target: { [weak self] in self.flatMap { visible($0.circlesCollectionView) } },
                              prepare: { [weak self] in if let self { scrollTo(self.circlesHeaderView) } }),
-            ScreenGuide.Stop(copy: copy[2], target: { [weak self] in self.flatMap { visible($0.mapToggleButton) } },
-                             prepare: { [weak self] in if let self { scrollTo(self.mapToggleButton) } })
+            // The map itself, not just the switch to it (Wes, 2026-12-05)
+            ScreenGuide.Stop(copy: copy[2], target: { [weak self] in self.flatMap { visible($0.mapContainerView) ?? visible($0.mapToggleButton) } },
+                             prepare: { [weak self] in
+                                 guard let self else { return }
+                                 self.setViewMode(.map)
+                                 scrollTo(self.mapToggleButton)
+                             })
         ]
         var finished = false
         let carryOn = {

@@ -326,16 +326,50 @@
         <h2 style="margin-top:18px">Email</h2>
         ${p.email.length ? `<table>${p.email.map((e) => `<tr><td>${esc(e.kind.replace(/_/g, ' '))}</td><td class="num">${e.clicks ? `<b>${fmt(e.clicks)} click${e.clicks === 1 ? '' : 's'}</b> · ${ago(e.lastClickAt)}` : 'no clicks'}</td><td class="num muted">${e.opens ? `${fmt(e.opens)} open${e.opens === 1 ? '' : 's'}` : ''}</td></tr>`).join('')}</table>`
     : '<p class="muted">No clicks or opens recorded (tracking started 2026-11-12).</p>'}
+        <h2 style="margin-top:18px">Friend coin</h2>
+        <div id="coinBox"><p class="muted">Loading…</p></div>
         <h2 style="margin-top:18px">Recent activity</h2>
         <ul class="feed">${p.recent.length ? p.recent.map((a) => `<li><b>${esc(a.type.replace(/_/g, ' '))}</b>${a.target ? ` · ${esc(a.target)}` : ''}<div class="muted">${ago(a.at)}</div></li>`).join('') : '<li class="muted">No public activity yet.</li>'}</ul>
         <p class="muted" style="margin-top:14px;font-size:12px">Message text, comments and private check-ins are never shown here. Views are logged.</p>`;
       $('#closeDrawer').addEventListener('click', () => drawer.classList.add('hidden'));
+      renderCoins(id, p.name);
     } catch (err) {
       drawer.innerHTML = `<button class="close" id="closeDrawer">Close</button><p class="err">${esc(err.message)}</p>`;
       $('#closeDrawer').addEventListener('click', () => drawer.classList.add('hidden'));
     }
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#drawer').classList.add('hidden'); });
+
+  // Friend coins (Wes, 2026-12-05): a printed coin whose QR + NFC open the App
+  // Clip, connect the scanner to this person and tour their profile, places and map.
+  async function renderCoins(userId, personName) {
+    const box = $('#coinBox');
+    if (!box) return;
+    try {
+      const { coins } = await api(`/admin/dashboard/friend-coins?userId=${encodeURIComponent(userId)}`);
+      const first = String(personName || '').trim().split(/\s+/)[0] || '';
+      box.innerHTML = (coins.length ? `<table>${coins.map((c) => `<tr>
+          <td><b>${esc(c.name)}</b><div class="muted" style="word-break:break-all">${esc(c.url)}</div>
+          <div class="muted" style="font-size:12px">Print: <code>Marketing/mascot/coin-print/make-coin.sh ${esc(c.code)} "${esc(c.name)}"</code> · write the link to the NFC sticker</div></td>
+          <td class="num">${fmt(c.scans)} scan${c.scans === 1 ? '' : 's'}<div class="muted">${date(c.createdAt)}</div></td>
+          <td><button class="coin-toggle" data-code="${esc(c.code)}" data-active="${c.active ? '1' : ''}">${c.active ? 'Switch off (lost)' : 'Switch on'}</button>
+          ${c.active ? '' : '<div class="muted" style="font-size:12px">Off: a scan only sends a request</div>'}</td></tr>`).join('')}</table>`
+        : '<p class="muted">No coin yet. A coin opens the App Clip: the friend signs up, connects with this person and sees their profile, places and map.</p>') +
+        `<p style="display:flex;gap:8px;align-items:center;margin-top:8px"><label>Name on the back <input id="coinName" maxlength="14" value="${esc(first)}" style="width:130px"></label>
+          <button id="makeCoin">Make a coin</button></p>`;
+      $('#makeCoin').addEventListener('click', async () => {
+        $('#makeCoin').disabled = true;
+        try { await apiPost('/admin/dashboard/friend-coins', { userId, name: $('#coinName').value }); } catch (err) { alert(err.message); }
+        renderCoins(userId, personName);
+      });
+      box.querySelectorAll('.coin-toggle').forEach((b) => b.addEventListener('click', async () => {
+        try { await apiPost(`/admin/dashboard/friend-coins/${encodeURIComponent(b.dataset.code)}/active`, { active: !b.dataset.active }); } catch (err) { alert(err.message); }
+        renderCoins(userId, personName);
+      }));
+    } catch (err) {
+      box.innerHTML = `<p class="err">${esc(err.message)}</p>`;
+    }
+  }
 
   const statusList = (obj) => {
     const entries = Object.entries(obj || {}).sort((a, b) => b[1] - a[1]);

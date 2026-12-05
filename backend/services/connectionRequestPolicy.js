@@ -54,6 +54,11 @@ function signInviteToken(inviterId) {
   return crypto.createHmac('sha256', key).update(`connect-invite:v1:${uid}`).digest('base64url').slice(0, 32);
 }
 
+/** "coin:<code>", a friend coin's stand-in for the invite → the code; else null. Pure. */
+function coinCodeOf(token) {
+  return typeof token === 'string' && /^coin:[A-Za-z0-9]{8}$/.test(token) ? token.slice(5) : null;
+}
+
 function verifyInviteToken(token, inviterId) {
   if (typeof token !== 'string' || token.length !== 32) return false;
   const expected = signInviteToken(inviterId);
@@ -126,6 +131,7 @@ async function claimRequestNotification(requesterId, targetId, now = new Date())
 
 module.exports = {
   signInviteToken,
+  coinCodeOf,
   verifyInviteToken,
   recordEmailInvite,
   hasEmailInvite,

@@ -144,6 +144,14 @@ final class ClipScanViewController: UIViewController, UITextFieldDelegate, SKOve
     private var places: [ClipScanAction.Place] { action?.places ?? [] }
 
     private func show(_ action: ClipScanAction) {
+        // A friend coin (Wes, 2026-12-05): the friend-invite welcome, with the
+        // coin's code standing in for the owner's invite
+        if action.kind == "friendCoin", let friend = action.friend {
+            let invite = ClipFriendInviteViewController(userId: friend.userId, inviteToken: "coin:\(action.code)")
+            navigationController?.setViewControllers([invite], animated: false)
+            return
+        }
+
         spinner.stopAnimating()
         contentStack.isHidden = false
         brandHeader.isHidden = false

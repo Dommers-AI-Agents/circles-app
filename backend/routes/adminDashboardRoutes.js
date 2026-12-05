@@ -72,5 +72,8 @@ router.post('/instagram/:id/status', express.json(), c.instagramStatus);
 router.get('/sales-kit', c.salesKit);
 router.get('/place-approvals', c.placeApprovals);
 router.post('/place-approvals/:id', express.json(), c.placeDecision);
+router.get('/friend-coins', c.friendCoins);
+router.post('/friend-coins', express.json(), c.createFriendCoin);
+router.post('/friend-coins/:code/active', express.json(), c.setFriendCoinActive);
 
 module.exports = router;

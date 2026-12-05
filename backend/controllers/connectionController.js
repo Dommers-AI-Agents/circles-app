@@ -29,6 +29,7 @@ const { wantsActivityPush } = require('../services/activityPushPrefs');
 const dailyBudget = require('../services/dailyBudget');
 const {
   signInviteToken,
+  coinCodeOf,
   targetInvitedRequester,
   verifyInviteToken,
   claimRequestNotification
@@ -312,7 +313,7 @@ const getConnections = async (req, res) => {
 // @route   POST /api/connections/invite
 // @access  Private
 //
-// Body: { targetUserId, message?, autoAccept?, inviteToken? }. `autoAccept`
+// Body: { targetUserId, message?, autoAccept?, inviteToken? } (inviteToken may be "coin:<code>"). `autoAccept`
 // is only a HINT that the request came from an invite link / Tap to Connect;
 // the server accepts immediately only when the target demonstrably invited
 // the requester (security audit 2026-10-01 — see
@@ -321,7 +322,16 @@ const getConnections = async (req, res) => {
 const sendConnectionRequest = async (req, res) => {
   try {
     const userId = req.user.firebaseDocId || req.user.uid;
-    const { targetUserId, autoAccept, inviteToken } = req.body;
+    const { targetUserId, autoAccept } = req.body;
+    let { inviteToken } = req.body;
+    // A friend coin (Wes, 2026-12-05) sends "coin:<code>" as its invite: while
+    // the coin is switched on it stands for the owner's signed invite, which
+    // never leaves the server (services/scanActionService coinInviteToken).
+    const coinCode = coinCodeOf(inviteToken);
+    if (coinCode) {
+      inviteToken = (typeof targetUserId === 'string'
+        && await require('../services/scanActionService').coinInviteToken(coinCode, normalizeUserId(targetUserId))) || undefined;
+    }
     const message = clean(req.body.message, 300) || undefined;
 
     console.log(`🔗 Connection request:`, {

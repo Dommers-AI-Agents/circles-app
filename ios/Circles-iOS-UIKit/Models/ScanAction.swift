@@ -6,6 +6,8 @@ import Foundation
 struct ScanAction: Decodable, Equatable {
     enum Kind: String, Decodable, Equatable {
         case place, placeSet, guide, storeSetup
+        /// A friend coin (2026-12-05): connects to its owner
+        case friendCoin
         /// A kind a newer server knows and this build doesn't
         case unknown
 
@@ -38,6 +40,13 @@ struct ScanAction: Decodable, Equatable {
         let redeemedByViewer: Bool?
     }
 
+    /// Who a friend coin connects to
+    struct Friend: Decodable, Equatable {
+        let userId: String
+        let displayName: String
+        let inviteValid: Bool?
+    }
+
     struct Spot: Decodable, Equatable {
         let lat: Double
         let lng: Double
@@ -67,15 +76,17 @@ struct ScanAction: Decodable, Equatable {
     let guide: Guide?
     let store: Store?
     let places: [Place]
+    let friend: Friend?
 
     enum CodingKeys: String, CodingKey {
-        case code, kind, url, title, note, expired, creator, guide, store, places
+        case code, kind, url, title, note, expired, creator, guide, store, places, friend
     }
 
     init(code: String, kind: Kind, url: String? = nil, title: String? = nil, note: String? = nil, expired: Bool = false,
-         creator: Creator? = nil, guide: Guide? = nil, store: Store? = nil, places: [Place] = []) {
+         creator: Creator? = nil, guide: Guide? = nil, store: Store? = nil, places: [Place] = [], friend: Friend? = nil) {
         self.code = code; self.kind = kind; self.url = url; self.title = title; self.note = note
         self.expired = expired; self.creator = creator; self.guide = guide; self.store = store; self.places = places
+        self.friend = friend
     }
 
     init(from decoder: Decoder) throws {
@@ -90,6 +101,7 @@ struct ScanAction: Decodable, Equatable {
         guide = try c.decodeIfPresent(Guide.self, forKey: .guide)
         store = try c.decodeIfPresent(Store.self, forKey: .store)
         places = (try c.decodeIfPresent([Place].self, forKey: .places)) ?? []
+        friend = try c.decodeIfPresent(Friend.self, forKey: .friend)
     }
 }
 

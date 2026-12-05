@@ -16,7 +16,7 @@
 const { getFirestore } = require('../config/firebase');
 const { COLLECTIONS } = require('../models/FirestoreModels');
 const { normalizeUserId, isSameUser } = require('./idService');
-const { verifyInviteToken } = require('./connectionRequestPolicy');
+const { verifyInviteToken, coinCodeOf } = require('./connectionRequestPolicy');
 const { projectPublicUser } = require('./publicUserProjection');
 const { canViewCircle, canSeePlace } = require('./visibility');
 const { buildViewerContext } = require('./viewerContext');
@@ -24,6 +24,7 @@ const { projectSaves } = require('./publicCirclePlaces');
 
 const MAX_SAVES_READ = 300;
 const MAX_PLACES = 24;
+const MAX_MAP_PINS = 200;
 
 const cleanId = (raw) => String(raw || '').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 128);
 
@@ -43,10 +44,15 @@ const firstNameOf = (user) => {
   return String(user.displayName || '').trim().split(/\s+/)[0] || null;
 };
 
-/** The card before sign-in: name, photo, counts, whether the invite is genuine. Null when there's no such person. */
+/**
+ * The card before sign-in: name, photo, counts, whether the invite is genuine.
+ * A friend coin sends "coin:<code>" as the token (scanActionService). Null when there's no such person.
+ */
 async function invitePreview(userId, token, { db = getFirestore() } = {}) {
   const user = await loadUser(db, userId);
   if (!user) return null;
+  const coinCode = coinCodeOf(token);
+  const coinValid = coinCode ? !!(await require('./scanActionService').coinInviteToken(coinCode, user.id)) : false;
   return {
     userId: user.id,
     displayName: (user.displayName || '').trim() || 'Your friend',
@@ -55,7 +61,7 @@ async function invitePreview(userId, token, { db = getFirestore() } = {}) {
     placesCount: Number.isFinite(user.placesCount) ? user.placesCount : null,
     circlesCount: Number.isFinite(user.circlesCount) ? user.circlesCount : null,
     profilePrivate: user.profilePrivate === true,
-    inviteValid: verifyInviteToken(typeof token === 'string' ? token : '', user.id)
+    inviteValid: coinValid || verifyInviteToken(typeof token === 'string' ? token : '', user.id)
   };
 }
 
@@ -80,7 +86,7 @@ function visibleTo(viewerId, ctx, circles, saves) {
 async function friendProfile(ownerId, viewerId, { db = getFirestore() } = {}) {
   const owner = await loadUser(db, ownerId);
   if (!owner) return null;
-  if (isSameUser(owner.id, viewerId)) return { self: true, user: projectPublicUser(owner, [], { viewerId }), circles: [], places: [], placesTotal: 0 };
+  if (isSameUser(owner.id, viewerId)) return { self: true, user: projectPublicUser(owner, [], { viewerId }), circles: [], places: [], placesTotal: 0, mapPlaces: [] };
 
   const [circleSnap, saveSnap, ctx] = await Promise.all([
     db.collection(COLLECTIONS.CIRCLES).where('owner', '==', owner.id).get(),
@@ -115,8 +121,19 @@ async function friendProfile(ownerId, viewerId, { db = getFirestore() } = {}) {
       // The circle's name only when this viewer could open that circle
       circleName: circleNameById.get(circleOfPlace.get(p.id)) || null
     })),
-    placesTotal: projected.length
+    placesTotal: projected.length,
+    // The tour's map stop (Wes, 2026-12-05): every place this viewer may see
+    // that has a spot, as pins. Built from the already-filtered list.
+    mapPlaces: mapPinsOf(projected)
   };
 }
 
-module.exports = { invitePreview, friendProfile, visibleTo, firstNameOf };
+/** Pins for the map stop: name, spot, category. Pure. */
+function mapPinsOf(projected) {
+  return projected
+    .filter((p) => p.location && Number.isFinite(p.location.lat) && Number.isFinite(p.location.lng))
+    .slice(0, MAX_MAP_PINS)
+    .map((p) => ({ id: p.id, name: p.name, category: p.category || null, location: p.location }));
+}
+
+module.exports = { invitePreview, friendProfile, visibleTo, firstNameOf, mapPinsOf };

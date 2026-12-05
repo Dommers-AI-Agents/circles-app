@@ -196,7 +196,7 @@ exports.recordStickerTap = async (req, res) => {
   }
 };
 
-// GET /api/clip/friend/:userId?t=<invite> — public. A friend's card or
+// GET /api/clip/friend/:userId?t=<invite> (a friend coin: t=coin:<code>) — public. A friend's card or
 // profile QR opened in the clip (2026-12-03): who invited them, as the
 // /connect page already shows anyone, and whether the invite is genuine.
 exports.getFriendInvite = async (req, res) => {

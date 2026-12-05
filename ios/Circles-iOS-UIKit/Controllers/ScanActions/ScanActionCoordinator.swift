@@ -127,6 +127,12 @@ final class ScanActionCoordinator {
             AlertPresenter.showInfo(title: "Already set up",
                                     message: "Someone has already used this code\(name.map { " for \($0)" } ?? ""). If that wasn't you, contact FavCircles.",
                                     from: host)
+        case .connectFriend(let userId, let inviteToken):
+            // The same path as their card's invite link: connect, then their profile
+            Task { @MainActor in
+                let scene = UIApplication.shared.connectedScenes.compactMap { $0.delegate as? SceneDelegate }.first
+                scene?.deepLinks.route(.connectionInvite(userId: userId, referralCode: nil, inviteToken: inviteToken))
+            }
         case .updateApp:
             AlertPresenter.showInfo(title: "Update FavCircles", message: "This code needs the newest version of the app.", from: host,
                                     linkTitle: "Open the App Store", linkURL: ShareLinks.appStoreURL)

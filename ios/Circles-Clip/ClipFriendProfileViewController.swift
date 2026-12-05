@@ -1,12 +1,14 @@
 import UIKit
+import MapKit
 
 /// The tour of the friend's profile after connecting (Wes, 2026-12-03): who
-/// they are and their circles, then their saved places, then the usual steps
+/// they are and their circles, then their saved places, then their map (Wes,
+/// 2026-12-05, for the friend coins and every card), then the usual steps
 /// (a new account) or the app (a returning one). Read-only: the places are
 /// what this account may see by the normal rules (GET clip/friend/:id/profile).
 /// Words in ClipFriendTourCopy.
 final class ClipFriendProfileViewController: ClipStepViewController {
-    enum Stage { case profile, places }
+    enum Stage { case profile, places, map }
 
     private let invite: ClipFriendInvite
     private let profile: ClipFriendProfile?
@@ -34,12 +36,13 @@ final class ClipFriendProfileViewController: ClipStepViewController {
                                            visiblePlaces: places.count, circles: circles.count)
         hookLabel.attributedText = ClipTheme.hookText(copy.hook.0, copy.hook.1, size: 42)
         detailLabel.text = copy.detail
-        setPrimaryTitle(stage == .profile ? copy.button : ClipFriendTourCopy.finishButton(name: name, isNewAccount: flow.isNewAccount))
+        setPrimaryTitle(stage == .map ? ClipFriendTourCopy.finishButton(name: name, isNewAccount: flow.isNewAccount) : copy.button)
 
         let box: UIView
         switch stage {
         case .profile: box = profilePanel()
         case .places: box = placesPanel()
+        case .map: box = mapPanel()
         }
         stack.addArrangedSubview(box)
         ClipTheme.animateIn([stepLabel, hookLabel, detailLabel, box, primaryButton])
@@ -124,6 +127,54 @@ final class ClipFriendProfileViewController: ClipStepViewController {
         return panel(content)
     }
 
+    // MARK: - Stop 3: their map
+
+    private var pins: [ClipFriendProfile.Pin] {
+        if let pins = profile?.mapPlaces, !pins.isEmpty { return pins }
+        // An older server: the places it sent, where they have a spot
+        return places.compactMap { place in
+            place.location.map { ClipFriendProfile.Pin(id: place.id, name: place.name, category: place.category, location: $0) }
+        }
+    }
+
+    private func mapPanel() -> UIView {
+        let content = UIStackView()
+        content.axis = .vertical
+        content.spacing = 10
+        content.addArrangedSubview(caption(ClipFriendTourCopy.mapCaption(name: name, pins: pins.count)))
+
+        let map = MKMapView()
+        map.translatesAutoresizingMaskIntoConstraints = false
+        map.heightAnchor.constraint(equalToConstant: 260).isActive = true
+        map.layer.cornerRadius = 12
+        map.layer.masksToBounds = true
+        map.pointOfInterestFilter = .excludingAll
+        map.showsCompass = false
+        map.overrideUserInterfaceStyle = .dark
+        map.delegate = self
+        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier)
+        content.addArrangedSubview(map)
+
+        let annotations: [MKPointAnnotation] = pins.map { pin in
+            let a = MKPointAnnotation()
+            a.coordinate = CLLocationCoordinate2D(latitude: pin.location.lat, longitude: pin.location.lng)
+            a.title = pin.name
+            return a
+        }
+        if annotations.isEmpty {
+            // Never a bare map: Charlotte, and what lands here once they share
+            map.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 35.2271, longitude: -80.8431),
+                                             latitudinalMeters: 12_000, longitudinalMeters: 12_000), animated: false)
+            let line = ClipTheme.label(.systemFont(ofSize: 15), color: UIColor.white.withAlphaComponent(0.85))
+            line.text = ClipFriendTourCopy.noPinsLine(name: name, connected: connected)
+            content.addArrangedSubview(line)
+        } else {
+            map.addAnnotations(annotations)
+            DispatchQueue.main.async { map.showAnnotations(annotations, animated: false) }
+        }
+        return panel(content)
+    }
+
     private func row(symbol: String, title: String, detail: String?, photo: URL? = nil) -> UIView {
         let thumb = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)))
         thumb.tintColor = ClipTheme.gold
@@ -186,8 +237,22 @@ final class ClipFriendProfileViewController: ClipStepViewController {
     override func nextScreen() -> UIViewController {
         switch stage {
         case .profile: return ClipFriendProfileViewController(flow: flow, invite: invite, profile: profile, stage: .places)
-        case .places: return flow.screenAfterFriend()
+        case .places: return ClipFriendProfileViewController(flow: flow, invite: invite, profile: profile, stage: .map)
+        case .map: return flow.screenAfterFriend()
         }
+    }
+}
+
+extension ClipFriendProfileViewController: MKMapViewDelegate {
+    func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+        let view = mapView.dequeueReusableAnnotationView(withIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier, for: annotation)
+        if let marker = view as? MKMarkerAnnotationView {
+            marker.markerTintColor = ClipTheme.gold
+            marker.glyphImage = UIImage(systemName: "heart.fill")
+            marker.clusteringIdentifier = "friend"
+            marker.titleVisibility = .adaptive
+        }
+        return view
     }
 }
 
@@ -203,8 +268,9 @@ enum ClipFriendTourCopy {
     static func label(name: String, stage: ClipFriendProfileViewController.Stage) -> String {
         let possessive = "\(name.uppercased())\u{2019}S"
         switch stage {
-        case .profile: return "\(possessive) PROFILE · 1 OF 2"
-        case .places: return "\(possessive) PLACES · 2 OF 2"
+        case .profile: return "\(possessive) PROFILE · 1 OF 3"
+        case .places: return "\(possessive) PLACES · 2 OF 3"
+        case .map: return "\(possessive) MAP · 3 OF 3"
         }
     }
 
@@ -220,6 +286,10 @@ enum ClipFriendTourCopy {
         case .places:
             return Copy(hook: ("\(name)\u{2019}s places.", visiblePlaces > 0 ? "On your map now." : "Coming to your map."),
                         detail: "Every place \(name) saves lands on your map, with their notes. In the app, tap one to see it, save it to your own circle, or ask \(name) about it.",
+                        button: "See their map")
+        case .map:
+            return Copy(hook: ("\(name)\u{2019}s map.", "Now yours too."),
+                        detail: "Every pin is a place \(name) loves. Out and about, open FavCircles and you\u{2019}ll see which of \(name)\u{2019}s favorites are near you.",
                         button: "Next")
         }
     }
@@ -244,6 +314,16 @@ enum ClipFriendTourCopy {
         connected
             ? "\(name) hasn\u{2019}t shared a circle yet. When they do, it\u{2019}s on your map."
             : "\(name)\u{2019}s circles show here once they accept."
+    }
+
+    static func mapCaption(name: String, pins: Int) -> String {
+        pins > 0 ? "\(pins) PIN\(pins == 1 ? "" : "S") FROM \(name.uppercased())" : "WHERE \(name.uppercased())\u{2019}S PLACES PIN"
+    }
+
+    static func noPinsLine(name: String, connected: Bool) -> String {
+        connected
+            ? "When \(name) shares a place with friends, its pin drops right here."
+            : "Once \(name) accepts, their places pin here."
     }
 
     static func noPlacesLine(name: String, connected: Bool) -> String {

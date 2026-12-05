@@ -23,6 +23,9 @@ enum ScanActionPlan: Equatable {
     case manageStore(venueId: String)
     /// Someone else already used this store's QR
     case storeTaken(name: String?)
+    /// A friend coin (2026-12-05): connect with its owner (the coin's code is
+    /// the invite while the coin is on) and open their profile
+    case connectFriend(userId: String, inviteToken: String)
     /// A kind this build doesn't know: update the app
     case updateApp
 
@@ -47,6 +50,9 @@ enum ScanActionPlan: Equatable {
             if store.redeemed == true { return .storeTaken(name: store.name) }
             if action.expired { return .expired(from: nil) }
             return .redeemStore(name: store.name ?? "your store")
+        case .friendCoin:
+            guard let friend = action.friend else { return .nothingLeft }
+            return .connectFriend(userId: friend.userId, inviteToken: "coin:\(action.code)")
         case .unknown:
             return .updateApp
         }

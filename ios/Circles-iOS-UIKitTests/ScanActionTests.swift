@@ -82,6 +82,14 @@ struct ScanActionPlanTests {
         #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .unknown)) == .updateApp)
     }
 
+    /// A friend coin (2026-12-05): the coin's code is the invite; never the owner's token
+    @Test func friendCoinConnectsWithTheCoinsCode() throws {
+        let json = #"{"code":"AB7K2MQZ","kind":"friendCoin","expired":false,"places":[],"friend":{"userId":"jamie","displayName":"Jamie Rivera","inviteValid":true}}"#
+        let action = try JSONDecoder().decode(ScanAction.self, from: Data(json.utf8))
+        #expect(ScanActionPlan.plan(for: action) == .connectFriend(userId: "jamie", inviteToken: "coin:AB7K2MQZ"))
+        #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .friendCoin)) == .nothingLeft)
+    }
+
     @Test func storeSetup() {
         let store = { (redeemed: Bool, mine: Bool) in
             ScanAction.Store(venueId: "v1", globalPlaceId: "g1", googlePlaceId: nil, name: "Sal's", address: nil,

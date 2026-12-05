@@ -207,6 +207,12 @@ router.get('/q/:code', async (req, res) => {
     heading = action.store && action.store.name ? `Set up ${action.store.name}` : 'Set up your store';
     blurb = 'Claim your business on FavCircles, set your points and post your first reward. It takes a few minutes.';
     cta = 'Get started';
+  } else if (action && action.kind === 'friendCoin' && action.friend) {
+    // A friend coin (Wes, 2026-12-05). An iPhone gets the App Clip card; this is everyone else.
+    const who = action.friend.firstName || action.friend.displayName;
+    heading = `Meet ${who} on FavCircles`;
+    blurb = `${who} handed you this coin. Get FavCircles to connect with ${who} and see their favorite places on your map.`;
+    cta = 'Get FavCircles';
   } else if (action && action.guide) {
     heading = action.guide.title;
     blurb = `${action.guide.blurb || ''} Open FavCircles and it walks you through it.`.trim();

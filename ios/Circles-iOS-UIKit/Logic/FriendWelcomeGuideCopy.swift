@@ -17,8 +17,8 @@ enum FriendWelcomeGuideCopy {
                 title: "\(friendName)\u{2019}s circles",
                 message: "Circles are lists of places: coffee, date night, the trails they ride. Tap one to see every place in it, with \(friendName)\u{2019}s notes."),
             ScreenGuideCopy.Stop(
-                title: "Their places, on a map",
-                message: "Switch to the map to see all of \(friendName)\u{2019}s places at once. Tap any of them to save it to your own circles.")
+                title: "\(friendName)\u{2019}s map",
+                message: "Every pin is a place \(friendName) loves, all on one map. Tap one to see it or save it to your own circles. Circles and Map switch up top.")
         ]
     }
 

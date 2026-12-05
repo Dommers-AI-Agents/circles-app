@@ -394,6 +394,13 @@ struct ClipScanAction: Decodable {
     let guide: Guide?
     let store: Store?
     let places: [Place]?
+    /// A friend coin (2026-12-05): who it connects to
+    let friend: Friend?
+
+    struct Friend: Decodable {
+        let userId: String
+        let displayName: String
+    }
 
     /// A place or a list the clip can save; guides and store setup need the app
     var isSaveable: Bool { kind == "place" || kind == "placeSet" }
@@ -548,9 +555,18 @@ struct ClipFriendProfile: Decodable {
     let circles: [Circle]
     let places: [Place]
     let placesTotal: Int?
+    /// The map stop's pins (2026-12-05): every visible place with a spot
+    let mapPlaces: [Pin]?
+
+    struct Pin: Decodable {
+        let id: String
+        let name: String
+        let category: String?
+        let location: Place.Point
+    }
 
     private enum CodingKeys: String, CodingKey {
-        case isSelf = "self", user, circles, places, placesTotal
+        case isSelf = "self", user, circles, places, placesTotal, mapPlaces
     }
 }
 
