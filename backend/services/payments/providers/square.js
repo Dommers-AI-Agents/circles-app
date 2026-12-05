@@ -1,0 +1,127 @@
+// backend/services/payments/providers/square.js — a Square seller connects
+// its account (OAuth code flow; no Square review needed for an unlisted app)
+// and pickup orders are paid ON THE SELLER'S ACCOUNT: the page or app
+// tokenizes the card with Square's own SDK (cards, Apple Pay, Google Pay),
+// we hold it with CreatePayment autocomplete=false (7 days for online
+// cards), complete it at pickup, cancel it otherwise.
+//
+// Env: SQUARE_APP_ID, SQUARE_APP_SECRET, SQUARE_ENV ('sandbox' default |
+// 'production'). Access tokens last 30 days and are refreshed when under 7
+// days remain (Square asks for at least weekly); refresh tokens (code flow)
+// don't expire. Tokens never go to the app or the page (Square's rule too).
+const { ServiceError } = require('../../../utils/serviceError');
+
+const PROVIDER = 'square';
+const SCOPES = ['PAYMENTS_WRITE', 'PAYMENTS_READ', 'ORDERS_WRITE', 'ORDERS_READ', 'ITEMS_READ', 'MERCHANT_PROFILE_READ'];
+const REFRESH_WITHIN_MS = 7 * 86400000;
+
+const env = (e = process.env) => (String(e.SQUARE_ENV || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox');
+const host = (e = process.env) => (env(e) === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com');
+const isConfigured = (e = process.env) => !!(e.SQUARE_APP_ID && e.SQUARE_APP_SECRET);
+
+/** One Square API call; Square's error detail becomes our message. */
+async function call(path, { method = 'GET', token, body, fetchImpl = fetch } = {}) {
+  const res = await fetchImpl(`${host()}${path}`, {
+    method,
+    // No Square-Version header: the app's version pinned in Square's Developer
+    // Console applies, so an API change is a console setting, not a deploy
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = (json.errors && json.errors[0]) || {};
+    const e = new ServiceError(res.status === 401 ? 409 : 400, err.code === 'CARD_DECLINED' || err.category === 'PAYMENT_METHOD_ERROR' ? 'card_declined' : 'square_error',
+      err.code === 'CARD_DECLINED' || err.category === 'PAYMENT_METHOD_ERROR' ? 'That card didn’t go through. Try another card.' : `Square said: ${err.detail || res.status}`);
+    e.squareCode = err.code;
+    throw e;
+  }
+  return json;
+}
+
+function connectUrl({ state }) {
+  const q = new URLSearchParams({ client_id: process.env.SQUARE_APP_ID, scope: SCOPES.join(' '), session: 'false', state });
+  return `${host()}/oauth2/authorize?${q}`;
+}
+
+/** The location online orders go to: active, can take cards; the first such. Pure. */
+function pickLocation(locations = []) {
+  const ok = locations.filter((l) => l.status === 'ACTIVE' && (l.capabilities || []).includes('CREDIT_CARD_PROCESSING'));
+  return ok[0] || null;
+}
+
+async function finishConnect({ code, redirectUri, fetchImpl }) {
+  const token = await call('/oauth2/token', { method: 'POST', fetchImpl, body: { client_id: process.env.SQUARE_APP_ID, client_secret: process.env.SQUARE_APP_SECRET, code, grant_type: 'authorization_code', redirect_uri: redirectUri } });
+  const [merchant, locations] = await Promise.all([
+    call(`/v2/merchants/${token.merchant_id}`, { token: token.access_token, fetchImpl }).catch(() => ({})),
+    call('/v2/locations', { token: token.access_token, fetchImpl })
+  ]);
+  const location = pickLocation(locations.locations);
+  if (!location) throw new ServiceError(409, 'connect_not_ready', 'Your Square account has no location that can take card payments. Set one up in Square, then connect again.');
+  return {
+    merchantId: token.merchant_id,
+    merchantName: (merchant.merchant && merchant.merchant.business_name) || location.business_name || null,
+    locationId: location.id,
+    locationName: location.name || null,
+    accessToken: token.access_token,
+    refreshToken: token.refresh_token,
+    expiresAt: token.expires_at || null,
+    scopes: SCOPES,
+    extra: { squareEnv: env(), locationCount: (locations.locations || []).length }
+  };
+}
+
+/** Whether the access token should be refreshed now. Pure. */
+const needsRefresh = (conn, now = Date.now()) => !conn.expiresAt || Date.parse(conn.expiresAt) - now < REFRESH_WITHIN_MS;
+
+async function refresh(conn, { fetchImpl } = {}) {
+  const token = await call('/oauth2/token', { method: 'POST', fetchImpl, body: { client_id: process.env.SQUARE_APP_ID, client_secret: process.env.SQUARE_APP_SECRET, refresh_token: conn.refreshToken, grant_type: 'refresh_token' } });
+  return { accessToken: token.access_token, refreshToken: token.refresh_token || conn.refreshToken, expiresAt: token.expires_at || null };
+}
+
+/** Square's card form needs our app id and the seller's location; no server call. */
+async function prepare({ conn }) {
+  return { clientConfig: { provider: PROVIDER, applicationId: process.env.SQUARE_APP_ID, locationId: conn.locationId, environment: env() } };
+}
+
+/**
+ * The card token from Square's SDK → a held payment on the seller's account.
+ * The tip rides as tip_money (Square's amount_money excludes it).
+ */
+async function hold({ conn, amount, client, orderRef, customerName, fetchImpl }) {
+  const sourceId = String((client && client.sourceId) || '');
+  if (!sourceId) throw new ServiceError(400, 'card_required', 'Add your card, then place the order.');
+  const out = await call('/v2/payments', {
+    method: 'POST', token: conn.accessToken, fetchImpl,
+    body: {
+      source_id: sourceId,
+      idempotency_key: `fc-${orderRef}`.slice(0, 45),
+      amount_money: { amount: amount.total - (amount.tip || 0), currency: 'USD' },
+      ...(amount.tip ? { tip_money: { amount: amount.tip, currency: 'USD' } } : {}),
+      autocomplete: false,
+      location_id: conn.locationId,
+      reference_id: String(orderRef).slice(0, 40),
+      note: `FavCircles pickup order${customerName ? ` for ${customerName}` : ''}`.slice(0, 500),
+      ...(client && client.verificationToken ? { verification_token: client.verificationToken } : {})
+    }
+  });
+  const p = out.payment || {};
+  if (p.status !== 'APPROVED') throw new ServiceError(409, 'card_not_held', 'That card didn’t go through. Try another card.');
+  const card = (p.card_details && p.card_details.card) || {};
+  // Square names a wallet only in wallet_details (Cash App Pay); otherwise null
+  const wallet = p.wallet_details && p.wallet_details.brand ? String(p.wallet_details.brand).toLowerCase() : null;
+  return {
+    paymentId: p.id,
+    card: { brand: String(card.card_brand || 'card').toLowerCase(), last4: card.last_4 || null, wallet: wallet || null, name: card.cardholder_name || null }
+  };
+}
+
+async function capture({ conn, paymentId, fetchImpl }) {
+  return call(`/v2/payments/${encodeURIComponent(paymentId)}/complete`, { method: 'POST', token: conn.accessToken, body: {}, fetchImpl });
+}
+
+async function release({ conn, paymentId, fetchImpl }) {
+  return call(`/v2/payments/${encodeURIComponent(paymentId)}/cancel`, { method: 'POST', token: conn.accessToken, body: {}, fetchImpl });
+}
+
+module.exports = { PROVIDER, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, release };

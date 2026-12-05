@@ -344,6 +344,8 @@ app.use('/api/piggy-bank', require('./routes/piggyBankRoutes')); // FavCoin pigg
 app.use('/api/home', require('./routes/dashboardRoutes'));
 // Order ahead from a store's menu, pay at pickup (services/orders)
 app.use('/api/orders', require('./routes/orderRoutes'));
+// Store payment systems send the owner back here after connecting (services/payments)
+app.use('/api/pos', require('./routes/posRoutes'));
 app.use('/api/waitlist', require('./routes/waitlistRoutes')); // a store's waitlist, customer side (2026-11-09)
 app.use('/api/widgets', require('./routes/widgetRoutes')); // Home Widgets tab: per-widget JSON docs + postcard send
 app.use('/api/scan-actions', require('./routes/scanActionRoutes')); // Scan Actions: /q/<code> QR codes (save a place / a set, guides, store setup)

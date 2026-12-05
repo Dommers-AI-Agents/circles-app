@@ -253,6 +253,11 @@ const venueOrders = require('../controllers/venues/venueOrdersController');
 router.get('/venues/:venueId/orders', requireVenueOwner, requireOwnerPremium, venueOrders.list);
 router.post('/venues/:venueId/orders/:orderId/:action', requireVenueOwner, requireOwnerPremium, venueOrders.act);
 router.put('/venues/:venueId/ordering', requireVenueOwner, requireOwnerPremium, venueOrders.saveSettings);
+// The store's own payment system for online orders (services/payments, phase 2)
+const venuePayments = require('../controllers/venues/venuePaymentsController');
+router.get('/venues/:venueId/payments', requireVenueOwner, venuePayments.status);
+router.post('/venues/:venueId/payments/:provider/connect', requireVenueOwner, requireOwnerPremium, venuePayments.connect);
+router.delete('/venues/:venueId/payments', requireVenueOwner, venuePayments.disconnect);
 // Delivery receipts: the store's setting and the team's queue, Business like the rest of rewards
 router.get('/venues/:venueId/receipts', requireVenueOwner, requireOwnerPremium, receiptClaims.list);
 router.post('/venues/:venueId/receipts/:claimId/approve', requireVenueOwner, requireOwnerPremium, receiptClaims.approve);
