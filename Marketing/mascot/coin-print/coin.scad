@@ -58,7 +58,7 @@ module heart2d(w) {
 module back2d() {
   difference() { circle(R - 0.9); circle(R - 2.0); }                              // rim
   translate([0, 10.2]) { difference() { circle(3.6); circle(2.6); } heart2d(3.4); } // the circle mark
-  name_size = min(8.5, 31 / (0.66 * max(1, len(name))));
+  name_size = min(8.5, 29 / (0.85 * max(1, len(name))));   // Avenir Heavy runs ~0.83 em a letter: at most 29 mm wide
   translate([0, -0.6]) text(name, size = name_size, font = "Avenir Next:style=Heavy", halign = "center", valign = "center");
   translate([0, -10.4]) text("SCAN OR TAP", size = 2.7, font = "Avenir Next:style=Heavy", halign = "center", valign = "center", spacing = 1.08);
 }
