@@ -4,17 +4,18 @@
 // the top 4 pos systems"). Pure rules; services/payments/* does the I/O.
 //
 // How a store takes payment for online orders (ordering.payment):
-//   'counter'    — pay at pickup (the original)
-//   'card_check' — a $0 card check on FavCircles' Stripe, pay at pickup
-//   'pos'        — the card is held on the store's own account when the
-//                  order is placed, charged when the order is picked up (or
-//                  when the store accepts it, the store's choice), released
-//                  if it's declined, cancelled or never answered. A hold
-//                  that's released costs nobody anything.
+//   'counter' — pay at pickup (the original; the $0 card check is its own
+//               switch, ordering.requireCard, and works with this)
+//   'pos'     — the card is held on the store's own account when the order
+//               is placed, charged when it's picked up (or when the store
+//               accepts it, the store's choice), released if it's declined,
+//               cancelled or never answered. Whether a released hold is free
+//               differs by provider (Stripe: free; Square and Clover: not
+//               documented, ask before promising it).
 const { ServiceError } = require('../../utils/serviceError');
 
 const PROVIDERS = ['square', 'stripe', 'clover', 'toast'];
-const MODES = ['counter', 'card_check', 'pos'];
+const MODES = ['counter', 'pos'];
 const CAPTURE_ON = ['pickup', 'accept'];
 const TIP_PERCENTS = [10, 15, 18, 20];
 const LIMITS = { maxTipCents: 50000, maxOrderCents: 100000, maxTaxBps: 2000 };

@@ -88,10 +88,10 @@ describe('Square', () => {
       'POST /v2/payments/PAY1/cancel': [200, { payment: { id: 'PAY1', status: 'CANCELED' } }]
     });
     const conn = { accessToken: 'EAAA-access', locationId: 'LSOUTHEND' };
-    const held = await square.hold({ conn, amount: { total: 1622, tip: 175 }, client: { sourceId: 'cnon:card-nonce-ok' }, orderRef: 'ord123', customerName: 'Ana', fetchImpl });
+    const held = await square.hold({ conn, amount: { total: 1622, tip: 175 }, client: { sourceId: 'cnon:card-nonce-ok' }, orderRef: 'ord123', attemptId: 'try1', customerName: 'Ana', fetchImpl });
     expect(held).toEqual({ paymentId: 'PAY1', card: { brand: 'visa', last4: '4242', wallet: null, name: 'Ana Diaz' } });
     expect(calls[0].auth).toBe('Bearer EAAA-access');
-    expect(calls[0].body).toMatchObject({ source_id: 'cnon:card-nonce-ok', autocomplete: false, location_id: 'LSOUTHEND', amount_money: { amount: 1447, currency: 'USD' }, tip_money: { amount: 175, currency: 'USD' }, idempotency_key: 'fc-ord123' });
+    expect(calls[0].body).toMatchObject({ source_id: 'cnon:card-nonce-ok', autocomplete: false, location_id: 'LSOUTHEND', amount_money: { amount: 1447, currency: 'USD' }, tip_money: { amount: 175, currency: 'USD' }, idempotency_key: 'fc-try1' });
     await square.capture({ conn, paymentId: 'PAY1', fetchImpl });
     await square.release({ conn, paymentId: 'PAY1', fetchImpl });
     expect(calls.map((c) => c.path)).toEqual(['/v2/payments', '/v2/payments/PAY1/complete', '/v2/payments/PAY1/cancel']);
@@ -105,5 +105,22 @@ describe('Square', () => {
 
   test('a seller with no location that takes cards can’t connect', () => {
     expect(square.pickLocation([{ id: 'L', status: 'ACTIVE', capabilities: [] }])).toBeNull();
+  });
+});
+
+describe('the callback', () => {
+  test('connects only if the person may still connect that store; a forwarded link is refused', async () => {
+    await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'owner' });
+    await mockDb.collection('users').doc('wes').set({ isSuperUser: true });
+    await mockDb.collection('users').doc('mgr').set({});
+    const sq = require('../payments/providers/square');
+    const spy = jest.spyOn(sq, 'finishConnect').mockResolvedValue({ merchantId: 'M1', merchantName: 'Rhino', locationId: 'L1', accessToken: 'tok', refreshToken: 'ref' });
+    const stateFor = (userId) => connections.signState({ venueId: 'v1', userId, provider: 'square' });
+    await expect(pos.finishConnect('square', { code: 'c', state: stateFor('mgr') })).rejects.toMatchObject({ code: 'pos_connect_not_allowed' });
+    expect(spy).not.toHaveBeenCalled();
+    await expect(pos.finishConnect('square', { code: null, state: stateFor('wes'), error: 'access_denied' })).rejects.toMatchObject({ code: 'connect_cancelled' });
+    const done = await pos.finishConnect('square', { code: 'c', state: stateFor('wes') });
+    expect(done).toMatchObject({ venueId: 'v1', connection: { provider: 'square', merchantName: 'Rhino', status: 'connected' } });
+    spy.mockRestore();
   });
 });

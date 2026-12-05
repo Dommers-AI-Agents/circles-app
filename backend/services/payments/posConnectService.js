@@ -49,10 +49,25 @@ async function startConnect(venue, provider, { userId, isPrimaryOwner = false, i
 async function finishConnect(provider, { code, state, error }) {
   const { venueId, userId } = connections.readState(state, provider);
   if (error || !code) throw new ServiceError(400, 'connect_cancelled', 'The connection was cancelled. Nothing changed.');
+  // The link could have been forwarded or the person's role changed in the
+  // 20 minutes since: check again that they may connect THIS store
+  await assertStillAllowed(venueId, userId);
   const a = providers.adapter(provider);
   const got = await a.finishConnect({ code, redirectUri: redirectUriFor(provider) });
   const saved = await connections.save(venueId, { provider, userId, ...got });
   return { venueId, connection: connections.publicView(saved) };
+}
+
+async function assertStillAllowed(venueId, userId, { db = require('../../config/firebase').getFirestore() } = {}) {
+  const [venueDoc, userDoc] = await Promise.all([
+    db.collection('stickerVenues').doc(String(venueId)).get(),
+    db.collection('users').doc(String(userId)).get()
+  ]);
+  const venue = venueDoc.exists ? venueDoc.data() : null;
+  const user = userDoc.exists ? userDoc.data() : {};
+  const { isSameUser } = require('../idService');
+  const ok = venue && mayConnect({ isPrimaryOwner: !!venue.ownerUserId && isSameUser(venue.ownerUserId, userId), isSuperUser: user.isSuperUser === true });
+  if (!ok) throw new ServiceError(403, 'pos_connect_not_allowed', 'Only the store’s owner can connect its payment system.');
 }
 
 async function disconnect(venue, { userId, isPrimaryOwner = false, isSuperUser = false } = {}) {

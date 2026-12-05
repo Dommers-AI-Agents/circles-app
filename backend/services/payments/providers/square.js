@@ -88,14 +88,16 @@ async function prepare({ conn }) {
  * The card token from Square's SDK → a held payment on the seller's account.
  * The tip rides as tip_money (Square's amount_money excludes it).
  */
-async function hold({ conn, amount, client, orderRef, customerName, fetchImpl }) {
+async function hold({ conn, amount, client, orderRef, customerName, attemptId = require('crypto').randomUUID(), fetchImpl }) {
   const sourceId = String((client && client.sourceId) || '');
   if (!sourceId) throw new ServiceError(400, 'card_required', 'Add your card, then place the order.');
   const out = await call('/v2/payments', {
     method: 'POST', token: conn.accessToken, fetchImpl,
     body: {
       source_id: sourceId,
-      idempotency_key: `fc-${orderRef}`.slice(0, 45),
+      // One key per TRY: a second card after a decline is a new payment, while
+      // a network retry of the same try reuses its attemptId
+      idempotency_key: `fc-${attemptId}`.slice(0, 45),
       amount_money: { amount: amount.total - (amount.tip || 0), currency: 'USD' },
       ...(amount.tip ? { tip_money: { amount: amount.tip, currency: 'USD' } } : {}),
       autocomplete: false,
@@ -124,4 +126,12 @@ async function release({ conn, paymentId, fetchImpl }) {
   return call(`/v2/payments/${encodeURIComponent(paymentId)}/cancel`, { method: 'POST', token: conn.accessToken, body: {}, fetchImpl });
 }
 
-module.exports = { PROVIDER, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, release };
+/**
+ * How Square differs from the others (the order flow reads these, not the name):
+ * an order shows on Square's register only once it's PAID, Square prices
+ * tax from the seller's catalog, the tip can change until capture is not
+ * documented, so it's sent with the hold.
+ */
+const CAPABILITIES = { holdDays: 7, posOrderNeedsPayment: true, posCalculatesTax: true, tipAtHoldOnly: true, nativeApplePay: 'unverified' };
+
+module.exports = { PROVIDER, CAPABILITIES, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, release };

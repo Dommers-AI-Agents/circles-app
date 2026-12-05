@@ -88,4 +88,7 @@ async function release({ conn, paymentId }) {
   return platform().paymentIntents.cancel(paymentId, {}, { stripeAccount: conn.merchantId });
 }
 
-module.exports = { PROVIDER, isConfigured, connectUrl, finishConnect, prepare, hold, capture, release };
+/** Stripe holds online cards 7 days; no register to send orders to; tax is ours to add. */
+const CAPABILITIES = { holdDays: 7, posOrderNeedsPayment: false, posCalculatesTax: false, tipAtHoldOnly: false, nativeApplePay: 'unverified' };
+
+module.exports = { PROVIDER, CAPABILITIES, isConfigured, connectUrl, finishConnect, prepare, hold, capture, release };
