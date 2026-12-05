@@ -312,10 +312,10 @@ describe('the designed page', () => {
 });
 
 describe('fetching a picture from an address someone typed', () => {
-  test.each(['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.150', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1', '224.0.0.1'])('%s is not public', (ip) => {
+  test.each(['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.150', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1', '224.0.0.1', '192.0.0.8', '192.0.2.1'])('%s is not public', (ip) => {
     expect(isPublicAddress(ip)).toBe(false);
   });
-  test.each(['8.8.8.8', '151.101.1.140', '2606:4700::1111'])('%s is public', (ip) => expect(isPublicAddress(ip)).toBe(true));
+  test.each(['8.8.8.8', '151.101.1.140', '2606:4700::1111', '192.0.78.167'])('%s is public', (ip) => expect(isPublicAddress(ip)).toBe(true));
 
   test('only https on the default port, and every address the name resolves to must be public', async () => {
     const lookup = async (host) => ({ 'good.example': [{ address: '8.8.8.8', family: 4 }], 'mixed.example': [{ address: '8.8.8.8', family: 4 }, { address: '10.0.0.5', family: 4 }], 'inside.example': [{ address: '169.254.169.254', family: 4 }] })[host];

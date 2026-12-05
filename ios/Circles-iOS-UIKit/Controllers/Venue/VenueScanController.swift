@@ -15,7 +15,9 @@ final class VenueScanController: NSObject {
     private var photos: [Data] = []
     private var finish: ((Result<Any, APIError>) -> Void)?
     /// Called with the raw response so each screen decodes its own draft
-    private var run: (([Data], Data?, @escaping (Result<Any, APIError>) -> Void) -> Void)?
+    private var run: (([Data], Data?, String?, @escaping (Result<Any, APIError>) -> Void) -> Void)?
+    /// A menu: the address offered when reading it from the website (the store's site, if known)
+    var suggestedMenuURL: String?
 
     /// What the server reads in one PDF (it checks again)
     static let maxPDFBytes = 8 * 1024 * 1024
@@ -34,8 +36,8 @@ final class VenueScanController: NSObject {
                                  completion: @escaping (Result<VenueScanResponse<Draft>, APIError>) -> Void) {
         let venueId = self.venueId
         let kind = self.kind
-        run = { images, pdf, done in
-            RewardsService.shared.scanVenue(venueId: venueId, kind: kind, images: images, pdf: pdf) { (result: Result<VenueScanResponse<Draft>, APIError>) in
+        run = { images, pdf, url, done in
+            RewardsService.shared.scanVenue(venueId: venueId, kind: kind, images: images, pdf: pdf, url: url) { (result: Result<VenueScanResponse<Draft>, APIError>) in
                 done(result.map { $0 as Any })
             }
         }
@@ -49,7 +51,7 @@ final class VenueScanController: NSObject {
 
     private var whatToShoot: String {
         switch kind {
-        case .menu: return "Photograph each page of your menu straight on, in good light (up to 4 pages), or choose your menu as a PDF (up to 20 pages)."
+        case .menu: return "Photograph each page of your menu straight on, in good light (up to 4 pages), choose your menu as a PDF (up to 20 pages), or read it from your website."
         case .hours: return "Photograph the hours on your door or window."
         case .flyer: return "Photograph the flyer, poster or specials board."
         }
@@ -65,6 +67,7 @@ final class VenueScanController: NSObject {
                         handler: { [weak self] in self?.openLibrary() }))
         if kind == .menu {
             actions.append((title: "Choose a PDF", style: .default, handler: { [weak self] in self?.openPDF() }))
+            actions.append((title: "From your website", style: .default, handler: { [weak self] in self?.askForMenuURL() }))
         }
         AlertPresenter.showActionSheet(title: nil, message: whatToShoot, actions: actions, from: presenter, sourceView: sourceView)
     }
@@ -135,14 +138,31 @@ final class VenueScanController: NSObject {
         error.serverMessage ?? "Couldn\u{2019}t read that photo. Try again, or fill it in by hand."
     }
 
+    // MARK: - Website (2026-12-05)
+
+    /// The menu page on the store's website (or its menu PDF): read on the server
+    private func askForMenuURL() {
+        guard let presenter else { return }
+        AlertPresenter.showTextInput(
+            title: "Your menu\u{2019}s web address",
+            message: "The page on your website that shows your menu, or a link to your menu PDF. We read it and you check it before anything is published.",
+            placeholder: "yourstore.com/menu", initialText: suggestedMenuURL,
+            keyboardType: .URL, autocapitalization: .none, confirmTitle: "Read menu", from: presenter
+        ) { [weak self] text in
+            let url = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !url.isEmpty else { return }
+            self?.send(url: url)
+        }
+    }
+
     // MARK: - Scan
 
-    private func send(pdf: Data? = nil) {
-        guard let presenter, !photos.isEmpty || pdf != nil, let run else { return }
-        let loading = AlertPresenter.showLoading(message: kind.readingMessage, from: presenter)
-        let images = pdf == nil ? photos : []
+    private func send(pdf: Data? = nil, url: String? = nil) {
+        guard let presenter, !photos.isEmpty || pdf != nil || url != nil, let run else { return }
+        let loading = AlertPresenter.showLoading(message: url != nil ? "Reading your menu from your website\u{2026}" : kind.readingMessage, from: presenter)
+        let images = pdf == nil && url == nil ? photos : []
         photos = []
-        run(images, pdf) { [weak self] result in
+        run(images, pdf, url) { [weak self] result in
             DispatchQueue.main.async {
                 loading.dismiss(animated: true) { self?.finish?(result) }
             }

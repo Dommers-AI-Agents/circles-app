@@ -22,23 +22,38 @@ const localToday = (timeZone) => {
   catch (e) { return new Date().toISOString().slice(0, 10); }
 };
 
-async function scan({ kind, images: raw, pdf, venue, userId, db = getFirestore() }) {
+async function scan({ kind, images: raw, pdf, url, venue, userId, db = getFirestore(), fromUrl = require('./menuFromUrl').gather }) {
   const reader = KINDS[kind];
   if (!reader) throw new ServiceError(400, 'bad_kind', 'Choose what you’re scanning: a menu, hours or a flyer.');
-  // A menu can come as a PDF instead of photos (2026-11-01)
-  if (pdf && kind !== 'menu') throw new ServiceError(400, 'pdf_menu_only', 'PDFs work for menus. Photograph the hours or flyer instead.');
-  const prepared = pdf ? [images.preparePdf(pdf)] : await images.prepare(kind === 'menu' ? raw : (raw || []).slice(0, 1));
+  // A menu can come as a PDF instead of photos (2026-11-01), or from the
+  // store's website (2026-12-05: its menu page, PDF or photo)
+  if ((pdf || url) && kind !== 'menu') throw new ServiceError(400, 'pdf_menu_only', 'PDFs and web addresses work for menus. Photograph the hours or flyer instead.');
+  let web = null;
+  let prepared;
+  if (url) {
+    // Fetched before any allowance is spent: a page with no menu costs nothing
+    web = await fromUrl(url);
+    prepared = web.sources;
+  } else {
+    prepared = pdf ? [images.preparePdf(pdf)] : await images.prepare(kind === 'menu' ? raw : (raw || []).slice(0, 1));
+  }
   const budget = await dailyBudget.consume('venueScan', venue.venueId);
   if (!budget.allowed) throw new ServiceError(429, 'scan_limit', `That’s ${budget.limit} scans today. Try again tomorrow.`);
   const personal = await dailyBudget.consume('aiScan', userId);
   if (!personal.allowed) throw new ServiceError(429, 'scan_limit', `That’s ${personal.limit} scans for you today. Try again tomorrow.`);
   const started = Date.now();
-  const { draft, usage } = await reader().read(prepared, { referenceDate: localToday(venue.timeZone) });
+  const { draft, usage } = await reader().read(prepared, {
+    referenceDate: localToday(venue.timeZone), ...(web ? { text: web.text, sourceUrl: web.sourceUrl } : {})
+  });
+  if (web && !draft.sections.length) {
+    throw new ServiceError(422, 'menu_not_found', draft.notes || 'We couldn’t find a menu on that page. Try the address of the menu itself, its PDF, or scan photos of it.');
+  }
   db.collection('scanUsage').add({
     venueId: venue.venueId, userId, kind, images: prepared.length, ...(pdf ? { pdfPages: prepared[0].pages } : {}),
+    ...(web ? { sourceUrl: web.sourceUrl, pdfUrl: web.pdfUrl || null, textChars: (web.text || '').length } : {}),
     ...usage, ms: Date.now() - started, at: new Date().toISOString()
   }).catch(() => {});
-  return { kind, draft, truncated: !!usage.truncated };
+  return { kind, draft, truncated: !!usage.truncated, ...(web ? { source: { url: web.sourceUrl, pdfUrl: web.pdfUrl || null } } : {}) };
 }
 
 module.exports = { KINDS, scan, localToday };

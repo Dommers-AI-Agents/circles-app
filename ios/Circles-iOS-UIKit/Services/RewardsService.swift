@@ -745,10 +745,11 @@ class RewardsService {
     /// A photo (or menu pages) → a draft for the editor; nothing is saved.
     /// `images` are JPEG data, already downsized (VenueScanController).
     /// `pdf`: a menu as a PDF instead of photos (2026-11-01)
-    func scanVenue<Draft: Decodable>(venueId: String, kind: VenueScanKind, images: [Data], pdf: Data? = nil,
+    /// `url`: a menu read from the store's website (its menu page, PDF or photo, 2026-12-05)
+    func scanVenue<Draft: Decodable>(venueId: String, kind: VenueScanKind, images: [Data], pdf: Data? = nil, url: String? = nil,
                                      completion: @escaping (Result<VenueScanResponse<Draft>, APIError>) -> Void) {
         var body: [String: Any] = ["kind": kind.rawValue]
-        if let pdf { body["pdf"] = pdf.base64EncodedString() } else { body["images"] = images.map { $0.base64EncodedString() } }
+        if let url { body["url"] = url } else if let pdf { body["pdf"] = pdf.base64EncodedString() } else { body["images"] = images.map { $0.base64EncodedString() } }
         apiService.request(endpoint: "rewards/venues/\(venueId)/scan", method: .post, body: body, requiresAuth: true) {
             (result: Result<VenueScanEnvelope<Draft>, APIError>) in
             completion(result.map { $0.data })

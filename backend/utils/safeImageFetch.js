@@ -15,12 +15,15 @@ const MAX_REDIRECTS = 3;
 /** Whether an IP literal is a public internet address (not loopback, private, link-local, metadata, multicast…). */
 function isPublicAddress(ip) {
   if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
+    const [a, b, c] = ip.split('.').map(Number);
     if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
     if (a === 100 && b >= 64 && b <= 127) return false; // carrier NAT
     if (a === 169 && b === 254) return false; // link-local, cloud metadata
     if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && (b === 168 || b === 0)) return false;
+    if (a === 192 && b === 168) return false;
+    // 192.0.0.0/24 (IETF) and 192.0.2.0/24 (documentation) only: the rest of
+    // 192.0.x.x is public (WordPress.com sites are 192.0.78.x)
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
     if (a === 198 && (b === 18 || b === 19)) return false;
     return true;
   }

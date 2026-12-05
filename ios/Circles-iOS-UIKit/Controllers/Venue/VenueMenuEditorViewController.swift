@@ -37,6 +37,9 @@ final class VenueMenuEditorViewController: BaseViewController {
     private lazy var scanButton = UIButton.primaryButton(title: "Scan your \(label.lowercased())")
     private lazy var addSectionButton = UIButton.secondaryButton(title: "Add a section")
 
+    /// The store's online menu link (its Menu button), offered when reading the menu from the website
+    var websiteMenuURL: String?
+
     init(venueId: String, label: String, menu: StorefrontMenu?) {
         self.venueId = venueId
         self.label = label
@@ -100,7 +103,7 @@ final class VenueMenuEditorViewController: BaseViewController {
     private func render() {
         var lines: [String] = []
         if draft.itemCount == 0 {
-            lines.append("Photograph your printed \(label.lowercased()) and every item goes on your place page, where customers can browse and search it. Or add items yourself.")
+            lines.append("Photograph your printed \(label.lowercased()) or read it from your website, and every item goes on your place page, where customers can browse and search it. Or add items yourself.")
         } else {
             lines.append("\(draft.itemCount) item\(draft.itemCount == 1 ? "" : "s") in \(draft.sections.count) section\(draft.sections.count == 1 ? "" : "s").")
             if draft.unsureCount > 0 {
@@ -134,6 +137,7 @@ final class VenueMenuEditorViewController: BaseViewController {
 
     private func scan(merge: MenuDraft.ScanMerge) {
         let scanner = VenueScanController(venueId: venueId, kind: .menu, presenter: self)
+        scanner.suggestedMenuURL = websiteMenuURL
         self.scanner = scanner
         scanner.start(MenuScanDraft.self, sourceView: scanButton) { [weak self] result in
             guard let self else { return }

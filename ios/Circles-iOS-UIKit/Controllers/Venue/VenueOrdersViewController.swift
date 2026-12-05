@@ -221,14 +221,22 @@ final class VenueOrderingSettingsViewController: BaseViewController {
     override var loadsDataOnViewDidLoad: Bool { false }
 
     var onSaved: ((StoreOrdering) -> Void)?
+    /// The menu was added or changed from here (Wes, 2026-12-05: "there should be a button here to add your menu items")
+    var onMenuSaved: ((VenueStorefront) -> Void)?
 
     private let venueId: String
     private var ordering: StoreOrdering
-    private let hasMenu: Bool
-    private let menu: StorefrontMenu?
+    private var hasMenu: Bool
+    private var menu: StorefrontMenu?
+    private let websiteMenuURL: String?
+    private lazy var menuButton = hasMenu ? UIButton.secondaryButton(title: "Edit your \(label.lowercased())") : UIButton.primaryButton(title: "Add your \(label.lowercased())")
+    private lazy var noMenuHint = VenueFormLayout.hintLabel(
+        "Add your full \(label.lowercased()) first; customers order from it. Photograph it, choose its PDF, read it from your website, or type it in.")
     private let label: String
     private let venueName: String
     private lazy var tryButton = UIButton.secondaryButton(title: "Try it as a customer")
+    private lazy var tryHint = VenueFormLayout.hintLabel(
+        "See it the way customers do: order from your menu, then accept it in Orders. Test orders are marked TEST and nobody is charged.")
     private lazy var pageButton = UIButton.secondaryButton(title: "Your ordering page")
     private let page: StorefrontOrderingPage?
     private let enabledSwitch = UISwitch()
@@ -246,6 +254,7 @@ final class VenueOrderingSettingsViewController: BaseViewController {
         self.label = storefront?.offeringsLabel ?? "Menu"
         self.hasMenu = !(storefront?.menu?.isEmpty ?? true)
         self.page = storefront?.orderingPage
+        self.websiteMenuURL = storefront?.actions?.menu
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -261,9 +270,11 @@ final class VenueOrderingSettingsViewController: BaseViewController {
         enabledSwitch.isOn = ordering.enabled
         enabledSwitch.isEnabled = hasMenu || ordering.enabled
         stack.addArrangedSubview(VenueFormLayout.toggleRow("Take orders in the app", enabledSwitch))
-        if !hasMenu {
-            stack.addArrangedSubview(VenueFormLayout.hintLabel("Add your full menu first (Full menu, in your store\u{2019}s page section); customers order from it."))
-        }
+        noMenuHint.isHidden = hasMenu
+        stack.addArrangedSubview(noMenuHint)
+        menuButton.setImage(UIImage(systemName: hasMenu ? "list.bullet.rectangle" : "doc.text.viewfinder"), for: .normal)
+        menuButton.addTarget(self, action: #selector(menuTapped), for: .touchUpInside)
+        stack.addArrangedSubview(menuButton)
         leadStepper.minimumValue = 5
         leadStepper.maximumValue = 120
         leadStepper.stepValue = 5
@@ -286,13 +297,13 @@ final class VenueOrderingSettingsViewController: BaseViewController {
         }
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         stack.addArrangedSubview(saveButton)
-        if hasMenu {
-            stack.addArrangedSubview(VenueFormLayout.hintLabel(
-                "See it the way customers do: order from your menu, then accept it in Orders. Test orders are marked TEST and nobody is charged."))
-            tryButton.setImage(UIImage(systemName: "bag"), for: .normal)
-            tryButton.addTarget(self, action: #selector(tryTapped), for: .touchUpInside)
-            stack.addArrangedSubview(tryButton)
-        }
+        // Shown once there's a menu, including one just added from here
+        stack.addArrangedSubview(tryHint)
+        tryButton.setImage(UIImage(systemName: "bag"), for: .normal)
+        tryButton.addTarget(self, action: #selector(tryTapped), for: .touchUpInside)
+        stack.addArrangedSubview(tryButton)
+        tryHint.isHidden = !hasMenu
+        tryButton.isHidden = !hasMenu
         if page != nil {
             stack.addArrangedSubview(VenueFormLayout.hintLabel(
                 "Customers without the app order from your web page, with the same menu and the same Orders list. Link it from your website or social pages."))
@@ -301,6 +312,24 @@ final class VenueOrderingSettingsViewController: BaseViewController {
             stack.addArrangedSubview(pageButton)
         }
         leadChanged()
+    }
+
+    /// The full menu editor (scan photos or a PDF, read the website, or type it)
+    @objc private func menuTapped() {
+        let editor = VenueMenuEditorViewController(venueId: venueId, label: label, menu: menu)
+        editor.websiteMenuURL = websiteMenuURL
+        editor.onSaved = { [weak self] fresh in
+            guard let self else { return }
+            self.menu = fresh.menu
+            self.hasMenu = !(fresh.menu?.isEmpty ?? true)
+            self.enabledSwitch.isEnabled = self.hasMenu || self.enabledSwitch.isOn
+            self.noMenuHint.isHidden = self.hasMenu
+            self.tryHint.isHidden = !self.hasMenu
+            self.tryButton.isHidden = !self.hasMenu
+            self.menuButton.setTitle(self.hasMenu ? "Edit your \(self.label.lowercased())" : "Add your \(self.label.lowercased())", for: .normal)
+            self.onMenuSaved?(fresh)
+        }
+        navigationController?.pushViewController(editor, animated: true)
     }
 
     @objc private func pageTapped() {

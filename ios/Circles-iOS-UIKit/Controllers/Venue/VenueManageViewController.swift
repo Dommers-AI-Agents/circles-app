@@ -114,12 +114,18 @@ class VenueManageViewController: BaseViewController {
             navigationController?.pushViewController(vc, animated: true)
         case .fullMenu:
             let vc = VenueMenuEditorViewController(venueId: venueId, label: storefront?.offeringsLabel ?? "Menu", menu: storefront?.menu)
+            vc.websiteMenuURL = storefront?.actions?.menu
             vc.onSaved = onSaved
             navigationController?.pushViewController(vc, animated: true)
         case .orders where storefront?.ordering?.enabled == true:
             navigationController?.pushViewController(VenueOrdersViewController(venueId: venueId), animated: true)
         case .orders, .onlineOrdering:
             let vc = VenueOrderingSettingsViewController(venueId: venueId, venueName: venueName, storefront: storefront)
+            // A menu added from the ordering screen updates the store's rows too
+            vc.onMenuSaved = { [weak self] fresh in
+                self?.storefront = fresh
+                self?.reload()
+            }
             vc.onSaved = { [weak self] _ in
                 // Re-read the storefront so the rows show the new setting
                 guard let self else { return }

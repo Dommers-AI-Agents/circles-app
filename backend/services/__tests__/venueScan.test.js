@@ -305,6 +305,24 @@ describe('the scan service', () => {
     spy.mockRestore();
   });
 
+  test('a menu from the store\u2019s website: the page text reaches the reader; a page with no menu spends nothing', async () => {
+    const menuReader = require('../scan/menuReader');
+    const spy = jest.spyOn(menuReader, 'read').mockResolvedValue({ draft: { sections: [{ id: 's', name: 'Sandwiches', items: [{ id: 'i', name: 'Chicken Torta', price: '13.49' }] }], notes: null, itemCount: 1 }, usage: { engine: 'claude', inputTokens: 9000 } });
+    const fromUrl = async (url) => ({ sources: [], text: `Chicken Torta $13.49 (${url})`, sourceUrl: 'https://rhinomarket.com/menu/', pdfUrl: null });
+    const got = await scanService.scan({ kind: 'menu', url: 'rhinomarket.com/menu', venue, userId: 'u', db: mockDb, fromUrl });
+    expect(got.draft.itemCount).toBe(1);
+    expect(got.source).toEqual({ url: 'https://rhinomarket.com/menu/', pdfUrl: null });
+    expect(spy.mock.calls[0][1]).toMatchObject({ text: 'Chicken Torta $13.49 (rhinomarket.com/menu)', sourceUrl: 'https://rhinomarket.com/menu/' });
+    // Hours and flyers don't take an address
+    await expect(scanService.scan({ kind: 'hours', url: 'x.com', venue, userId: 'u', db: mockDb, fromUrl })).rejects.toMatchObject({ code: 'pdf_menu_only' });
+    // A page with no menu on it is refused before any allowance is spent
+    mockDb.rows('dailyBudgets').clear();
+    const noMenu = async () => { const { ServiceError } = require('../../utils/serviceError'); throw new ServiceError(422, 'menu_not_found', 'none'); };
+    await expect(scanService.scan({ kind: 'menu', url: 'x.com', venue, userId: 'u', db: mockDb, fromUrl: noMenu })).rejects.toMatchObject({ code: 'menu_not_found' });
+    expect(mockDb.rows('dailyBudgets').size).toBe(0);
+    spy.mockRestore();
+  });
+
   test('clairic.read keeps a confident value, flags an unsure one, leaves a missing one empty', () => {
     expect(clairic.read({ value: '07:00', confidence: 0.9 })).toEqual({ value: '07:00', unsure: false });
     expect(clairic.read({ value: '07:00', confidence: 0.4 })).toEqual({ value: '07:00', unsure: true });
