@@ -66,8 +66,15 @@ function pointsCardLink(venue) {
   return code ? `${rewardService.stickerUrl(code)}/${POINTS_PATH}` : null;
 }
 
-/// The store has at least one points sticker (so a points card is worth publishing)
+/// The tag every Totem carries (its QR label and its NFC): a points tag at
+/// every store, no sticker entry needed (Wes, 2026-12-05: the labels were
+/// printed as ?t=totem, but no store had a "totem" points sticker, so they
+/// scanned like the window code and paid nothing). Totems sit at the counter.
+const TOTEM_TAG = 'totem';
+
+/// The store has a points sticker or a printed Totem (so a points card is worth publishing)
 function hasPointsSticker(venue) {
+  if (venue && venue.totemLabelsPrintedAt) return true;
   return Object.values((venue && venue.nfcStickers) || {}).some((s) => kindOf(s) === 'register');
 }
 
@@ -77,6 +84,8 @@ function pointsStickerTag(venue, rawTag) {
   const tag = tagKey(rawTag);
   if (!venue || !tag) return null;
   const record = (venue.nfcStickers || {})[tag];
+  // A store's own "totem" entry, if it made one as a window sticker, wins
+  if (tag === TOTEM_TAG && !record) return tag;
   return record && kindOf(record) === 'register' ? tag : null;
 }
 
@@ -196,6 +205,6 @@ async function recordTap(venue, code, rawTag) {
 
 module.exports = {
   MAX_STICKERS, TAG_MAX, LABEL_MAX,
-  KINDS, POINTS_PATH, tagKey, uniqueTag, stickerLink, pointsCardLink, hasPointsSticker, listStickers, pointsStickerTag,
+  KINDS, POINTS_PATH, TOTEM_TAG, tagKey, uniqueTag, stickerLink, pointsCardLink, hasPointsSticker, listStickers, pointsStickerTag,
   createSticker, markWritten, renameSticker, deleteSticker, recordTap
 };

@@ -300,6 +300,9 @@ const printRoundLabels = (design) => async (req, res) => {
     const stock = String(req.query.stock || 'white');
     const sheet = fixedSheet || printAssetService.roundLabelStock(design, stock).file;
     const pdf = await render(venues, { startAt: req.query.startAt || 1, copies, stock });
+    // A Totem's label carries the points address: give each store its points
+    // card (Apple's card for /s/<code>/p) now, not at the nightly job
+    if (design === 'totem') markTotemsPrinted(venues);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="FavCircles ${file} - ${venues.length} ${venues.length === 1 ? 'store' : 'stores'}${copies > 1 ? `, ${copies} each` : ''} - ${sheet}.pdf"`);
     res.send(pdf);
@@ -307,6 +310,17 @@ const printRoundLabels = (design) => async (req, res) => {
     sendServiceError(res, error, { log: `Round labels (${design})`, fallbackCode: 'PRINT_FAILED', fallbackMessage: failed });
   }
 };
+/** Stamps each store's Totem print and publishes its points card. Fire and forget. */
+function markTotemsPrinted(venues) {
+  const at = new Date().toISOString();
+  const cards = require('../../services/appClipExperienceService');
+  venues.forEach((venue) => {
+    db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(venue.venueId).update({ totemLabelsPrintedAt: at })
+      .then(() => cards.publishNewVenueQuiet(venue.venueId))
+      .catch((error) => console.error('⚠️ Totem print stamp failed:', venue.venueId, error.message));
+  });
+}
+
 exports.printTotemLabels = printRoundLabels('totem');
 exports.printTableStickers = printRoundLabels('table');
 // GET /api/rewards/stickers/tents?venueIds=a,b&startAt=1&copies=4 (super user)

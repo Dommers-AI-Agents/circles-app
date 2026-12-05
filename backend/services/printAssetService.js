@@ -494,6 +494,9 @@ async function renderStoreStickers(venues, { kind = 'window', startAt = 1 } = {}
 // scripts: "TAP OR SCAN" round the top, the code, the store's name round the
 // bottom, words in navy, no ring (Wes, 2026-11-24). The name also prints small under each
 // label, on the backing that peels away, in full.
+// The Totem's tag pays points at every store (nfcStickerService.TOTEM_TAG), and
+// its label carries the points address /s/<code>/p, which gets the store's
+// "Love it here? Save us. Earn points!" card (2026-12-05)
 const TOTEM_TAG = 'totem';
 const TOTEM_SHEET = { label: 'Avery 8293 or Presta 94506 (1½ in round, 20 per sheet)', diameter: roundLabelArt.TOTEM_LABEL.diameter,
   cols: 4, rows: 5, pitch: 2 * IN, firstX: 1.25 * IN, firstY: 1.5 * IN };
@@ -504,7 +507,7 @@ const MAX_TOTEM_LABELS = 100;
 const MAX_TABLE_COPIES = 100;
 const MAX_ROUND_LABELS = 400; // 20 sheets
 
-const totemUrl = (code) => `${rewardService.stickerUrl(code)}?t=${TOTEM_TAG}`;
+const totemUrl = (code) => `${rewardService.stickerUrl(code)}/p?t=${TOTEM_TAG}`;
 
 function drawTotemLabel(doc, cx, cy, url, name) {
   roundLabelArt.drawTotemLabel(doc, cx, cy, url);

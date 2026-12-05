@@ -15,7 +15,8 @@ CODE=${1:?usage: make-figure.sh <windowCode> [tag]}
 TAG=${2:-}
 HERE=${0:A:h}
 BACKEND=${HERE:h:h:h}/backend
-URL="https://api.favcircles.com/s/$CODE${TAG:+?t=$TAG}"
+# A tag means a points sticker: the points address /s/<code>/p gets the store's points card (2026-12-05)
+URL="https://api.favcircles.com/s/$CODE${TAG:+/p?t=$TAG}"
 OUT="$HERE/bambu/$CODE${TAG:+-$TAG}"
 mkdir -p "$OUT"
 node "$HERE/make-label.js" "$URL" "$OUT/label"

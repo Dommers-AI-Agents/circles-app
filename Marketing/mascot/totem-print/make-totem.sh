@@ -19,7 +19,8 @@ slice() { local out=$1 name=$2 fil=$3; shift 3
 }
 if [[ -n $1 ]]; then
   TAG=${2:-totem}; OUT=$HERE/stores/$1-$TAG
-  node $HERE/../favvy-print/make-label.js "https://api.favcircles.com/s/$1?t=$TAG" $OUT "${3:-}"
+  # Points address /s/<code>/p: the store's "Save us. Earn points!" App Clip card (2026-12-05)
+  node $HERE/../favvy-print/make-label.js "https://api.favcircles.com/s/$1/p?t=$TAG" $OUT "${3:-}"
   if [[ -n $3 ]] && ! command -v openscad >/dev/null; then
     echo "openscad is not on this Mac: made the label only (the store's own base plate needs openscad)"
   elif [[ -n $3 ]]; then

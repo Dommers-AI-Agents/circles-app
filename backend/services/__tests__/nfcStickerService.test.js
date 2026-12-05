@@ -139,3 +139,20 @@ describe('points sticker address', () => {
     expect(svc.hasPointsSticker(venue({ favvy: { label: 'F', kind: 'register' } }))).toBe(true);
   });
 });
+
+// Every Totem's label and NFC carry ?t=totem: a points tag at every store
+// (2026-12-05: no store had a "totem" points sticker, so they paid nothing)
+describe('the Totem tag', () => {
+  test('pays points at a store with no "totem" entry, and a printed Totem gets a points card', () => {
+    expect(svc.pointsStickerTag(venue({}), 'totem')).toBe('totem');
+    expect(svc.pointsStickerTag(venue({}), 'TOTEM')).toBe('totem');
+    expect(svc.pointsStickerTag(venue({}), 'table-7')).toBeNull();
+    expect(svc.hasPointsSticker(venue({}))).toBe(false);
+    expect(svc.hasPointsSticker({ ...venue({}), totemLabelsPrintedAt: '2026-12-05T00:00:00Z' })).toBe(true);
+  });
+
+  test('a store that made its own "totem" window sticker keeps it a window sticker', () => {
+    expect(svc.pointsStickerTag(venue({ totem: { label: 'Totem', kind: 'window' } }), 'totem')).toBeNull();
+    expect(svc.pointsStickerTag(venue({ totem: { label: 'Totem', kind: 'register' } }), 'totem')).toBe('totem');
+  });
+});

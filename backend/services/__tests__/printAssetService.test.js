@@ -78,7 +78,7 @@ describe('printAssetService', () => {
     const stores = Array.from({ length: 21 }, (_, i) => ({ ...venue, venueId: `v${i}`, windowCode: `W${i}` }));
     const pageCount = (pdf) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
     expect(svc.TOTEM_LABELS_PER_SHEET).toBe(20);
-    expect(svc.totemUrl('WIN123')).toBe('https://api.favcircles.com/s/WIN123?t=totem');
+    expect(svc.totemUrl('WIN123')).toBe('https://api.favcircles.com/s/WIN123/p?t=totem');
     const one = await svc.renderTotemLabels(stores.slice(0, 1));
     expect(mediaBox(one)).toEqual([612, 792]);
     expect(pageCount(one)).toBe(1);
