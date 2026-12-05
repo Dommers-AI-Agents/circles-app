@@ -7,7 +7,7 @@ import Foundation
 /// release) AND this phone's own toggle under Settings → Data.
 enum PlaceActionBarPreference {
     static let deviceKey = "placePage.actionBar"
-    static let changed = Notification.Name("placeActionBarPreferenceChanged")
+    static let changed = Notification.Name.placeActionBarPreferenceChanged
 
     /// This phone's toggle (default on)
     static var onThisPhone: Bool {
