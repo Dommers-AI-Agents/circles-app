@@ -212,7 +212,7 @@ async function syncOrder({ conn, squareOrderId, action, moneyStatus, fetchImpl }
 async function refund({ conn, paymentId, amountCents, orderRef, fetchImpl }) {
   return call('/v2/refunds', {
     method: 'POST', token: conn.accessToken, fetchImpl,
-    body: { idempotency_key: `fc-refund-${orderRef}`.slice(0, 45), payment_id: paymentId, amount_money: { amount: amountCents, currency: 'USD' }, reason: 'The store cancelled the order' }
+    body: { idempotency_key: `fc-refund-${paymentId}`.slice(0, 45), payment_id: paymentId, amount_money: { amount: amountCents, currency: 'USD' }, reason: 'The store cancelled the order' }
   });
 }
 

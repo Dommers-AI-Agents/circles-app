@@ -44,10 +44,15 @@ test('the hold is on the store’s account, for exactly the order total, then ca
 
   await stripe.capture({ conn, paymentId: 'pi_1abcdef' });
   await stripe.release({ conn, paymentId: 'pi_1abcdef' });
+  mockStripe.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_1abcdef', application_fee_amount: null });
   await stripe.refund({ conn, paymentId: 'pi_1abcdef', orderRef: 'o1' });
+  mockStripe.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_1abcdef', application_fee_amount: 50 });
+  await stripe.refund({ conn, paymentId: 'pi_1abcdef', orderRef: 'o2' });
   expect(mockStripe.paymentIntents.capture.mock.calls[0][2].stripeAccount).toBe('acct_rhino');
   expect(mockStripe.paymentIntents.cancel.mock.calls[0][2].stripeAccount).toBe('acct_rhino');
-  expect(mockStripe.refunds.create.mock.calls[0]).toEqual([{ payment_intent: 'pi_1abcdef', refund_application_fee: true }, { stripeAccount: 'acct_rhino', idempotencyKey: 'pos-refund-o1' }]);
+  // No FavCircles fee: a plain refund (Stripe refuses the fee flag then); with one, it goes back too
+  expect(mockStripe.refunds.create.mock.calls[0]).toEqual([{ payment_intent: 'pi_1abcdef' }, { stripeAccount: 'acct_rhino', idempotencyKey: 'pos-refund-pi_1abcdef' }]);
+  expect(mockStripe.refunds.create.mock.calls[1]).toEqual([{ payment_intent: 'pi_1abcdef', refund_application_fee: true }, { stripeAccount: 'acct_rhino', idempotencyKey: 'pos-refund-pi_1abcdef' }]);
   expect(stripe.clientConfig(conn)).toEqual({ provider: 'stripe', publishableKey: 'pk_test_x', stripeAccount: 'acct_rhino' });
 });
 

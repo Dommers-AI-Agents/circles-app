@@ -21,7 +21,8 @@
     if (!window.Stripe || !secret) { errEl.textContent = 'The card form didn’t load. Close this and try again.'; return; }
     var stripe = window.Stripe(d.publishableKey, { stripeAccount: d.stripeAccount });
     var elements = stripe.elements({ clientSecret: secret, appearance: { theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'stripe' } });
-    elements.create('payment').mount('#stripePay');
+    // Cards, Apple Pay and Google Pay; no Link (its bank and Klarna tabs can't be held)
+    elements.create('payment', { wallets: { link: 'never' } }).mount('#stripePay');
     btn.disabled = false;
     toApp({ ready: true });
     onPay = async function () {

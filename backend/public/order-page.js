@@ -65,7 +65,9 @@
     var stripe = window.Stripe(pay.publishableKey, { stripeAccount: pay.stripeAccount });
     var t = payTotals();
     var elements = stripe.elements({ mode: 'payment', amount: Math.max(t.total, 50), currency: 'usd', captureMethod: 'manual', paymentMethodTypes: ['card'], appearance: { theme: 'stripe', variables: { borderRadius: '10px' } } });
-    var element = elements.create('payment', { fields: { billingDetails: { name: 'never' } } });
+    // Link adds bank and Klarna tabs even with cards only, and those can't be
+    // held for later; cards, Apple Pay and Google Pay stay
+    var element = elements.create('payment', { fields: { billingDetails: { name: 'never' } }, wallets: { link: 'never' } });
     element.mount('#stripePay');
     st = { stripe: stripe, elements: elements };
     return Promise.resolve(st);
@@ -117,7 +119,8 @@
     var element = elements.create('payment', {
       // The name the store will see comes from the form above
       fields: { billingDetails: { name: 'never' } },
-      terms: { card: 'never' }
+      terms: { card: 'never' },
+      wallets: { link: 'never' }
     });
     element.mount('#cardElement');
     card = { stripe: stripe, elements: elements };

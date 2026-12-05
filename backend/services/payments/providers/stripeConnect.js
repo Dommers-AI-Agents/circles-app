@@ -95,8 +95,15 @@ async function capture({ conn, paymentId, amountCents = undefined }) {
   return platform().paymentIntents.capture(paymentId, amountCents ? { amount_to_capture: amountCents } : {}, { stripeAccount: conn.merchantId, idempotencyKey: `pos-capture-${paymentId}` });
 }
 
+/**
+ * A charged payment given back. FavCircles' own fee goes back too, but only
+ * when there was one: Stripe refuses refund_application_fee on a charge
+ * without a fee (found in the sandbox, 2026-12-05).
+ */
 async function refund({ conn, paymentId, orderRef }) {
-  return platform().refunds.create({ payment_intent: paymentId, refund_application_fee: true }, { stripeAccount: conn.merchantId, idempotencyKey: `pos-refund-${orderRef}` });
+  const pi = await platform().paymentIntents.retrieve(paymentId, {}, { stripeAccount: conn.merchantId });
+  const hadFee = !!(pi && pi.application_fee_amount);
+  return platform().refunds.create({ payment_intent: paymentId, ...(hadFee ? { refund_application_fee: true } : {}) }, { stripeAccount: conn.merchantId, idempotencyKey: `pos-refund-${paymentId}` });
 }
 
 async function release({ conn, paymentId }) {
