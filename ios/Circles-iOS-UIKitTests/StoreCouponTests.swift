@@ -6,7 +6,13 @@ import Foundation
 /// customer's rows, and the server shapes decoding leniently.
 struct StoreCouponTests {
 
-    private let far = "2026-12-05T04:59:00.000Z"
+    /// Always a month ahead: a fixed date here went stale on 2026-12-05 and turned
+    /// "Ends Dec 4" into "Ended Dec 4"
+    private let far: String = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.string(from: Date().addingTimeInterval(30 * 86400))
+    }()
 
     private func claim(status: String, onlineCode: String? = "TGOSTVQC", usedAt: String? = nil) -> StoreCoupon {
         StoreCoupon(claimId: "v1_u1_ABCDEF", venueId: "v1", venueName: "Vero", couponId: "ABCDEF", title: "20% off any pickup order",
@@ -43,7 +49,7 @@ struct StoreCouponTests {
         let claimed = ScanCouponResult(status: "claimed", coupon: offer, claim: claim(status: "claimed"), voucher: nil)
         let line = StoreCouponCopy.scanLine(claimed, storeName: "Vero")!
         #expect(line.hasPrefix("Your coupon is saved: 20% off any pickup order."))
-        #expect(line.contains("through Dec"))
+        #expect(line.contains("through "))
         #expect(line.contains("Use code TGOSTVQC"))
         #expect(StoreCouponCopy.scanLine(ScanCouponResult(status: "already", coupon: offer, claim: claim(status: "used"), voucher: nil), storeName: "Vero") == "You've already used this coupon (20% off any pickup order).")
         #expect(StoreCouponCopy.scanLine(ScanCouponResult(status: "already", coupon: offer, claim: claim(status: "claimed"), voucher: nil), storeName: "Vero")?.hasPrefix("You already have this coupon") == true)
@@ -57,7 +63,7 @@ struct StoreCouponTests {
     }
 
     @Test func theCustomersRowsAndButtons() {
-        #expect(StoreCouponCopy.claimDetail(claim(status: "claimed")).hasPrefix("Max $20 · Ends Dec"))
+        #expect(StoreCouponCopy.claimDetail(claim(status: "claimed")).hasPrefix("Max $20 · Ends "))
         #expect(StoreCouponCopy.claimDetail(claim(status: "claimed")).hasSuffix("· Online code TGOSTVQC"))
         #expect(StoreCouponCopy.claimDetail(claim(status: "ticket")) == "Max $20 · Ticket open · show it at the counter · Online code TGOSTVQC")
         #expect(StoreCouponCopy.claimDetail(claim(status: "used", onlineCode: nil, usedAt: "2026-11-20T18:00:00.000Z")).hasPrefix("Max $20 · Used Nov 20"))
@@ -71,7 +77,7 @@ struct StoreCouponTests {
         let counts = VenueCouponCounts(scans: 84, claims: 31, tickets: 14, redemptions: 12, newCustomers: 9)
         let live = VenueCoupon(couponId: "ABCDEF", title: "20% off", detail: nil, onlineCode: nil, campaign: "Nov mailer", expiresAt: far,
                                maxClaims: 500, active: true, createdAt: nil, url: "https://api.favcircles.com/s/WIN?c=ABCDEF", counts: counts, state: "live")
-        #expect(StoreCouponCopy.ownerLine(live).hasPrefix("Ends Dec"))
+        #expect(StoreCouponCopy.ownerLine(live).hasPrefix("Ends "))
         #expect(StoreCouponCopy.ownerLine(live).hasSuffix("Nov mailer · 84 scans · 31 claimed · 12 used"))
         let paused = VenueCoupon(couponId: "X", title: "x", detail: nil, onlineCode: nil, campaign: nil, expiresAt: far, maxClaims: nil, active: false,
                                  createdAt: nil, url: nil, counts: nil, state: "paused")
