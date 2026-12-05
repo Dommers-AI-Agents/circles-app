@@ -635,20 +635,13 @@ class APIService {
         var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
 
-        // Import prepare/execute process hundreds of places server-side —
-        // the default 30s guillotines a big batch mid-flight (the server
-        // finishes anyway; the client shows a spurious timeout and the user
-        // retries into a sea of "already imported")
-        if endpoint.hasPrefix("import/") {
-            request.timeoutInterval = 120
-        }
-        // The circle advisor is one model call that routinely runs 25–30 s;
-        // at 30 s the client gave up on a run the server finished (and paid for).
-        if endpoint == "circles/advisor" {
-            request.timeoutInterval = 120
-        }
-        // A menu scan is one model call over several photos: 5–30 s
-        if endpoint.hasPrefix("rewards/venues/"), endpoint.hasSuffix("/scan") {
+        // Long server work: the default 30s guillotines it mid-flight (the
+        // server finishes anyway, and pays for it). Import prepare/execute
+        // process hundreds of places; the circle advisor is one model call
+        // (25–30 s); a menu scan reads several photos, a PDF or a whole
+        // website (5–40 s).
+        let isLongRunning = Self.isLongRunning(endpoint: endpoint)
+        if isLongRunning {
             request.timeoutInterval = 120
         }
         
@@ -767,8 +760,13 @@ class APIService {
             }
             return
         }
+        // A long request survives the person leaving the app while it waits
+        // (Wes, 2026-12-05: a 34 s menu read from a website; he switched away,
+        // iOS suspended the app, and the answer the server sent was lost)
+        let keepAlive = isLongRunning ? BackgroundRequestKeepAlive(name: endpoint) : nil
         let task = session.dataTask(with: request) { [weak self] data, response, error in
-            guard let self = self else { 
+            defer { keepAlive?.end() }
+            guard let self = self else {
                 // Can't access instance properties when self is nil
                 Logger.debug("❌ ERROR APIService: Self deallocated during request")
                 return 
@@ -1219,6 +1217,14 @@ class APIService {
         task.resume()
     }
     
+    /// Requests whose server work routinely runs past 30 s: a longer timeout,
+    /// and they keep running if the app goes to the background meanwhile
+    static func isLongRunning(endpoint: String) -> Bool {
+        endpoint.hasPrefix("import/")
+            || endpoint == "circles/advisor"
+            || (endpoint.hasPrefix("rewards/venues/") && endpoint.hasSuffix("/scan"))
+    }
+
     // MARK: - Token Refresh
     
     private func refreshAuthToken(completion: @escaping (Result<String, APIError>) -> Void) {

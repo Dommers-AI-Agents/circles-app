@@ -133,9 +133,15 @@ final class VenueScanController: NSObject {
     }
 
     /// What to tell the owner when a scan fails: the server's words (the
-    /// daily limit, "not available right now", a bad photo) or a fallback
+    /// daily limit, "not available right now", a bad photo) or a fallback.
+    /// A dropped connection is said as one: the read itself may have worked
+    /// (2026-12-05: a website menu read was lost when the app was left).
     static func message(for error: APIError) -> String {
-        error.serverMessage ?? "Couldn\u{2019}t read that photo. Try again, or fill it in by hand."
+        if let server = error.serverMessage { return server }
+        if NetworkErrorClassifier.isConnectivityFailure(error) {
+            return "The connection dropped before your scan came back. Keep FavCircles open while it reads, and try again."
+        }
+        return "Couldn\u{2019}t read that. Try again, or fill it in by hand."
     }
 
     // MARK: - Website (2026-12-05)
