@@ -52,8 +52,10 @@ final class OrderCardCheckApplePay: NSObject, ApplePayContextDelegate {
             PKPaymentSummaryItem(label: "Card check, not charged", amount: .zero),
             PKPaymentSummaryItem(label: "\(placeName), pay at pickup", amount: .zero, type: .pending)
         ]
-        // The name the store sees on the order, to match at the counter
-        request.requiredBillingContactFields = [.name]
+        // The name the store sees on the order, to match at the counter.
+        // Apple Pay hands over the billing name only with the billing address
+        // (filled in from the card); [.name] alone came back empty (2026-12-04)
+        request.requiredBillingContactFields = [.name, .postalAddress]
         guard let context = STPApplePayContext(paymentRequest: request, delegate: self) else {
             throw OrderCardCheckError.applePayUnavailable
         }
