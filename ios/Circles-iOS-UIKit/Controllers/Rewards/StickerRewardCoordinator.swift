@@ -589,6 +589,17 @@ final class StickerRewardCoordinator: NSObject {
 
     // MARK: - Register card (visit + redemption)
 
+    /// Confetti across the whole window, added just after the points message
+    /// appears so it falls over it, with the success buzz. Reduce Motion: the buzz only.
+    static func celebratePoints(over presenter: UIViewController) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak presenter] in
+            guard let window = presenter?.view.window else { return }
+            CelebrationBurst.rainConfetti(over: window)
+        }
+    }
+
     private func handleRegisterScan(_ scan: RewardScanData, code: String) {
         guard let presenter = presenter else { return }
         // After the points: offer to save the store if it isn't saved yet;
@@ -619,6 +630,9 @@ final class StickerRewardCoordinator: NSObject {
         var title = scan.venue.venueName
         var message = ""
         if let awarded = scan.awarded {
+            // Points earned: confetti over the message (Wes, 2026-12-05: "Why
+            // don't I see confetti when it gave me the points?")
+            if awarded.points > 0 { Self.celebratePoints(over: presenter) }
             title = "+\(awarded.points) points at \(scan.venue.venueName)!"
             // First visit here: the balance is exactly this visit's points
             message = balanceHere <= awarded.points
