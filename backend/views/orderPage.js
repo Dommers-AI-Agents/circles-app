@@ -150,7 +150,7 @@ const scoreHtml = (score) => {
     cells.push(`<div><b>${esc(String(score.average))}<small>/10</small></b><span>FavCircles score · ${esc(who)}</span></div>`);
   }
   if (score.google) {
-    cells.push(`<div><b>${esc(String(score.google.rating))}★</b><span>Google · ${esc(String(score.google.total))} review${score.google.total === 1 ? '' : 's'}</span></div>`);
+    cells.push(`<div><b>${esc(Number(score.google.rating).toFixed(1))}★</b><span>Google · ${esc(String(score.google.total))} review${score.google.total === 1 ? '' : 's'}</span></div>`);
   }
   return cells.length ? `<div class="score">${cells.join('')}</div>` : '';
 };

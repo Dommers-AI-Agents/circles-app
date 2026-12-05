@@ -77,6 +77,11 @@ describe('computeInsights', () => {
     ]);
   });
 
+  it('shows Google\'s rating to one decimal (it is stored as a 32-bit float)', () => {
+    const data = insights.computeInsights({ ...base, google: { rating: 4.900000095367432, userRatingsTotal: 20 } });
+    expect(data.score.google).toEqual({ rating: 4.9, total: 20 });
+  });
+
   it('scores the store from its savers\' 0–10 ratings, with the trend against the 30 days before', () => {
     const data = insights.computeInsights({
       ...base,

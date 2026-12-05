@@ -165,7 +165,8 @@ function computeInsights({
       trend,
       recent,
       google: google && typeof google.rating === 'number'
-        ? { rating: google.rating, total: google.userRatingsTotal || 0 }
+        // Google's number arrives as a 32-bit float (4.900000095367432); it shows one decimal
+        ? { rating: Math.round(google.rating * 10) / 10, total: google.userRatingsTotal || 0 }
         : null
     },
     comments: {
