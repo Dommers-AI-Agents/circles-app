@@ -68,7 +68,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
         guard let status else { return }
         let connected = status.connection?.isConnected == true
         stack.addArrangedSubview(VenueFormLayout.hintLabel(
-            "Customers pay when they order, with a card, Apple Pay or Google Pay. The money goes straight to your Square account at your usual Square card rate. FavCircles never holds it."))
+            "Customers pay when they order with a card (Google Pay and Apple Pay where they\u{2019}re available). The money goes straight to your Square account at Square\u{2019}s online card rate. FavCircles never holds it."))
 
         if !connected {
             if status.connection?.status == "needs_reconnect" {

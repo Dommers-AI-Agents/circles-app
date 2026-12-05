@@ -78,7 +78,8 @@ function moneyStep(action, { captureOn = DEFAULT_CAPTURE_ON, status = 'held' } =
   if (status !== 'held') return null;
   if (['decline', 'cancel', 'expire'].includes(action)) return 'void';
   if (action === 'picked_up') return 'capture';
-  if (action === 'accept' && captureOn === 'accept') return 'capture';
+  // "Ready now" straight from placed skips accept, so it charges too
+  if ((action === 'accept' || action === 'ready') && captureOn === 'accept') return 'capture';
   return null;
 }
 

@@ -25,6 +25,7 @@ describe('money', () => {
 
   test('charged when the store accepts by default, at pickup if the store chooses; released otherwise; refunded if cancelled after charging', () => {
     expect(rules.moneyStep('accept')).toBe('capture');
+    expect(rules.moneyStep('ready')).toBe('capture');
     expect(rules.moneyStep('accept', { captureOn: 'pickup' })).toBeNull();
     expect(rules.moneyStep('ready', { captureOn: 'pickup' })).toBeNull();
     expect(rules.moneyStep('picked_up', { captureOn: 'pickup' })).toBe('capture');

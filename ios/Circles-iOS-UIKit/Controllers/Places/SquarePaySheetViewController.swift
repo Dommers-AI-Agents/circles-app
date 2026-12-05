@@ -19,6 +19,9 @@ final class SquarePaySheetViewController: BaseViewController, WKScriptMessageHan
     private let url: URL
     private let onFinish: (Outcome) -> Void
     private var finished = false
+    /// What to report once the sheet is fully closed (the order is placed
+    /// from there, so its loading alert never races the dismissal)
+    private var pendingOutcome: Outcome?
     private var webView: WKWebView!
     private let spinner = UIActivityIndicatorView(style: .medium)
 
@@ -58,8 +61,8 @@ final class SquarePaySheetViewController: BaseViewController, WKScriptMessageHan
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        // Swiped away: that's a cancel
-        finish(.cancelled)
+        // Closed: report the token if there is one, else a cancel (swiped away)
+        finish(pendingOutcome ?? .cancelled)
     }
 
     private func finish(_ outcome: Outcome) {
@@ -73,10 +76,10 @@ final class SquarePaySheetViewController: BaseViewController, WKScriptMessageHan
         guard let body = message.body as? [String: Any] else { return }
         if body["ready"] != nil { spinner.stopAnimating(); return }
         if let token = body["token"] as? String, !token.isEmpty {
-            finish(.token(token))
+            pendingOutcome = .token(token)
             dismiss(animated: true)
         } else if body["cancel"] != nil {
-            finish(.cancelled)
+            pendingOutcome = .cancelled
             dismiss(animated: true)
         }
     }

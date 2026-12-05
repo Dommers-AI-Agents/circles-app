@@ -239,7 +239,7 @@ ${sections.map((s) => `<section class="menu" id="s-${esc(s.id)}"><h2>${esc(s.nam
   const order = ['photos', 'news', 'waitlist', 'menu', 'rewards'];
   if (site.first && order.includes(site.first)) order.unshift(...order.splice(order.indexOf(site.first), 1));
   const blocks = order.map((k) => block[k]);
-  const lead = canOrder ? `<p class="lead">Order ahead · <b>pay at pickup</b> · usually ready in ${p.ordering.leadMinutes} min${p.ordering.note ? `<br><span class="meta">${esc(p.ordering.note)}</span>` : ''}</p>` : '';
+  const lead = canOrder ? `<p class="lead">Order ahead · <b>${p.ordering.payment ? 'pay online' : 'pay at pickup'}</b> · usually ready in ${p.ordering.leadMinutes} min${p.ordering.note ? `<br><span class="meta">${esc(p.ordering.note)}</span>` : ''}</p>` : '';
   // The header's parts, named so a store's own design can place each one (services/storeSiteDesign BLOCKS)
   const part = {
     cover: p.coverPhotoUrl ? `<div class="cover" style="background-image:url('${esc(p.coverPhotoUrl)}')" role="img" aria-label="${esc(p.name)}"></div>` : '',

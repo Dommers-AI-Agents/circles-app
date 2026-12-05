@@ -63,6 +63,12 @@ test('held at order; charged when the store accepts by default', async () => {
   expect((await orders.storeAction('v1', o.orderId, 'picked_up', { actorId: 'owner' })).payment.status).toBe('charged');
 });
 
+test('“Ready now” straight from a new order also charges (ready means they took it)', async () => {
+  await turnOn();
+  const o = await place();
+  expect((await orders.storeAction('v1', o.orderId, 'ready', { actorId: 'owner' })).payment.status).toBe('charged');
+});
+
 test('the store’s switch: charged at pickup instead', async () => {
   await turnOn({ captureOn: 'pickup' });
   const o = await place();

@@ -93,6 +93,21 @@ struct OrderPaymentInfo: Codable, Equatable {
     let tips: Bool
     let tipPercents: [Int]
     let taxRateBps: Int
+
+    enum CodingKeys: String, CodingKey { case mode, provider, client, captureOn, tips, tipPercents, taxRateBps }
+    /// Lenient: the owner's own copy of the setting has no tipPercents
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = (try? c.decode(String.self, forKey: .mode)) ?? "counter"
+        provider = (try? c.decode(String.self, forKey: .provider)) ?? ""
+        client = try? c.decodeIfPresent(Client.self, forKey: .client)
+        captureOn = try? c.decodeIfPresent(String.self, forKey: .captureOn)
+        tips = (try? c.decode(Bool.self, forKey: .tips)) ?? true
+        tipPercents = (try? c.decode([Int].self, forKey: .tipPercents)) ?? [10, 15, 18, 20]
+        taxRateBps = (try? c.decode(Int.self, forKey: .taxRateBps)) ?? 0
+    }
+    /// Takes payment online now (a connected store with the switch on)
+    var isOnline: Bool { mode == "pos" && client?.applicationId != nil }
 }
 
 /// The card that went with an order: brand, last 4, the wallet, the name given

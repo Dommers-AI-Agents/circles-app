@@ -357,6 +357,12 @@ final class VenueOrderingSettingsViewController: BaseViewController {
         // With the card switch on, the test order runs the card check too
         settings.cardPublishableKey = ordering.cardCheck?.publishableKey
         settings.applePayMerchantId = ordering.cardCheck?.applePayMerchantId
+        // Taking payment online: the test order is paid the same way (a real
+        // card on the store's own Square; declined or cancelled releases it)
+        if let payment = ordering.payment, payment.isOnline {
+            settings.payment = payment
+            settings.requireCard = false
+        }
         let menuVC = PlaceMenuViewController(menu: menu, label: label, placeName: venueName,
                                              ordering: settings, venueId: venueId, testOrder: true)
         let nav = UINavigationController(rootViewController: menuVC)
