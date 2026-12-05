@@ -98,7 +98,10 @@ async function settle(orderId, order, action, { db = getFirestore(), now = new D
   const p = order.payment;
   if (!p) return null;
   const step = rules.moneyStep(action, { captureOn: p.captureOn, status: p.status });
-  if (!step) return p;
+  if (!step) {
+    await syncProviderOrder(order.venueId, p, action, { db });
+    return p;
+  }
   const ref = db.collection('orders').doc(String(orderId));
   try {
     const conn = await connFor(order.venueId, { db });
@@ -109,13 +112,31 @@ async function settle(orderId, order, action, { db = getFirestore(), now = new D
     const done = { capture: ['charged', 'chargedAt'], refund: ['refunded', 'refundedAt'], void: ['released', 'releasedAt'] }[step];
     const next = { ...p, status: done[0], [done[1]]: now.toISOString() };
     await ref.update({ payment: next, updatedAt: now.toISOString() });
+    await syncProviderOrder(order.venueId, next, action, { db });
     return next;
   } catch (e) {
     console.error(`Order ${orderId}: ${step} failed:`, e.code || '', e.message);
     const next = { ...p, status: { capture: 'charge_failed', refund: 'refund_failed', void: 'release_failed' }[step], lastError: String(e.message || e).slice(0, 200), failedAt: now.toISOString() };
     await ref.update({ payment: next, updatedAt: now.toISOString() }).catch(() => {});
     if ((step === 'capture' || step === 'refund') && notifyTeam) notifyTeam(orderId, order, next);
+    await syncProviderOrder(order.venueId, next, action, { db });
     return next;
+  }
+}
+
+/**
+ * The provider's own copy of the order follows FavCircles (Square: reserved
+ * on accept, prepared when ready, completed at pickup, cancelled when it's
+ * declined, cancelled or expired). Best effort: never throws, never blocks.
+ */
+async function syncProviderOrder(venueId, p, action, { db = getFirestore() } = {}) {
+  if (!p || !p.squareOrderId) return;
+  try {
+    const conn = await connFor(venueId, { db });
+    const a = providers.adapter(conn.provider);
+    if (typeof a.syncOrder === 'function') await a.syncOrder({ conn, squareOrderId: p.squareOrderId, action, moneyStatus: p.status });
+  } catch (e) {
+    console.warn(`Square order ${p.squareOrderId} not updated for ${action}:`, e.message);
   }
 }
 

@@ -60,6 +60,19 @@ describe('sealed tokens', () => {
   });
 });
 
+describe('Square’s copy of the order follows along', () => {
+  const sq = require('../payments/providers/square');
+  test('accepted → reserved, ready → prepared, picked up → completed, declined/cancelled/expired → cancelled', () => {
+    expect(sq.squareStateFor('accept', 'charged')).toEqual({ fulfillmentState: 'RESERVED' });
+    expect(sq.squareStateFor('ready', 'held')).toEqual({ fulfillmentState: 'PREPARED' });
+    expect(sq.squareStateFor('picked_up', 'charged')).toEqual({ orderState: 'COMPLETED', fulfillmentState: 'COMPLETED' });
+    expect(sq.squareStateFor('picked_up', 'charge_failed')).toEqual({ fulfillmentState: 'COMPLETED' });
+    for (const a of ['decline', 'cancel', 'expire']) expect(sq.squareStateFor(a, 'released')).toEqual({ orderState: 'CANCELED', fulfillmentState: 'CANCELED' });
+    // Square won't cancel a paid order: a refunded one gets its pickup cancelled
+    expect(sq.squareStateFor('decline', 'refunded')).toEqual({ fulfillmentState: 'CANCELED' });
+  });
+});
+
 describe('what people are told about the money', () => {
   const held = (captureOn) => ({ status: 'held', captureOn, amount: { total: 1690, tip: 243 } });
   test('the customer', () => {

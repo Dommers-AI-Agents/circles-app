@@ -173,6 +173,41 @@ async function capture({ conn, paymentId, fetchImpl }) {
   return call(`/v2/payments/${encodeURIComponent(paymentId)}/complete`, { method: 'POST', token: conn.accessToken, body: {}, fetchImpl });
 }
 
+/**
+ * What Square's order should say after a FavCircles step (Wes, 2026-12-05:
+ * "marke them cancelled if cancelled"). Square won't cancel an order whose
+ * payment went through (a refund), so then only its pickup is cancelled; the
+ * refund shows on the payment. Pure: { orderState?, fulfillmentState } or null.
+ */
+function squareStateFor(action, moneyStatus) {
+  if (['decline', 'cancel', 'expire'].includes(action)) {
+    return moneyStatus === 'refunded' || moneyStatus === 'refund_failed' ? { fulfillmentState: 'CANCELED' } : { orderState: 'CANCELED', fulfillmentState: 'CANCELED' };
+  }
+  if (action === 'accept') return { fulfillmentState: 'RESERVED' };
+  if (action === 'ready') return { fulfillmentState: 'PREPARED' };
+  if (action === 'picked_up') return moneyStatus === 'charged' ? { orderState: 'COMPLETED', fulfillmentState: 'COMPLETED' } : { fulfillmentState: 'COMPLETED' };
+  return null;
+}
+
+/** Moves Square's copy of the order along (its register and order list show it). */
+async function syncOrder({ conn, squareOrderId, action, moneyStatus, fetchImpl }) {
+  const want = squareStateFor(action, moneyStatus);
+  if (!want || !squareOrderId) return null;
+  const current = (await call(`/v2/orders/${encodeURIComponent(squareOrderId)}`, { token: conn.accessToken, fetchImpl })).order;
+  const f = (current.fulfillments || [])[0];
+  const order = {
+    version: current.version,
+    ...(want.orderState && current.state !== want.orderState ? { state: want.orderState } : {}),
+    ...(f && f.state !== want.fulfillmentState ? { fulfillments: [{ uid: f.uid, state: want.fulfillmentState }] } : {})
+  };
+  if (!order.state && !order.fulfillments) return current;
+  const out = await call(`/v2/orders/${encodeURIComponent(squareOrderId)}`, {
+    method: 'PUT', token: conn.accessToken, fetchImpl,
+    body: { idempotency_key: `fc-${squareOrderId}-${action}`.slice(0, 192), order }
+  });
+  return out.order;
+}
+
 /** A charged payment given back (a store cancelled after accepting). */
 async function refund({ conn, paymentId, amountCents, orderRef, fetchImpl }) {
   return call('/v2/refunds', {
@@ -193,4 +228,4 @@ async function release({ conn, paymentId, fetchImpl }) {
  */
 const CAPABILITIES = { holdDays: 7, posOrderNeedsPayment: true, posCalculatesTax: true, tipAtHoldOnly: true, nativeApplePay: 'unverified' };
 
-module.exports = { PROVIDER, CAPABILITIES, clientConfig, squareOrder, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, refund, release };
+module.exports = { PROVIDER, CAPABILITIES, clientConfig, squareOrder, squareStateFor, syncOrder, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, refund, release };

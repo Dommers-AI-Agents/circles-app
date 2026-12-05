@@ -56,18 +56,36 @@ maybe('Square sandbox, through the order flow', () => {
     expect(sqOrder.line_items[0]).toMatchObject({ name: 'Chicken Torta', quantity: '1' });
     expect(sqOrder.total_tax_money.amount).toBe(98);
     expect(sqOrder.fulfillments[0]).toMatchObject({ type: 'PICKUP', pickup_details: { recipient: { display_name: 'Ana' } } });
-    expect(sqOrder.state).toBe('OPEN');
+    expect(sqOrder.state).toBe('COMPLETED');
     expect(sqOrder.net_amount_due_money.amount).toBe(0);
     expect(p.total_money.amount).toBe(1649);
     expect(p.tip_money.amount).toBe(202);
   });
 
-  test('declined by the store: the hold is released', async () => {
+  const squareOrder = (id) => fetch(`${square.host()}/v2/orders/${id}`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).then((j) => j.order);
+
+  test('declined by the store: the hold is released and Square’s order is cancelled', async () => {
     const placed = await orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'torta', qty: 1 }], pickup: 'asap', pay: { client: { sourceId: 'cnon:card-nonce-ok' } } });
     const declined = await orders.storeAction('v1', placed.orderId, 'decline', { actorId: 'owner', reason: 'Sold out' });
     expect(declined.payment.status).toBe('released');
     const doc = (await mockDb.collection('orders').doc(placed.orderId).get()).data();
     expect((await squarePayment(doc.payment.paymentId)).status).toBe('CANCELED');
+    const o = await squareOrder(doc.payment.squareOrderId);
+    expect(o.state).toBe('CANCELED');
+    expect(o.fulfillments[0].state).toBe('CANCELED');
+  });
+
+  test('Square’s order follows: reserved on accept, prepared when ready, completed at pickup', async () => {
+    const placed = await orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'torta', qty: 1 }], pickup: 'asap', pay: { client: { sourceId: 'cnon:card-nonce-ok' } } });
+    const doc = (await mockDb.collection('orders').doc(placed.orderId).get()).data();
+    await orders.storeAction('v1', placed.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 });
+    expect((await squareOrder(doc.payment.squareOrderId)).fulfillments[0].state).toBe('RESERVED');
+    await orders.storeAction('v1', placed.orderId, 'ready', { actorId: 'owner' });
+    expect((await squareOrder(doc.payment.squareOrderId)).fulfillments[0].state).toBe('PREPARED');
+    await orders.storeAction('v1', placed.orderId, 'picked_up', { actorId: 'owner' });
+    const done = await squareOrder(doc.payment.squareOrderId);
+    expect(done.state).toBe('COMPLETED');
+    expect(done.fulfillments[0].state).toBe('COMPLETED');
   });
 
   test('the default: charged when the store accepts; cancelled after that, refunded on Square', async () => {
@@ -83,6 +101,9 @@ maybe('Square sandbox, through the order flow', () => {
     await new Promise((r) => setTimeout(r, 1500));
     const p = await squarePayment(doc.payment.paymentId);
     expect(p.refunded_money && p.refunded_money.amount).toBe(doc.payment.amount.total);
+    // Square won't cancel a paid order; its pickup shows cancelled
+    const o = await fetch(`${square.host()}/v2/orders/${doc.payment.squareOrderId}`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).then((j) => j.order);
+    expect(o.fulfillments[0].state).toBe('CANCELED');
     await pos.savePaymentSettings(venue, { captureOn: 'pickup' }, { isSuperUser: true });
   });
 
