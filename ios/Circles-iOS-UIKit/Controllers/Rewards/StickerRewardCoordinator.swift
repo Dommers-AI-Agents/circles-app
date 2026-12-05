@@ -627,6 +627,22 @@ final class StickerRewardCoordinator: NSObject {
             return
         }
 
+        // Location off for FavCircles: no points until it's on (Wes,
+        // 2026-12-05). Settings, then scan again.
+        if scan.locationOff == true {
+            AlertPresenter.showAlert(
+                title: ScanLocationCopy.offTitle,
+                message: ScanLocationCopy.offMessage(storeName: scan.venue.venueName),
+                actions: [
+                    (title: ScanLocationCopy.openSettings, style: .default, handler: {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }),
+                    (title: "Not now", style: .cancel, handler: afterPoints)
+                ],
+                from: presenter)
+            return
+        }
+
         var title = scan.venue.venueName
         var message = ""
         if let awarded = scan.awarded {

@@ -327,7 +327,13 @@ exports.scan = async (req, res) => {
     // store (the app's fix, or the App Clip's Apple check) earns nothing and
     // shows on the owner's Activity; location off still earns, marked
     let location = scanLocationCheck(req.body, venue);
-    if (location === 'far') {
+    // Location off earns nothing (Wes, 2026-12-05: "I don't like that they can
+    // get the rewards with location services off"): the app and the web page
+    // ask them to turn it on. Location on but no answer ('unknown') still
+    // earns. Only clients that say they can ask (`locationRequired`) get the
+    // refusal, so an older app keeps paying until it updates.
+    const offRefused = location === 'off' && req.body.locationRequired === true;
+    if (location === 'far' || offRefused) {
       // A marked test account tries a store's points from a desk: labeled
       // "location not checked" for the owner, like an old app's scan
       // A failed read keeps the refusal
@@ -343,16 +349,19 @@ exports.scan = async (req, res) => {
       }
     }
     const notAtStore = location === 'far';
+    const locationOff = location === 'off' && req.body.locationRequired === true;
     if (notAtStore) {
       console.warn(`[loyalty-integrity] register scan away from the store venue=${venue.venueId} user=${userId}`);
     }
     const visitResult = notAtStore
       ? { awarded: false, reason: 'not_at_store' }
-      : await rewardService.awardVenueVisit(userId, venue, { location });
+      : locationOff
+        ? { awarded: false, reason: 'location_off' }
+        : await rewardService.awardVenueVisit(userId, venue, { location });
     // Every scan that earned nothing is on the owner's Activity too, with its
     // time (services/scanAttempts), so scans can be checked against cameras
     if (!visitResult.awarded) {
-      await recordScanAttempt(userId, venue, { reason: notAtStore ? 'far' : visitResult.reason, location })
+      await recordScanAttempt(userId, venue, { reason: notAtStore ? 'far' : locationOff ? 'location_off' : visitResult.reason, location })
         .catch((e) => console.warn('⚠️ scan attempt not recorded:', e.message));
     }
 
@@ -363,7 +372,7 @@ exports.scan = async (req, res) => {
     welcomeAfterScan(userId, venue, visitResult.awarded ? visitResult.points : 0, venueBalance);
     // A coupon claimed from the store's flyer becomes its counter ticket on
     // this scan (services/storeCoupons), whether or not the visit paid
-    const couponTicket = (notAtStore || visitResult.reason === 'removed') ? null : await require('../../services/storeCoupons')
+    const couponTicket = (notAtStore || locationOff || visitResult.reason === 'removed') ? null : await require('../../services/storeCoupons')
       .issueTicket({ userId, venueId: venue.venueId })
       .catch((e) => { console.error('coupon ticket failed', e.message); return null; });
     return res.json({
@@ -377,6 +386,8 @@ exports.scan = async (req, res) => {
         ...(couponTicket ? { coupon: { status: 'ticket', coupon: null, claim: couponTicket.claim, voucher: couponTicket.voucher } } : {}),
         alreadyEarnedToday: visitResult.reason === 'already_today',
         ...(notAtStore ? { notAtStore: true } : {}),
+        // Turn on Location to earn (the app offers Settings; the web page says how)
+        ...(locationOff ? { locationOff: true } : {}),
         ...(visitResult.reason === 'removed' ? { removedFromRewards: true } : {}),
         ...(saved ? { saved: true } : {}),
         alreadySaved,

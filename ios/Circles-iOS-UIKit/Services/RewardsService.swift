@@ -85,7 +85,9 @@ class RewardsService {
     /// points sticker or Favvy pays the visit for it (2026-11-20)
     func scan(code: String, location: CLLocation? = nil, locationOff: Bool = false, tag: String? = nil,
               completion: @escaping (Result<RewardScanData, Error>) -> Void) {
-        var body: [String: Any] = ["code": code]
+        // This build asks for Location when it's off (2026-12-05), so the
+        // server may refuse points to a scan with Location off
+        var body: [String: Any] = ["code": code, "locationRequired": true]
         if let tag, !tag.isEmpty { body["t"] = tag }
         if let location {
             body["location"] = ["latitude": location.coordinate.latitude, "longitude": location.coordinate.longitude,
@@ -1090,6 +1092,8 @@ struct RewardScanData: Codable {
     let alreadyEarnedToday: Bool?
     /// The phone was clearly away from the store: no points
     let notAtStore: Bool?
+    /// Location is off for FavCircles: no points until it's on (2026-12-05)
+    var locationOff: Bool? = nil
     /// The store took this customer off its rewards
     let removedFromRewards: Bool?
     /// Register scans while the store's Business plan has lapsed earn nothing

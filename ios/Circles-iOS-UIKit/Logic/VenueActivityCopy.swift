@@ -8,7 +8,7 @@ enum VenueActivityCopy {
 
     /// Scans that earned nothing (server: services/scanAttempts) — listed,
     /// but left out of the busiest hours/days charts.
-    static let attemptTypes: Set<String> = ["scan_far", "scan_repeat", "scan_removed"]
+    static let attemptTypes: Set<String> = ["scan_far", "scan_location_off", "scan_repeat", "scan_removed"]
 
     /// What the customer did, and the row's SF Symbol.
     static func verb(type: String, location: String?, offerTitle: String?) -> (text: String, icon: String) {
@@ -22,6 +22,7 @@ enum VenueActivityCopy {
             default: return ("bought something (register scan)", "qrcode.viewfinder")
             }
         case "scan_far": return ("scanned your register code from far away (no points)", "location.slash.fill")
+        case "scan_location_off": return ("scanned your register code with location off (no points)", "location.slash")
         case "scan_repeat": return ("scanned your register code again today (no points)", "arrow.clockwise")
         case "scan_removed": return ("scanned your register code, removed from your rewards (no points)", "person.crop.circle.badge.xmark")
         case "sticker_signup": return ("joined from your sticker", "person.badge.plus")

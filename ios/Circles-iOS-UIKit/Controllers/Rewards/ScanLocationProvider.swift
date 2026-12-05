@@ -3,8 +3,9 @@ import CoreLocation
 
 /// Where the phone is for a register scan (Wes, 2026-11-02): the server
 /// refuses points when the phone is clearly away from the store, so a photo
-/// of the register card can't earn from home. It's the honor system, not a
-/// lock — location off still earns (the store sees "location off").
+/// of the register card can't earn from home. Location off earns nothing
+/// either (Wes, 2026-12-05): the scan's answer asks them to turn it on. On
+/// but no fix in time still earns (the store sees "location not checked").
 ///
 /// Not asked yet → one plain-words alert, then iOS's own prompt (where
 /// "Allow Once" is fine). Denied → no fix, `locationOff`. A fix older than

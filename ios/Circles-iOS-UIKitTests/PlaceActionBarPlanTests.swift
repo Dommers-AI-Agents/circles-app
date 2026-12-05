@@ -103,3 +103,18 @@ struct StoreRowCopyTests {
         #expect(!StoreRowCopy.goneMessage.isEmpty)
     }
 }
+
+/// Location off earns nothing; the scan asks them to turn it on (2026-12-05)
+struct ScanLocationCopyTests {
+    @Test func offWords() {
+        #expect(ScanLocationCopy.offTitle == "Turn on Location to earn points")
+        #expect(ScanLocationCopy.offMessage(storeName: "Rhino Market & Deli").contains("Rhino Market & Deli"))
+        #expect(ScanLocationCopy.offMessage(storeName: "X").contains("scan again"))
+    }
+
+    @Test func theScanAnswerCarriesLocationOff() throws {
+        let json = #"{"kind":"register","venue":{"venueId":"v1","venueName":"Rhino"},"awarded":null,"balance":0,"locationOff":true}"#
+        let scan = try JSONDecoder().decode(RewardScanData.self, from: Data(json.utf8))
+        #expect(scan.locationOff == true)
+    }
+}

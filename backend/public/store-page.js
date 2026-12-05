@@ -130,7 +130,8 @@
   // ---- the scan: save + points (window), or the visit's points (register)
   function scanBody(extra) {
     // counted: this page's visit was counted as a scan when it was served
-    var body = { code: store.code, save: true, counted: true };
+    // locationRequired: this page explains Location off (2026-12-05: off earns nothing)
+    var body = { code: store.code, save: true, counted: true, locationRequired: true };
     if (store.tag) body.t = store.tag;
     if (store.couponId) body.c = store.couponId;
     for (var key in extra) if (Object.prototype.hasOwnProperty.call(extra, key)) body[key] = extra[key];
@@ -153,10 +154,11 @@
       });
     }
   }
-  // Same rule as the app: where the phone is goes with a register scan; a
-  // phone that won't say still earns (the store sees "location off")
+  // Same rule as the app: where the phone is goes with a register scan.
+  // Location turned off earns nothing (the page says to turn it on); no
+  // answer in time, or no location in this browser at all, still earns.
   function askWhere(done) {
-    if (!navigator.geolocation) { done({ locationOff: true }); return; }
+    if (!navigator.geolocation) { done({}); return; }
     var answered = false;
     function finish(value) { if (!answered) { answered = true; done(value); } }
     navigator.geolocation.getCurrentPosition(function (position) {
@@ -176,6 +178,7 @@
     var sub = '';
     if (data.kind === 'register') {
       if (points > 0) { title = ['+' + points + ' points.', 'Thanks for coming in.']; }
+      else if (data.locationOff) { title = ['Turn on location', 'to earn points.']; sub = 'Points at ' + store.name + ' are for visits, so we check your phone is at the store. Allow location for this page in your browser settings, then tap the code again.'; }
       else if (data.notAtStore) { title = ['No points this time.', '']; sub = 'Points are for visits to ' + store.name + '. Scan the code at the register when you are there.'; }
       else if (data.alreadyEarnedToday) { title = ['You already got today\'s points.', '']; sub = 'Come back tomorrow for more.'; }
       else if (data.removedFromRewards) { title = ['No points this time.', '']; sub = store.name + ' has taken you off its rewards. Ask at the counter if that\'s a mistake.'; }
