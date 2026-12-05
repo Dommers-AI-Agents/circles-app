@@ -841,7 +841,8 @@ class PlaceDetailViewController: BaseViewController {
         // (checkInHistoryLabel lives in the check-in strip above; adding it here
         // too pulled it out of the row and left it unconstrained)
         infoContainerView.addSubview(addressLabel)
-        infoContainerView.addSubview(hoursLabel)
+        // (hoursLabel lives in the About card's stack; adding it here too
+        // pulled it out and left "Open today" floating at the top, 2026-12-04)
         infoContainerView.addSubview(mapView)
         infoContainerView.addSubview(venueRewardsView)
         venueRewardsView.delegate = self

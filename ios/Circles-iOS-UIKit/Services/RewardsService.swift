@@ -1480,7 +1480,7 @@ struct VenueStorefront: Codable {
     var site: StorefrontSite? = nil
     var siteOptions: StorefrontSiteOptions? = nil
 
-    enum CodingKeys: String, CodingKey { case offeringsLabel, offerings, menu, ordering, actions, gallery, orderingPage, site, siteOptions }
+    enum CodingKeys: String, CodingKey { case offeringsLabel, offerings, menu, ordering, actions, gallery, orderingPage, site, siteOptions, waitlist }
     init(offeringsLabel: String, offerings: StorefrontOfferings?, menu: StorefrontMenu? = nil, ordering: StoreOrdering? = nil,
          actions: StorefrontActions?, gallery: [StorefrontGalleryPhoto], orderingPage: StorefrontOrderingPage? = nil) {
         self.offeringsLabel = offeringsLabel; self.offerings = offerings; self.menu = menu; self.ordering = ordering
@@ -1497,6 +1497,9 @@ struct VenueStorefront: Codable {
         orderingPage = try? c.decodeIfPresent(StorefrontOrderingPage.self, forKey: .orderingPage)
         site = try? c.decodeIfPresent(StorefrontSite.self, forKey: .site)
         siteOptions = try? c.decodeIfPresent(StorefrontSiteOptions.self, forKey: .siteOptions)
+        // Never read before 2026-12-04, so the place page's "Join the line"
+        // never showed: the custom decoder skipped the key
+        waitlist = try? c.decodeIfPresent(StoreWaitlist.self, forKey: .waitlist)
     }
 }
 

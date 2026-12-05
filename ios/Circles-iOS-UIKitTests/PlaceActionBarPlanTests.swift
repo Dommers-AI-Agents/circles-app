@@ -55,3 +55,14 @@ struct PlaceActionBarPlanTests {
         #expect(tiles.last == .checkIn)
     }
 }
+
+/// The store's waitlist reaches the app (it was dropped by the decoder until 2026-12-04)
+struct StorefrontWaitlistDecodingTests {
+    @Test func theStorefrontKeepsItsWaitlist() throws {
+        let json = #"{"offeringsLabel":"Menu","gallery":[],"waitlist":{"enabled":true,"quoteMinutes":15}}"#
+        let storefront = try JSONDecoder().decode(VenueStorefront.self, from: Data(json.utf8))
+        #expect(storefront.waitlist == StoreWaitlist(enabled: true, quoteMinutes: 15))
+        let without = try JSONDecoder().decode(VenueStorefront.self, from: Data(#"{"gallery":[]}"#.utf8))
+        #expect(without.waitlist == nil)
+    }
+}

@@ -172,11 +172,9 @@ final class WaitlistStatusViewController: BaseViewController {
         let offersOrder = orderAhead?.isAvailable() ?? false
         orderAheadButton.isHidden = !((inLine || needsScan) && offersOrder)
         if needsScan, !inLine {
-            statusLabel.isHidden = false
-            statusLabel.font = .systemFont(ofSize: 17, weight: .semibold)
-            statusLabel.text = WaitlistCopy.scanToJoinTitle
-            footerLabel.isHidden = false
-            footerLabel.text = WaitlistCopy.scanToJoinDetail
+            // The how-to above the button: scan first, then join
+            bodyLabel.text = WaitlistCopy.joinExplanation(quoteMinutes: waitlist.quoteMinutes)
+                + "\n\n" + WaitlistCopy.scanToJoinTitle + ". " + WaitlistCopy.scanToJoinDetail
         }
         if let entry, inLine {
             statusLabel.text = WaitlistCopy.statusLine(entry)
