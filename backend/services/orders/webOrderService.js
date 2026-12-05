@@ -13,6 +13,7 @@ const dailyBudget = require('../dailyBudget');
 const slugs = require('../venueSlugService');
 const { hasMenu, offeringsLabel } = require('../venueStorefront');
 const { formatHours } = require('../../utils/hoursText');
+const { googleScore } = require('../venueInsights');
 const rules = require('./orderRules');
 const orders = require('./orderService');
 const { cleanGuest, guestKeyFor, GUEST_LIMITS } = require('./guestRules');
@@ -98,8 +99,7 @@ const announcementsOf = (venue, now = new Date()) => {
 const scoreOf = (venue, place) => {
   const cached = venue.insightsCache && venue.insightsCache['30d'] && venue.insightsCache['30d'].data;
   const score = cached && cached.score;
-  const g = (place && place.googleData) || {};
-  const google = typeof g.rating === 'number' ? { rating: g.rating, total: g.userRatingsTotal || 0 } : null;
+  const google = googleScore(place && place.googleData);
   if (!score && !google) return null;
   return {
     average: score && typeof score.average === 'number' ? score.average : null,

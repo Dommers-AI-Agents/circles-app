@@ -164,10 +164,7 @@ function computeInsights({
       recommendPct: pct(recommend, ratings.length),
       trend,
       recent,
-      google: google && typeof google.rating === 'number'
-        // Google's number arrives as a 32-bit float (4.900000095367432); it shows one decimal
-        ? { rating: Math.round(google.rating * 10) / 10, total: google.userRatingsTotal || 0 }
-        : null
+      google: googleScore(google)
     },
     comments: {
       total: topLevel.length,
@@ -316,7 +313,16 @@ async function reportSummary(venue) {
   }
 }
 
+/**
+ * A store's Google rating as it is shown anywhere: one decimal and the review
+ * count. Google's number is stored as a 32-bit float (4.900000095367432).
+ */
+function googleScore(googleData) {
+  if (!googleData || typeof googleData.rating !== 'number') return null;
+  return { rating: Math.round(googleData.rating * 10) / 10, total: googleData.userRatingsTotal || 0 };
+}
+
 module.exports = {
-  computeInsights, getInsights, reportSummary, parseRange, postReach,
+  googleScore, computeInsights, getInsights, reportSummary, parseRange, postReach,
   RANGE_DAYS, CACHE_TTL_MS, LAPSED_DAYS, REGULAR_PURCHASES, RECOMMEND_MIN
 };
