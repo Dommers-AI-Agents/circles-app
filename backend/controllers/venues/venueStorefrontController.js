@@ -14,7 +14,8 @@ const save = async (venueId, key, value) => {
     .update({ [`storefront.${key}`]: value, 'storefront.updatedAt': now, updatedAt: now });
 };
 
-const reply = (res, venue, key, value) => {
+const reply = (req, res, key, value) => {
+  const venue = req.venue;
   const merged = { ...venue, storefront: { ...(venue.storefront || {}), [key]: value } };
   res.json({ success: true, data: storefront.ownerStorefront(merged, { isSuperUser: req.user && req.user.isSuperUser === true }) });
 };
@@ -51,7 +52,7 @@ exports.updateOfferings = async (req, res) => {
     const { value, errors } = storefront.normalizeOfferings(req.body || {});
     if (errors.length) return res.status(400).json({ success: false, error: errors.join('. ') });
     await save(req.venue.venueId, 'offerings', value);
-    reply(res, req.venue, 'offerings', value);
+    reply(req, res, 'offerings', value);
   } catch (error) {
     console.error('❌ Failed to update offerings:', error);
     res.status(500).json({ success: false, error: 'Failed to save' });
@@ -65,7 +66,7 @@ exports.updateMenu = async (req, res) => {
     const { value, errors } = storefront.normalizeMenu(req.body || {});
     if (errors.length) return res.status(400).json({ success: false, error: errors.join('. ') });
     await save(req.venue.venueId, 'menu', value);
-    reply(res, req.venue, 'menu', value);
+    reply(req, res, 'menu', value);
   } catch (error) {
     console.error('❌ Failed to update menu:', error);
     res.status(500).json({ success: false, error: 'Failed to save' });
@@ -94,7 +95,7 @@ exports.updateActions = async (req, res) => {
     const { value, errors } = storefront.normalizeActions(req.body || {});
     if (errors.length) return res.status(400).json({ success: false, error: errors.join('. ') });
     await save(req.venue.venueId, 'actions', value);
-    reply(res, req.venue, 'actions', value);
+    reply(req, res, 'actions', value);
   } catch (error) {
     console.error('❌ Failed to update actions:', error);
     res.status(500).json({ success: false, error: 'Failed to save' });
@@ -109,7 +110,7 @@ exports.updateSite = async (req, res) => {
     const { value, errors } = storefront.normalizeSite(req.body || {});
     if (errors.length) return res.status(400).json({ success: false, error: errors.join('. ') });
     await save(req.venue.venueId, 'site', value);
-    reply(res, req.venue, 'site', value);
+    reply(req, res, 'site', value);
   } catch (error) {
     console.error('❌ Failed to update the site:', error);
     res.status(500).json({ success: false, error: 'Failed to save' });
@@ -123,7 +124,7 @@ exports.updateGallery = async (req, res) => {
     const { value, errors } = storefront.normalizeGallery((req.body || {}).photos);
     if (errors.length) return res.status(400).json({ success: false, error: errors.join('. ') });
     await save(req.venue.venueId, 'gallery', value);
-    reply(res, req.venue, 'gallery', value);
+    reply(req, res, 'gallery', value);
   } catch (error) {
     console.error('❌ Failed to update gallery:', error);
     res.status(500).json({ success: false, error: 'Failed to save' });

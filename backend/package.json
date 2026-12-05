@@ -58,6 +58,7 @@
     "which-country": "^1.0.0"
   },
   "devDependencies": {
+    "eslint": "^8.57.1",
     "jest": "^29.7.0",
     "nodemon": "^3.1.10"
   },

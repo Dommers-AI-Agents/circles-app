@@ -7,7 +7,7 @@
 // treat `ServiceError(503, 'scan_unavailable')` as "fill it in by hand".
 const { ServiceError } = require('../../utils/serviceError');
 
-const MODEL = '@cf/cloudflare/clairic';
+const MODEL = require('../../config/aiModels').modelFor('scanFields');
 const TIMEOUT_MS = 30000;
 
 const isConfigured = () => !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_AI_TOKEN);

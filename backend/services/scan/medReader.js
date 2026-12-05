@@ -12,7 +12,7 @@
 const { ServiceError } = require('../../utils/serviceError');
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
-const MODEL = process.env.SCAN_MED_MODEL || 'claude-haiku-4-5';
+const MODEL = require('../../config/aiModels').modelFor('scanMeds');
 const MAX_OUTPUT_TOKENS = 3000;
 const TIMEOUT_MS = 45000;
 const MAX_MEDS = 12;
@@ -167,7 +167,7 @@ async function read(images) {
       method: 'POST',
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, temperature: 0, system: SYSTEM,
+        model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, system: SYSTEM,
         tools: [TOOL], tool_choice: { type: 'tool', name: 'medications' },
         messages: [{ role: 'user', content }]
       }),
@@ -184,6 +184,11 @@ async function read(images) {
     throw new ServiceError(503, 'scan_unavailable', 'Label scanning isn’t available right now. You can add medications by hand.');
   }
   const data = await res.json();
+  // Safety classifiers can decline with a 200 and no tool call
+  if (data.stop_reason === 'refusal') {
+    console.warn('Scan declined:', MODEL, data.stop_details && data.stop_details.category);
+    throw new ServiceError(422, 'scan_declined', 'We couldn’t read that one. Try again, or fill it in by hand.');
+  }
   const tool = (data.content || []).find((c) => c.type === 'tool_use');
   return {
     draft: toDraft(tool && tool.input),

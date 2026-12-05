@@ -8,7 +8,7 @@
 const clairic = require('./clairic');
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
-const WORDING_MODEL = process.env.SCAN_FLYER_MODEL || 'claude-haiku-4-5';
+const WORDING_MODEL = require('../../config/aiModels').modelFor('scanFlyerWording');
 const WORDING_TIMEOUT_MS = 30000;
 
 const TITLE_MAX = 80;
@@ -80,7 +80,7 @@ async function readWording(images) {
       method: 'POST',
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: WORDING_MODEL, max_tokens: 600, temperature: 0,
+        model: WORDING_MODEL, max_tokens: 600,
         system: 'You copy a business\u2019s flyer or specials board into the flyer tool. Use its own words, fix only obvious line breaks, and invent nothing.',
         tools: [WORDING_TOOL], tool_choice: { type: 'tool', name: 'flyer' },
         messages: [{ role: 'user', content: [
@@ -135,4 +135,4 @@ async function read(images, { referenceDate } = {}) {
   };
 }
 
-module.exports = { TITLE_MAX, MESSAGE_MAX, fields, toDraft, mergeWording, read };
+module.exports = { TITLE_MAX, MESSAGE_MAX, fields, toDraft, mergeWording, read, readWording };

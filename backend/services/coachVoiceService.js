@@ -12,7 +12,7 @@ const { ServiceError } = require('../utils/serviceError');
 
 const MAX_CHARS = 400;
 const VOICE = process.env.COACH_VOICE || 'Algenib';
-const MODEL = process.env.COACH_VOICE_MODEL || 'gemini-2.5-pro-tts';
+const MODEL = require('../config/aiModels').modelFor('coachVoice');
 const RATE = Number(process.env.COACH_VOICE_RATE) || 1.2; // Wes: "sounds like a 70 year old"
 // One voice for both Tough love and Savage (Wes, 2026-10-07: "the savage voice
 // is good, use it for both"); only the words differ, chosen by the app.

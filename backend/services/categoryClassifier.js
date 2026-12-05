@@ -18,7 +18,7 @@ const { AUTO_CATEGORIES } = require('./placeCategoryDerivation');
 const flags = require('../config/flags');
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
-const MODEL = process.env.CATEGORY_LLM_MODEL || 'claude-haiku-4-5';
+const MODEL = require('../config/aiModels').modelFor('categoryClassifier');
 const CONFIDENCE_FLOOR = parseFloat(process.env.CATEGORY_LLM_CONFIDENCE_FLOOR || '0.5');
 
 function isEnabled() {
@@ -92,7 +92,6 @@ async function classifyOneBatch(places) {
     body: JSON.stringify({
       model: MODEL,
       max_tokens: 2048,
-      temperature: 0,
       system: SYSTEM_PROMPT,
       tools: [TOOL],
       tool_choice: { type: 'tool', name: 'classify_places' },
@@ -151,12 +150,9 @@ async function classifyPlaces(places, { batchSize = 20 } = {}) {
   return { byId, usage, calls };
 }
 
-// Rough USD estimate for logging (Haiku-class defaults; override via env).
-// Verify current pricing — these are only for the backfill's spend log.
+// USD for the backfill's spend log (prices in config/aiModels)
 function estimateCostUSD(usage) {
-  const inPer1M = parseFloat(process.env.CATEGORY_LLM_USD_PER_MTOK_IN || '1.0');
-  const outPer1M = parseFloat(process.env.CATEGORY_LLM_USD_PER_MTOK_OUT || '5.0');
-  return (usage.input_tokens / 1e6) * inPer1M + (usage.output_tokens / 1e6) * outPer1M;
+  return require('../config/aiModels').costCents(usage, MODEL) / 100;
 }
 
 module.exports = { isEnabled, classifyPlaces, classifyOneBatch, estimateCostUSD, MODEL };
