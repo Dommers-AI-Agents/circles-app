@@ -319,7 +319,9 @@ ${payment.tips ? `<div class="field"><span>Tip the staff</span><div class="tips"
 ${cardCheck ? `<div class="field" id="cardBox"><span>Card to hold your order</span>
 <p class="d">${esc(p.name)} asks for a card with each order. We check it for $0 and never charge it; you pay at the counter as usual.</p>
 <div id="cardElement"></div></div>` : ''}
-${payment ? `<div class="field" id="payBox"><span>Pay</span>
+${payment && payment.provider === 'stripe' ? `<div class="field" id="payBox"><span>Pay</span>
+<div id="stripePay"></div></div>` : ''}
+${payment && payment.provider === 'square' ? `<div class="field" id="payBox"><span>Pay</span>
 <div id="sqWallets"><div id="sqApplePay" hidden role="button" aria-label="Pay with Apple Pay" style="height:48px;border-radius:10px;-webkit-appearance:-apple-pay-button;-apple-pay-button-type:plain;-apple-pay-button-style:black;cursor:pointer;margin-bottom:8px"></div><div id="sqGooglePay" style="margin-bottom:8px"></div></div>
 <div id="sqCard"></div></div>` : ''}
 <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -329,9 +331,14 @@ ${payment ? `<div class="field" id="payBox"><span>Pay</span>
 </form>
 </div></div>
 <script type="application/json" id="menu-data">${jsonBlock({ slug: p.slug, base, leadMinutes: p.ordering.leadMinutes, sections, cardCheck: cardCheck ? { publishableKey: cardCheck.publishableKey } : null,
-    payment: payment ? { provider: 'square', applicationId: payment.client.applicationId, locationId: payment.client.locationId, tips: payment.tips, taxRateBps: payment.taxRateBps, captureOn: payment.captureOn, storeName: p.name } : null })}</script>
-${cardCheck ? '<script src="https://js.stripe.com/v3/"></script>' : ''}
-${payment ? `<script src="${payment.client.environment === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js'}"></script>` : ''}
+    payment: payment ? {
+      provider: payment.provider, tips: payment.tips, taxRateBps: payment.taxRateBps, captureOn: payment.captureOn, storeName: p.name,
+      ...(payment.provider === 'stripe'
+        ? { publishableKey: payment.client.publishableKey, stripeAccount: payment.client.stripeAccount }
+        : { applicationId: payment.client.applicationId, locationId: payment.client.locationId })
+    } : null })}</script>
+${cardCheck || (payment && payment.provider === 'stripe') ? '<script src="https://js.stripe.com/v3/"></script>' : ''}
+${payment && payment.provider === 'square' ? `<script src="${payment.client.environment === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js'}"></script>` : ''}
 <script src="/public/order-page.js" defer></script>` : ''}
 </body></html>`;
 }
@@ -383,6 +390,10 @@ ${phone ? `<p class="meta"><a href="tel:${esc(phone.replace(/[^+\d]/g, ''))}">${
  * one-time token back to the app, which places the order with it.
  */
 function renderPaySheet({ storeName, client, totalCents }) {
+  // Stripe: the app made the held payment first and passes its secret in the
+  // page's #fragment (never sent to the server); Stripe's Payment Element
+  // (card, Apple Pay, Google Pay) confirms it on the store's account
+  if (client.provider === 'stripe') return renderStripePaySheet({ storeName, client, totalCents });
   const sdk = client.environment === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="robots" content="noindex">
 <title>Pay ${esc(storeName)}</title>
@@ -401,6 +412,26 @@ button.cancel{width:100%;background:none;border:0;color:#2f80d1;font:16px -apple
 <button class="cancel" id="payCancel" type="button">Cancel</button>
 <script type="application/json" id="pay-data">${jsonBlock({ applicationId: client.applicationId, locationId: client.locationId, storeName, totalCents })}</script>
 <script src="${sdk}"></script>
+<script src="/public/pay-sheet.js" defer></script>
+</body></html>`;
+}
+
+function renderStripePaySheet({ storeName, client, totalCents }) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="robots" content="noindex">
+<title>Pay ${esc(storeName)}</title>
+<style>:root{color-scheme:light dark}body{margin:0;padding:20px 16px;font:16px -apple-system,Helvetica,Arial,sans-serif;background:#fff;color:#111}
+@media (prefers-color-scheme:dark){body{background:#000;color:#f2f2f2}}
+h1{font-size:20px;margin:0 0 4px}p.sub{margin:0 0 18px;color:#888}
+button.pay{width:100%;height:50px;border:0;border-radius:12px;background:#2f80d1;color:#fff;font:600 17px -apple-system,Helvetica,sans-serif;margin-top:16px}button.pay:disabled{opacity:.5}
+button.cancel{width:100%;background:none;border:0;color:#2f80d1;font:16px -apple-system,Helvetica,sans-serif;margin-top:10px;padding:10px}
+.err{color:#c0392b;min-height:20px;margin:10px 0 0}</style></head><body>
+<h1>Pay ${esc(storeName)}</h1><p class="sub">${esc(`$${(totalCents / 100).toFixed(2)}`)} · paid to the store through Stripe</p>
+<div id="stripePay"></div>
+<p class="err" id="payError" role="alert"></p>
+<button class="pay" id="payBtn" disabled>Use this card</button>
+<button class="cancel" id="payCancel" type="button">Cancel</button>
+<script type="application/json" id="pay-data">${jsonBlock({ provider: 'stripe', publishableKey: client.publishableKey, stripeAccount: client.stripeAccount, storeName, totalCents })}</script>
+<script src="https://js.stripe.com/v3/"></script>
 <script src="/public/pay-sheet.js" defer></script>
 </body></html>`;
 }

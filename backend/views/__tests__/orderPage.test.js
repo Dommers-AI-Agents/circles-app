@@ -105,3 +105,16 @@ test('a store paid through Square shows totals, tips and Square’s card form, a
   expect(pickup).toContain('https://web.squarecdn.com/v1/square.js');
   expect(pickup).not.toContain('data-tip=');
 });
+
+test('a store paid through its own Stripe gets Stripe’s Payment Element on its account', () => {
+  const payment = { provider: 'stripe', client: { provider: 'stripe', publishableKey: 'pk_live_x', stripeAccount: 'acct_rhino' }, tips: true, tipPercents: [10, 15, 18, 20], taxRateBps: 725, captureOn: 'accept' };
+  const html = pages.renderOrderPage(P, { base: '', canonicalUrl: 'x', payment });
+  expect(html).toContain('id="stripePay"');
+  expect(html).toContain('<script src="https://js.stripe.com/v3/"></script>');
+  expect(html).not.toContain('squarecdn');
+  const data = JSON.parse(html.match(/<script type="application\/json" id="menu-data">([\s\S]*?)<\/script>/)[1]);
+  expect(data.payment).toMatchObject({ provider: 'stripe', publishableKey: 'pk_live_x', stripeAccount: 'acct_rhino', taxRateBps: 725 });
+  const sheet = pages.renderPaySheet({ storeName: 'Rhino', client: payment.client, totalCents: 1690 });
+  expect(sheet).toContain('id="stripePay"');
+  expect(sheet).toContain('paid to the store through Stripe');
+});

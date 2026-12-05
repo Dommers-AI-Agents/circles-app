@@ -88,14 +88,15 @@ exports.page = async (req, res) => {
     const cardCheck = p.ordering && page.ordering && page.ordering.requireCard
       ? { publishableKey: require('../../services/stripeClient').publishableKey() } : null;
     // Paid on the store's own Square: its card form (services/payments)
-    const square = p.ordering && page.ordering && page.ordering.payment && page.ordering.payment.provider === 'square' ? page.ordering.payment : null;
-    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore || preview, cardCheck, payment: square });
+    const payOnline = p.ordering && page.ordering && page.ordering.payment && page.ordering.payment.client ? page.ordering.payment : null;
+    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore || preview, cardCheck, payment: payOnline });
     // A designed page loads pictures from our hosts only, and Google Fonts when it names fonts
     if (design) res.setHeader('Content-Security-Policy', designRules.designCsp(res.getHeader('Content-Security-Policy'), { fonts: design.fonts || [] }));
     if (cardCheck) allowStripe(res);
-    if (square) allowSquare(res);
+    if (payOnline && payOnline.provider === 'square') allowSquare(res);
+    if (payOnline && payOnline.provider === 'stripe') allowStripe(res);
     // The card form's page must not be cached past a switch flip, nor a draft's preview past its next save
-    html(res, body, { noindex: page.isTestStore || preview, ...(cardCheck || square || preview ? { cache: 'no-store' } : {}) });
+    html(res, body, { noindex: page.isTestStore || preview, ...(cardCheck || payOnline || preview ? { cache: 'no-store' } : {}) });
   } catch (error) {
     console.error('Order page failed:', error.message);
     html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 500, cache: 'no-store', noindex: true });
@@ -133,6 +134,16 @@ exports.cardCheck = async (req, res) => {
   } catch (error) { fail(res, error); }
 };
 
+// @route POST /order/:slug/pay-intent   body: { guest, items, pickup, tip?, website (honeypot) }
+// A store paid through its own Stripe: the held payment the page confirms
+exports.payIntent = async (req, res) => {
+  try {
+    const { guest, items, pickup, tip, website } = req.body || {};
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: await web.startGuestPayment({ slug: req.params.slug, guest, items, pickup, tip: tip || null, honeypot: website }) });
+  } catch (error) { fail(res, error); }
+};
+
 // @route GET /order/pay-sheet/:venueId?t=<total cents>   (the app's card sheet)
 // Square's card form for a store that takes payment online; the store's
 // public Square ids come from its own setting, never from the query.
@@ -141,11 +152,11 @@ exports.paySheet = async (req, res) => {
     const orders = require('../../services/orders/orderService');
     const venue = await orders.loadVenue(require('../../config/firebase').getFirestore(), req.params.venueId).catch(() => null);
     const payment = venue && require('../../services/payments/paymentRules').paymentFor(venue);
-    if (!payment || payment.provider !== 'square' || !payment.client) {
+    if (!payment || !payment.client) {
       return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
     }
     const totalCents = Math.max(0, Math.min(100000, Math.round(Number(req.query.t) || 0)));
-    allowSquare(res);
+    if (payment.provider === 'stripe') allowStripe(res); else allowSquare(res);
     html(res, pages.renderPaySheet({ storeName: venue.name || venue.venueName || 'the store', client: payment.client, totalCents }), { cache: 'no-store', noindex: true });
   } catch (error) {
     console.error('Pay sheet failed:', error.message);

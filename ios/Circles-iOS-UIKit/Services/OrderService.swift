@@ -10,15 +10,16 @@ final class OrderService {
 
     /// `pickupAt` nil = as soon as possible
     /// `test`: the store's own team trying it as a customer (marked TEST)
-    /// `paySourceId`/`tipPercent`: paid online through the store's Square (the card form's one-time token)
+    /// `payClient`/`tipPercent`: paid online through the store's own Square ({sourceId}: the
+    /// card form's one-time token) or Stripe ({paymentIntentId}: the held payment it confirmed)
     func place(venueId: String, cart: OrderCart, note: String?, pickupAt: Date?, test: Bool = false, cardCheckId: String? = nil,
-               paySourceId: String? = nil, tipPercent: Int = 0,
+               payClient: [String: String]? = nil, tipPercent: Int = 0,
                completion: @escaping (Result<StoreOrder, APIError>) -> Void) {
         var body: [String: Any] = ["venueId": venueId, "items": cart.requestItems,
                                    "pickup": pickupAt.map { ISO8601DateFormatter().string(from: $0) } ?? "asap"]
         if test { body["test"] = true }
         if let cardCheckId { body["cardCheckId"] = cardCheckId }
-        if let paySourceId { body["pay"] = ["client": ["sourceId": paySourceId], "tip": ["percent": tipPercent]] }
+        if let payClient { body["pay"] = ["client": payClient, "tip": ["percent": tipPercent]] }
         if let note, !note.isEmpty { body["note"] = note }
         api.request(endpoint: "orders", method: .post, body: body, requiresAuth: true) { (r: Result<Envelope<StoreOrder>, APIError>) in
             completion(r.map(\.data))
@@ -42,6 +43,24 @@ final class OrderService {
             api.request(endpoint: "orders/card-check", method: .post, body: body, requiresAuth: true) { (r: Result<Envelope<CardCheckStart>, APIError>) in
                 continuation.resume(with: r.map(\.data))
             }
+        }
+    }
+
+    struct PaymentStart: Decodable {
+        let paymentIntentId: String
+        let clientSecret: String
+    }
+
+    /// A store paid through its own Stripe: the held payment for exactly this order
+    /// (priced by the server), which the card sheet then confirms
+    func startPayment(venueId: String, cart: OrderCart, pickupAt: Date?, tipPercent: Int, test: Bool = false,
+                      completion: @escaping (Result<PaymentStart, APIError>) -> Void) {
+        var body: [String: Any] = ["venueId": venueId, "items": cart.requestItems,
+                                   "pickup": pickupAt.map { ISO8601DateFormatter().string(from: $0) } ?? "asap",
+                                   "tip": ["percent": tipPercent]]
+        if test { body["test"] = true }
+        api.request(endpoint: "orders/pay-intent", method: .post, body: body, requiresAuth: true) { (r: Result<Envelope<PaymentStart>, APIError>) in
+            completion(r.map(\.data))
         }
     }
 

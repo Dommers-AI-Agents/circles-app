@@ -51,26 +51,37 @@ async function finishConnect({ code }) {
   };
 }
 
-/** A manual-capture PaymentIntent on the store's account; the page/app confirms it. */
-async function prepare({ conn, amount, orderRef, applicationFeeCents = 0 }) {
+/** What Stripe's card form (Stripe.js on the store's account) needs: public values only. */
+const clientConfig = (conn) => ({ provider: PROVIDER, publishableKey: process.env.STRIPE_PUBLISHABLE_KEY, stripeAccount: conn.merchantId });
+
+/**
+ * A manual-capture PaymentIntent on the store's account for exactly this
+ * order's total; the page or app confirms it with the customer's card.
+ * `attemptId` makes each try its own intent (a second card is a new one).
+ */
+async function prepare({ conn, amount, venueId, requester, attemptId = require('crypto').randomUUID(), applicationFeeCents = 0, description = 'FavCircles pickup order' }) {
   const pi = await platform().paymentIntents.create({
     amount: amount.total,
     currency: amount.currency || 'usd',
     capture_method: 'manual',
-    automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
+    // Cards only: Apple Pay and Google Pay are cards; matches the page's form
+    payment_method_types: ['card'],
     ...(applicationFeeCents > 0 ? { application_fee_amount: Math.min(applicationFeeCents, amount.total) } : {}),
-    description: `FavCircles pickup order ${orderRef}`,
-    metadata: { kind: 'order_pos_payment', orderRef }
-  }, { stripeAccount: conn.merchantId, idempotencyKey: `pos-prepare-${orderRef}` });
-  return {
-    clientConfig: { provider: PROVIDER, publishableKey: process.env.STRIPE_PUBLISHABLE_KEY, stripeAccount: conn.merchantId, clientSecret: pi.client_secret },
-    paymentId: pi.id
-  };
+    description,
+    metadata: { kind: 'order_pos_payment', venueId: String(venueId || ''), requester: String(requester || ''), tip: String(amount.tip || 0) }
+  }, { stripeAccount: conn.merchantId, idempotencyKey: `pos-prepare-${attemptId}` });
+  return { clientSecret: pi.client_secret, paymentId: pi.id, ...clientConfig(conn) };
 }
 
-/** After the customer confirmed: the money must be held for exactly this order's total. */
-async function hold({ conn, amount, prepared }) {
-  const pi = await platform().paymentIntents.retrieve(prepared.paymentId, { expand: ['payment_method'] }, { stripeAccount: conn.merchantId });
+/**
+ * After the customer confirmed: the money must be held for exactly this
+ * order's total. `client.paymentIntentId` (from the page/app) or
+ * `prepared.paymentId`.
+ */
+async function hold({ conn, amount, prepared, client }) {
+  const id = (client && client.paymentIntentId) || (prepared && prepared.paymentId);
+  if (!/^pi_[A-Za-z0-9]{6,64}$/.test(String(id || ''))) throw new ServiceError(400, 'card_required', 'Add your card, then place the order.');
+  const pi = await platform().paymentIntents.retrieve(id, { expand: ['payment_method'] }, { stripeAccount: conn.merchantId });
   if (pi.status !== 'requires_capture') throw new ServiceError(409, 'card_not_held', 'That card didn’t go through. Try another card.');
   if (pi.amount !== amount.total) throw new ServiceError(409, 'amount_changed', 'Your order changed. Check it and pay again.');
   const card = (pi.payment_method && pi.payment_method.card) || {};
@@ -95,4 +106,20 @@ async function release({ conn, paymentId }) {
 /** Stripe holds online cards 7 days; no register to send orders to; tax is ours to add. */
 const CAPABILITIES = { holdDays: 7, posOrderNeedsPayment: false, posCalculatesTax: false, tipAtHoldOnly: false, nativeApplePay: 'unverified' };
 
-module.exports = { PROVIDER, CAPABILITIES, isConfigured, connectUrl, finishConnect, prepare, hold, capture, refund, release };
+/**
+ * Apple Pay / Google Pay on our pages for a store's own account: each web
+ * domain is registered ON the connected account (Stripe's rule for direct
+ * charges). Best effort, at connect time.
+ */
+async function registerDomains(conn, domains) {
+  for (const domain of domains) {
+    try {
+      const found = await platform().paymentMethodDomains.list({ domain_name: domain, limit: 1 }, { stripeAccount: conn.merchantId });
+      if (!(found.data && found.data[0])) await platform().paymentMethodDomains.create({ domain_name: domain }, { stripeAccount: conn.merchantId });
+    } catch (e) {
+      console.warn(`Stripe domain ${domain} not registered on ${conn.merchantId}:`, e.message);
+    }
+  }
+}
+
+module.exports = { PROVIDER, CAPABILITIES, clientConfig, isConfigured, connectUrl, finishConnect, prepare, hold, capture, refund, release, registerDomains };

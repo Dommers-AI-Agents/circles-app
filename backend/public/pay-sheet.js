@@ -11,6 +11,33 @@
   function toApp(msg) {
     try { window.webkit.messageHandlers.fcPay.postMessage(msg); } catch (e) { errEl.textContent = 'Open this from the FavCircles app.'; }
   }
+  btn.addEventListener('click', function () { if (onPay) onPay(); });
+  document.getElementById('payCancel').addEventListener('click', function () { toApp({ cancel: true }); });
+  var onPay = null;
+
+  // Stripe: the app made the held payment and put its secret in the #fragment
+  if (d.provider === 'stripe') {
+    var secret = new URLSearchParams(location.hash.slice(1)).get('cs');
+    if (!window.Stripe || !secret) { errEl.textContent = 'The card form didn’t load. Close this and try again.'; return; }
+    var stripe = window.Stripe(d.publishableKey, { stripeAccount: d.stripeAccount });
+    var elements = stripe.elements({ clientSecret: secret, appearance: { theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'stripe' } });
+    elements.create('payment').mount('#stripePay');
+    btn.disabled = false;
+    toApp({ ready: true });
+    onPay = async function () {
+      errEl.textContent = '';
+      btn.disabled = true;
+      var r = await stripe.confirmPayment({ elements: elements, redirect: 'if_required', confirmParams: { return_url: location.href.split('#')[0] } });
+      if (r.error || !r.paymentIntent || r.paymentIntent.status !== 'requires_capture') {
+        errEl.textContent = (r.error && r.error.message) || 'That card didn’t go through. Try another card.';
+        btn.disabled = false;
+        return;
+      }
+      toApp({ token: r.paymentIntent.id });
+    };
+    return;
+  }
+
   if (!window.Square) { errEl.textContent = 'The card form didn’t load. Check your connection and try again.'; return; }
   var card = null; var applePay = null;
   (async function () {
@@ -46,6 +73,5 @@
       btn.disabled = false;
     }
   }
-  btn.addEventListener('click', function () { if (card) pay(card); });
-  document.getElementById('payCancel').addEventListener('click', function () { toApp({ cancel: true }); });
+  onPay = function () { if (card) pay(card); };
 })();

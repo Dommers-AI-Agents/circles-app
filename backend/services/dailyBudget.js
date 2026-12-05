@@ -43,6 +43,10 @@ const BUCKETS = {
   // customer or web guest phone. Fail CLOSED: a loop of free card checks is
   // how stolen cards get tested, and that risks our Stripe account
   orderCardCheck: { env: 'ORDER_CARD_CHECK_DAILY_BUDGET', limit: 8, failOpen: false },
+  // Stripe payment intents a customer starts for orders paid online at a
+  // store's own Stripe (services/payments/orderPayments.prepareIntent); fail
+  // closed for the same card-testing reason
+  posPayIntent: { env: 'POS_PAY_INTENT_DAILY_BUDGET', limit: 10, failOpen: false },
   // Every paid scan one PERSON starts in a day, whatever it's for and
   // whichever store (Wes, 2026-10-23: "a limit on how many scans anyone can
   // do from any place in the app"). Sits on top of venueScan, so a person

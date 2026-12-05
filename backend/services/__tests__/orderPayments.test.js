@@ -33,7 +33,7 @@ const PAY = { client: { sourceId: 'cnon:ok' } };
 const place = (extra = {}) => orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'torta', qty: 1 }], pickup: 'asap', pay: PAY, ...extra });
 
 beforeEach(async () => {
-  for (const c of ['orders', 'stickerVenues', 'users', 'dailyBudgets', 'venuePaymentConnections']) mockDb.rows(c).clear();
+  for (const c of ['orders', 'stickerVenues', 'users', 'dailyBudgets', 'venuePaymentConnections', 'posPaymentIntents']) mockDb.rows(c).clear();
   mockLedger.clear(); mockPushes.length = 0; mockFail.capture = false;
   await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'owner', storefront: { menu: MENU }, ordering: { enabled: true, leadMinutes: 15 },
     paymentTermsAcceptance: { version: require('../../config/posPaymentTerms').VERSION, userId: 'owner' } });
@@ -137,6 +137,45 @@ test('no disconnecting while cards are held; afterwards orders go back to the co
   expect((await venue()).ordering.payment.mode).toBe('counter');
   const plain = await orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'torta', qty: 1 }], pickup: 'asap' });
   expect(plain.payment).toBeNull();
+});
+
+describe('Stripe: the payment is made for one order before the card is confirmed', () => {
+  test('it goes with exactly one order, from the same customer, at the same total', async () => {
+    const providers = require('../payments/providers');
+    const orderPayments = require('../payments/orderPayments');
+    const stripeLike = {
+      clientConfig: () => ({ provider: 'stripe', publishableKey: 'pk', stripeAccount: 'acct_1' }),
+      prepare: jest.fn(async ({ amount }) => ({ paymentId: `pi_test${mockLedger.size}abc`, clientSecret: 'secret', publishableKey: 'pk', stripeAccount: 'acct_1', amount })),
+      hold: async ({ client }) => { mockLedger.set(client.paymentIntentId, { status: 'held' }); return { paymentId: client.paymentIntentId, card: { brand: 'visa', last4: '4242' } }; },
+      capture: async ({ paymentId }) => { mockLedger.get(paymentId).status = 'charged'; },
+      release: async ({ paymentId }) => { const r = mockLedger.get(paymentId) || {}; r.status = 'released'; mockLedger.set(paymentId, r); },
+      refund: async () => {}
+    };
+    const spy = jest.spyOn(providers, 'adapter').mockReturnValue(stripeLike);
+    await connections.save('v1', { provider: 'stripe', userId: 'owner', merchantId: 'acct_1', accessToken: 'acct_1' });
+    const venue = { venueId: 'v1', ...(await mockDb.collection('stickerVenues').doc('v1').get()).data() };
+    await pos.savePaymentSettings(venue, { mode: 'pos', taxRate: '7.25' }, { isSuperUser: true });
+
+    const intent = await orders.startPayment({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'torta', qty: 1 }], pickup: 'asap', tip: { percent: 18 } });
+    expect(intent).toMatchObject({ publishableKey: 'pk', stripeAccount: 'acct_1', amount: { subtotal: 1349, tax: 98, tip: 243, total: 1690 } });
+    const pay = { client: { paymentIntentId: intent.paymentIntentId }, tip: { percent: 18 } };
+    // A different total (the tip changed after paying) is refused
+    await expect(place({ pay: { ...pay, tip: { percent: 10 } } })).rejects.toMatchObject({ code: 'amount_changed' });
+    // Another customer can't use it
+    await mockDb.collection('users').doc('thief').set({ displayName: 'T' });
+    await expect(orders.place({ customerId: 'thief', venueId: 'v1', items: [{ itemId: 'torta', qty: 1 }], pickup: 'asap', pay })).rejects.toMatchObject({ code: 'card_required' });
+    const o = await place({ pay });
+    expect(o.payment).toMatchObject({ provider: 'stripe', status: 'held', total: 1690 });
+    // Used once
+    await expect(place({ pay })).rejects.toMatchObject({ code: 'payment_used' });
+    // Charged on accept like Square
+    expect((await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 })).payment.status).toBe('charged');
+    // An intent nobody placed an order with is cancelled after 30 minutes
+    const left = await orders.startPayment({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'torta', qty: 1 }], pickup: 'asap' });
+    expect((await orderPayments.sweepIntents({ now: new Date(Date.now() + 31 * 60000) })).payIntentsAbandoned).toBe(1);
+    expect(mockLedger.get(left.paymentIntentId).status).toBe('released');
+    spy.mockRestore();
+  });
 });
 
 describe('Square token refresh', () => {

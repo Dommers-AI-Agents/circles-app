@@ -22,6 +22,15 @@ exports.cardCheck = async (req, res) => {
   } catch (error) { fail(res, error); }
 };
 
+// @route POST /api/orders/pay-intent   body: { venueId, items, pickup, tip?, test? }
+// A store paid through its own Stripe: the held payment the app's card sheet confirms
+exports.payIntent = async (req, res) => {
+  try {
+    const { venueId, items, pickup, tip, test } = req.body || {};
+    res.json({ success: true, data: await orders.startPayment({ customerId: req.user.uid, venueId, items, pickup, tip: tip || null, test: test === true }) });
+  } catch (error) { fail(res, error); }
+};
+
 // @route GET /api/orders/mine
 exports.mine = async (req, res) => {
   try { res.json({ success: true, data: await orders.mine(req.user.uid) }); } catch (error) { fail(res, error); }

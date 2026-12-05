@@ -42,6 +42,7 @@ router.get(`/${SLUG}`, pageLimiter, c.page);
 router.get(`/${SLUG}/menu.json`, pageLimiter, c.menu);
 router.post(`/${SLUG}/orders`, placeLimiter, express.json({ limit: '32kb' }), c.place);
 router.post(`/${SLUG}/card-check`, cardCheckLimiter, express.json({ limit: '32kb' }), c.cardCheck);
+router.post(`/${SLUG}/pay-intent`, cardCheckLimiter, express.json({ limit: '32kb' }), c.payIntent);
 router.post(`/${SLUG}/waitlist`, waitlistLimiter, express.json({ limit: '8kb' }), c.joinWaitlist);
 router.use(c.notFound);
 

@@ -29,6 +29,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     private lazy var taxField = VenueFormLayout.textField(placeholder: "7.25", text: nil, keyboard: .decimalPad)
     private lazy var saveButton = UIButton.primaryButton(title: "Save")
     private lazy var connectButton = UIButton.primaryButton(title: "Connect Square")
+    private lazy var connectStripeButton = UIButton.primaryButton(title: "Connect Stripe")
     private lazy var disconnectButton = UIButton.dangerButton(title: "Disconnect")
     private let agreeSwitch = UISwitch()
     private lazy var termsButton = UIButton.smallActionButton(title: "Read FavCircles\u{2019} Terms of Service", style: .secondary)
@@ -48,6 +49,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
         let form = VenueFormLayout.install(in: view)
         form.addArrangedSubview(stack)
         connectButton.addTarget(self, action: #selector(connectTapped), for: .touchUpInside)
+        connectStripeButton.addTarget(self, action: #selector(connectStripeTapped), for: .touchUpInside)
         agreeSwitch.addTarget(self, action: #selector(agreeChanged), for: .valueChanged)
         termsButton.addTarget(self, action: #selector(termsTapped), for: .touchUpInside)
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
@@ -75,7 +77,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
         guard let status else { return }
         let connected = status.connection?.isConnected == true
         stack.addArrangedSubview(VenueFormLayout.hintLabel(
-            "Customers pay when they order with a card (Google Pay and Apple Pay where they\u{2019}re available). The money goes straight to your Square account at Square\u{2019}s online card rate. FavCircles never holds it."))
+            "Customers pay when they order with a card (Google Pay and Apple Pay where they\u{2019}re available). The money goes straight to your own Square or Stripe account at its online card rate. FavCircles never holds it."))
 
         if !connected {
             if status.connection?.status == "needs_reconnect" {
@@ -92,7 +94,11 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
                     agreeSwitch.isOn = false
                     stack.addArrangedSubview(VenueFormLayout.toggleRow("I agree to these terms for my business", agreeSwitch))
                 }
-                stack.addArrangedSubview(connectButton)
+                // Whichever the server can connect today (Square, Stripe or both)
+                let ready = Set(status.providers.filter(\.ready).map(\.key))
+                if ready.contains("square") { stack.addArrangedSubview(connectButton) }
+                if ready.contains("stripe") { stack.addArrangedSubview(connectStripeButton) }
+                if ready.isEmpty { stack.addArrangedSubview(VenueFormLayout.hintLabel("Connecting a payment system isn\u{2019}t available right now.")) }
                 agreeChanged()
             } else {
                 stack.addArrangedSubview(VenueFormLayout.hintLabel("Taking payment online is coming soon for your store."))
@@ -127,8 +133,10 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
 
     @objc private func agreeChanged() {
         let needsAgreement = status?.termsAccepted != true && status?.terms != nil
-        connectButton.isEnabled = !needsAgreement || agreeSwitch.isOn
-        connectButton.alpha = connectButton.isEnabled ? 1 : 0.5
+        for button in [connectButton, connectStripeButton] {
+            button.isEnabled = !needsAgreement || agreeSwitch.isOn
+            button.alpha = button.isEnabled ? 1 : 0.5
+        }
     }
 
     @objc private func termsTapped() {
@@ -144,22 +152,25 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
 
     // MARK: - Actions
 
-    @objc private func connectTapped() {
+    @objc private func connectTapped() { connect("square", button: connectButton) }
+    @objc private func connectStripeTapped() { connect("stripe", button: connectStripeButton) }
+
+    private func connect(_ provider: String, button: UIButton) {
         let needsAgreement = status?.termsAccepted != true && status?.terms != nil
         guard !needsAgreement || agreeSwitch.isOn else { return showError("Agree to the terms first.") }
-        connectButton.isEnabled = false
+        button.isEnabled = false
         let accept = needsAgreement ? status?.terms?.version : nil
-        StorePaymentsService.shared.connectURL(venueId: venueId, provider: "square", acceptTerms: accept) { [weak self] result in
+        StorePaymentsService.shared.connectURL(venueId: venueId, provider: provider, acceptTerms: accept) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.connectButton.isEnabled = true
+                button.isEnabled = true
                 switch result {
                 case .success(let url):
                     let safari = SFSafariViewController(url: url)
                     safari.delegate = self
                     self.present(safari, animated: true)
                 case .failure(let error):
-                    self.showError(error.serverMessage ?? "Couldn\u{2019}t open Square. Try again.")
+                    self.showError(error.serverMessage ?? "Couldn\u{2019}t open \(provider == "stripe" ? "Stripe" : "Square"). Try again.")
                 }
             }
         }
@@ -195,7 +206,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     }
 
     @objc private func disconnectTapped() {
-        showConfirmation(title: "Disconnect Square?", message: "Orders go back to being paid at the counter. You can connect again any time.") { [weak self] in
+        showConfirmation(title: "Disconnect \(status?.connection?.providerLabel ?? "Square")?", message: "Orders go back to being paid at the counter. You can connect again any time.") { [weak self] in
             guard let self else { return }
             StorePaymentsService.shared.disconnect(venueId: self.venueId) { result in
                 DispatchQueue.main.async {

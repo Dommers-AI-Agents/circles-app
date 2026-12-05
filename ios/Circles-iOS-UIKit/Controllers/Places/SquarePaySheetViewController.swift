@@ -25,9 +25,12 @@ final class SquarePaySheetViewController: BaseViewController, WKScriptMessageHan
     private var webView: WKWebView!
     private let spinner = UIActivityIndicatorView(style: .medium)
 
-    init(venueId: String, totalCents: Int, onFinish: @escaping (Outcome) -> Void) {
+    /// `clientSecret`: Stripe's held payment to confirm, passed in the #fragment
+    /// (the page reads it; it's never sent to our server)
+    init(venueId: String, totalCents: Int, clientSecret: String? = nil, onFinish: @escaping (Outcome) -> Void) {
         var c = URLComponents(string: "\(ShareLinks.orderBase)/pay-sheet/\(venueId)")!
         c.queryItems = [URLQueryItem(name: "t", value: String(totalCents))]
+        if let clientSecret { c.fragment = "cs=\(clientSecret)" }
         self.url = c.url!
         self.onFinish = onFinish
         super.init(nibName: nil, bundle: nil)

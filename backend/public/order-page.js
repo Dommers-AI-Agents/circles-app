@@ -43,6 +43,7 @@
     var btn = document.getElementById('placeBtn');
     if (btn && !btn.disabled) btn.textContent = 'Pay ' + dollars(t.total) + ' · place order';
     if (sq && sq.request) { try { sq.request.update({ total: { amount: (t.total / 100).toFixed(2), label: pay.storeName || 'Total' } }); } catch (e) { /* wallet sheet not ready */ } }
+    if (st && st.elements && t.total > 0) { try { st.elements.update({ amount: t.total }); } catch (e) { /* not mounted yet */ } }
     return t;
   }
   if (pay) {
@@ -54,6 +55,23 @@
       });
     });
   }
+  // ---- paying the store through Stripe: Stripe's Payment Element (card,
+  // Apple Pay, Google Pay) on the store's own account; the server makes the
+  // held payment for exactly this order, the element confirms it
+  var st = null;
+  function stripeReady() {
+    if (st) return Promise.resolve(st);
+    if (!window.Stripe) return Promise.reject({ message: 'The card form didn’t load. Check your connection and reload the page.' });
+    var stripe = window.Stripe(pay.publishableKey, { stripeAccount: pay.stripeAccount });
+    var t = payTotals();
+    var elements = stripe.elements({ mode: 'payment', amount: Math.max(t.total, 50), currency: 'usd', captureMethod: 'manual', paymentMethodTypes: ['card'], appearance: { theme: 'stripe', variables: { borderRadius: '10px' } } });
+    var element = elements.create('payment', { fields: { billingDetails: { name: 'never' } } });
+    element.mount('#stripePay');
+    st = { stripe: stripe, elements: elements };
+    return Promise.resolve(st);
+  }
+  function payFormReady() { return pay && pay.provider === 'stripe' ? stripeReady() : squareReady(); }
+
   /** Square's card form, once, the first time the cart opens. */
   function squareReady() {
     if (!pay) return Promise.resolve(null);
@@ -231,7 +249,7 @@
     if (pay) {
       var t = renderPay();
       if (t && t.unpriced) errEl.textContent = '“' + t.unpriced + '” is priced at the counter, so this order can’t be paid online. Remove it or call the store.';
-      squareReady().catch(function (e) { errEl.textContent = (e && e.message) || 'The card form didn’t load. Reload the page.'; });
+      payFormReady().catch(function (e) { errEl.textContent = (e && e.message) || 'The card form didn’t load. Reload the page.'; });
     }
     if (data.cardCheck && !cardReady()) errEl.textContent = 'The card form didn’t load. Check your connection and reload the page.';
     form.elements.name.focus();
@@ -316,13 +334,41 @@
         return r.token;
       });
     }
+    // Paid through Stripe: the card form checks itself, the server makes the
+    // held payment for this order, Stripe confirms it with the card
+    function withStripe() {
+      var t = payTotals();
+      if (t.unpriced) return Promise.reject({ message: '“' + t.unpriced + '” is priced at the counter, so this order can’t be paid online.' });
+      var tip = { percent: tipPercent };
+      return stripeReady().then(function () { return st.elements.submit(); }).then(function (r) {
+        if (r.error) throw { message: r.error.message };
+        return post('/pay-intent', { guest: body.guest, items: body.items, pickup: body.pickup, tip: tip, website: body.website });
+      }).then(function (res) {
+        if (!res.ok || !res.body.success) throw { message: res.body.message || 'Couldn’t start the payment. Try again.' };
+        var d = res.body.data;
+        return st.stripe.confirmPayment({
+          elements: st.elements, clientSecret: d.clientSecret, redirect: 'if_required',
+          confirmParams: { return_url: location.href, payment_method_data: { billing_details: billingDetails() } }
+        });
+      }).then(function (r) {
+        if (r.error) throw { message: r.error.message || 'That card didn’t go through. Try another card.' };
+        if (!r.paymentIntent || r.paymentIntent.status !== 'requires_capture') throw { message: 'That card didn’t go through. Try another card.' };
+        btn.textContent = 'Sending…';
+        return { client: { paymentIntentId: r.paymentIntent.id }, tip: tip };
+      });
+    }
+    function withPayment() {
+      if (!pay) return Promise.resolve(null);
+      if (pay.provider === 'stripe') return withStripe();
+      return withSquare().then(function (sourceId) { return { client: { sourceId: sourceId }, tip: { percent: tipPercent } }; });
+    }
     withCard()
       .then(function (cardCheckId) {
         if (cardCheckId) body.cardCheckId = cardCheckId;
-        return withSquare();
+        return withPayment();
       })
-      .then(function (sourceId) {
-        if (sourceId) body.pay = { client: { sourceId: sourceId }, tip: { percent: tipPercent } };
+      .then(function (payment) {
+        if (payment) body.pay = payment;
         return post('/orders', body);
       })
       .then(function (res) {

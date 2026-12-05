@@ -31,11 +31,68 @@ async function connFor(venueId, { db = getFirestore(), now = Date.now() } = {}) 
  * Returns what the order doc keeps: { payment, card }. `client` is what the
  * card form produced (Square: { sourceId, verificationToken }).
  */
-async function holdForOrder({ venue, payment, lines, tip, client, orderRef, customerName, pickup = null, note = null }, { db = getFirestore() } = {}) {
+const INTENTS = 'posPaymentIntents';
+
+/**
+ * Stripe: before the customer confirms their card, a held-payment intent on
+ * the store's account for exactly this order (priced here from the menu,
+ * the store's tax, the tip). Recorded so it goes with one order, from the
+ * same customer, at the same total. Square needs no step like this (its
+ * card form makes a token the order is paid with).
+ */
+async function prepareIntent({ venue, payment, lines, tip, requester }, { db = getFirestore(), now = new Date() } = {}) {
+  if (payment.provider !== 'stripe') throw new ServiceError(409, 'not_needed', 'This store doesn’t need that step.');
+  const amount = rules.totals(lines, { taxRateBps: payment.taxRateBps, tip: payment.tips ? tip : null });
+  const budget = await require('../dailyBudget').consume('posPayIntent', String(requester).replace(/[^A-Za-z0-9_:-]/g, '_'), 1, { now });
+  if (!budget.allowed) throw new ServiceError(429, 'pay_limit', 'That’s a lot of payment tries for one day. Call the store to order.');
+  const conn = await connFor(venue.venueId, { db });
+  const prepared = await providers.adapter('stripe').prepare({ conn, amount, venueId: venue.venueId, requester, description: `FavCircles pickup order at ${venue.name || venue.venueName || 'the store'}` });
+  await db.collection(INTENTS).doc(prepared.paymentId).set({
+    paymentId: prepared.paymentId, venueId: venue.venueId, requester, amount, status: 'started', createdAt: now.toISOString()
+  });
+  return { paymentIntentId: prepared.paymentId, clientSecret: prepared.clientSecret, publishableKey: prepared.publishableKey, stripeAccount: prepared.stripeAccount, amount };
+}
+
+/** The recorded intent may go with this order: same store, same customer, same total, unused, fresh. Throws. */
+async function claimIntent({ paymentIntentId, venueId, requester, amount, orderRef }, { db = getFirestore(), now = new Date() } = {}) {
+  const ref = db.collection(INTENTS).doc(String(paymentIntentId || ''));
+  return db.runTransaction(async (tx) => {
+    const doc = await tx.get(ref);
+    const r = doc.exists ? doc.data() : null;
+    const nope = (code, message) => { throw new ServiceError(409, code, message); };
+    if (!r || r.venueId !== venueId || r.requester !== requester) nope('card_required', 'Add your card again, then place the order.');
+    if (r.status !== 'started') nope('payment_used', 'That payment went with another order. Pay again.');
+    if (r.amount.total !== amount.total) nope('amount_changed', 'Your order changed. Check it and pay again.');
+    if (now.getTime() - Date.parse(r.createdAt) > 60 * 60000) nope('payment_expired', 'That payment timed out. Pay again.');
+    tx.update(ref, { status: 'used', orderId: orderRef, usedAt: now.toISOString() });
+    return r;
+  });
+}
+
+/** Intents nobody placed an order with are cancelled on the store's account after 30 min (orders-sweep). */
+async function sweepIntents({ db = getFirestore(), now = new Date() } = {}) {
+  const before = new Date(now.getTime() - 30 * 60000).toISOString();
+  const snap = await db.collection(INTENTS).where('status', '==', 'started').where('createdAt', '<=', before).limit(200).get();
+  let cancelled = 0;
+  for (const doc of snap.docs) {
+    const r = doc.data();
+    try {
+      const conn = await connFor(r.venueId, { db });
+      await providers.adapter('stripe').release({ conn, paymentId: doc.id });
+    } catch (e) { /* already cancelled, or never confirmed */ }
+    await doc.ref.update({ status: 'abandoned', updatedAt: now.toISOString() });
+    cancelled += 1;
+  }
+  return { payIntentsAbandoned: cancelled };
+}
+
+async function holdForOrder({ venue, payment, lines, tip, client, orderRef, customerName, requester = null, pickup = null, note = null }, { db = getFirestore() } = {}) {
   const amount = rules.totals(lines, { taxRateBps: payment.taxRateBps, tip: payment.tips ? tip : null });
   const conn = await connFor(venue.venueId, { db });
   if (conn.provider !== payment.provider) throw new ServiceError(409, 'pos_changed', 'This store changed how it takes payments. Reload and try again.');
   const a = providers.adapter(conn.provider);
+  // Stripe: the intent the customer confirmed must be the one made for this order
+  if (conn.provider === 'stripe') await claimIntent({ paymentIntentId: client && client.paymentIntentId, venueId: venue.venueId, requester, amount, orderRef }, { db });
   // Square also gets the order itself (its register shows it once paid)
   const order = conn.provider === 'square' ? { lines, taxRateBps: payment.taxRateBps, pickup, note } : null;
   const held = await a.hold({ conn, amount, client, orderRef, customerName, order });
@@ -146,4 +203,4 @@ const paymentView = (p) => (p ? {
   subtotal: p.amount.subtotal, tax: p.amount.tax, tip: p.amount.tip, total: p.amount.total, currency: p.amount.currency || 'usd'
 } : null);
 
-module.exports = { paymentFor: rules.paymentFor, connFor, refreshTokens, holdForOrder, releaseQuietly, settle, paymentView };
+module.exports = { INTENTS, paymentFor: rules.paymentFor, connFor, prepareIntent, claimIntent, sweepIntents, refreshTokens, holdForOrder, releaseQuietly, settle, paymentView };

@@ -45,6 +45,7 @@ struct StorePaymentsTests {
 
     @Test func theConnectScreenExplainsTheStepsAndListsTheTerms() throws {
         #expect(StorePaymentsCopy.connectSteps.contains("Connect Square"))
+        #expect(StorePaymentsCopy.connectSteps.contains("Connect Stripe"))
         #expect(StorePaymentsCopy.connectSteps.contains("I agree"))
         #expect(StorePaymentsCopy.termsText(["You\u{2019}re the seller.", "Refunds are yours."]) == "\u{2022} You\u{2019}re the seller.\n\n\u{2022} Refunds are yours.")
         let json = #"{"terms":{"version":"2026-12-05","title":"Taking payment online through Square","points":["a","b"],"termsOfServiceUrl":"https://favcircles.com/terms.html"},"termsAccepted":false,"connection":null,"settings":{"mode":"counter"},"canConnect":true,"providers":[]}"#

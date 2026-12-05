@@ -122,6 +122,19 @@ async function orderableFor({ customerId, venueId, test = false }, { db = getFir
 }
 
 /**
+ * Paying a store's own Stripe from the app: the held payment for exactly
+ * this order (menu prices, the store's tax, the tip), which the card sheet
+ * then confirms. The order is placed with its id.
+ */
+async function startPayment({ customerId, venueId, items, pickup, tip = null, test = false }, { db = getFirestore(), now = new Date() } = {}) {
+  const { venue, ordering } = await orderableFor({ customerId, venueId, test }, { db });
+  if (!ordering.payment || ordering.payment.provider !== 'stripe') throw new ServiceError(409, 'not_needed', 'This store doesn’t need that step.');
+  const priced = rules.priceCart(venue.storefront.menu, items);
+  rules.pickupFor(pickup, { leadMinutes: ordering.leadMinutes, now });
+  return orderPayments.prepareIntent({ venue, payment: ordering.payment, lines: priced.lines, tip, requester: cardRules.requesterOf({ customerId }) }, { db, now });
+}
+
+/**
  * Step one of ordering from a store that asks for a card: the cart and
  * pickup time are checked first (no Stripe call for an order that would be
  * refused anyway), then a $0 card check starts. The app confirms it with
@@ -162,6 +175,7 @@ async function createOrder(venue, { ordering, customerId = null, customerName, c
     }
     const held = await orderPayments.holdForOrder({
       venue, payment: ordering.payment, lines: priced.lines, tip: pay.tip || null, client: pay.client, orderRef: ref.id, customerName,
+      requester: cardRules.requesterOf({ customerId, guestKey }),
       pickup: when, note: String(note || '').trim().slice(0, LIMITS.orderNote) || null
     }, { db });
     payment = held.payment;
@@ -467,7 +481,9 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
   const waitlist = await require('../waitlistService').sweep({ now }).catch((e) => { console.error('waitlist sweep failed', e.message); return {}; });
   // Card checks nobody used are canceled at Stripe (cardCheckService)
   const checks = await require('./cardCheckService').sweep({ db, now }).catch((e) => { console.error('card check sweep failed', e.message); return {}; });
-  return { expired, closed, ...waitlist, ...checks };
+  // Stripe payments started for orders nobody placed are cancelled on the store's account
+  const intents = await orderPayments.sweepIntents({ db, now }).catch((e) => { console.error('pay intent sweep failed', e.message); return {}; });
+  return { expired, closed, ...waitlist, ...checks, ...intents };
 }
 
-module.exports = { ORDERS, view, isGuest, loadVenue, createOrder, place, orderableFor, startCardCheck, cardCheckSetting, mine, openOrdersAtVenue, get, cancel, pickedUp, cancelAsGuest, newCount, forVenue, storeAction, normalizeSettings, saveSettings, sweep, timeText, summary };
+module.exports = { ORDERS, view, isGuest, loadVenue, createOrder, place, orderableFor, startCardCheck, startPayment, cardCheckSetting, mine, openOrdersAtVenue, get, cancel, pickedUp, cancelAsGuest, newCount, forVenue, storeAction, normalizeSettings, saveSettings, sweep, timeText, summary };

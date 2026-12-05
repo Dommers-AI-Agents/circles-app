@@ -71,6 +71,14 @@ async function finishConnect(provider, { code, state, error }) {
   const a = providers.adapter(provider);
   const got = await a.finishConnect({ code, redirectUri: redirectUriFor(provider) });
   const saved = await connections.save(venueId, { provider, userId, ...got });
+  // Stripe: Apple Pay / Google Pay on our ordering pages need each web domain
+  // registered on the store's own account
+  if (typeof a.registerDomains === 'function') {
+    const venueDoc = await require('../../config/firebase').getFirestore().collection('stickerVenues').doc(venueId).get().catch(() => null);
+    const slug = venueDoc && venueDoc.exists ? venueDoc.data().slug : null;
+    const { SITE_DOMAIN } = require('../venueSlugService');
+    a.registerDomains({ merchantId: got.merchantId }, ['order.favcircles.com', 'api.favcircles.com', ...(slug ? [`${slug}.${SITE_DOMAIN}`] : [])]).catch(() => {});
+  }
   return { venueId, connection: connections.publicView(saved) };
 }
 

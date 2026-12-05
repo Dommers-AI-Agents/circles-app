@@ -144,9 +144,35 @@ final class OrderReviewViewController: BaseViewController {
             return showError("\u{201C}\(item)\u{201D} is priced at the counter, so this order can\u{2019}t be paid in the app. Remove it or call the store.")
         }
         let tip = tipPercent
-        let sheet = SquarePaySheetViewController(venueId: venueId, totalCents: t.total) { [weak self] outcome in
-            guard let self, case .token(let token) = outcome else { return }
-            DispatchQueue.main.async { self.send(pickupAt: pickupAt, cardCheckId: nil, paySourceId: token, tipPercent: tip) }
+        // Stripe: the server first makes the held payment for exactly this order
+        if payment?.provider == "stripe" {
+            placeButton.isEnabled = false
+            OrderService.shared.startPayment(venueId: venueId, cart: cart, pickupAt: pickupAt, tipPercent: tip, test: testOrder) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.placeButton.isEnabled = !self.cart.isEmpty
+                    switch result {
+                    case .success(let start):
+                        self.presentPaySheet(total: t.total, clientSecret: start.clientSecret) { piId in
+                            self.send(pickupAt: pickupAt, cardCheckId: nil, payClient: ["paymentIntentId": piId], tipPercent: tip)
+                        }
+                    case .failure(let error):
+                        self.showError(error.serverMessage ?? "Couldn\u{2019}t start the payment. Try again.")
+                    }
+                }
+            }
+            return
+        }
+        presentPaySheet(total: t.total, clientSecret: nil) { [weak self] token in
+            self?.send(pickupAt: pickupAt, cardCheckId: nil, payClient: ["sourceId": token], tipPercent: tip)
+        }
+    }
+
+    /// The store's own card form (Square, or Stripe confirming its held payment)
+    private func presentPaySheet(total: Int, clientSecret: String?, onToken: @escaping (String) -> Void) {
+        let sheet = SquarePaySheetViewController(venueId: venueId, totalCents: total, clientSecret: clientSecret) { outcome in
+            guard case .token(let token) = outcome else { return }
+            DispatchQueue.main.async { onToken(token) }
         }
         let nav = UINavigationController(rootViewController: sheet)
         sheet.title = "Pay"
@@ -187,10 +213,10 @@ final class OrderReviewViewController: BaseViewController {
         }
     }
 
-    private func send(pickupAt: Date?, cardCheckId: String?, paySourceId: String? = nil, tipPercent: Int = 0) {
+    private func send(pickupAt: Date?, cardCheckId: String?, payClient: [String: String]? = nil, tipPercent: Int = 0) {
         let loading = AlertPresenter.showLoading(message: "Sending your order\u{2026}", from: self)
         OrderService.shared.place(venueId: venueId, cart: cart, note: orderNote, pickupAt: pickupAt, test: testOrder, cardCheckId: cardCheckId,
-                                  paySourceId: paySourceId, tipPercent: tipPercent) { [weak self] result in
+                                  payClient: payClient, tipPercent: tipPercent) { [weak self] result in
             DispatchQueue.main.async {
                 loading.dismiss(animated: true) {
                     guard let self else { return }

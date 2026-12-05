@@ -278,6 +278,19 @@ async function startGuestCardCheck({ slug, guest, items, pickup, honeypot }, { d
   }, { db, now });
 }
 
+/** A store paid through its own Stripe: the held payment the page's card form confirms. */
+async function startGuestPayment({ slug, guest, items, pickup, tip = null, honeypot }, { db = getFirestore(), now = new Date() } = {}) {
+  if (honeypot) throw new ServiceError(400, 'pay_refused', 'That didn’t go through. Try again.');
+  const page = await pageFor(slug, { db });
+  if (!page || page.redirectTo || page.paused) throw new ServiceError(404, 'store_not_found', 'That store isn’t taking online orders.');
+  if (!page.ordering || !page.ordering.payment || page.ordering.payment.provider !== 'stripe') throw new ServiceError(409, 'not_needed', 'This store doesn’t need that step.');
+  const customer = cleanGuest(guest);
+  const priced = rules.priceCart(page.venue.storefront.menu, items);
+  rules.pickupFor(pickup, { leadMinutes: page.ordering.leadMinutes, now });
+  const requester = require('./cardCheckRules').requesterOf({ guestKey: guestKeyFor(customer.phone) });
+  return require('../payments/orderPayments').prepareIntent({ venue: page.venue, payment: page.ordering.payment, lines: priced.lines, tip, requester }, { db, now });
+}
+
 async function loadGuestOrder(orderId, token, { db }) {
   if (!verifyOrderToken(token, orderId)) throw new ServiceError(404, 'order_not_found', 'That order wasn’t found.');
   const doc = await db.collection(orders.ORDERS).doc(String(orderId)).get();
@@ -306,4 +319,4 @@ async function cancel(orderId, token, { db = getFirestore() } = {}) {
   return guestView(orderId, fresh.data(), await venuePhoneFor(o, { db }));
 }
 
-module.exports = { TOKEN_PURPOSE, pageFor, projection, siteProjection, sitemapSlugs, photosOf, announcementsOf, scoreOf, actionsOf, signOrderToken, verifyOrderToken, statusUrl, guestView, placeGuest, startGuestCardCheck, status, cancel };
+module.exports = { TOKEN_PURPOSE, pageFor, projection, siteProjection, sitemapSlugs, photosOf, announcementsOf, scoreOf, actionsOf, signOrderToken, verifyOrderToken, statusUrl, guestView, placeGuest, startGuestCardCheck, startGuestPayment, status, cancel };
