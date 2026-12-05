@@ -32,18 +32,28 @@ const STRIPE_CSP = {
   'frame-src': ['https://js.stripe.com', 'https://*.js.stripe.com', 'https://hooks.stripe.com'],
   'connect-src': ['https://api.stripe.com']
 };
-function allowStripe(res) {
+// A store paid through Square (services/payments): Square's Web Payments SDK
+// and its card iframes, sandbox and production
+const SQUARE_CSP = {
+  'script-src': ['https://web.squarecdn.com', 'https://sandbox.web.squarecdn.com', 'https://*.squarecdn.com', 'https://js.squareup.com', 'https://js.squareupsandbox.com', 'https://pay.google.com'],
+  'frame-src': ['https://*.squarecdn.com', 'https://*.squareup.com', 'https://*.squareupsandbox.com', 'https://pay.google.com'],
+  'connect-src': ['https://*.squareup.com', 'https://*.squareupsandbox.com', 'https://*.squarecdn.com', 'https://pay.google.com']
+};
+const allowStripe = (res) => allowHosts(res, STRIPE_CSP);
+const allowSquare = (res) => allowHosts(res, SQUARE_CSP);
+/** Adds one payment form's hosts to this page's CSP directives (no others). */
+function allowHosts(res, hosts) {
   const current = String(res.getHeader('Content-Security-Policy') || '');
   if (!current) return;
   const parts = current.split(';').map((d) => d.trim()).filter(Boolean);
   const seen = new Set();
   const out = parts.map((d) => {
     const [name, ...vals] = d.split(/\s+/);
-    if (!STRIPE_CSP[name]) return d;
+    if (!hosts[name]) return d;
     seen.add(name);
-    return [name, ...vals, ...STRIPE_CSP[name].filter((h) => !vals.includes(h))].join(' ');
+    return [name, ...vals, ...hosts[name].filter((h) => !vals.includes(h))].join(' ');
   });
-  for (const name of Object.keys(STRIPE_CSP)) if (!seen.has(name)) out.push([name, "'self'", ...STRIPE_CSP[name]].join(' '));
+  for (const name of Object.keys(hosts)) if (!seen.has(name)) out.push([name, "'self'", ...hosts[name]].join(' '));
   res.setHeader('Content-Security-Policy', out.join(';'));
 }
 
@@ -77,12 +87,15 @@ exports.page = async (req, res) => {
     // A design that leaves the menu off has no ordering on it, so no card form either
     const cardCheck = p.ordering && page.ordering && page.ordering.requireCard
       ? { publishableKey: require('../../services/stripeClient').publishableKey() } : null;
-    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore || preview, cardCheck });
+    // Paid on the store's own Square: its card form (services/payments)
+    const square = p.ordering && page.ordering && page.ordering.payment && page.ordering.payment.provider === 'square' ? page.ordering.payment : null;
+    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore || preview, cardCheck, payment: square });
     // A designed page loads pictures from our hosts only, and Google Fonts when it names fonts
     if (design) res.setHeader('Content-Security-Policy', designRules.designCsp(res.getHeader('Content-Security-Policy'), { fonts: design.fonts || [] }));
     if (cardCheck) allowStripe(res);
+    if (square) allowSquare(res);
     // The card form's page must not be cached past a switch flip, nor a draft's preview past its next save
-    html(res, body, { noindex: page.isTestStore || preview, ...(cardCheck || preview ? { cache: 'no-store' } : {}) });
+    html(res, body, { noindex: page.isTestStore || preview, ...(cardCheck || square || preview ? { cache: 'no-store' } : {}) });
   } catch (error) {
     console.error('Order page failed:', error.message);
     html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 500, cache: 'no-store', noindex: true });

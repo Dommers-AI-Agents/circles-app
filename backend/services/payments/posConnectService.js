@@ -26,7 +26,7 @@ async function status(venue, { isPrimaryOwner = false, isSuperUser = false } = {
   const c = await connections.get(venue.venueId);
   return {
     connection: connections.publicView(c),
-    settings: (venue.ordering && venue.ordering.payment) || { mode: 'counter', captureOn: 'pickup', tips: true, taxRateBps: 0 },
+    settings: (venue.ordering && venue.ordering.payment) || { mode: 'counter', captureOn: require('./paymentRules').DEFAULT_CAPTURE_ON, tips: true, taxRateBps: 0 },
     canConnect: mayConnect({ isPrimaryOwner, isSuperUser }) && box.isConfigured(),
     providers: providers.available()
   };

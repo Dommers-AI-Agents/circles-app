@@ -18,7 +18,8 @@ jest.mock('../payments/providers', () => ({
     clientConfig: () => ({ provider: 'square', applicationId: 'app', locationId: 'L1', environment: 'sandbox' }),
     hold: async ({ amount, orderRef }) => { mockLedger.set(`pay_${orderRef}`, { status: 'held', amount: amount.total }); return { paymentId: `pay_${orderRef}`, card: { brand: 'visa', last4: '1111', wallet: null, name: 'Ana' } }; },
     capture: async ({ paymentId }) => { if (mockFail.capture) throw new Error('card expired'); mockLedger.get(paymentId).status = 'charged'; },
-    release: async ({ paymentId }) => { mockLedger.get(paymentId).status = 'released'; }
+    release: async ({ paymentId }) => { mockLedger.get(paymentId).status = 'released'; },
+    refund: async ({ paymentId }) => { mockLedger.get(paymentId).status = 'refunded'; }
   })
 }));
 
@@ -51,21 +52,30 @@ test('only the owner or a super-user turns it on, and only with a connected acco
   await expect(pos.savePaymentSettings(venue, { mode: 'pos' }, { isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_connected' });
 });
 
-test('held at order; charged at pickup by default; the card check isn’t asked for as well', async () => {
+test('held at order; charged when the store accepts by default', async () => {
   const saved = await turnOn();
-  expect(saved).toMatchObject({ mode: 'pos', provider: 'square', captureOn: 'pickup', taxRateBps: 725, client: { applicationId: 'app', locationId: 'L1' } });
+  expect(saved).toMatchObject({ mode: 'pos', provider: 'square', captureOn: 'accept', taxRateBps: 725, client: { applicationId: 'app', locationId: 'L1' } });
   const o = await place();
   expect(o.payment).toMatchObject({ status: 'held', subtotal: 1349, tax: 98, tip: 0, total: 1447 });
   expect(o.card).toMatchObject({ brand: 'visa', last4: '1111' });
-  expect((await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 })).payment.status).toBe('held');
-  expect((await orders.storeAction('v1', o.orderId, 'picked_up', { actorId: 'owner' })).payment.status).toBe('charged');
+  expect((await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 })).payment.status).toBe('charged');
   expect(mockLedger.get(`pay_${o.orderId}`).status).toBe('charged');
+  expect((await orders.storeAction('v1', o.orderId, 'picked_up', { actorId: 'owner' })).payment.status).toBe('charged');
 });
 
-test('the store’s switch: charged when it accepts', async () => {
-  await turnOn({ captureOn: 'accept' });
+test('the store’s switch: charged at pickup instead', async () => {
+  await turnOn({ captureOn: 'pickup' });
   const o = await place();
-  expect((await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 })).payment.status).toBe('charged');
+  expect((await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 })).payment.status).toBe('held');
+  expect((await orders.storeAction('v1', o.orderId, 'picked_up', { actorId: 'owner' })).payment.status).toBe('charged');
+});
+
+test('cancelled by the store after accepting (already charged): refunded', async () => {
+  await turnOn();
+  const o = await place();
+  await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 });
+  expect((await orders.storeAction('v1', o.orderId, 'decline', { actorId: 'owner', reason: 'Oven broke' })).payment.status).toBe('refunded');
+  expect(mockLedger.get(`pay_${o.orderId}`).status).toBe('refunded');
 });
 
 test('declined, cancelled or expired: released', async () => {
@@ -81,7 +91,7 @@ test('declined, cancelled or expired: released', async () => {
 });
 
 test('a ready order closed by the 12-hour sweep counts as picked up: charged', async () => {
-  await turnOn();
+  await turnOn({ captureOn: 'pickup' });
   const o = await place();
   await orders.storeAction('v1', o.orderId, 'ready', { actorId: 'owner' });
   await orders.sweep({ now: new Date(Date.now() + 13 * 3600000) });
@@ -89,7 +99,7 @@ test('a ready order closed by the 12-hour sweep counts as picked up: charged', a
 });
 
 test('a charge that fails at pickup tells the counter to collect in person', async () => {
-  await turnOn();
+  await turnOn({ captureOn: 'pickup' });
   const o = await place();
   await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 });
   mockFail.capture = true;
@@ -116,4 +126,27 @@ test('no disconnecting while cards are held; afterwards orders go back to the co
   expect((await venue()).ordering.payment.mode).toBe('counter');
   const plain = await orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'torta', qty: 1 }], pickup: 'asap' });
   expect(plain.payment).toBeNull();
+});
+
+describe('Square token refresh', () => {
+  test('a token close to expiring is refreshed; one that can’t be goes back to the counter and asks the owner to reconnect', async () => {
+    const realProviders = jest.requireActual('../payments/providers');
+    expect(realProviders.LABELS).toBeDefined();
+    const providers = require('../payments/providers');
+    const sq = { needsRefresh: (c) => c.expiresAt < '2027', refresh: jest.fn(async () => ({ accessToken: 'new', refreshToken: 'r', expiresAt: '2099-01-01T00:00:00Z' })), clientConfig: () => ({}) };
+    const spy = jest.spyOn(providers, 'adapter').mockReturnValue(sq);
+    await connections.update('v1', { expiresAt: '2026-12-08T00:00:00Z' });
+    const orderPayments = require('../payments/orderPayments');
+    expect(await orderPayments.refreshTokens()).toEqual({ refreshed: 1, failed: 0, fine: 0 });
+    expect((await connections.credentials('v1')).accessToken).toBe('new');
+    expect(await orderPayments.refreshTokens()).toEqual({ refreshed: 0, failed: 0, fine: 1 });
+
+    await turnOn();
+    await connections.update('v1', { expiresAt: '2026-12-08T00:00:00Z' });
+    sq.refresh.mockRejectedValueOnce(new Error('revoked'));
+    expect(await orderPayments.refreshTokens()).toEqual({ refreshed: 0, failed: 1, fine: 0 });
+    expect((await connections.get('v1')).status).toBe('needs_reconnect');
+    expect((await mockDb.collection('stickerVenues').doc('v1').get()).data().ordering.payment.mode).toBe('counter');
+    spy.mockRestore();
+  });
 });

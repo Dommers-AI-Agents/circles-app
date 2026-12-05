@@ -23,6 +23,18 @@
   function priceText(p) { var m = /^\s*\$?\s*(\d+(?:\.\d{1,2})?)\s*$/.exec(String(p || '')); return m ? '$' + Number(m[1]).toFixed(2) : (p || ''); }
   function time(iso) { try { return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
 
+  /** Where the money stands (the same words as paymentRules.customerPayLine). */
+  function payText(p) {
+    if (!p) return 'Pay at pickup.';
+    var total = '$' + (p.total / 100).toFixed(2);
+    if (p.status === 'held') return p.captureOn === 'pickup' ? 'Your card is charged ' + total + ' when you pick it up.' : 'Your card is charged ' + total + ' when the store accepts it.';
+    if (p.status === 'charged') return 'Paid ' + total + '.';
+    if (p.status === 'released') return 'Nothing was charged.';
+    if (p.status === 'refunded') return 'Your ' + total + ' was refunded.';
+    if (p.status === 'charge_failed') return 'Your card didn’t go through; pay at the counter.';
+    return '';
+  }
+
   function render(o) {
     document.getElementById('storeName').textContent = o.venueName;
     var meta = document.getElementById('storeMeta');
@@ -31,10 +43,12 @@
     statusEl.innerHTML = '';
     var big = el('p', 'big', o.statusLabel);
     var sub;
-    if (o.status === 'placed') sub = 'Waiting for the store to accept it. Pay at pickup.';
-    else if (o.status === 'accepted') sub = o.readyAt ? 'Ready around ' + time(o.readyAt) + '. Pay at pickup.' : 'They’re on it. Pay at pickup.';
-    else if (o.status === 'ready') sub = 'Head to the counter to pick it up and pay.';
-    else if (o.status === 'declined') sub = o.declineReason || 'The store couldn’t take this one.';
+    var paid = o.payment && o.payment.status === 'charged';
+    var payLine = payText(o.payment);
+    if (o.status === 'placed') sub = 'Waiting for the store to accept it. ' + payLine;
+    else if (o.status === 'accepted') sub = (o.readyAt ? 'Ready around ' + time(o.readyAt) + '. ' : 'They’re on it. ') + payLine;
+    else if (o.status === 'ready') sub = paid ? 'Head to the counter to pick it up. It’s paid.' : 'Head to the counter to pick it up and pay.';
+    else if (o.status === 'declined') sub = (o.declineReason || 'The store couldn’t take this one.') + (o.payment ? ' ' + payLine : '');
     else if (o.status === 'expired') sub = 'Nobody answered in time, so don’t head over for it. Try calling the store.';
     else if (o.status === 'cancelled') sub = 'You cancelled this order.';
     else if (o.status === 'picked_up') sub = 'Picked up. Enjoy!';

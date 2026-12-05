@@ -84,6 +84,10 @@ async function capture({ conn, paymentId, amountCents = undefined }) {
   return platform().paymentIntents.capture(paymentId, amountCents ? { amount_to_capture: amountCents } : {}, { stripeAccount: conn.merchantId, idempotencyKey: `pos-capture-${paymentId}` });
 }
 
+async function refund({ conn, paymentId, orderRef }) {
+  return platform().refunds.create({ payment_intent: paymentId, refund_application_fee: true }, { stripeAccount: conn.merchantId, idempotencyKey: `pos-refund-${orderRef}` });
+}
+
 async function release({ conn, paymentId }) {
   return platform().paymentIntents.cancel(paymentId, {}, { stripeAccount: conn.merchantId });
 }
@@ -91,4 +95,4 @@ async function release({ conn, paymentId }) {
 /** Stripe holds online cards 7 days; no register to send orders to; tax is ours to add. */
 const CAPABILITIES = { holdDays: 7, posOrderNeedsPayment: false, posCalculatesTax: false, tipAtHoldOnly: false, nativeApplePay: 'unverified' };
 
-module.exports = { PROVIDER, CAPABILITIES, isConfigured, connectUrl, finishConnect, prepare, hold, capture, release };
+module.exports = { PROVIDER, CAPABILITIES, isConfigured, connectUrl, finishConnect, prepare, hold, capture, refund, release };

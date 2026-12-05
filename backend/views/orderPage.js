@@ -29,6 +29,7 @@ a{color:var(--brand)}button{font:inherit}
 .hours table{border-collapse:collapse;margin-top:8px;font-size:15px}.hours td{padding:2px 14px 2px 0}.hours tr.today td{font-weight:700}
 .banner{background:#EBF8FF;border:1px solid #BEE3F8;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:15px;overflow-wrap:anywhere}
 .chips{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:8px;overflow-x:auto;padding:10px 0;margin:6px -16px 0;padding-left:16px;padding-right:16px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.tips{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.tips .chip{cursor:pointer;font:inherit;font-weight:600}
 .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;white-space:nowrap}.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
 section.menu{margin-top:18px;scroll-margin-top:64px}section.menu h2{font-size:20px;margin:0 0 8px}
 .item{display:flex;width:100%;max-width:100%;text-align:left;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;color:inherit;cursor:pointer;min-height:44px}
@@ -202,7 +203,7 @@ const withoutHidden = (p) => {
   return v;
 };
 
-function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false, cardCheck = null } = {}) {
+function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false, cardCheck = null, payment = null } = {}) {
   const p = withoutHidden(shown);
   const site = p.site || {};
   const canOrder = !!(p.ordering && p.ordering.enabled);
@@ -298,8 +299,17 @@ ${canOrder ? `
 <div class="dialog" id="cartDialog" hidden role="dialog" aria-modal="true" aria-labelledby="cartTitle"><div class="sheet">
 <h3 id="cartTitle">Your order</h3>
 <div id="cartLines"></div>
-<div class="total"><span>Estimate</span><span id="cartTotal"></span></div>
-<p class="d">You pay at the counter when you pick up. Nothing is charged here.</p>
+${payment ? `<div id="payTotals">
+<div class="row"><span>Subtotal</span><span id="paySubtotal"></span></div>
+${payment.taxRateBps ? `<div class="row"><span>Tax</span><span id="payTax"></span></div>` : ''}
+${payment.tips ? `<div class="field"><span>Tip the staff</span><div class="tips" id="payTips" role="radiogroup" aria-label="Tip">${[0, ...payment.tipPercents].map((t) => `<button type="button" class="chip${t === 0 ? ' on' : ''}" data-tip="${t}" role="radio" aria-checked="${t === 0}">${t === 0 ? 'No tip' : `${t}%`}</button>`).join('')}</div></div>
+<div class="row"><span>Tip</span><span id="payTip"></span></div>` : ''}
+<div class="total"><span>Total</span><span id="payTotal"></span></div>
+<p class="d">${payment.captureOn === 'pickup'
+    ? `Your card is charged when you pick up your order. If ${esc(p.name)} can’t take it, nothing is charged.`
+    : `Your card is charged when ${esc(p.name)} accepts your order. If they can’t take it, nothing is charged.`}</p>
+</div>` : `<div class="total"><span>Estimate</span><span id="cartTotal"></span></div>
+<p class="d">You pay at the counter when you pick up. Nothing is charged here.</p>`}
 <form id="checkout" novalidate>
 <label class="field"><span>Your name</span><input name="name" autocomplete="name" required maxlength="60"></label>
 <label class="field"><span>Phone (the store may call about your order)</span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" required></label>
@@ -309,14 +319,19 @@ ${canOrder ? `
 ${cardCheck ? `<div class="field" id="cardBox"><span>Card to hold your order</span>
 <p class="d">${esc(p.name)} asks for a card with each order. We check it for $0 and never charge it; you pay at the counter as usual.</p>
 <div id="cardElement"></div></div>` : ''}
+${payment ? `<div class="field" id="payBox"><span>Pay</span>
+<div id="sqWallets"><div id="sqApplePay" hidden role="button" aria-label="Pay with Apple Pay" style="height:48px;border-radius:10px;-webkit-appearance:-apple-pay-button;-apple-pay-button-type:plain;-apple-pay-button-style:black;cursor:pointer;margin-bottom:8px"></div><div id="sqGooglePay" style="margin-bottom:8px"></div></div>
+<div id="sqCard"></div></div>` : ''}
 <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
 <p class="err" id="checkoutError" role="alert"></p>
 <button type="submit" class="primary" id="placeBtn">Place order</button>
 <div style="text-align:center"><button type="button" class="ghost" id="cartClose">Keep browsing</button></div>
 </form>
 </div></div>
-<script type="application/json" id="menu-data">${jsonBlock({ slug: p.slug, base, leadMinutes: p.ordering.leadMinutes, sections, cardCheck: cardCheck ? { publishableKey: cardCheck.publishableKey } : null })}</script>
+<script type="application/json" id="menu-data">${jsonBlock({ slug: p.slug, base, leadMinutes: p.ordering.leadMinutes, sections, cardCheck: cardCheck ? { publishableKey: cardCheck.publishableKey } : null,
+    payment: payment ? { provider: 'square', applicationId: payment.client.applicationId, locationId: payment.client.locationId, tips: payment.tips, taxRateBps: payment.taxRateBps, captureOn: payment.captureOn, storeName: p.name } : null })}</script>
 ${cardCheck ? '<script src="https://js.stripe.com/v3/"></script>' : ''}
+${payment ? `<script src="${payment.client.environment === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js'}"></script>` : ''}
 <script src="/public/order-page.js" defer></script>` : ''}
 </body></html>`;
 }

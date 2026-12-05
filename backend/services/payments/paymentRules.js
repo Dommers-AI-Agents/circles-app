@@ -16,7 +16,11 @@ const { ServiceError } = require('../../utils/serviceError');
 
 const PROVIDERS = ['square', 'stripe'];
 const MODES = ['counter', 'pos'];
-const CAPTURE_ON = ['pickup', 'accept'];
+// Charged when the store accepts the order by default, at pickup if the store
+// turns that on (Wes, 2026-12-05: "default to pay on acceptance with an allow
+// to pay on pickup toggle")
+const CAPTURE_ON = ['accept', 'pickup'];
+const DEFAULT_CAPTURE_ON = 'accept';
 const TIP_PERCENTS = [10, 15, 18, 20];
 const LIMITS = { maxTipCents: 50000, maxOrderCents: 100000, maxTaxBps: 2000 };
 
@@ -65,10 +69,13 @@ function totals(lines, { taxRateBps = 0, tip = null } = {}) {
 }
 
 /**
- * What happens to the held money when an order moves: 'capture', 'void',
- * or null (nothing yet). `captureOn` is the store's choice. Pure.
+ * What happens to the money when an order moves, given where it stands
+ * ('held' or 'charged'): 'capture', 'void', 'refund', or null. A store that
+ * cancels an order it already accepted (and so charged) refunds it. Pure.
  */
-function moneyStep(action, { captureOn = 'pickup' } = {}) {
+function moneyStep(action, { captureOn = DEFAULT_CAPTURE_ON, status = 'held' } = {}) {
+  if (status === 'charged') return action === 'decline' ? 'refund' : null;
+  if (status !== 'held') return null;
   if (['decline', 'cancel', 'expire'].includes(action)) return 'void';
   if (action === 'picked_up') return 'capture';
   if (action === 'accept' && captureOn === 'accept') return 'capture';
@@ -97,11 +104,44 @@ function paymentFor(venue, { posMode = mode() } = {}) {
     // What the card form needs: public ids only (Square app + location, or
     // Stripe's publishable key + the store's account)
     client: p.client || null,
-    captureOn: p.captureOn || 'pickup',
+    captureOn: p.captureOn || DEFAULT_CAPTURE_ON,
     tips: p.tips !== false,
     tipPercents: TIP_PERCENTS,
     taxRateBps: p.taxRateBps || 0
   };
+}
+
+const money = (c) => `$${(c / 100).toFixed(2)}`;
+
+/**
+ * One line about the money for the customer, for pushes, emails and the
+ * status page: where it stands for an order paid online, or "Pay at pickup."
+ * Pure.
+ */
+function customerPayLine(payment) {
+  if (!payment || !payment.amount) return 'Pay at pickup.';
+  const total = money(payment.amount.total);
+  switch (payment.status) {
+    case 'held': return payment.captureOn === 'pickup' ? `Your card is charged ${total} when you pick it up.` : `Your card is charged ${total} when the store accepts it.`;
+    case 'charged': return `Paid ${total}.`;
+    case 'released': return 'Nothing was charged.';
+    case 'refunded': return `Your ${total} was refunded.`;
+    case 'charge_failed': return 'Your card didn’t go through; pay at the counter.';
+    default: return '';
+  }
+}
+
+/** The same for the store's team: "Paid $16.90 online" or the estimate at the counter. Pure. */
+function teamPayLine(payment, { estimate = null, estimateIsPartial = false } = {}) {
+  if (payment && payment.amount) {
+    const total = money(payment.amount.total);
+    const tip = payment.amount.tip ? ` (incl. ${money(payment.amount.tip)} tip)` : '';
+    if (payment.status === 'charged') return `Paid ${total}${tip} online.`;
+    if (payment.status === 'held') return `${total}${tip} paid online, charged ${payment.captureOn === 'pickup' ? 'at pickup' : 'when you accept'}.`;
+    if (payment.status === 'charge_failed') return `Card didn’t go through: collect ${total} at the counter.`;
+    return '';
+  }
+  return estimate ? `About $${Number(estimate).toFixed(2)}${estimateIsPartial ? ' (plus items priced at the counter)' : ''}, paid at pickup.` : 'Paid at pickup.';
 }
 
 /** The store's payment setting, cleaned. Pure. */
@@ -109,11 +149,11 @@ function normalizePayment(input = {}, existing = {}) {
   const mode = MODES.includes(input.mode) ? input.mode : (existing.mode || 'counter');
   return {
     mode,
-    captureOn: CAPTURE_ON.includes(input.captureOn) ? input.captureOn : (existing.captureOn || 'pickup'),
+    captureOn: CAPTURE_ON.includes(input.captureOn) ? input.captureOn : (existing.captureOn || DEFAULT_CAPTURE_ON),
     tips: input.tips === undefined ? existing.tips !== false : input.tips === true,
     // Only when the POS doesn't price the order itself
     taxRateBps: input.taxRate === undefined ? (existing.taxRateBps || 0) : (taxBps(input.taxRate) ?? existing.taxRateBps ?? 0)
   };
 }
 
-module.exports = { mode, paymentFor, PROVIDERS, MODES, CAPTURE_ON, TIP_PERCENTS, LIMITS, priceCents, taxBps, totals, moneyStep, normalizePayment };
+module.exports = { mode, paymentFor, customerPayLine, teamPayLine, PROVIDERS, MODES, CAPTURE_ON, DEFAULT_CAPTURE_ON, TIP_PERCENTS, LIMITS, priceCents, taxBps, totals, moneyStep, normalizePayment };

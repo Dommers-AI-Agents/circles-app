@@ -89,3 +89,19 @@ test('a store that asks for a card loads Stripe’s card form; one that doesn’
   expect(plain).not.toContain('js.stripe.com');
   expect(plain).not.toContain('cardElement');
 });
+
+test('a store paid through Square shows totals, tips and Square’s card form, and the right charge timing', () => {
+  const payment = { provider: 'square', client: { applicationId: 'sandbox-sq0idb-x', locationId: 'L1', environment: 'sandbox' }, tips: true, tipPercents: [10, 15, 18, 20], taxRateBps: 725, captureOn: 'accept' };
+  const html = pages.renderOrderPage(P, { base: '', canonicalUrl: 'x', payment });
+  expect(html).toContain('id="sqCard"');
+  expect(html).toContain('<script src="https://sandbox.web.squarecdn.com/v1/square.js"></script>');
+  expect(html).toContain('data-tip="18"');
+  expect(html).toContain('charged when');
+  expect(html).not.toContain('You pay at the counter when you pick up');
+  const data = JSON.parse(html.match(/<script type="application\/json" id="menu-data">([\s\S]*?)<\/script>/)[1]);
+  expect(data.payment).toMatchObject({ provider: 'square', applicationId: 'sandbox-sq0idb-x', locationId: 'L1', taxRateBps: 725, captureOn: 'accept' });
+  const pickup = pages.renderOrderPage(P, { base: '', canonicalUrl: 'x', payment: { ...payment, captureOn: 'pickup', tips: false, client: { ...payment.client, environment: 'production' } } });
+  expect(pickup).toContain('charged when you pick up');
+  expect(pickup).toContain('https://web.squarecdn.com/v1/square.js');
+  expect(pickup).not.toContain('data-tip=');
+});

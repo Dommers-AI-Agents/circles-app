@@ -11,6 +11,7 @@ const orphanUploads = require('../controllers/tasks/orphanUploadsController');
 const momentExpiryTask = require('../controllers/tasks/momentExpiryController');
 const ordersSweepTask = require('../controllers/tasks/ordersSweepController');
 const receiptExpiryTask = require('../controllers/tasks/receiptExpiryController');
+const posTokenRefreshTask = require('../controllers/tasks/posTokenRefreshController');
 const emailHealthTask = require('../controllers/tasks/emailHealthController');
 const appClipSyncTask = require('../controllers/tasks/appClipSyncController');
 const walletCertRenewTask = require('../controllers/tasks/walletCertRenewController');
@@ -88,6 +89,7 @@ router.post('/moments-expire', verifyCloudScheduler, momentExpiryTask.sweep);
 // Every 5 min: unanswered order-ahead orders expire, stale ready ones close
 router.post('/orders-sweep', verifyCloudScheduler, ordersSweepTask.sweep);
 router.post('/receipts-expire', verifyCloudScheduler, receiptExpiryTask.sweep);
+router.post('/pos-token-refresh', verifyCloudScheduler, posTokenRefreshTask.refresh);
 router.post('/email-health', verifyCloudScheduler, emailHealthTask.check);
 router.post('/app-clip-sync', verifyCloudScheduler, appClipSyncTask.sync);
 // Monthly: renew the Apple Wallet pass certificate when ≤45 days are left

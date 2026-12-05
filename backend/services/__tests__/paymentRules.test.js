@@ -23,18 +23,21 @@ describe('money', () => {
     expect(() => rules.totals([{ name: 'Party tray', price: '1200', qty: 1 }])).toThrow(expect.objectContaining({ code: 'order_too_large' }));
   });
 
-  test('the held money is charged at pickup (or on accept, the store’s choice) and released otherwise', () => {
-    expect(rules.moneyStep('accept')).toBeNull();
-    expect(rules.moneyStep('accept', { captureOn: 'accept' })).toBe('capture');
-    expect(rules.moneyStep('ready')).toBeNull();
-    expect(rules.moneyStep('picked_up')).toBe('capture');
+  test('charged when the store accepts by default, at pickup if the store chooses; released otherwise; refunded if cancelled after charging', () => {
+    expect(rules.moneyStep('accept')).toBe('capture');
+    expect(rules.moneyStep('accept', { captureOn: 'pickup' })).toBeNull();
+    expect(rules.moneyStep('ready', { captureOn: 'pickup' })).toBeNull();
+    expect(rules.moneyStep('picked_up', { captureOn: 'pickup' })).toBe('capture');
     for (const a of ['decline', 'cancel', 'expire']) expect(rules.moneyStep(a)).toBe('void');
+    expect(rules.moneyStep('decline', { status: 'charged' })).toBe('refund');
+    expect(rules.moneyStep('picked_up', { status: 'charged' })).toBeNull();
+    expect(rules.moneyStep('decline', { status: 'released' })).toBeNull();
   });
 
   test('the store’s payment setting keeps what it had when a field is left out', () => {
     const first = rules.normalizePayment({ mode: 'pos', taxRate: '7.25' });
-    expect(first).toEqual({ mode: 'pos', captureOn: 'pickup', tips: true, taxRateBps: 725 });
-    expect(rules.normalizePayment({ captureOn: 'accept' }, first)).toEqual({ mode: 'pos', captureOn: 'accept', tips: true, taxRateBps: 725 });
+    expect(first).toEqual({ mode: 'pos', captureOn: 'accept', tips: true, taxRateBps: 725 });
+    expect(rules.normalizePayment({ captureOn: 'pickup' }, first)).toEqual({ mode: 'pos', captureOn: 'pickup', tips: true, taxRateBps: 725 });
     expect(rules.normalizePayment({ mode: 'bogus', taxRate: '99' }, first)).toEqual(first);
   });
 });
@@ -53,5 +56,23 @@ describe('sealed tokens', () => {
     expect(() => box.open(parts.join(':'), { env })).toThrow();
     expect(() => box.open(sealed, { env: { POS_TOKEN_KEY: Buffer.alloc(32, 9).toString('base64') } })).toThrow();
     expect(box.isConfigured({})).toBe(false);
+  });
+});
+
+describe('what people are told about the money', () => {
+  const held = (captureOn) => ({ status: 'held', captureOn, amount: { total: 1690, tip: 243 } });
+  test('the customer', () => {
+    expect(rules.customerPayLine(null)).toBe('Pay at pickup.');
+    expect(rules.customerPayLine(held('accept'))).toBe('Your card is charged $16.90 when the store accepts it.');
+    expect(rules.customerPayLine(held('pickup'))).toBe('Your card is charged $16.90 when you pick it up.');
+    expect(rules.customerPayLine({ ...held(), status: 'charged' })).toBe('Paid $16.90.');
+    expect(rules.customerPayLine({ ...held(), status: 'refunded' })).toBe('Your $16.90 was refunded.');
+    expect(rules.customerPayLine({ ...held(), status: 'released' })).toBe('Nothing was charged.');
+  });
+  test('the store', () => {
+    expect(rules.teamPayLine({ ...held(), status: 'charged' })).toBe('Paid $16.90 (incl. $2.43 tip) online.');
+    expect(rules.teamPayLine(held('pickup'))).toBe('$16.90 (incl. $2.43 tip) paid online, charged at pickup.');
+    expect(rules.teamPayLine({ ...held(), status: 'charge_failed' })).toBe('Card didn’t go through: collect $16.90 at the counter.');
+    expect(rules.teamPayLine(null, { estimate: 13.49 })).toBe('About $13.49, paid at pickup.');
   });
 });

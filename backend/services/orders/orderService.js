@@ -161,7 +161,8 @@ async function createOrder(venue, { ordering, customerId = null, customerName, c
         : 'Add your card to pay for the order.');
     }
     const held = await orderPayments.holdForOrder({
-      venue, payment: ordering.payment, lines: priced.lines, tip: pay.tip || null, client: pay.client, orderRef: ref.id, customerName
+      venue, payment: ordering.payment, lines: priced.lines, tip: pay.tip || null, client: pay.client, orderRef: ref.id, customerName,
+      pickup: when, note: String(note || '').trim().slice(0, LIMITS.orderNote) || null
     }, { db });
     payment = held.payment;
     card = { ...held.card, verifiedAt: now.toISOString() };
@@ -383,7 +384,7 @@ async function notifyTeamOfNewOrder(db, orderId, o) {
   const emailService = require('../emailService');
   const docs = await Promise.all(o.team.map((uid) => db.collection('users').doc(uid).get()));
   const rows = o.lines.map((l) => `<tr><td style="padding:4px 12px 4px 0">${l.qty}×</td><td style="padding:4px 12px 4px 0"><b>${escapeHtml(l.name)}</b>${l.note ? `<br><i>${escapeHtml(l.note)}</i>` : ''}</td><td style="padding:4px 0;text-align:right">${escapeHtml(l.price || '')}</td></tr>`).join('');
-  const estimate = o.estimate ? `About $${o.estimate.toFixed(2)}${o.estimateIsPartial ? ' (plus items priced at the counter)' : ''}, paid at pickup.` : 'Paid at pickup.';
+  const estimate = require('../payments/paymentRules').teamPayLine(o.payment, { estimate: o.estimate, estimateIsPartial: o.estimateIsPartial });
   const html = `<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:520px">
 <h2 style="margin:0 0 6px">New ${web ? 'web ' : ''}order from ${escapeHtml(o.customerName)}</h2>
 <p style="margin:0 0 14px;color:#555">${escapeHtml(o.venueName)} · pickup ${escapeHtml(when)}${web && o.customer && o.customer.phone ? ` · call ${escapeHtml(o.customer.phone)}` : ''}</p>
@@ -411,10 +412,12 @@ function notifyChargeFailed(orderId, o) {
 
 function notifyStep(orderId, o, action, by = 'store') {
   const place = o.venueName;
+  // Where the money stands for an order paid online, or "Pay at pickup."
+  const payLine = require('../payments/paymentRules').customerPayLine(o.payment);
   const notice = {
-    accept: { title: `${place} accepted your order`, body: `Ready around ${timeText(o.readyAt, o.timeZone)}. Pay at pickup.` },
-    ready: { title: `Your order is ready at ${place}`, body: 'Head to the counter to pick it up and pay.' },
-    decline: { title: `${place} couldn’t take your order`, body: o.declineReason || 'They can’t make it right now.' },
+    accept: { title: `${place} accepted your order`, body: `Ready around ${timeText(o.readyAt, o.timeZone)}. ${payLine}`.trim() },
+    ready: { title: `Your order is ready at ${place}`, body: o.payment && o.payment.status === 'charged' ? 'Head to the counter to pick it up. It’s paid.' : 'Head to the counter to pick it up and pay.' },
+    decline: { title: `${place} couldn’t take your order`, body: [o.declineReason || 'They can’t make it right now.', o.payment ? payLine : ''].filter(Boolean).join(' ') },
     // The counter marking it needs no notice; the customer marking it tells
     // the counter the order is off their board
     picked_up: by === 'customer' ? { team: true, title: `Picked up: ${o.customerName}`, body: `${summary(o.lines)}. The customer has it.` } : null,

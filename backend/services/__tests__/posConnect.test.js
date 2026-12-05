@@ -90,7 +90,7 @@ describe('Square', () => {
     });
     const conn = { accessToken: 'EAAA-access', locationId: 'LSOUTHEND' };
     const held = await square.hold({ conn, amount: { total: 1622, tip: 175 }, client: { sourceId: 'cnon:card-nonce-ok' }, orderRef: 'ord123', attemptId: 'try1', customerName: 'Ana', fetchImpl });
-    expect(held).toEqual({ paymentId: 'PAY1', card: { brand: 'visa', last4: '4242', wallet: null, name: 'Ana Diaz' } });
+    expect(held).toEqual({ paymentId: 'PAY1', card: { brand: 'visa', last4: '4242', wallet: null, name: 'Ana Diaz' }, amount: { total: 1622, tip: 175 }, squareOrderId: null });
     expect(calls[0].auth).toBe('Bearer EAAA-access');
     expect(calls[0].body).toMatchObject({ source_id: 'cnon:card-nonce-ok', autocomplete: false, location_id: 'LSOUTHEND', amount_money: { amount: 1447, currency: 'USD' }, tip_money: { amount: 175, currency: 'USD' }, idempotency_key: 'fc-try1' });
     await square.capture({ conn, paymentId: 'PAY1', fetchImpl });

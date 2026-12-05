@@ -16,6 +16,73 @@
   var cart = load();
   var current = null;
 
+  // ---- paying the store through Square (services/payments): totals, tip,
+  // Square's own card form plus Apple Pay / Google Pay where they work
+  var pay = data.payment;
+  var tipPercent = 0;
+  var sq = null;
+  function cents(p) {
+    var m = /^\s*\$?\s*(\d+)(?:[.,](\d{1,2}))?\s*(?:usd)?\s*$/i.exec(String(p || ''));
+    return m ? Number(m[1]) * 100 + Number(((m[2] || '') + '00').slice(0, 2)) : null;
+  }
+  function payTotals() {
+    var sub = 0, unpriced = null;
+    cart.forEach(function (l) { var c = cents(items[l.itemId].price); if (c === null) unpriced = items[l.itemId].name; else sub += c * l.qty; });
+    var tax = Math.round(sub * (pay.taxRateBps || 0) / 10000);
+    var tip = pay.tips ? Math.round(sub * tipPercent / 100) : 0;
+    return { subtotal: sub, tax: tax, tip: tip, total: sub + tax + tip, unpriced: unpriced };
+  }
+  function dollars(c) { return '$' + (c / 100).toFixed(2); }
+  function renderPay() {
+    if (!pay) return;
+    var t = payTotals();
+    document.getElementById('paySubtotal').textContent = dollars(t.subtotal);
+    var taxEl = document.getElementById('payTax'); if (taxEl) taxEl.textContent = dollars(t.tax);
+    var tipEl = document.getElementById('payTip'); if (tipEl) tipEl.textContent = dollars(t.tip);
+    document.getElementById('payTotal').textContent = dollars(t.total);
+    var btn = document.getElementById('placeBtn');
+    if (btn && !btn.disabled) btn.textContent = 'Pay ' + dollars(t.total) + ' · place order';
+    if (sq && sq.request) { try { sq.request.update({ total: { amount: (t.total / 100).toFixed(2), label: pay.storeName || 'Total' } }); } catch (e) { /* wallet sheet not ready */ } }
+    return t;
+  }
+  if (pay) {
+    document.querySelectorAll('#payTips .chip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        tipPercent = Number(b.getAttribute('data-tip')) || 0;
+        document.querySelectorAll('#payTips .chip').forEach(function (o) { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); });
+        renderPay();
+      });
+    });
+  }
+  /** Square's card form, once, the first time the cart opens. */
+  function squareReady() {
+    if (!pay) return Promise.resolve(null);
+    if (sq) return sq.ready;
+    if (!window.Square) return Promise.reject({ message: 'The card form didn’t load. Check your connection and reload the page.' });
+    sq = {};
+    sq.ready = (async function () {
+      var payments = window.Square.payments(pay.applicationId, pay.locationId);
+      sq.card = await payments.card();
+      await sq.card.attach('#sqCard');
+      var t = payTotals();
+      sq.request = payments.paymentRequest({ countryCode: 'US', currencyCode: 'USD', total: { amount: (t.total / 100).toFixed(2), label: pay.storeName || 'Total' } });
+      // Wallets show only where the browser and the store's domain support them
+      try {
+        sq.applePay = await payments.applePay(sq.request);
+        var ap = document.getElementById('sqApplePay');
+        ap.hidden = false;
+        ap.addEventListener('click', function () { submitWith(sq.applePay); });
+      } catch (e) { /* no Apple Pay here */ }
+      try {
+        sq.googlePay = await payments.googlePay(sq.request);
+        await sq.googlePay.attach('#sqGooglePay', { buttonColor: 'black', buttonSizeMode: 'fill' });
+        document.getElementById('sqGooglePay').addEventListener('click', function () { submitWith(sq.googlePay); });
+      } catch (e) { /* no Google Pay here */ }
+      return sq;
+    })();
+    return sq.ready;
+  }
+
   // ---- card check (the store asks for a card: checked for $0, never charged;
   // services/orders/cardCheckRules). Stripe's card form, with Apple Pay and
   // Google Pay where the browser has them.
@@ -137,7 +204,9 @@
       row.appendChild(t); row.appendChild(p); row.appendChild(edit);
       box.appendChild(row);
     });
-    document.getElementById('cartTotal').textContent = estimateText();
+    // Pay-online stores show subtotal/tax/tip/total instead (renderPay)
+    var est = document.getElementById('cartTotal');
+    if (est) est.textContent = estimateText();
   }
   function fillPickupSlots() {
     var sel = document.getElementById('pickup');
@@ -159,6 +228,11 @@
     if (!cart.length) return;
     renderCart(); fillPickupSlots(); errEl.textContent = '';
     cartDialog.hidden = false;
+    if (pay) {
+      var t = renderPay();
+      if (t && t.unpriced) errEl.textContent = '“' + t.unpriced + '” is priced at the counter, so this order can’t be paid online. Remove it or call the store.';
+      squareReady().catch(function (e) { errEl.textContent = (e && e.message) || 'The card form didn’t load. Reload the page.'; });
+    }
     if (data.cardCheck && !cardReady()) errEl.textContent = 'The card form didn’t load. Check your connection and reload the page.';
     form.elements.name.focus();
   }
@@ -168,6 +242,11 @@
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
+    submitWith(pay ? (sq && sq.card) : null);
+  });
+
+  /** Places the order; `method` is Square's card or wallet when the store takes payment online. */
+  function submitWith(method) {
     errEl.textContent = '';
     var btn = document.getElementById('placeBtn');
     var body = {
@@ -219,9 +298,31 @@
         return r.setupIntent.id;
       });
     }
+    // Paid through Square: the card (or Apple Pay / Google Pay) becomes a
+    // one-time token in Square's form; the server holds it on the store's account
+    function withSquare() {
+      if (!pay) return Promise.resolve(null);
+      var t = payTotals();
+      if (t.unpriced) return Promise.reject({ message: '“' + t.unpriced + '” is priced at the counter, so this order can’t be paid online.' });
+      return squareReady().then(function () {
+        var m = method || sq.card;
+        return m.tokenize();
+      }).then(function (r) {
+        if (!r || r.status !== 'OK') {
+          var why = r && r.errors && r.errors[0] && r.errors[0].message;
+          throw { message: why || 'Check your card details and try again.' };
+        }
+        btn.textContent = 'Sending…';
+        return r.token;
+      });
+    }
     withCard()
       .then(function (cardCheckId) {
         if (cardCheckId) body.cardCheckId = cardCheckId;
+        return withSquare();
+      })
+      .then(function (sourceId) {
+        if (sourceId) body.pay = { client: { sourceId: sourceId }, tip: { percent: tipPercent } };
         return post('/orders', body);
       })
       .then(function (res) {
@@ -238,11 +339,12 @@
         var offline = !err || err instanceof TypeError || !err.message;
         errEl.textContent = offline ? 'No connection. Check your signal and try again.' : err.message;
       })
-      .then(function () { btn.disabled = false; btn.textContent = 'Place order'; });
-  });
+      .then(function () { btn.disabled = false; btn.textContent = 'Place order'; if (pay) renderPay(); });
+  }
 
   // ---- category chips follow the scroll
-  var chips = document.querySelectorAll('.chip');
+  // The category links only (tip buttons are chips too)
+  var chips = document.querySelectorAll('a.chip');
   if (chips.length && 'IntersectionObserver' in window) {
     var byId = {};
     chips.forEach(function (c) { byId[c.getAttribute('href').slice(1)] = c; });

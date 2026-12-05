@@ -90,12 +90,54 @@ async function prepare({ conn }) {
 }
 
 /**
- * The card token from Square's SDK → a held payment on the seller's account.
- * The tip rides as tip_money (Square's amount_money excludes it).
+ * The order as Square's register shows it: our lines as ad-hoc items at the
+ * menu's prices, the store's tax rate, a pickup for the customer, source
+ * "FavCircles". Square shows it in the register once it's paid. Pure.
  */
-async function hold({ conn, amount, client, orderRef, customerName, attemptId = require('crypto').randomUUID(), fetchImpl }) {
+function squareOrder({ conn, lines, taxRateBps, customerName, pickup, note, orderRef }) {
+  const { priceCents } = require('../paymentRules');
+  return {
+    location_id: conn.locationId,
+    reference_id: String(orderRef).slice(0, 40),
+    source: { name: 'FavCircles' },
+    line_items: lines.map((l) => ({
+      name: String(l.name).slice(0, 512), quantity: String(l.qty),
+      base_price_money: { amount: priceCents(l.price), currency: 'USD' },
+      ...(l.note ? { note: String(l.note).slice(0, 2000) } : {})
+    })),
+    ...(taxRateBps ? { taxes: [{ uid: 'sales-tax', name: 'Sales tax', percentage: (taxRateBps / 100).toFixed(2).replace(/\.?0+$/, ''), scope: 'ORDER' }] } : {}),
+    fulfillments: [{
+      type: 'PICKUP', state: 'PROPOSED',
+      pickup_details: {
+        recipient: { display_name: String(customerName || 'FavCircles customer').slice(0, 255) },
+        ...(pickup && pickup.at && !pickup.asap ? { schedule_type: 'SCHEDULED', pickup_at: pickup.at } : { schedule_type: 'ASAP', pickup_at: new Date(Date.now() + 15 * 60000).toISOString() }),
+        ...(note ? { note: String(note).slice(0, 500) } : {})
+      }
+    }]
+  };
+}
+
+/**
+ * The card token from Square's SDK → a held payment on the seller's account.
+ * With `order`, the order is created in Square first and the payment is for
+ * Square's own total (Square rounds the tax), so it lands in the seller's
+ * register once charged. The tip rides as tip_money (amount_money excludes it).
+ */
+async function hold({ conn, amount, client, orderRef, customerName, order = null, attemptId = require('crypto').randomUUID(), fetchImpl }) {
   const sourceId = String((client && client.sourceId) || '');
   if (!sourceId) throw new ServiceError(400, 'card_required', 'Add your card, then place the order.');
+  let squareOrderId = null;
+  let charged = amount;
+  if (order) {
+    const made = await call('/v2/orders', {
+      method: 'POST', token: conn.accessToken, fetchImpl,
+      body: { idempotency_key: `fc-order-${attemptId}`.slice(0, 192), order: squareOrder({ conn, customerName, orderRef, ...order }) }
+    });
+    squareOrderId = made.order.id;
+    const total = made.order.total_money.amount;
+    const tax = (made.order.total_tax_money && made.order.total_tax_money.amount) || 0;
+    charged = { ...amount, tax, total: total + (amount.tip || 0) };
+  }
   const out = await call('/v2/payments', {
     method: 'POST', token: conn.accessToken, fetchImpl,
     body: {
@@ -103,8 +145,9 @@ async function hold({ conn, amount, client, orderRef, customerName, attemptId = 
       // One key per TRY: a second card after a decline is a new payment, while
       // a network retry of the same try reuses its attemptId
       idempotency_key: `fc-${attemptId}`.slice(0, 45),
-      amount_money: { amount: amount.total - (amount.tip || 0), currency: 'USD' },
-      ...(amount.tip ? { tip_money: { amount: amount.tip, currency: 'USD' } } : {}),
+      amount_money: { amount: charged.total - (charged.tip || 0), currency: 'USD' },
+      ...(charged.tip ? { tip_money: { amount: charged.tip, currency: 'USD' } } : {}),
+      ...(squareOrderId ? { order_id: squareOrderId } : {}),
       autocomplete: false,
       location_id: conn.locationId,
       reference_id: String(orderRef).slice(0, 40),
@@ -119,12 +162,23 @@ async function hold({ conn, amount, client, orderRef, customerName, attemptId = 
   const wallet = p.wallet_details && p.wallet_details.brand ? String(p.wallet_details.brand).toLowerCase() : null;
   return {
     paymentId: p.id,
-    card: { brand: String(card.card_brand || 'card').toLowerCase(), last4: card.last_4 || null, wallet: wallet || null, name: card.cardholder_name || null }
+    card: { brand: String(card.card_brand || 'card').toLowerCase(), last4: card.last_4 || null, wallet: wallet || null, name: card.cardholder_name || null },
+    // Square's own pricing of the order (tax rounded its way), and its order id
+    amount: charged,
+    squareOrderId
   };
 }
 
 async function capture({ conn, paymentId, fetchImpl }) {
   return call(`/v2/payments/${encodeURIComponent(paymentId)}/complete`, { method: 'POST', token: conn.accessToken, body: {}, fetchImpl });
+}
+
+/** A charged payment given back (a store cancelled after accepting). */
+async function refund({ conn, paymentId, amountCents, orderRef, fetchImpl }) {
+  return call('/v2/refunds', {
+    method: 'POST', token: conn.accessToken, fetchImpl,
+    body: { idempotency_key: `fc-refund-${orderRef}`.slice(0, 45), payment_id: paymentId, amount_money: { amount: amountCents, currency: 'USD' }, reason: 'The store cancelled the order' }
+  });
 }
 
 async function release({ conn, paymentId, fetchImpl }) {
@@ -139,4 +193,4 @@ async function release({ conn, paymentId, fetchImpl }) {
  */
 const CAPABILITIES = { holdDays: 7, posOrderNeedsPayment: true, posCalculatesTax: true, tipAtHoldOnly: true, nativeApplePay: 'unverified' };
 
-module.exports = { PROVIDER, CAPABILITIES, clientConfig, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, release };
+module.exports = { PROVIDER, CAPABILITIES, clientConfig, squareOrder, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, refund, release };

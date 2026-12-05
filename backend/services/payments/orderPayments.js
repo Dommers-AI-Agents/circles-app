@@ -31,19 +31,51 @@ async function connFor(venueId, { db = getFirestore(), now = Date.now() } = {}) 
  * Returns what the order doc keeps: { payment, card }. `client` is what the
  * card form produced (Square: { sourceId, verificationToken }).
  */
-async function holdForOrder({ venue, payment, lines, tip, client, orderRef, customerName }, { db = getFirestore() } = {}) {
+async function holdForOrder({ venue, payment, lines, tip, client, orderRef, customerName, pickup = null, note = null }, { db = getFirestore() } = {}) {
   const amount = rules.totals(lines, { taxRateBps: payment.taxRateBps, tip: payment.tips ? tip : null });
   const conn = await connFor(venue.venueId, { db });
   if (conn.provider !== payment.provider) throw new ServiceError(409, 'pos_changed', 'This store changed how it takes payments. Reload and try again.');
   const a = providers.adapter(conn.provider);
-  const held = await a.hold({ conn, amount, client, orderRef, customerName });
+  // Square also gets the order itself (its register shows it once paid)
+  const order = conn.provider === 'square' ? { lines, taxRateBps: payment.taxRateBps, pickup, note } : null;
+  const held = await a.hold({ conn, amount, client, orderRef, customerName, order });
   return {
     payment: {
       provider: conn.provider, paymentId: held.paymentId, status: 'held', captureOn: payment.captureOn,
-      amount, heldAt: new Date().toISOString()
+      // The provider's own total when it priced the order (Square rounds tax its way)
+      amount: held.amount || amount, heldAt: new Date().toISOString(),
+      ...(held.squareOrderId ? { squareOrderId: held.squareOrderId } : {})
     },
     card: held.card
   };
+}
+
+/**
+ * Daily: every connected store whose token needs it is refreshed (Square's
+ * last 30 days and Square asks for at least weekly refreshes; a store that
+ * nobody ordered from for a month would otherwise drop off). A store whose
+ * refresh fails is marked so its owner reconnects; ordering falls back to
+ * the counter for it. Returns counts.
+ */
+async function refreshTokens({ db = getFirestore(), now = Date.now() } = {}) {
+  const snap = await db.collection(connections.COLLECTION).where('status', '==', 'connected').get();
+  let refreshed = 0; let failed = 0; let fine = 0;
+  for (const doc of snap.docs) {
+    const c = doc.data();
+    let a;
+    try { a = providers.adapter(c.provider); } catch (e) { continue; }
+    if (typeof a.needsRefresh !== 'function' || !a.needsRefresh(c, now)) { fine += 1; continue; }
+    try {
+      await connFor(doc.id, { db, now });
+      refreshed += 1;
+    } catch (e) {
+      failed += 1;
+      await connections.update(doc.id, { status: 'needs_reconnect', lastError: String(e.message || e).slice(0, 200) }, { db });
+      await db.collection('stickerVenues').doc(doc.id).update({ 'ordering.payment.mode': 'counter', 'ordering.payment.client': null }).catch(() => {});
+      console.error(`Payment connection for ${doc.id} needs reconnecting:`, e.message);
+    }
+  }
+  return { refreshed, failed, fine };
 }
 
 /** Lets go of a hold made for an order that then wasn't written. Never throws. */
@@ -64,23 +96,25 @@ async function releaseQuietly(venueId, paymentId, { db = getFirestore() } = {}) 
  */
 async function settle(orderId, order, action, { db = getFirestore(), now = new Date(), notifyTeam = null } = {}) {
   const p = order.payment;
-  if (!p || p.status !== 'held') return p || null;
-  const step = rules.moneyStep(action, { captureOn: p.captureOn });
+  if (!p) return null;
+  const step = rules.moneyStep(action, { captureOn: p.captureOn, status: p.status });
   if (!step) return p;
   const ref = db.collection('orders').doc(String(orderId));
   try {
     const conn = await connFor(order.venueId, { db });
     const a = providers.adapter(conn.provider);
     if (step === 'capture') await a.capture({ conn, paymentId: p.paymentId });
+    else if (step === 'refund') await a.refund({ conn, paymentId: p.paymentId, amountCents: p.amount.total, orderRef: orderId });
     else await a.release({ conn, paymentId: p.paymentId });
-    const next = { ...p, status: step === 'capture' ? 'charged' : 'released', [step === 'capture' ? 'chargedAt' : 'releasedAt']: now.toISOString() };
+    const done = { capture: ['charged', 'chargedAt'], refund: ['refunded', 'refundedAt'], void: ['released', 'releasedAt'] }[step];
+    const next = { ...p, status: done[0], [done[1]]: now.toISOString() };
     await ref.update({ payment: next, updatedAt: now.toISOString() });
     return next;
   } catch (e) {
     console.error(`Order ${orderId}: ${step} failed:`, e.code || '', e.message);
-    const next = { ...p, status: step === 'capture' ? 'charge_failed' : 'release_failed', lastError: String(e.message || e).slice(0, 200), failedAt: now.toISOString() };
+    const next = { ...p, status: { capture: 'charge_failed', refund: 'refund_failed', void: 'release_failed' }[step], lastError: String(e.message || e).slice(0, 200), failedAt: now.toISOString() };
     await ref.update({ payment: next, updatedAt: now.toISOString() }).catch(() => {});
-    if (step === 'capture' && notifyTeam) notifyTeam(orderId, order, next);
+    if ((step === 'capture' || step === 'refund') && notifyTeam) notifyTeam(orderId, order, next);
     return next;
   }
 }
@@ -91,4 +125,4 @@ const paymentView = (p) => (p ? {
   subtotal: p.amount.subtotal, tax: p.amount.tax, tip: p.amount.tip, total: p.amount.total, currency: p.amount.currency || 'usd'
 } : null);
 
-module.exports = { paymentFor: rules.paymentFor, connFor, holdForOrder, releaseQuietly, settle, paymentView };
+module.exports = { paymentFor: rules.paymentFor, connFor, refreshTokens, holdForOrder, releaseQuietly, settle, paymentView };
