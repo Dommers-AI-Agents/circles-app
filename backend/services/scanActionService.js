@@ -434,6 +434,9 @@ class ScanActionService {
       if (!preview) throw new ServiceError(404, 'not_found', 'This code isn’t one of ours');
       out.title = data.name || preview.firstName || preview.displayName;
       out.friend = { ...preview, inviteValid: data.active !== false, coinName: data.name || null };
+      // For builds that don't know coins: the clip shows a guide's title and blurb (never store-setup words)
+      const who = preview.firstName || preview.displayName;
+      out.guide = { id: 'friend-coin', appGuide: 'friendCoin', title: `Meet ${who}`, blurb: `${who} gave you this coin. Get FavCircles to connect and see their favorite places.` };
       if (countScan && viewerId !== data.userId) {
         this.col.doc(code).update({ scans: FieldValue.increment(1), lastScannedAt: new Date(this._now()).toISOString() })
           .catch((error) => console.warn(`[scan-action] coin scan count ${code}: ${error.message}`));

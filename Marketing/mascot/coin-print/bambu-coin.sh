@@ -2,7 +2,7 @@
 # The Bambu Studio project for a coin made by make-coin.sh (run this where Bambu Studio runs with a
 # screen session: on the MacBook; headless it hangs on the mini).
 #   ./bambu-coin.sh <CODE> "<Name>"
-# Writes bambu/<CODE>/Coin <Name>.3mf: filament 1 = white body, filament 2 = navy code + back,
+# (bambu/ is gitignored: a coin's code is its invite.) Writes bambu/<CODE>/Coin <Name>.3mf: filament 1 = white body, filament 2 = navy code + back,
 # and a PAUSE before the 1.96 mm layer: press the 25 mm NFC sticker into the pocket, Resume.
 set -e
 CODE=${1:?usage: bambu-coin.sh <CODE> "<Name>"}

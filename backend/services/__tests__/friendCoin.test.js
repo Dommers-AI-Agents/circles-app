@@ -40,6 +40,8 @@ test('a scan shows who it connects to, and never hands out the signed token', as
   expect(seen.kind).toBe('friendCoin');
   expect(seen.friend).toMatchObject({ userId: 'jamie', firstName: 'Jamie', inviteValid: true });
   expect(JSON.stringify(seen)).not.toContain(signInviteToken('jamie'));
+  // Older clips fall back to a guide's words, never the store-setup ones
+  expect(seen.guide).toMatchObject({ title: 'Meet Jamie', appGuide: 'friendCoin' });
 });
 
 test('the code stands in for the invite only while the coin is on, and only for its owner', async () => {
