@@ -247,6 +247,10 @@ class PlaceDetailViewController: BaseViewController {
     /// line and rewards, then Check in (Logic/PlaceActionBarPlan). With
     /// PlaceActionBarPreference off, the old check-in strip shows instead.
     private let actionBarView = PlaceActionBarView()
+    /// The Google rating row collapses when there's no rating
+    private static let ratingRowHeight: CGFloat = 26
+    private var ratingTopConstraint: NSLayoutConstraint?
+    private var ratingHeightConstraint: NSLayoutConstraint?
     /// The check-in history under the bar: same words and ⓘ as the strip
     private let actionCaptionInfoButton: UIButton = PlaceDetailViewFactory.checkInInfoButton()
     private let actionCaptionLabel: UILabel = PlaceDetailViewFactory.checkInHistoryLabel()
@@ -961,6 +965,10 @@ class PlaceDetailViewController: BaseViewController {
         
         // Layout constraints
         let bannerGap = topActionsStack.topAnchor.constraint(equalTo: orderBannerView.bottomAnchor, constant: 0)
+        let ratingTop = ratingView.topAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor, constant: Constants.Spacing.small)
+        let ratingHeight = ratingView.heightAnchor.constraint(equalToConstant: Self.ratingRowHeight)
+        ratingTopConstraint = ratingTop
+        ratingHeightConstraint = ratingHeight
         orderBannerGap = bannerGap
         NSLayoutConstraint.activate([
             // Scroll view
@@ -1028,9 +1036,9 @@ class PlaceDetailViewController: BaseViewController {
             infoContainerView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             
             // Rating view - under the social action row, hidden if no rating
-            ratingView.topAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor, constant: Constants.Spacing.small),
+            ratingTop,
             ratingView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
-            ratingView.heightAnchor.constraint(equalToConstant: 26),
+            ratingHeight,
 
             // Rating image view
             ratingImageView.leadingAnchor.constraint(equalTo: ratingView.leadingAnchor, constant: Constants.Spacing.small),
@@ -1397,12 +1405,18 @@ class PlaceDetailViewController: BaseViewController {
 
             ratingLabel.text = ratingText
             ratingView.isHidden = false
+            ratingHeightConstraint?.constant = Self.ratingRowHeight
+            ratingTopConstraint?.constant = Constants.Spacing.small
 
             // Add subtle highlight on tap capability
             ratingView.backgroundColor = Constants.Colors.lightGray.withAlphaComponent(0.3)
         } else {
-            // Hide rating view when no rating is available
+            // Hide rating view when no rating is available, and give back its
+            // room: a hidden row kept its height and left the address
+            // floating under an empty band (Wes, 2026-12-04)
             ratingView.isHidden = true
+            ratingHeightConstraint?.constant = 0
+            ratingTopConstraint?.constant = 0
         }
         
         // Address
