@@ -38,16 +38,24 @@ const BLOCKS = {
 };
 const BLOCK_KEYS = Object.keys(BLOCKS);
 
-// Pictures and CSS images may only come from where store photos already live
-const IMAGE_HOSTS = ['firebasestorage.googleapis.com', 'storage.googleapis.com', 'favcircles.com'];
-const imageHostAllowed = (host) => {
-  const h = String(host || '').toLowerCase();
-  return IMAGE_HOSTS.includes(h) || h.endsWith('.favcircles.com');
-};
+// Pictures and CSS images may only come from our own storage bucket (where
+// store photos live) and our own sites. The storage HOST alone is not enough:
+// firebasestorage.googleapis.com serves every Google customer's bucket, so
+// the bucket's path is part of the rule, here and in the page's policy.
+const BUCKET = () => process.env.FIREBASE_STORAGE_BUCKET || 'circles-app-83b67.firebasestorage.app';
+const STORAGE_HOST = 'firebasestorage.googleapis.com';
+const bucketPath = () => `/v0/b/${BUCKET()}/o/`;
+const IMAGE_HOSTS = [STORAGE_HOST, 'favcircles.com'];
 const imageUrlAllowed = (value) => {
   try {
-    const u = new URL(String(value).trim());
-    return u.protocol === 'https:' && !u.username && !u.password && imageHostAllowed(u.hostname);
+    const text = String(value).trim();
+    // No backslashes or control characters: a browser and this check must read the same address
+    if (/[\\\s\u0000-\u001f]/.test(text)) return false;
+    const u = new URL(text);
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+    const h = u.hostname.toLowerCase();
+    if (h === STORAGE_HOST) return u.pathname.startsWith(bucketPath());
+    return h === 'favcircles.com' || h.endsWith('.favcircles.com');
   } catch (e) { return false; }
 };
 
@@ -92,6 +100,8 @@ const declarationProblem = (prop, value) => {
   if (BAD_VALUE.test(v)) return `${p}: that value is not allowed`;
   const urls = v.match(/url\s*\(/g) || [];
   if (urls.length) {
+    // An escape inside an address reads one way here and another in a browser: none allowed
+    if (String(value).includes('\\')) return `${p}: write url("https://…") plainly`;
     // Every url(...) must be a picture on our own hosts, written plainly
     const plain = [...String(value).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']*))\s*\)/gi)];
     if (plain.length !== urls.length) return `${p}: write url("https://…") plainly`;
@@ -293,7 +303,7 @@ function designCsp(current, { fonts = [] } = {}) {
   const parts = String(current || '').split(';').map((d) => d.trim()).filter(Boolean);
   if (!parts.length) return current;
   const set = {
-    'img-src': ["'self'", 'data:', ...IMAGE_HOSTS.map((h) => `https://${h}`), 'https://*.favcircles.com']
+    'img-src': ["'self'", 'data:', `https://${STORAGE_HOST}${bucketPath()}`, 'https://favcircles.com', 'https://*.favcircles.com']
   };
   const add = fonts.length ? { 'style-src': ['https://fonts.googleapis.com'], 'font-src': ['https://fonts.gstatic.com'] } : {};
   const seen = new Set();

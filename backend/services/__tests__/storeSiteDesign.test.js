@@ -26,7 +26,7 @@ const designs = require('../storeSiteDesignService');
 const pages = require('../../views/orderPage');
 const { isPublicAddress, resolvePublic, fetchPublicImage } = require('../../utils/safeImageFetch');
 
-const OURS = 'https://firebasestorage.googleapis.com/v0/b/x/o/photo.jpg?alt=media';
+const OURS = 'https://firebasestorage.googleapis.com/v0/b/circles-app-83b67.firebasestorage.app/o/photo.jpg?alt=media';
 const VENUE = { venueId: 'v1', venueName: "Sal's Bakery", active: true, ownerUserId: 'owner', slug: 'sals-bakery', globalPlaceId: 'gp1' };
 
 beforeEach(async () => {
@@ -67,6 +67,20 @@ describe('cleaning the HTML', () => {
     const r = clean(`<img src="https://evil.example/pixel.gif"><img src="http://firebasestorage.googleapis.com/a.jpg"><img src="${OURS}" alt="Bread"><img src="https://favcircles.com.evil.example/a.png"><img src="data:image/png;base64,AAAA">`);
     expect(r.html).toBe(`<img src="${OURS.replace(/&/g, '&amp;')}" alt="Bread" loading="lazy" />`);
     expect(r.removed.length).toBe(4);
+  });
+
+  test('the storage host alone is not ours: only our own bucket counts', () => {
+    expect(rules.imageUrlAllowed(OURS)).toBe(true);
+    expect(rules.imageUrlAllowed('https://favcircles.com/ig/posts/a.jpg')).toBe(true);
+    for (const bad of [
+      'https://firebasestorage.googleapis.com/v0/b/someone-elses-bucket/o/track.gif?alt=media',
+      'https://firebasestorage.googleapis.com/v0/b/circles-app-83b67.firebasestorage.app/o/../../../b/evil/o/x.gif',
+      'https://firebasestorage.googleapis.com/v0/b/circles-app-83b67.firebasestorage.app.evil/o/x.gif',
+      'https://storage.googleapis.com/someone-elses-bucket/x.gif',
+      'https://firebasestorage.googleapis.com\\.evil.example/v0/b/circles-app-83b67.firebasestorage.app/o/x.gif',
+      'https://firebasestorage.googleapis.com:8443/v0/b/circles-app-83b67.firebasestorage.app/o/x.gif',
+      'https://evil.example/v0/b/circles-app-83b67.firebasestorage.app/o/x.gif'
+    ]) expect(rules.imageUrlAllowed(bad)).toBe(false);
   });
 
   test('links open safely and only to web, mail and phone addresses', () => {
@@ -113,6 +127,9 @@ describe('cleaning the CSS', () => {
   test.each([
     ['escaped url', '.a{background:u\\72l(https://evil.example/a)}'],
     ['escaped host', '.a{background:url(https://firebasestorage.googleapis.com\\2e evil.example/a)}'],
+    ['escaped host in quotes', '.a{background:url("https://firebasestorage.googleapis.com\\2e evil.example/v0/b/circles-app-83b67.firebasestorage.app/o/a")}'],
+    ['backslash-dot host in quotes', '.a{background:url("https://firebasestorage.googleapis.com\\.evil.example/v0/b/circles-app-83b67.firebasestorage.app/o/a")}'],
+    ['another bucket', '.a{background:url("https://firebasestorage.googleapis.com/v0/b/evil-bucket/o/a.gif")}'],
     ['image-set', '.a{background:image-set("https://evil.example/a.png" 1x)}'],
     ['-webkit-image-set', '.a{background:-webkit-image-set(url(https://evil.example/a.png) 1x)}'],
     ['expression', '.a{width:expression(alert(1))}'],
@@ -167,7 +184,7 @@ describe('the whole design', () => {
   test('the page’s policy narrows pictures to our hosts and lets Google Fonts in only when named', () => {
     const base = "default-src 'self';style-src 'self' 'unsafe-inline';script-src 'self';img-src 'self' data: https: blob:;font-src 'self'";
     const plain = rules.designCsp(base, { fonts: [] });
-    expect(plain).toContain("img-src 'self' data: https://firebasestorage.googleapis.com https://storage.googleapis.com https://favcircles.com https://*.favcircles.com");
+    expect(plain).toContain("img-src 'self' data: https://firebasestorage.googleapis.com/v0/b/circles-app-83b67.firebasestorage.app/o/ https://favcircles.com https://*.favcircles.com");
     expect(plain).not.toMatch(/img-src[^;]* https:(\s|;|$)/);
     expect(plain).not.toContain('fonts.googleapis.com');
     expect(plain).toContain("script-src 'self'");

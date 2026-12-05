@@ -712,6 +712,23 @@ class RewardsService {
         }
     }
 
+    /// Whether the store's website shows its own design (written with an AI
+    /// assistant) instead of the standard page
+    func getSiteDesignStatus(venueId: String, completion: @escaping (Result<StoreSiteDesignStatus, Error>) -> Void) {
+        apiService.request(endpoint: "rewards/venues/\(venueId)/site-design?html=0", method: .get, requiresAuth: true) {
+            (result: Result<RewardsEnvelope<StoreSiteDesignStatus>, APIError>) in
+            completion(result.map { $0.data }.mapError { $0 as Error })
+        }
+    }
+
+    /// Back to the standard page; the design and its versions stay saved
+    func resetSiteDesign(venueId: String, completion: @escaping (Result<StoreSiteDesignStatus, Error>) -> Void) {
+        apiService.request(endpoint: "rewards/venues/\(venueId)/site-design/reset", method: .post, body: [:], requiresAuth: true) {
+            (result: Result<RewardsEnvelope<StoreSiteDesignStatus>, APIError>) in
+            completion(result.map { $0.data }.mapError { $0 as Error })
+        }
+    }
+
     /// Each block is replaced whole — the editor holds the full list.
     func updateStorefrontActions(venueId: String, actions: StorefrontActions, completion: @escaping (Result<VenueStorefront, Error>) -> Void) {
         putStorefront(venueId: venueId, block: "actions", body: actions.asBody, completion: completion)
@@ -1048,6 +1065,11 @@ class RewardsService {
 }
 
 // MARK: - Response Models
+
+/// The store's own website design, as much as the app needs: is it showing
+struct StoreSiteDesignStatus: Codable {
+    let custom: Bool
+}
 
 struct RewardsEnvelope<T: Codable>: Codable {
     let success: Bool

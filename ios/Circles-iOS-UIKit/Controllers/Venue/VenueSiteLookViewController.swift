@@ -25,6 +25,20 @@ final class VenueSiteLookViewController: BaseViewController, UITextFieldDelegate
     private let problemLabel = VenueFormLayout.problemLabel()
     private var toggles: [(key: String, toggle: UISwitch)] = []
 
+    /// Shown while the website uses a design of the store's own (made with an
+    /// AI assistant): the choices on this screen are saved but don't show
+    private lazy var customNotice: UIStackView = {
+        let label = VenueFormLayout.hintLabel(
+            "Your website is showing a design of your own, made with your AI assistant. The choices below are saved, but they only show on the standard page.")
+        label.textColor = .label
+        let stack = UIStackView(arrangedSubviews: [label, standardButton])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.isHidden = true
+        return stack
+    }()
+    private lazy var standardButton = UIButton.secondaryButton(title: "Use the standard page")
+
     init(venueId: String, site: StorefrontSite, options: StorefrontSiteOptions) {
         self.venueId = venueId
         self.options = options
@@ -42,6 +56,14 @@ final class VenueSiteLookViewController: BaseViewController, UITextFieldDelegate
         title = "How it reads"
         view.backgroundColor = Constants.Colors.background
         let stack = VenueFormLayout.install(in: view)
+
+        standardButton.addTarget(self, action: #selector(standardTapped), for: .touchUpInside)
+        stack.addArrangedSubview(customNotice)
+        RewardsService.shared.getSiteDesignStatus(venueId: venueId) { [weak self] result in
+            DispatchQueue.main.async {
+                if case .success(let status) = result { self?.customNotice.isHidden = !status.custom }
+            }
+        }
 
         stack.addArrangedSubview(VenueFormLayout.hintLabel(
             "Your website fills itself from what you keep in Manage Store. Here you choose the words under your store\u{2019}s name, what to leave off, and what comes first."))
@@ -93,6 +115,29 @@ final class VenueSiteLookViewController: BaseViewController, UITextFieldDelegate
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         textField.resignFirstResponder()
         return true
+    }
+
+    @objc private func standardTapped() {
+        AlertPresenter.showConfirmation(
+            title: "Use the standard page?",
+            message: "Your website goes back to the standard FavCircles page. Your own design stays saved, and your AI assistant can bring it back.",
+            confirmTitle: "Use the standard page", from: self, onConfirm: { [weak self] in
+            guard let self else { return }
+            self.standardButton.isEnabled = false
+            RewardsService.shared.resetSiteDesign(venueId: self.venueId) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.standardButton.isEnabled = true
+                    switch result {
+                    case .success:
+                        self.customNotice.isHidden = true
+                        AlertPresenter.showSuccess("Your website shows the standard page now.", from: self)
+                    case .failure(let error):
+                        AlertPresenter.showError(message: (error as? APIError)?.serverMessage ?? "Couldn\u{2019}t change it. Check your connection and try again.", from: self)
+                    }
+                }
+            }
+        })
     }
 
     @objc private func saveTapped() {

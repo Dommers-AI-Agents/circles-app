@@ -2119,11 +2119,15 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
       title: "Get store website design",
       description:
         "Read everything needed to design a store's website (your-store.favcircles.com) as a page of your own HTML and CSS: the page that is live now (if the store has its own design), the unpublished draft and its private preview link, earlier versions, the store's photos you may use, and the rules. ALWAYS call this before save_store_website_draft: it lists the blocks (<fc-block name=\"menu\"></fc-block> and others) that put the store's live menu and ordering, waitlist, rewards, hours and photos on the page, the tags that are allowed, and the limits. A store with no design of its own shows the standard page, which update_store_website adjusts.",
-      inputSchema: { venueId: VENUE_ID_INPUT },
+      inputSchema: {
+        venueId: VENUE_ID_INPUT,
+        source: z.enum(["draft", "live", "none"]).optional().describe("Whose HTML and CSS to include: the unpublished draft, the live design, or none (just the facts and rules). Default: the draft if there is one, else the live design."),
+      },
       outputSchema: {
         url: z.string().nullable(), available: z.boolean(), unavailableReason: z.string().nullable(), custom: z.boolean(),
-        published: z.object({ ...DESIGN_META_OUT, publishedAt: z.string().nullable(), html: z.string(), css: z.string() }).nullable(),
-        draft: z.object({ ...DESIGN_META_OUT, savedAt: z.string().nullable(), html: z.string(), css: z.string(), previewUrl: z.string().nullable() }).nullable(),
+        published: z.object({ ...DESIGN_META_OUT, publishedAt: z.string().nullable() }).nullable(),
+        draft: z.object({ ...DESIGN_META_OUT, savedAt: z.string().nullable(), previewUrl: z.string().nullable() }).nullable(),
+        source: z.object({ of: z.enum(["draft", "live"]), html: z.string(), css: z.string() }).nullable(),
         versions: z.array(z.object({ version: z.number(), publishedAt: z.string(), title: z.string().nullable(), live: z.boolean() })),
         photos: z.array(z.string()),
         blocks: z.array(z.object({ name: z.string(), shows: z.string(), tag: z.string() })),
@@ -2132,21 +2136,26 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
       annotations: { title: "Get store website design", ...OWNER },
       _meta: inv("Reading the store's website design", "Website design read"),
     },
-    async ({ venueId }: { venueId?: string }): Promise<ToolResult> => {
+    async ({ venueId, source }: { venueId?: string; source?: "draft" | "live" | "none" }): Promise<ToolResult> => {
       try {
         const venue = await resolveVenue(venueId);
         const d = await backend.getStoreSiteDesign(venue.venueId);
+        // One page's source per call: two full pages in one result is more than an assistant should carry
+        const want = source === "none" ? null : source === "live" ? "live" : source === "draft" ? "draft" : (d.draft ? "draft" : "live");
+        const from = want === "draft" ? d.draft : want === "live" ? d.published : null;
         const structured = {
           url: d.url, available: d.available, unavailableReason: d.unavailableReason, custom: d.custom,
-          published: d.published ? { title: d.published.title, description: d.published.description, fonts: d.published.fonts, blocks: d.published.blocks, version: d.published.version, publishedAt: d.published.publishedAt, html: d.published.html ?? "", css: d.published.css ?? "" } : null,
-          draft: d.draft ? { title: d.draft.title, description: d.draft.description, fonts: d.draft.fonts, blocks: d.draft.blocks, version: d.draft.version, savedAt: d.draft.savedAt, html: d.draft.html ?? "", css: d.draft.css ?? "", previewUrl: d.draft.previewUrl } : null,
+          published: d.published ? { title: d.published.title, description: d.published.description, fonts: d.published.fonts, blocks: d.published.blocks, version: d.published.version, publishedAt: d.published.publishedAt } : null,
+          draft: d.draft ? { title: d.draft.title, description: d.draft.description, fonts: d.draft.fonts, blocks: d.draft.blocks, version: d.draft.version, savedAt: d.draft.savedAt, previewUrl: d.draft.previewUrl } : null,
+          source: from && want ? { of: want, html: from.html ?? "", css: from.css ?? "" } : null,
           versions: d.versions, photos: d.photos,
           blocks: d.guide.blocks, allowedTags: d.guide.allowedTags, rules: d.guide.rules, limits: d.guide.limits,
         };
         const lines = [
           `${venue.venueName}'s website: ${d.url ?? "no address yet; open Manage Store in the app once"}`,
           d.available ? null : `Not available: ${d.unavailableReason}`,
-          d.custom ? `Live now: the store's own design, version ${d.published?.version} (HTML and CSS are in the structured result).` : "Live now: the standard FavCircles page (no design of its own).",
+          d.custom ? `Live now: the store's own design, version ${d.published?.version}.` : "Live now: the standard FavCircles page (no design of its own).",
+          from && want ? `The ${want === "draft" ? "draft's" : "live design's"} HTML and CSS follow at the end.` : null,
           d.draft ? `Draft saved ${d.draft.savedAt}, not published. Preview: ${d.draft.previewUrl}` : "No unpublished draft.",
           d.versions.length ? `Versions: ${d.versions.map((v) => `${v.version}${v.live ? " (live)" : ""}`).join(", ")}` : null,
           `Store photos you may use: ${d.photos.length ? d.photos.join(" , ") : "none yet (add_store_website_image copies one in from a link)"}`,
@@ -2157,6 +2166,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
           "Rules:",
           ...d.guide.rules.map((r) => `  - ${r}`),
           `Allowed tags: ${d.guide.allowedTags.join(", ")}`,
+          ...(from && want ? ["", `--- ${want} HTML ---`, from.html ?? "", `--- ${want} CSS ---`, from.css ?? ""] : []),
         ].filter((l) => l !== null);
         return ok(lines.join("\n"), structured);
       } catch (e) {
@@ -2181,7 +2191,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
       },
       outputSchema: {
         previewUrl: z.string(), blocks: z.array(z.string()), fonts: z.array(z.string()),
-        removed: z.array(z.string()), notes: z.array(z.string()), html: z.string(), css: z.string(),
+        removed: z.array(z.string()), notes: z.array(z.string()),
       },
       annotations: { title: "Save store website draft", ...OVERWRITE },
       _meta: inv("Saving the website draft", "Website draft saved"),
@@ -2194,7 +2204,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         const r = await backend.saveStoreSiteDraft(venue.venueId, { html, css, fonts, title, description });
         const structured = {
           previewUrl: r.draft.previewUrl, blocks: r.draft.blocks, fonts: r.draft.fonts,
-          removed: r.removed, notes: r.notes, html: r.draft.html, css: r.draft.css,
+          removed: r.removed, notes: r.notes,
         };
         const lines = [
           `Draft saved for ${venue.venueName}. Nothing has changed for customers.`,
