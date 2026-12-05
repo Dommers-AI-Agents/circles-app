@@ -547,6 +547,7 @@ class RewardsViewController: BaseViewController {
         latestVenueBalances = balances
         storeBalancesStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         storeRowPlaceIds.removeAll()
+        storeRowNames.removeAll()
         guard !balances.isEmpty else { return }
 
         let header = UILabel()
@@ -671,10 +672,27 @@ class RewardsViewController: BaseViewController {
             card.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(storeRowTapped(_:))))
             storeRowPlaceIds[ObjectIdentifier(card)] = placeId
         } else {
+            // No store page to open (the store left FavCircles): the tap still
+            // answers, never a dead row (Wes, 2026-12-05)
             open.isHidden = true
             chevron.isHidden = true
+            card.isUserInteractionEnabled = true
+            card.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(storeGoneRowTapped(_:))))
         }
+        storeRowNames[ObjectIdentifier(card)] = name.text ?? "This store"
         return card
+    }
+
+    /// Each store card's name, for "isn't on FavCircles anymore"
+    private var storeRowNames: [ObjectIdentifier: String] = [:]
+
+    @objc private func storeGoneRowTapped(_ gesture: UITapGestureRecognizer) {
+        let name = gesture.view.flatMap { storeRowNames[ObjectIdentifier($0)] } ?? "This store"
+        showStoreGone(name)
+    }
+
+    private func showStoreGone(_ name: String) {
+        AlertPresenter.showInfo(title: StoreRowCopy.goneTitle(storeName: name), message: StoreRowCopy.goneMessage, from: self)
     }
 
     /// The store just earned at: a quick pulse so the eye lands on it
@@ -701,7 +719,12 @@ class RewardsViewController: BaseViewController {
                         page.scrollsToStoreRewards = true
                         self.navigationController?.pushViewController(page, animated: true)
                     case .failure(let error):
-                        self.showError(error)
+                        // A store whose page is gone says so ("not found" told nobody anything)
+                        if case .httpError(404, _)? = error as? APIError {
+                            self.showStoreGone(self.storeRowNames[ObjectIdentifier(row)] ?? "This store")
+                        } else {
+                            self.showError(error)
+                        }
                     }
                 }
             }

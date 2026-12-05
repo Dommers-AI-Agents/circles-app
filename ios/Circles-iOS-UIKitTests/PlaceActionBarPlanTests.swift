@@ -95,3 +95,11 @@ struct PlaceActionBarRewardsRuleTests {
         #expect(RewardsAvailability(d) == .none)
     }
 }
+
+/// A Store Rewards row whose store is gone says so (2026-12-05)
+struct StoreRowCopyTests {
+    @Test func goneStoreWords() {
+        #expect(StoreRowCopy.goneTitle(storeName: "Fresh Monkee") == "Fresh Monkee isn\u{2019}t on FavCircles anymore")
+        #expect(!StoreRowCopy.goneMessage.isEmpty)
+    }
+}
