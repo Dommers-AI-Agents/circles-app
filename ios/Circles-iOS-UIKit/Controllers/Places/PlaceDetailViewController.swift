@@ -247,6 +247,42 @@ class PlaceDetailViewController: BaseViewController {
     /// line and rewards, then Check in (Logic/PlaceActionBarPlan). With
     /// PlaceActionBarPreference off, the old check-in strip shows instead.
     private let actionBarView = PlaceActionBarView()
+    /// The combined About card (Wes, 2026-12-04: "Should the star rating and
+    /// address be combined with the about section? The view still feels a
+    /// little cluttered" → "just do it"): rating, hours, description, the
+    /// address with directions, the map, Call/Website in one card; "saved
+    /// by" moves up beside like/follow. Read once per page, with the tile
+    /// row's switch (PlaceActionBarPreference), so off = today's page.
+    private let usesCombinedInfoCard = PlaceActionBarPreference.isOn
+    /// Inside the card: the rating pill on its own line
+    private lazy var ratingRow: UIStackView = {
+        let row = UIStackView(arrangedSubviews: [ratingView, UIView()])
+        row.axis = .horizontal
+        return row
+    }()
+    /// Inside the card: 📍 address ›, tap = directions
+    private lazy var addressRow: UIStackView = {
+        let pin = UIImageView(image: UIImage(systemName: "mappin.and.ellipse"))
+        pin.tintColor = Constants.Colors.primary
+        pin.contentMode = .scaleAspectFit
+        pin.setContentHuggingPriority(.required, for: .horizontal)
+        pin.widthAnchor.constraint(equalToConstant: 18).isActive = true
+        let go = UIImageView(image: UIImage(systemName: "arrow.triangle.turn.up.right.circle.fill"))
+        go.tintColor = Constants.Colors.primary
+        go.contentMode = .scaleAspectFit
+        go.setContentHuggingPriority(.required, for: .horizontal)
+        go.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        go.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        let row = UIStackView(arrangedSubviews: [pin, addressLabel, go])
+        row.axis = .horizontal
+        row.spacing = 8
+        row.alignment = .center
+        row.isUserInteractionEnabled = true
+        row.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(directionsButtonTapped)))
+        row.accessibilityTraits = .button
+        row.accessibilityHint = "Directions"
+        return row
+    }()
     /// The Google rating row collapses when there's no rating
     private static let ratingRowHeight: CGFloat = 26
     private var ratingTopConstraint: NSLayoutConstraint?
@@ -1035,9 +1071,6 @@ class PlaceDetailViewController: BaseViewController {
             infoContainerView.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor),
             infoContainerView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             
-            // Rating view - under the social action row, hidden if no rating
-            ratingTop,
-            ratingView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
             ratingHeight,
 
             // Rating image view
@@ -1051,14 +1084,7 @@ class PlaceDetailViewController: BaseViewController {
             ratingLabel.trailingAnchor.constraint(equalTo: ratingView.trailingAnchor, constant: -Constants.Spacing.small),
             ratingLabel.centerYAnchor.constraint(equalTo: ratingView.centerYAnchor),
 
-            // Address label - one-liner under the rating
-            addressLabel.topAnchor.constraint(equalTo: ratingView.bottomAnchor, constant: Constants.Spacing.small),
-            addressLabel.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
-            addressLabel.trailingAnchor.constraint(lessThanOrEqualTo: infoContainerView.trailingAnchor, constant: -Constants.Spacing.medium),
-
-            // Merged social-proof row directly under the address:
-            // facepile + "Added by X · saved by N people" + chevron
-            savedByView.topAnchor.constraint(equalTo: addressLabel.bottomAnchor, constant: Constants.Spacing.medium),
+            // Merged social-proof row: facepile + "Added by X · saved by N people" + chevron
             savedByView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
             savedByView.trailingAnchor.constraint(equalTo: infoContainerView.trailingAnchor, constant: -Constants.Spacing.medium),
 
@@ -1117,12 +1143,6 @@ class PlaceDetailViewController: BaseViewController {
             addToCircleButton.centerYAnchor.constraint(equalTo: actionButtonsContainer.centerYAnchor),
             addToCircleButton.leadingAnchor.constraint(greaterThanOrEqualTo: commentCountLabel.trailingAnchor, constant: Constants.Spacing.small),
 
-            // Practical actions row — after the social-proof row
-            practicalButtonsStackView.topAnchor.constraint(equalTo: savedByView.bottomAnchor, constant: Constants.Spacing.medium),
-            practicalButtonsStackView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
-            practicalButtonsStackView.trailingAnchor.constraint(equalTo: infoContainerView.trailingAnchor, constant: -Constants.Spacing.medium),
-            practicalButtonsStackView.heightAnchor.constraint(equalToConstant: 44),
-
             // About card (description + hours); collapses via the stored
             // top/height constraints below when there's nothing to show
             aboutCardView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
@@ -1131,13 +1151,34 @@ class PlaceDetailViewController: BaseViewController {
             aboutStackView.topAnchor.constraint(equalTo: aboutCardView.topAnchor, constant: Constants.Spacing.small),
             aboutStackView.leadingAnchor.constraint(equalTo: aboutCardView.leadingAnchor, constant: Constants.Spacing.medium),
             aboutStackView.trailingAnchor.constraint(equalTo: aboutCardView.trailingAnchor, constant: -Constants.Spacing.medium),
-
-            // Map view - tap opens directions
-            mapView.topAnchor.constraint(equalTo: aboutCardView.bottomAnchor, constant: Constants.Spacing.medium),
-            mapView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
-            mapView.trailingAnchor.constraint(equalTo: infoContainerView.trailingAnchor, constant: -Constants.Spacing.medium),
             mapView.heightAnchor.constraint(equalToConstant: 160)
         ])
+
+        if usesCombinedInfoCard {
+            arrangeCombinedInfoCard()
+            // like/follow → saved by → the About card
+            savedByView.topAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor, constant: Constants.Spacing.small).isActive = true
+        } else {
+            NSLayoutConstraint.activate([
+                // Rating view - under the social action row, hidden if no rating
+                ratingTop,
+                ratingView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
+                // Address label - one-liner under the rating
+                addressLabel.topAnchor.constraint(equalTo: ratingView.bottomAnchor, constant: Constants.Spacing.small),
+                addressLabel.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
+                addressLabel.trailingAnchor.constraint(lessThanOrEqualTo: infoContainerView.trailingAnchor, constant: -Constants.Spacing.medium),
+                savedByView.topAnchor.constraint(equalTo: addressLabel.bottomAnchor, constant: Constants.Spacing.medium),
+                // Practical actions row — after the social-proof row
+                practicalButtonsStackView.topAnchor.constraint(equalTo: savedByView.bottomAnchor, constant: Constants.Spacing.medium),
+                practicalButtonsStackView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
+                practicalButtonsStackView.trailingAnchor.constraint(equalTo: infoContainerView.trailingAnchor, constant: -Constants.Spacing.medium),
+                practicalButtonsStackView.heightAnchor.constraint(equalToConstant: 44),
+                // Map view - tap opens directions
+                mapView.topAnchor.constraint(equalTo: aboutCardView.bottomAnchor, constant: Constants.Spacing.medium),
+                mapView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
+                mapView.trailingAnchor.constraint(equalTo: infoContainerView.trailingAnchor, constant: -Constants.Spacing.medium)
+            ])
+        }
 
         // Partner action chips dock under the practical row; collapsed
         // (height 0, zero gap) until the catalog yields eligible groups, so
@@ -1149,11 +1190,12 @@ class PlaceDetailViewController: BaseViewController {
         // The store's social links sit between the practical row and the
         // partner chips, collapsed the same way while there are none
         infoContainerView.addSubview(socialLinksRowView)
-        let socialTop = socialLinksRowView.topAnchor.constraint(equalTo: practicalButtonsStackView.bottomAnchor, constant: 0)
+        let socialTop = socialLinksRowView.topAnchor.constraint(
+            equalTo: usesCombinedInfoCard ? aboutCardView.bottomAnchor : practicalButtonsStackView.bottomAnchor, constant: 0)
         let socialHeight = socialLinksRowView.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
-            socialLinksRowView.leadingAnchor.constraint(equalTo: practicalButtonsStackView.leadingAnchor),
-            socialLinksRowView.trailingAnchor.constraint(equalTo: practicalButtonsStackView.trailingAnchor),
+            socialLinksRowView.leadingAnchor.constraint(equalTo: infoContainerView.leadingAnchor, constant: Constants.Spacing.medium),
+            socialLinksRowView.trailingAnchor.constraint(equalTo: infoContainerView.trailingAnchor, constant: -Constants.Spacing.medium),
             socialTop, socialHeight
         ])
         socialLinksTopConstraint = socialTop
@@ -1168,7 +1210,8 @@ class PlaceDetailViewController: BaseViewController {
 
         // About card collapses (top gap + height) when it has no content;
         // when visible, the height follows the stack's bottom instead
-        let aboutTop = aboutCardView.topAnchor.constraint(equalTo: partnerActionsRowView.bottomAnchor, constant: Constants.Spacing.medium)
+        let aboutTop = aboutCardView.topAnchor.constraint(
+            equalTo: usesCombinedInfoCard ? savedByView.bottomAnchor : partnerActionsRowView.bottomAnchor, constant: Constants.Spacing.medium)
         let aboutBottom = aboutStackView.bottomAnchor.constraint(equalTo: aboutCardView.bottomAnchor, constant: -Constants.Spacing.small)
         aboutBottom.priority = .defaultHigh
         let aboutHeight = aboutCardView.heightAnchor.constraint(equalToConstant: 0)
@@ -1186,7 +1229,8 @@ class PlaceDetailViewController: BaseViewController {
         // Venue rewards section sits between the map and the notes; collapsed
         // (zero height, zero top gap) until a venue is found, mirroring the
         // savedByView pattern above
-        let venueTop = venueRewardsView.topAnchor.constraint(equalTo: mapView.bottomAnchor, constant: 0)
+        let venueTop = venueRewardsView.topAnchor.constraint(
+            equalTo: usesCombinedInfoCard ? partnerActionsRowView.bottomAnchor : mapView.bottomAnchor, constant: 0)
         let venueHeight = venueRewardsView.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
             venueTop,
@@ -1405,6 +1449,7 @@ class PlaceDetailViewController: BaseViewController {
 
             ratingLabel.text = ratingText
             ratingView.isHidden = false
+            ratingRow.isHidden = false
             ratingHeightConstraint?.constant = Self.ratingRowHeight
             ratingTopConstraint?.constant = Constants.Spacing.small
 
@@ -1415,6 +1460,7 @@ class PlaceDetailViewController: BaseViewController {
             // room: a hidden row kept its height and left the address
             // floating under an empty band (Wes, 2026-12-04)
             ratingView.isHidden = true
+            ratingRow.isHidden = true
             ratingHeightConstraint?.constant = 0
             ratingTopConstraint?.constant = 0
         }
@@ -1931,6 +1977,34 @@ class PlaceDetailViewController: BaseViewController {
         let facts = PlaceActionBarPlan.facts(from: placeVenueData, viewAsCustomer: venueRewardsView.viewAsCustomer,
                                              hasPhone: effectivePhone != nil)
         actionBarView.configure(tiles: PlaceActionBarPlan.tiles(facts))
+    }
+
+    /// The combined About card's contents, top to bottom: ABOUT, the rating,
+    /// closed notice, your rating, description, hours, good to know, a line,
+    /// the address (tap = directions), the map, then Call / Website. Hidden
+    /// pieces collapse in the stack. The full-width Directions button goes:
+    /// the address, the map and the tile row all give directions.
+    private func arrangeCombinedInfoCard() {
+        aboutStackView.insertArrangedSubview(ratingRow, at: 1)
+        let divider = UIView()
+        divider.backgroundColor = UIColor.separator
+        divider.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale).isActive = true
+        aboutStackView.addArrangedSubview(divider)
+        aboutStackView.setCustomSpacing(10, after: divider)
+        aboutStackView.addArrangedSubview(addressRow)
+        aboutStackView.setCustomSpacing(10, after: addressRow)
+        aboutStackView.addArrangedSubview(mapView)
+        directionsRowButton.removeFromSuperview()
+        aboutStackView.setCustomSpacing(10, after: mapView)
+        practicalButtonsStackView.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        practicalButtonsStackView.isHidden = practicalButtonsStackView.arrangedSubviews.isEmpty
+        aboutStackView.addArrangedSubview(practicalButtonsStackView)
+        aboutTitleLabel.isHidden = false
+    }
+
+    /// Where a guide points for "directions"
+    private var directionsGuideTarget: UIView {
+        usesCombinedInfoCard ? addressRow : directionsRowButton
     }
 
     @objc private func actionBarPreferenceChanged() {
@@ -4068,7 +4142,8 @@ extension PlaceDetailViewController: PlaceOwnerPreviewDelegate {
     /// saver's rating have content (hidden arranged subviews already
     /// collapse in-stack).
     func updateAboutCardVisibility() {
-        let aboutIsEmpty = descriptionLabel.isHidden && hoursLabel.isHidden && userRatingLabel.isHidden
+        // The combined card always has the address and the map
+        let aboutIsEmpty = !usesCombinedInfoCard && descriptionLabel.isHidden && hoursLabel.isHidden && userRatingLabel.isHidden
             && goodToKnowLabel.isHidden && closedNoticeLabel.isHidden
         aboutTitleLabel.isHidden = aboutIsEmpty
         aboutCardView.isHidden = aboutIsEmpty
@@ -4261,8 +4336,8 @@ extension PlaceDetailViewController {
         ScreenGuide.run([
             ScreenGuide.Stop(copy: copy[0], target: { [weak self] in self.flatMap { visible($0.checkInGuideTarget) } }, prepare: top),
             ScreenGuide.Stop(copy: copy[1], target: { [weak self] in self.flatMap { visible($0.addPhotoButton) } }, prepare: top),
-            ScreenGuide.Stop(copy: copy[2], target: { [weak self] in self.flatMap { visible($0.directionsRowButton) } },
-                             prepare: { [weak self] in if let self { scrollTo(self.directionsRowButton) } }),
+            ScreenGuide.Stop(copy: copy[2], target: { [weak self] in self.flatMap { visible($0.directionsGuideTarget) } },
+                             prepare: { [weak self] in if let self { scrollTo(self.directionsGuideTarget) } }),
             ScreenGuide.Stop(copy: copy[3], target: { nil }, prepare: top)
         ], finish: ScreenGuideCopy.finish(.ownPlace), in: self,
            onBack: { [weak self] in if let self { ScreenGuide.backToTour(from: self) } })
@@ -4294,8 +4369,8 @@ extension PlaceDetailViewController {
             ScreenGuide.Stop(copy: copy[0], target: { nil }, prepare: top),
             ScreenGuide.Stop(copy: copy[1], target: { [weak self] in self.flatMap { visible($0.addToCircleButton) } },
                              prepare: { [weak self] in if let self { scrollTo(self.addToCircleButton) } }),
-            ScreenGuide.Stop(copy: copy[2], target: { [weak self] in self.flatMap { visible($0.directionsRowButton) } },
-                             prepare: { [weak self] in if let self { scrollTo(self.directionsRowButton) } })
+            ScreenGuide.Stop(copy: copy[2], target: { [weak self] in self.flatMap { visible($0.directionsGuideTarget) } },
+                             prepare: { [weak self] in if let self { scrollTo(self.directionsGuideTarget) } })
         ], finish: ScreenGuideCopy.finish(.suggestedPlace), in: self, skipTitle: "Skip",
            onNext: { [weak self] in if let self { ScreenGuide.addPlace(from: self) } },
            onBack: { [weak self] in if let self { ScreenGuide.backToTour(from: self) } })
