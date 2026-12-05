@@ -11,8 +11,10 @@
 //
 // Face A is the coaster's hook ("You're sitting in someone's favorite
 // place."), face B its other side ("Leave your mark.") with the store's name.
-// The look is the drink-ring coaster's (Marketing/coasters/drink-ring-option):
-// charcoal, gold, a black code on a white tile.
+// White, for the white card stock (Wes, 2026-12-05: "Since I'm printing them on
+// a white card, make the background white"): dark words, a deeper gold that
+// reads on white, the black code straight on the card. (It began as the
+// drink-ring coaster's charcoal and gold.)
 //
 // Everything is in PDF points. Nothing here reads the database. Used by the
 // app's "Table tents" print (printAssetService.renderTentCards) and the Mac
@@ -35,11 +37,11 @@ const TENT_SHEET = {
 const TENTS_PER_SHEET = TENT_SHEET.cols * TENT_SHEET.rows;
 
 const TENT_CARD = {
-  ink: '#111317', gold: '#F6C945', blue: '#3F8FDB', mist: '#C9D3DF',
+  ink: '#111317', gold: '#B7791F', blue: '#3F8FDB', mist: '#5B6573',
   serif: path.join(__dirname, '../assets/fonts/Gelasio-Bold.ttf'),
   sans: 'Helvetica', sansBold: 'Helvetica-Bold',
   pad: 13,
-  tile: 84,          // the white square behind the code
+  tile: 84,          // the square the code sits in (no fill on white)
   qr: 70,            // the dark modules span this: 0.97 in
   nameSize: 10.5,
   minNameSize: 7.5,
@@ -73,7 +75,7 @@ function drawPin(doc, x, y, h, color) {
   const s = h / 62;
   doc.save().translate(x, y).scale(s);
   doc.path('M22 0C9.85 0 0 9.85 0 22c0 16.5 22 40 22 40s22-23.5 22-40C44 9.85 34.15 0 22 0z').fill(color);
-  doc.circle(22, 21, 8).fill(TENT_CARD.ink);
+  doc.circle(22, 21, 8).fill('#FFFFFF');
   doc.restore();
 }
 
@@ -81,11 +83,10 @@ function drawPin(doc, x, y, h, color) {
 function drawTentFace(doc, face, modules, name) {
   const C = TENT_CARD;
   const W = TENT_SHEET.width, H = TENT_SHEET.face;
-  // The code: black on a white tile at the right, as on the coasters
+  // The code: black, straight on the white card, at the right
   const tx = W - C.pad - C.tile, ty = 17;
-  doc.roundedRect(tx, ty, C.tile, C.tile, 7).fill('#FFFFFF');
   drawModules(doc, modules, tx + (C.tile - C.qr) / 2, ty + (C.tile - C.qr) / 2, C.qr, '#000000');
-  doc.font(C.sansBold).fontSize(9).fillColor('#FFFFFF')
+  doc.font(C.sansBold).fontSize(9).fillColor(C.ink)
     .text('Scan to save.', tx - 10, ty + C.tile + 9, { width: C.tile + 20, align: 'center', lineBreak: false });
 
   const left = C.pad + 2;
@@ -93,12 +94,12 @@ function drawTentFace(doc, face, modules, name) {
   let shown = '';
   if (face === 'A') {
     doc.font(C.sansBold).fontSize(6.5).fillColor(C.gold).text('PSST.', left, 20.5, { characterSpacing: 2.6, lineBreak: false });
-    doc.font(C.serif).fontSize(15.5).fillColor('#FFFFFF').text('You’re sitting in', left, 35, { lineBreak: false });
+    doc.font(C.serif).fontSize(15.5).fillColor(C.ink).text('You’re sitting in', left, 35, { lineBreak: false });
     doc.fillColor(C.gold).text('someone’s', left, 53.5, { lineBreak: false });
     doc.text('favorite place.', left, 72, { lineBreak: false });
     doc.font(C.sans).fontSize(9).fillColor(C.mist).text('Is it one of yours?', left, 97.5, { lineBreak: false });
   } else {
-    doc.font(C.serif).fontSize(19).fillColor('#FFFFFF').text('Leave your', left, 19, { lineBreak: false });
+    doc.font(C.serif).fontSize(19).fillColor(C.ink).text('Leave your', left, 19, { lineBreak: false });
     doc.fillColor(C.gold).text('mark.', left, 40, { lineBreak: false });
     doc.font(C.sans).fontSize(9).fillColor(C.mist).text('Love it here? Save', left, 70, { lineBreak: false });
     const line = fitLine(name || C.noName, {
@@ -106,11 +107,11 @@ function drawTentFace(doc, face, modules, name) {
       width: room, size: C.nameSize, minSize: C.minNameSize
     });
     shown = line.text;
-    doc.font(C.sansBold).fontSize(line.size).fillColor('#FFFFFF').text(line.text, left, 82.5, { lineBreak: false });
+    doc.font(C.sansBold).fontSize(line.size).fillColor(C.ink).text(line.text, left, 82.5, { lineBreak: false });
     doc.font(C.sans).fontSize(9).fillColor(C.mist).text('to your map.', left, 97.5, { lineBreak: false });
   }
   drawPin(doc, left, H - 27.5, 12, C.blue);
-  doc.font(C.sansBold).fontSize(11).fillColor('#FFFFFF').text('FavCircles', left + 12.5, H - 26.5, { lineBreak: false });
+  doc.font(C.sansBold).fontSize(11).fillColor(C.ink).text('FavCircles', left + 12.5, H - 26.5, { lineBreak: false });
   return shown;
 }
 
@@ -119,10 +120,10 @@ function drawTentFace(doc, face, modules, name) {
  * window code): face B upside down above the fold, face A below it.
  */
 function drawTentCard(doc, x, y, url, name) {
-  const { width, face, bleed } = TENT_SHEET;
+  const { width, face } = TENT_SHEET;
   const modules = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules;
   doc.save();
-  doc.rect(x - bleed, y - bleed, width + bleed * 2, face * 2 + bleed * 2).fill(TENT_CARD.ink);
+  // White card: nothing printed behind the faces or past the perforation
   doc.save().translate(x + width, y + face).rotate(180);
   const shown = drawTentFace(doc, 'B', modules, name);
   doc.restore();
