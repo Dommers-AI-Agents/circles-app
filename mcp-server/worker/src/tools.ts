@@ -24,6 +24,8 @@ import {
   NetworkCircle,
   NetworkPlace,
   Place,
+  StoreMenuSection,
+  StoreMenuStorefront,
   UserProfile,
   docId,
 } from "./backend";
@@ -2032,6 +2034,106 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
     }
   );
 
+  // ---- the store's full menu (2026-12-05) ---------------------------------
+  // The assistant reads the menu itself (the store's website, a PDF, photos
+  // the owner shares) and saves the owner-checked result: no AI call on
+  // FavCircles' side, so a menu costs FavCircles nothing.
+
+  const MENU_ITEM_IN = z.object({
+    id: z.string().optional().describe("Keep the id from get_store_menu when editing an existing item, so orders that name it stay linked. Omit for new items."),
+    name: z.string().min(1).max(80).describe("The item as the menu names it"),
+    price: z.string().max(20).optional().describe("As printed: \"12\", \"$12.50\", \"8 / 14\", \"MP\". Omit when the menu shows none."),
+    description: z.string().max(300).optional().describe("The menu's own words for it"),
+    tags: z.array(z.string().max(24)).max(3).optional().describe("Only marks the menu shows: vegetarian, vegan, gluten-free, spicy, new"),
+  });
+  const MENU_SECTION_IN = z.object({
+    id: z.string().optional().describe("Keep the id from get_store_menu when editing an existing section"),
+    name: z.string().min(1).max(60).describe("The menu's own heading, e.g. \"Sandwiches\"; \"Menu\" if it has none"),
+    items: z.array(MENU_ITEM_IN).min(1),
+  });
+  const MENU_OUT = {
+    sections: z.array(z.object({
+      id: z.string(), name: z.string(),
+      items: z.array(z.object({ id: z.string(), name: z.string(), price: z.string().nullable(), description: z.string().nullable(), tags: z.array(z.string()) })),
+    })),
+    itemCount: z.number(),
+    updatedAt: z.string().nullable(),
+    orderingEnabled: z.boolean(),
+    pageUrl: z.string().nullable(),
+  };
+  const menuOut = (sf: StoreMenuStorefront) => {
+    const sections = (sf.menu?.sections ?? []).map((s) => ({
+      id: s.id ?? "", name: s.name,
+      items: s.items.map((i) => ({ id: i.id ?? "", name: i.name, price: i.price ?? null, description: i.description ?? null, tags: i.tags ?? [] })),
+    }));
+    return {
+      sections,
+      itemCount: sections.reduce((n, s) => n + s.items.length, 0),
+      updatedAt: sf.menu?.updatedAt ?? null,
+      orderingEnabled: sf.ordering?.enabled === true,
+      pageUrl: sf.orderingPage?.url ?? null,
+    };
+  };
+  const menuText = (m: ReturnType<typeof menuOut>) => m.sections
+    .map((s) => `${s.name}\n${s.items.map((i) => `  - ${i.name}${i.price ? ` — ${i.price}` : ""}${i.description ? `: ${i.description}` : ""}`).join("\n")}`)
+    .join("\n");
+
+  server.registerTool(
+    "get_store_menu",
+    {
+      title: "Get store menu",
+      description:
+        "Read the store's full menu on FavCircles: its sections and every item with price and description, as customers see it on the store's place page and website (and order from, when online ordering is on). Call this before save_store_menu when changing an existing menu, so unchanged items keep their ids.",
+      inputSchema: { venueId: VENUE_ID_INPUT },
+      outputSchema: MENU_OUT,
+      annotations: { title: "Get store menu", ...READ },
+      _meta: inv("Reading the menu", "Read the menu"),
+    },
+    async ({ venueId }: { venueId?: string }): Promise<ToolResult> => {
+      try {
+        const venue = await resolveVenue(venueId);
+        const menu = menuOut(await backend.getStoreMenu(venue.venueId));
+        if (!menu.itemCount) {
+          return ok(`${venue.venueName} has no menu on FavCircles yet. To add one, read the menu from the store's website, a PDF or photos the owner shares, show it to the owner, and save it with save_store_menu.`, menu);
+        }
+        return ok(`${venue.venueName}'s menu: ${menu.itemCount} items in ${menu.sections.length} sections${menu.orderingEnabled ? " (online ordering is on)" : ""}.\n\n${menuText(menu)}`, menu);
+      } catch (e) {
+        return storeErr(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "save_store_menu",
+    {
+      title: "Save store menu",
+      description:
+        "Save the store's full menu on FavCircles, shown on the store's place page and website and used for online ordering. This REPLACES the whole menu: send every section and item, not just the changes (call get_store_menu first when editing, and keep the ids of items you keep). " +
+        "To build a menu, read it yourself from what the owner gives you: the menu page on their website, their menu PDF, or photos of the printed menu. Copy it exactly: the menu's own sections in order, its item names, prices as printed and descriptions. Don't invent, translate or embellish, and skip the site's navigation, hours, addresses and footers. A price printed once for a group (\"Burritos $12\") goes on each item in that group. " +
+        "ALWAYS show the owner the full menu you read and get their OK before saving, and point out anything you were unsure of. Up to 30 sections and 400 items.",
+      inputSchema: {
+        venueId: VENUE_ID_INPUT,
+        sections: z.array(MENU_SECTION_IN).min(1).max(30).describe("The whole menu, in order"),
+      },
+      outputSchema: MENU_OUT,
+      annotations: { title: "Save store menu", ...OVERWRITE },
+      _meta: inv("Saving the menu", "Menu saved"),
+    },
+    async ({ venueId, sections }: { venueId?: string; sections: StoreMenuSection[] }): Promise<ToolResult> => {
+      try {
+        const total = sections.reduce((n, s) => n + s.items.length, 0);
+        if (total > 400) return err(new Error(`That's ${total} items; a menu holds at most 400. Leave out sides or combine sizes into one item.`));
+        const venue = await resolveVenue(venueId);
+        const menu = menuOut(await backend.setStoreMenu(venue.venueId, sections));
+        const where = menu.pageUrl ? ` It's on the store's place page and at ${menu.pageUrl}.` : " It's on the store's place page.";
+        const next = menu.orderingEnabled ? " Online ordering uses it now." : " Online ordering can be turned on in the app: Manage Store → Online ordering.";
+        return ok(`Saved ${venue.venueName}'s menu: ${menu.itemCount} items in ${menu.sections.length} sections.${where}${next}`, menu);
+      } catch (e) {
+        return storeErr(e);
+      }
+    }
+  );
+
   const SITE_SECTIONS = ["photos", "about", "hours", "score", "news", "menu", "waitlist", "rewards"] as const;
   const SITE_FIRST = ["photos", "news", "waitlist", "menu", "rewards"] as const;
 
@@ -2749,7 +2851,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
           { step: "Loyalty points", done: business && (venue.earnRate ?? 0) > 0, detail: business ? `Customers earn ${venue.earnRate ?? 0} point(s) per visit.` : `Customers earn points at your register${biz}.`, how: "set_store_earn_rate (you choose how many)." },
           { step: "Rewards to redeem", done: offers.length > 0, detail: offers.length ? `${offers.length} reward(s): ${offers.map((o) => `${o.title} (${o.pointsCost} pts)`).join(", ")}.` : `No rewards yet${biz}.`, how: "create_store_offer" },
           { step: "Announce a special", done: anns.length > 0, detail: anns.length ? `${anns.length} active announcement(s).` : `Nothing posted yet${biz}. Announcements reach your followers and nearby customers in Locals.`, how: "post_store_announcement" },
-          { step: "Online menu and pickup ordering", done: venue.orderingEnabled === true, detail: venue.orderingEnabled ? "Ordering is on." : `Off${biz}. Photograph your menu and it becomes an order-ahead menu in the app and on your store's website.`, how: "In the app: Manage Store → Ordering." },
+          { step: "Online menu and pickup ordering", done: venue.orderingEnabled === true, detail: venue.orderingEnabled ? "Ordering is on." : `Off${biz}. A menu becomes an order-ahead menu in the app and on your store's website. You can read it from the store's website or photos the owner shares and save it with save_store_menu; the owner then turns ordering on.`, how: "save_store_menu, then in the app: Manage Store → Ordering." },
           { step: "Automatic nudges", done: nudges.length > 0, detail: nudges.length ? `On: ${nudges.join(", ")}.` : `Off${biz}. Win-back, birthday and almost-there nudges bring customers back for you.`, how: "In the app: Manage Store → Automations." },
           { step: "Waitlist", done: venue.waitlist?.enabled === true, detail: venue.waitlist?.enabled ? "On." : `Off${biz} (optional, for places with a line).`, how: "In the app: Manage Store → Waitlist." },
           { step: "Bring a friend", done: venue.referrals?.enabled === true, detail: venue.referrals?.enabled ? "On." : `Off${biz}. When a customer's friend makes a first purchase, both earn the points you set.`, how: "In the app: Manage Store → Bring a friend." },

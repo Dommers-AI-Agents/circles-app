@@ -95,7 +95,7 @@ Free, for every store:
 FavCircles Business (one plan: 3 months free, then $49.99/month, billed through the App Store, cancel anytime):
 - A loyalty program: customers scan your register QR to earn points (no app needed: it opens an App Clip), keep your card in Apple Wallet, and redeem with a ticket you tap Given on. You choose how many points a visit earns and how many a customer gets for saving your store, and you set the rewards.
 - Announcements and specials that reach your followers and show up for nearby customers in the Locals tab.
-- Online menu and pickup ordering: photograph your printed menu (or upload the PDF) and it becomes a menu customers order from and pay at pickup, in the app and on your store's website. No fees, no cut.
+- Online menu and pickup ordering: photograph your printed menu, upload the PDF, read it from your website, or have your AI assistant read it and save it (save_store_menu), and it becomes a menu customers order from and pay at pickup, in the app and on your store's website. No fees, no cut.
 - Your own website: every store gets one at your-store.favcircles.com, with your photos, hours, what's on, menu and rewards. It fills itself from what you keep in FavCircles; you choose the headline, what to hide and what comes first.
 - Customers brought back for you: automatic win-back, birthday and almost-there nudges by push or email, with bonus points if you like.
 - A waitlist customers join from your window sticker or your page, with a notification when their table is ready.

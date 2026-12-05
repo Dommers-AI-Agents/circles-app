@@ -681,6 +681,13 @@ Moments (formerly called "Reels") is a multimedia content sharing feature that a
     'platform=iOS Simulator,name=iPhone 17 Pro Max' -only-testing:Circles-iOSTests`.
 
 ### Backend conventions (Sept 2026 cleanup)
+- AI models (Wes, 2026-12-05): every AI job's model and price lives in
+  `config/aiModels.js` (a test fails on a Claude model ID anywhere else). Keep each
+  job on the best model by capability, then price: when a newer model is out,
+  check its migration notes, run `node scripts/try-ai-models.js` (old vs new on
+  real samples) and check the output before switching.
+- `__tests__/noUndef.test.js` lints the whole backend for undefined names; a
+  ReferenceError only shows when its line runs, so the suite must catch it.
 - Errors a service refuses with are `ServiceError(status, code, message, details)`
   from `utils/serviceError.js`; controllers answer with `sendServiceError`. Never
   declare a per-feature Error class or a per-controller `fail()`.

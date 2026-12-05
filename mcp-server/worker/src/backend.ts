@@ -617,6 +617,20 @@ export class Backend {
     return res.data;
   }
 
+  /** The store's full menu as the owner sees it (whole storefront; the menu is `menu`). */
+  async getStoreMenu(venueId: string): Promise<StoreMenuStorefront> {
+    const res = await this.request<{ data: StoreMenuStorefront }>(
+      "GET", `/rewards/venues/${encodeURIComponent(venueId)}/storefront`);
+    return res.data;
+  }
+
+  /** Replace the store's full menu (Business). */
+  async setStoreMenu(venueId: string, sections: StoreMenuSection[]): Promise<StoreMenuStorefront> {
+    const res = await this.request<{ data: StoreMenuStorefront }>(
+      "PUT", `/rewards/venues/${encodeURIComponent(venueId)}/storefront/menu`, { sections, source: "manual" });
+    return res.data;
+  }
+
   /** Replace the owner's choices about the store's website (whole block). */
   async setStoreWebsite(venueId: string, site: StoreWebsiteSettings): Promise<StoreWebsite> {
     const res = await this.request<{ data: StoreWebsite }>(
@@ -934,6 +948,26 @@ export interface StoreSiteDesign {
 export interface StoreSiteDraftSaved {
   draft: StoreSiteDesignMeta & { html: string; css: string; previewUrl: string };
   removed: string[]; notes: string[];
+}
+
+export interface StoreMenuItem {
+  id?: string;
+  name: string;
+  price?: string | null;
+  description?: string | null;
+  tags?: string[];
+}
+
+export interface StoreMenuSection {
+  id?: string;
+  name: string;
+  items: StoreMenuItem[];
+}
+
+export interface StoreMenuStorefront {
+  menu?: { sections: StoreMenuSection[]; source?: string; updatedAt?: string | null };
+  ordering?: { enabled?: boolean };
+  orderingPage?: { slug: string; url: string } | null;
 }
 
 export interface StoreWebsite {
