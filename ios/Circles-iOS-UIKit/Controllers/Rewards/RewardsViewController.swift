@@ -18,6 +18,10 @@ class RewardsViewController: BaseViewController {
     private var offersData: RewardOffersData?
     private let locationManager = CLLocationManager()
     private var offersCompletion: (() -> Void)?
+    /// A fix was asked for; when it arrives the offers are re-sorted quietly
+    private var awaitingFreshFix = false
+    /// Counts offers requests so an older answer never replaces a newer one
+    private var offersRequest = 0
 
     // MARK: - UI Elements
 
@@ -321,27 +325,47 @@ class RewardsViewController: BaseViewController {
 
     // MARK: - Offers loading (with best-effort location for the Nearby section)
 
+    /// The offers load never waits on a GPS fix (OffersLocationPlan): it asks
+    /// the server at once with the position the app already has, and a fix
+    /// that arrives later only re-sorts the nearby stores, with no spinner.
     private func loadOffers(completion: (() -> Void)?) {
         offersCompletion = completion
         // BaseViewController.viewDidLoad() triggers loadData() before this
         // class's viewDidLoad body runs, so the delegate MUST be assigned here:
         // requestLocation() with a nil delegate is a runtime assertion crash.
         locationManager.delegate = self
+        // Only sorts stores by distance; a rough fix comes back much sooner
+        locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+
+        let permission: OffersLocationPlan.Permission
         switch locationManager.authorizationStatus {
-        case .authorizedWhenInUse, .authorizedAlways:
-            locationManager.requestLocation()
-        case .notDetermined:
+        case .authorizedWhenInUse, .authorizedAlways: permission = .allowed
+        case .notDetermined: permission = .undecided
+        default: permission = .refused
+        }
+        let known = permission == .allowed ? LocationService.shared.cachedLocation : nil
+        let plan = OffersLocationPlan.plan(permission: permission,
+                                           knownAge: known.map { Date().timeIntervalSince($0.timestamp) })
+        let coordinate = plan.usesKnownPosition ? known?.coordinate : nil
+        fetchOffers(lat: coordinate?.latitude, lng: coordinate?.longitude)
+
+        awaitingFreshFix = plan.wantsFreshFix
+        if plan.asksPermission {
             locationManager.requestWhenInUseAuthorization()
-        default:
-            // Denied/restricted: nearby section falls back to alphabetical
-            fetchOffers(lat: nil, lng: nil)
+        } else if plan.wantsFreshFix {
+            locationManager.requestLocation()
         }
     }
 
     private func fetchOffers(lat: Double?, lng: Double?) {
+        offersRequest += 1
+        let request = offersRequest
         RewardsService.shared.getOffers(lat: lat, lng: lng) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                // A newer request (the re-sort after a fresh fix) is on its
+                // way: its answer ends the load, this older one is dropped
+                guard request == self.offersRequest else { return }
                 self.offersCompletion?()
                 self.offersCompletion = nil
                 switch result {
@@ -354,7 +378,8 @@ class RewardsViewController: BaseViewController {
                 case .failure(let error):
                     // Offers are additive — balance/history still render
                     Logger.debug("⚠️ Failed to load offers: \(error)")
-                    self.updateOffersUI(with: nil)
+                    // A failed re-sort keeps the offers already on screen
+                    if self.offersData == nil { self.updateOffersUI(with: nil) }
                 }
             }
         }
@@ -1345,29 +1370,28 @@ class RewardsViewController: BaseViewController {
 extension RewardsViewController: CLLocationManagerDelegate {
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        // Only react while the initial offers load is pending — this callback
+        // Only after the permission prompt is answered with yes; this callback
         // also fires when the delegate is first set
-        guard offersData == nil else { return }
+        guard awaitingFreshFix else { return }
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways:
             manager.requestLocation()
-        case .denied, .restricted:
-            fetchOffers(lat: nil, lng: nil)
         case .notDetermined:
             break
-        @unknown default:
-            fetchOffers(lat: nil, lng: nil)
+        default:
+            awaitingFreshFix = false
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let coordinate = locations.first?.coordinate
-        fetchOffers(lat: coordinate?.latitude, lng: coordinate?.longitude)
+        guard awaitingFreshFix, let coordinate = locations.last?.coordinate else { return }
+        awaitingFreshFix = false
+        fetchOffers(lat: coordinate.latitude, lng: coordinate.longitude)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        // No fix — load offers without distance sorting
-        fetchOffers(lat: nil, lng: nil)
+        // No fix: the offers already on screen stay as they are
+        awaitingFreshFix = false
     }
 }
 
