@@ -54,6 +54,9 @@ struct VenueManageLayoutTests {
     @Test func menuAndOrderingSitTogether() {
         #expect(rows(L.Facts(), .menuOrdering) == [.fullMenu, .menu, .onlineOrdering, .waitlist, .orderPage])
         #expect(rows(L.Facts(isVirtual: true, hasPlace: false), .menuOrdering) == [.fullMenu, .menu, .onlineOrdering])
+        // Payments shows where the server offers it (super-users during the test)
+        #expect(rows(L.Facts(paymentsOffered: true), .menuOrdering) == [.fullMenu, .menu, .onlineOrdering, .payments, .waitlist, .orderPage])
+        #expect(L.isBusiness(.payments))
     }
 
     @Test func ordersLeadTheScreenOnlyWhileTheStoreTakesOrders() {

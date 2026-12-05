@@ -50,6 +50,8 @@ enum VenueManageLayout {
         /// Order ahead from the menu, pay at pickup (2026-10-20)
         case orders
         case onlineOrdering
+        /// Take payment online through the store's own Square (2026-12-05)
+        case payments
         /// The store's waitlist: the setting and the line; leads the screen while it's on (2026-11-09)
         case waitlist
         /// The store's web page, order.favcircles.com/<slug>: link it from the
@@ -119,6 +121,8 @@ enum VenueManageLayout {
         /// The waitlist is on: it leads the screen with Orders (off, it sits
         /// in "Menu & ordering" as the way in)
         var waitlistOn = false
+        /// Taking payment online is offered to this person (the server says)
+        var paymentsOffered = false
     }
 
     /// Wes, 2026-11-06: the old screen mixed the menu, ordering and buttons in
@@ -143,6 +147,8 @@ enum VenueManageLayout {
         // Ordering off: the Online ordering row is the way in (Orders opened
         // the same settings screen, so it isn't listed twice)
         var menuOrdering: [Row] = [.fullMenu, .menu, .onlineOrdering]
+        // Wes, 2026-12-05: "add a Payments row directly on Manage Store"
+        if facts.paymentsOffered { menuOrdering.append(.payments) }
         if physical && !facts.waitlistOn { menuOrdering.append(.waitlist) }
         if physical { menuOrdering.append(.orderPage) }
 
@@ -213,7 +219,7 @@ enum VenueManageLayout {
     static func isBusiness(_ row: Row) -> Bool {
         switch row {
         case .insights, .savers, .followers, .activity,
-             .menu, .fullMenu, .orders, .onlineOrdering, .waitlist, .orderPage, .gallery,
+             .menu, .fullMenu, .orders, .onlineOrdering, .payments, .waitlist, .orderPage, .gallery,
              .earnRate, .savePoints, .deliveryOrders, .automations, .referrals, .coupons, .offer, .addOffer, .showRegisterCard, .replaceRegisterCard, .loyaltyCodes, .rewardsUsed, .customers,
              .announcement, .addAnnouncement:
             return true

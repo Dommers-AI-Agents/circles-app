@@ -256,7 +256,17 @@ const ownerStorefront = (venue, { isSuperUser = false } = {}) => {
     menu: s.menu || { sections: [], source: 'manual', updatedAt: null },
     // With "require a card to order" ($0 check, services/orders/cardCheckRules):
     // whether the switch is offered to this person, and its state
-    ordering: { ...(venue.ordering || { enabled: false, leadMinutes: 15, note: null }), cardCheck: require('./orders/cardCheckRules').setting(venue, { isSuperUser }) },
+    ordering: {
+      ...(venue.ordering || { enabled: false, leadMinutes: 15, note: null }),
+      cardCheck: require('./orders/cardCheckRules').setting(venue, { isSuperUser }),
+      // Manage Store's Payments row (Square): everyone once POS_PAYMENTS is
+      // 'on', super-users during the test, and any store already set up
+      paymentsOffered: (() => {
+        const m = require('./payments/paymentRules').mode();
+        const p = venue.ordering && venue.ordering.payment;
+        return m === 'on' || (m === 'test' && isSuperUser === true) || !!(p && p.provider);
+      })()
+    },
     // The store's web page (services/venueSlugService): menu for everyone,
     // ordering once it's on. Null until a slug exists (virtual stores never)
     orderingPage: venue.slug ? { slug: venue.slug, url: require('./venueSlugService').pageUrl(venue.slug) } : null,

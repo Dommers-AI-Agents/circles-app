@@ -35,7 +35,8 @@ const place = (extra = {}) => orders.place({ customerId: 'cust', venueId: 'v1', 
 beforeEach(async () => {
   for (const c of ['orders', 'stickerVenues', 'users', 'dailyBudgets', 'venuePaymentConnections']) mockDb.rows(c).clear();
   mockLedger.clear(); mockPushes.length = 0; mockFail.capture = false;
-  await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'owner', storefront: { menu: MENU }, ordering: { enabled: true, leadMinutes: 15 } });
+  await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'owner', storefront: { menu: MENU }, ordering: { enabled: true, leadMinutes: 15 },
+    paymentTermsAcceptance: { version: require('../../config/posPaymentTerms').VERSION, userId: 'owner' } });
   await mockDb.collection('users').doc('cust').set({ displayName: 'Ana' });
   await connections.save('v1', { provider: 'square', userId: 'owner', merchantId: 'M', locationId: 'L1', accessToken: 't', refreshToken: 'r', expiresAt: '2099-01-01T00:00:00Z' });
 });
@@ -45,8 +46,12 @@ const turnOn = async (input = {}) => {
   return pos.savePaymentSettings(venue, { mode: 'pos', taxRate: '7.25', ...input }, { isSuperUser: true });
 };
 
+test('turning it on needs the current terms agreed', async () => {
+  await expect(pos.savePaymentSettings({ venueId: 'v1', ordering: {} }, { mode: 'pos' }, { isSuperUser: true })).rejects.toMatchObject({ code: 'terms_required' });
+});
+
 test('only the owner or a super-user turns it on, and only with a connected account', async () => {
-  const venue = { venueId: 'v1', ordering: {} };
+  const venue = { venueId: 'v1', ordering: {}, paymentTermsAcceptance: { version: require('../../config/posPaymentTerms').VERSION } };
   await expect(pos.savePaymentSettings(venue, { mode: 'pos' }, {})).rejects.toMatchObject({ code: 'pos_connect_not_allowed' });
   await connections.disconnect('v1');
   await expect(pos.savePaymentSettings(venue, { mode: 'pos' }, { isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_connected' });

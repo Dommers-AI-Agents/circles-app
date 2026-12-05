@@ -38,8 +38,18 @@ struct StorePaymentSettings: Codable, Equatable {
     }
 }
 
+/// What the owner agrees to before connecting (backend config/posPaymentTerms)
+struct StorePaymentTerms: Decodable, Equatable {
+    let version: String
+    let title: String
+    let points: [String]
+    let termsOfServiceUrl: String?
+}
+
 struct StorePaymentsStatus: Decodable {
     struct Provider: Decodable { let key: String; let label: String; let ready: Bool }
+    let terms: StorePaymentTerms?
+    let termsAccepted: Bool?
     let connection: StorePaymentConnection?
     let settings: StorePaymentSettings
     let canConnect: Bool
@@ -59,8 +69,10 @@ final class StorePaymentsService {
     }
 
     /// The provider's sign-in page; the owner signs in there and comes back to the app
-    func connectURL(venueId: String, provider: String, completion: @escaping (Result<URL, APIError>) -> Void) {
-        api.request(endpoint: "rewards/venues/\(venueId)/payments/\(provider)/connect", method: .post, body: [:], requiresAuth: true) { (r: Result<Envelope<ConnectURL>, APIError>) in
+    /// `acceptTerms`: the terms version the owner just agreed to (recorded by the server)
+    func connectURL(venueId: String, provider: String, acceptTerms: String?, completion: @escaping (Result<URL, APIError>) -> Void) {
+        let body: [String: Any] = acceptTerms.map { ["acceptTerms": $0] } ?? [:]
+        api.request(endpoint: "rewards/venues/\(venueId)/payments/\(provider)/connect", method: .post, body: body, requiresAuth: true) { (r: Result<Envelope<ConnectURL>, APIError>) in
             completion(r.flatMap { URL(string: $0.data.url).map { .success($0) } ?? .failure(.invalidURL) })
         }
     }

@@ -20,6 +20,9 @@ maybe('Square sandbox, through the order flow', () => {
 
   beforeAll(async () => {
     process.env.SQUARE_ENV = 'sandbox';
+    // The server runs Square production; these tests use the sandbox app
+    if (process.env.SQUARE_SANDBOX_APP_ID) process.env.SQUARE_APP_ID = process.env.SQUARE_SANDBOX_APP_ID;
+    if (process.env.SQUARE_SANDBOX_APP_SECRET) process.env.SQUARE_APP_SECRET = process.env.SQUARE_SANDBOX_APP_SECRET;
     process.env.SQUARE_APP_SECRET = process.env.SQUARE_APP_SECRET || 'unused-here';
     process.env.POS_TOKEN_KEY = process.env.POS_TOKEN_KEY || Buffer.alloc(32, 5).toString('base64');
     orders = require('../orders/orderService');
@@ -28,7 +31,8 @@ maybe('Square sandbox, through the order flow', () => {
     square = require('../payments/providers/square');
     const locs = await fetch(`${square.host()}/v2/locations`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
     location = square.pickLocation(locs.locations);
-    await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Sandbox Deli', ownerUserId: 'owner', storefront: { menu: MENU }, ordering: { enabled: true, leadMinutes: 15 } });
+    await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Sandbox Deli', ownerUserId: 'owner', storefront: { menu: MENU }, ordering: { enabled: true, leadMinutes: 15 },
+      paymentTermsAcceptance: { version: require('../../config/posPaymentTerms').VERSION, userId: 'owner' } });
     await mockDb.collection('users').doc('cust').set({ displayName: 'Ana' });
     await connections.save('v1', { provider: 'square', userId: 'wes', merchantId: 'sandbox', merchantName: 'Sandbox', locationId: location.id, accessToken: token, refreshToken: 'unused', expiresAt: '2099-01-01T00:00:00Z' });
     const venue = { venueId: 'v1', ...(await mockDb.collection('stickerVenues').doc('v1').get()).data() };

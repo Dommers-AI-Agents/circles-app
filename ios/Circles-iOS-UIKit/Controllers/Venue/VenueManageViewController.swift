@@ -73,7 +73,8 @@ class VenueManageViewController: BaseViewController {
             offerCount: offers.count,
             announcementCount: announcements.count,
             orderingOn: storefront?.ordering?.enabled == true,
-            waitlistOn: waitlist.enabled
+            waitlistOn: waitlist.enabled,
+            paymentsOffered: storefront?.ordering?.paymentsOffered == true
         ))
     }
 
@@ -981,6 +982,9 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         case .onlineOrdering:
             let o = storefront?.ordering
             set("Online ordering", o?.enabled == true ? "On \u{00B7} usually ready in \(o?.leadMinutes ?? 15) min" : "Off \u{00B7} let customers order ahead and pay at pickup", "switch.2")
+        case .payments:
+            let online = storefront?.ordering?.payment?.isOnline == true
+            set("Payments", online ? "Customers pay online through Square" : "Connect Square so customers pay when they order", "creditcard")
         case .orderPage:
             let url = storefront?.orderingPage?.url.replacingOccurrences(of: "https://", with: "")
             set("Your website", url ?? "Your store's page on the web \u{2014} photos, hours, what's on, menu, waitlist", "globe")
@@ -1128,6 +1132,18 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
             openPhotoLibrary()
         case .storefrontButtons, .menu, .fullMenu, .orders, .onlineOrdering, .orderPage, .gallery:
             openStorefrontRow(row)
+        case .payments:
+            let vc = VenuePaymentsViewController(venueId: venueId, venueName: venueName)
+            vc.onChanged = { [weak self] in
+                guard let self else { return }
+                RewardsService.shared.fetchStorefront(venueId: self.venueId) { result in
+                    DispatchQueue.main.async {
+                        if case .success(let fresh) = result { self.storefront = fresh }
+                        self.reload()
+                    }
+                }
+            }
+            navigationController?.pushViewController(vc, animated: true)
 
         case .earnRate:
             editEarnRate()

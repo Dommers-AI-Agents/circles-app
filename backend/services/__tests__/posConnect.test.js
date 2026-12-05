@@ -36,17 +36,30 @@ describe('who may connect', () => {
     expect(pos.mayConnect({ isSuperUser: true, mode: 'off' })).toBe(false);
   });
 
+  test('connecting needs the current terms agreed; the agreement is recorded on the store', async () => {
+    const { VERSION } = require('../../config/posPaymentTerms');
+    await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino' });
+    await expect(pos.startConnect({ venueId: 'v1' }, 'square', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'terms_required' });
+    await expect(pos.startConnect({ venueId: 'v1' }, 'square', { userId: 'wes', isSuperUser: true, acceptTerms: 'old-version' })).rejects.toMatchObject({ code: 'terms_required' });
+    await pos.startConnect({ venueId: 'v1' }, 'square', { userId: 'wes', isSuperUser: true, acceptTerms: VERSION });
+    const v = (await mockDb.collection('stickerVenues').doc('v1').get()).data();
+    expect(v.paymentTermsAcceptance).toMatchObject({ version: VERSION, userId: 'wes', provider: 'square', acceptedAt: expect.any(String) });
+    expect(pos.termsAccepted(v)).toBe(true);
+    expect(pos.termsAccepted({ paymentTermsAcceptance: { version: 'older' } })).toBe(false);
+  });
+
   test('the sign-in link names the store and person, and only comes back for the same provider', async () => {
-    const { url } = await pos.startConnect({ venueId: 'v1' }, 'square', { userId: 'wes', isSuperUser: true });
+    const accepted = { venueId: 'v1', paymentTermsAcceptance: { version: require('../../config/posPaymentTerms').VERSION } };
+    const { url } = await pos.startConnect(accepted, 'square', { userId: 'wes', isSuperUser: true });
     expect(url).toMatch(/^https:\/\/connect\.squareupsandbox\.com\/oauth2\/authorize\?/);
     const q = new URL(url).searchParams;
     expect(q.get('session')).toBe('false');
     expect(q.get('scope').split(' ')).toEqual(expect.arrayContaining(['PAYMENTS_WRITE', 'ORDERS_WRITE', 'ITEMS_READ', 'MERCHANT_PROFILE_READ']));
     expect(connections.readState(q.get('state'), 'square')).toEqual({ venueId: 'v1', userId: 'wes' });
     expect(() => connections.readState(q.get('state'), 'stripe')).toThrow(expect.objectContaining({ code: 'connect_expired' }));
-    await expect(pos.startConnect({ venueId: 'v1' }, 'square', { userId: 'owner', isPrimaryOwner: true })).rejects.toMatchObject({ code: 'pos_connect_not_allowed' });
-    await expect(pos.startConnect({ venueId: 'v1' }, 'toast', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_supported' });
-    await expect(pos.startConnect({ venueId: 'v1' }, 'clover', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_supported' });
+    await expect(pos.startConnect(accepted, 'square', { userId: 'owner', isPrimaryOwner: true })).rejects.toMatchObject({ code: 'pos_connect_not_allowed' });
+    await expect(pos.startConnect(accepted, 'toast', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_supported' });
+    await expect(pos.startConnect(accepted, 'clover', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_supported' });
   });
 });
 

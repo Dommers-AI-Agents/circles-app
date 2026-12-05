@@ -267,6 +267,16 @@ app.get('/.well-known/apple-app-site-association', sendAASA);
 // Also serve at root for compatibility
 app.get('/apple-app-site-association', sendAASA);
 
+// Apple Pay on the web through Square (services/payments, 2026-12-05): the
+// domain file Square's console gives for order.favcircles.com (and any other
+// host it's added for). Stripe's own Apple Pay registration doesn't use it.
+const APPLE_PAY_DOMAIN_FILE = path.join(__dirname, 'config', 'applePay', 'square-merchantid-domain-association');
+app.get('/.well-known/apple-developer-merchantid-domain-association', (req, res) => {
+  res.set('Content-Type', 'text/plain');
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.sendFile(APPLE_PAY_DOMAIN_FILE);
+});
+
 // Shared-link pages (connect, circle, place, user, widget, tab, quote, event,
 // club, run, workout, postcard, store ordering) — routes/sharePageRoutes.js
 app.use(require('./routes/sharePageRoutes'));

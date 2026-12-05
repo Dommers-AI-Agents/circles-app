@@ -10,6 +10,9 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
 
     override var showsLoadingIndicator: Bool { true }
 
+    /// Manage Store refreshes its Payments row after a change here
+    var onChanged: (() -> Void)?
+
     private let venueId: String
     private let venueName: String
     private var status: StorePaymentsStatus?
@@ -27,6 +30,8 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     private lazy var saveButton = UIButton.primaryButton(title: "Save")
     private lazy var connectButton = UIButton.primaryButton(title: "Connect Square")
     private lazy var disconnectButton = UIButton.dangerButton(title: "Disconnect")
+    private let agreeSwitch = UISwitch()
+    private lazy var termsButton = UIButton.smallActionButton(title: "Read FavCircles\u{2019} Terms of Service", style: .secondary)
 
     init(venueId: String, venueName: String) {
         self.venueId = venueId
@@ -43,6 +48,8 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
         let form = VenueFormLayout.install(in: view)
         form.addArrangedSubview(stack)
         connectButton.addTarget(self, action: #selector(connectTapped), for: .touchUpInside)
+        agreeSwitch.addTarget(self, action: #selector(agreeChanged), for: .valueChanged)
+        termsButton.addTarget(self, action: #selector(termsTapped), for: .touchUpInside)
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         disconnectButton.addTarget(self, action: #selector(disconnectTapped), for: .touchUpInside)
         onlineSwitch.addTarget(self, action: #selector(onlineChanged), for: .valueChanged)
@@ -75,8 +82,18 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
                 stack.addArrangedSubview(VenueFormLayout.hintLabel("Square needs you to sign in again. Until then, orders are paid at the counter."))
             }
             if status.canConnect {
+                // How to connect (Wes, 2026-12-05: "put instructions next to 'connect square'")
+                stack.addArrangedSubview(VenueFormLayout.field("How to connect", VenueFormLayout.hintLabel(StorePaymentsCopy.connectSteps),
+                    hint: nil))
+                // The terms, agreed before connecting ("make sure they accept any liability terms")
+                if let terms = status.terms, status.termsAccepted != true {
+                    stack.addArrangedSubview(VenueFormLayout.field(terms.title, VenueFormLayout.hintLabel(StorePaymentsCopy.termsText(terms.points)), hint: nil))
+                    if terms.termsOfServiceUrl != nil { stack.addArrangedSubview(termsButton) }
+                    agreeSwitch.isOn = false
+                    stack.addArrangedSubview(VenueFormLayout.toggleRow("I agree to these terms for my business", agreeSwitch))
+                }
                 stack.addArrangedSubview(connectButton)
-                stack.addArrangedSubview(VenueFormLayout.hintLabel("You\u{2019}ll sign in to Square and choose \u{201C}Allow\u{201D}. Come back here when you\u{2019}re done."))
+                agreeChanged()
             } else {
                 stack.addArrangedSubview(VenueFormLayout.hintLabel("Taking payment online is coming soon for your store."))
             }
@@ -108,6 +125,17 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
         onlineChanged()
     }
 
+    @objc private func agreeChanged() {
+        let needsAgreement = status?.termsAccepted != true && status?.terms != nil
+        connectButton.isEnabled = !needsAgreement || agreeSwitch.isOn
+        connectButton.alpha = connectButton.isEnabled ? 1 : 0.5
+    }
+
+    @objc private func termsTapped() {
+        guard let link = status?.terms?.termsOfServiceUrl, let url = URL(string: link) else { return }
+        present(SFSafariViewController(url: url), animated: true)
+    }
+
     @objc private func onlineChanged() {
         let on = onlineSwitch.isOn
         [pickupSwitch, tipsSwitch].forEach { $0.isEnabled = on }
@@ -117,8 +145,11 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     // MARK: - Actions
 
     @objc private func connectTapped() {
+        let needsAgreement = status?.termsAccepted != true && status?.terms != nil
+        guard !needsAgreement || agreeSwitch.isOn else { return showError("Agree to the terms first.") }
         connectButton.isEnabled = false
-        StorePaymentsService.shared.connectURL(venueId: venueId, provider: "square") { [weak self] result in
+        let accept = needsAgreement ? status?.terms?.version : nil
+        StorePaymentsService.shared.connectURL(venueId: venueId, provider: "square", acceptTerms: accept) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.connectButton.isEnabled = true
@@ -137,6 +168,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     /// Back from Square's sign-in: read the connection again
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
         loadData()
+        onChanged?()
     }
 
     @objc private func saveTapped() {
@@ -151,7 +183,9 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
                 loading.dismiss(animated: true) {
                     guard let self else { return }
                     switch result {
-                    case .success: self.showSuccess(settings.mode == "pos" ? "Customers now pay when they order." : "Customers pay at the counter.")
+                    case .success:
+                        self.showSuccess(settings.mode == "pos" ? "Customers now pay when they order." : "Customers pay at the counter.")
+                        self.onChanged?()
                     case .failure(let error): self.showError(error.serverMessage ?? "Couldn\u{2019}t save. Try again.")
                     }
                     self.loadData()
@@ -167,6 +201,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
                 DispatchQueue.main.async {
                     if case .failure(let error) = result { self.showError(error.serverMessage ?? "Couldn\u{2019}t disconnect. Try again.") }
                     self.loadData()
+                    self.onChanged?()
                 }
             }
         }

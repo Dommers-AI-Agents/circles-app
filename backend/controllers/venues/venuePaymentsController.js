@@ -13,9 +13,12 @@ exports.status = async (req, res) => {
   try { res.json({ success: true, data: await pos.status(req.venue, who(req)) }); } catch (error) { fail(res, error); }
 };
 
-// @route POST /api/rewards/venues/:venueId/payments/:provider/connect  → { url } to open
+// @route POST /api/rewards/venues/:venueId/payments/:provider/connect  body: { acceptTerms: <version> } → { url } to open
 exports.connect = async (req, res) => {
-  try { res.json({ success: true, data: await pos.startConnect(req.venue, req.params.provider, who(req)) }); } catch (error) { fail(res, error); }
+  try {
+    const acceptTerms = (req.body || {}).acceptTerms || null;
+    res.json({ success: true, data: await pos.startConnect(req.venue, req.params.provider, { ...who(req), acceptTerms }) });
+  } catch (error) { fail(res, error); }
 };
 
 // @route PUT /api/rewards/venues/:venueId/payments/settings   body: { mode: 'counter'|'pos', captureOn: 'pickup'|'accept', tips, taxRate }

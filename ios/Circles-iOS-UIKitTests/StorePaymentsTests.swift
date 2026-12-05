@@ -43,6 +43,17 @@ struct StorePaymentsTests {
         #expect(StorePaymentSettingsForm.settings(online: true, chargeAtPickup: false, tips: true, taxText: "35") == nil)
     }
 
+    @Test func theConnectScreenExplainsTheStepsAndListsTheTerms() throws {
+        #expect(StorePaymentsCopy.connectSteps.contains("Connect Square"))
+        #expect(StorePaymentsCopy.connectSteps.contains("I agree"))
+        #expect(StorePaymentsCopy.termsText(["You\u{2019}re the seller.", "Refunds are yours."]) == "\u{2022} You\u{2019}re the seller.\n\n\u{2022} Refunds are yours.")
+        let json = #"{"terms":{"version":"2026-12-05","title":"Taking payment online through Square","points":["a","b"],"termsOfServiceUrl":"https://favcircles.com/terms.html"},"termsAccepted":false,"connection":null,"settings":{"mode":"counter"},"canConnect":true,"providers":[]}"#
+        let s = try JSONDecoder().decode(StorePaymentsStatus.self, from: Data(json.utf8))
+        #expect(s.terms?.version == "2026-12-05")
+        #expect(s.termsAccepted == false)
+        #expect(s.settings.captureOn == "accept")
+    }
+
     @Test func theMenuSaysHowTheStoreTakesPayment() throws {
         let json = #"{"enabled":true,"leadMinutes":15,"requireCard":false,"payment":{"mode":"pos","provider":"square","client":{"provider":"square","applicationId":"sandbox-sq0idb-x","locationId":"L1","environment":"sandbox"},"captureOn":"accept","tips":true,"tipPercents":[10,15,18,20],"taxRateBps":725}}"#
         let o = try JSONDecoder().decode(StoreOrdering.self, from: Data(json.utf8))

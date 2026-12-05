@@ -21,10 +21,18 @@ function mayConnect({ isPrimaryOwner = false, isSuperUser = false, mode: m = mod
 const apiBase = () => process.env.API_PUBLIC_BASE_URL || 'https://api.favcircles.com';
 const redirectUriFor = (provider) => `${apiBase()}/api/pos/${provider}/callback`;
 
+const TERMS = () => require('../../config/posPaymentTerms');
+
+/** Whether the store's owner accepted the CURRENT payment terms. Pure. */
+const termsAccepted = (venue) => !!(venue && venue.paymentTermsAcceptance && venue.paymentTermsAcceptance.version === TERMS().VERSION);
+
 /** The store's Payments screen: what's connected and what can be. */
 async function status(venue, { isPrimaryOwner = false, isSuperUser = false } = {}) {
   const c = await connections.get(venue.venueId);
   return {
+    // What the owner agrees to before connecting (config/posPaymentTerms)
+    terms: TERMS().TERMS,
+    termsAccepted: termsAccepted(venue),
     connection: connections.publicView(c),
     settings: (venue.ordering && venue.ordering.payment) || { mode: 'counter', captureOn: require('./paymentRules').DEFAULT_CAPTURE_ON, tips: true, taxRateBps: 0 },
     canConnect: mayConnect({ isPrimaryOwner, isSuperUser }) && box.isConfigured(),
@@ -32,10 +40,20 @@ async function status(venue, { isPrimaryOwner = false, isSuperUser = false } = {
   };
 }
 
-/** Step one: the provider's sign-in page, carrying a signed state naming the store. */
-async function startConnect(venue, provider, { userId, isPrimaryOwner = false, isSuperUser = false } = {}) {
+/**
+ * Step one: the provider's sign-in page, carrying a signed state naming the
+ * store. `acceptTerms` must name the current terms version; the acceptance
+ * (who, when, which version) is recorded on the store.
+ */
+async function startConnect(venue, provider, { userId, isPrimaryOwner = false, isSuperUser = false, acceptTerms = null, db = require('../../config/firebase').getFirestore() } = {}) {
   if (!mayConnect({ isPrimaryOwner, isSuperUser })) {
     throw new ServiceError(403, 'pos_connect_not_allowed', 'Only the store’s owner can connect its payment system.');
+  }
+  if (!termsAccepted(venue)) {
+    if (acceptTerms !== TERMS().VERSION) throw new ServiceError(400, 'terms_required', 'Read and agree to the terms for taking payment online first.');
+    await db.collection('stickerVenues').doc(venue.venueId).update({
+      paymentTermsAcceptance: { version: TERMS().VERSION, userId, acceptedAt: new Date().toISOString(), provider }
+    });
   }
   if (!box.isConfigured()) throw new ServiceError(503, 'pos_unavailable', 'Connecting a payment system isn’t available right now.');
   const a = providers.adapter(provider);
@@ -80,6 +98,8 @@ async function savePaymentSettings(venue, input, { isPrimaryOwner = false, isSup
   const value = require('./paymentRules').normalizePayment(input, existing);
   if (value.mode === 'pos') {
     if (!mayConnect({ isPrimaryOwner, isSuperUser })) throw new ServiceError(403, 'pos_connect_not_allowed', 'Online payment isn’t available for your store yet.');
+    // New wording since the owner agreed: they agree again (in the connect step) first
+    if (!termsAccepted(venue)) throw new ServiceError(409, 'terms_required', 'The terms for taking payment online changed. Read and agree to them first.');
     const c = await connections.get(venue.venueId, { db });
     if (!c || c.status !== 'connected') throw new ServiceError(409, 'pos_not_connected', 'Connect Square or Stripe first.');
     const a = providers.adapter(c.provider);
@@ -111,4 +131,4 @@ async function disconnect(venue, { userId, isPrimaryOwner = false, isSuperUser =
   return { connection: connections.publicView(await connections.get(venue.venueId)) };
 }
 
-module.exports = { mode, mayConnect, redirectUriFor, status, startConnect, finishConnect, savePaymentSettings, disconnect };
+module.exports = { mode, mayConnect, termsAccepted, redirectUriFor, status, startConnect, finishConnect, savePaymentSettings, disconnect };

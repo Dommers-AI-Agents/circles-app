@@ -147,11 +147,13 @@ struct StoreOrdering: Codable, Equatable {
     var cardCheck: OrderCardCheckSetting?
     /// Customer side: paid online on the store's own Square (nil = at the counter)
     var payment: OrderPaymentInfo?
+    /// Owner side: Manage Store shows the Payments row
+    var paymentsOffered: Bool = false
 
     init(enabled: Bool = false, leadMinutes: Int = 15, note: String? = nil, requireCard: Bool = false) {
         self.enabled = enabled; self.leadMinutes = leadMinutes; self.note = note; self.requireCard = requireCard
     }
-    enum CodingKeys: String, CodingKey { case enabled, leadMinutes, note, requireCard, cardPublishableKey, applePayMerchantId, cardCheck, payment }
+    enum CodingKeys: String, CodingKey { case enabled, leadMinutes, note, requireCard, cardPublishableKey, applePayMerchantId, cardCheck, payment, paymentsOffered }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? false
@@ -162,5 +164,6 @@ struct StoreOrdering: Codable, Equatable {
         applePayMerchantId = try? c.decodeIfPresent(String.self, forKey: .applePayMerchantId)
         cardCheck = try? c.decodeIfPresent(OrderCardCheckSetting.self, forKey: .cardCheck)
         payment = try? c.decodeIfPresent(OrderPaymentInfo.self, forKey: .payment)
+        paymentsOffered = (try? c.decode(Bool.self, forKey: .paymentsOffered)) ?? false
     }
 }
