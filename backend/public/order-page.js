@@ -184,6 +184,13 @@
       return fetch(apiBase + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); });
     }
+    // The name the store sees with the card; email only when given
+    function billingDetails() {
+      var d = { name: body.guest.name.trim(), phone: body.guest.phone.trim() };
+      var email = (body.guest.email || '').trim();
+      if (email) d.email = email;
+      return d;
+    }
     // A store that asks for a card: the card form checks itself, the
     // server starts a $0 check, Stripe confirms it, and its id goes with
     // the order. Any step that fails stops with its own message.
@@ -202,7 +209,7 @@
           redirect: 'if_required',
           confirmParams: {
             return_url: location.href,
-            payment_method_data: { billing_details: { name: body.guest.name.trim(), phone: body.guest.phone.trim(), email: body.guest.email.trim() || null } }
+            payment_method_data: { billing_details: billingDetails() }
           }
         });
       }).then(function (r) {

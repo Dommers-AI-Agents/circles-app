@@ -25,6 +25,10 @@ final class OrderCardCheckApplePay: NSObject, ApplePayContextDelegate {
     private var startedId: String?
     private var startError: Error?
     private var finished = false
+    /// Turns "the sheet never appeared" into an error instead of an await
+    /// that never returns (see ApplePayCoordinator: Stripe drops the
+    /// presentation result). Long, so a real check is never cut off.
+    private var watchdog: Task<Void, Never>?
 
     init(startCheck: @escaping () async throws -> OrderService.CardCheckStart) {
         self.startCheck = startCheck
@@ -58,12 +62,19 @@ final class OrderCardCheckApplePay: NSObject, ApplePayContextDelegate {
             self.continuation = continuation
             self.selfReference = self
             context.presentApplePay(from: window)
+            self.watchdog = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                await MainActor.run { self.finish(.failure(OrderCardCheckError.applePayDidNotOpen)) }
+            }
         }
     }
 
     private func finish(_ result: Result<Outcome, Error>) {
         guard !finished else { return }
         finished = true
+        watchdog?.cancel()
+        watchdog = nil
         let continuation = self.continuation
         self.continuation = nil
         selfReference = nil
@@ -101,11 +112,12 @@ final class OrderCardCheckApplePay: NSObject, ApplePayContextDelegate {
 }
 
 enum OrderCardCheckError: LocalizedError {
-    case noCard, applePayUnavailable, declined
+    case noCard, applePayUnavailable, applePayDidNotOpen, declined
     var errorDescription: String? {
         switch self {
         case .noCard: return "Add a card to Apple Wallet, then place your order again."
         case .applePayUnavailable: return "Apple Pay isn\u{2019}t available on this device. This store asks for a card with each order; you can order on its web page instead."
+        case .applePayDidNotOpen: return "Apple Pay didn\u{2019}t open. Check that Apple Pay is set up on this device, then try again."
         case .declined: return "That card didn\u{2019}t go through. Try another card in Apple Pay."
         }
     }
