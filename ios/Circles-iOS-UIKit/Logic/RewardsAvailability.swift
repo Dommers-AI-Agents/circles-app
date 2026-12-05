@@ -48,11 +48,14 @@ enum RewardsAvailability: Equatable {
     /// - Rewards exist only where a store is enrolled, and only while scans
     ///   actually award points (`rewardsLive`; a server that predates the
     ///   field is taken as live, as the page did before it).
-    /// - The store's own team never sees "Get Rewards": they manage the store.
-    init(_ data: PlaceVenueData?) {
+    /// - The store's own team never sees "Get Rewards": they manage the store,
+    ///   except while they preview the page as a customer (`viewAsCustomer`),
+    ///   so the button they're shown also opens (2026-12-04: the Rewards tile
+    ///   did nothing for an owner in the preview).
+    init(_ data: PlaceVenueData?, viewAsCustomer: Bool = false) {
         guard let data, let venue = data.venue,
               data.rewardsLive != false,
-              data.isOwner != true else {
+              data.isOwner != true || viewAsCustomer else {
             self = .none
             return
         }

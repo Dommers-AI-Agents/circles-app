@@ -144,9 +144,9 @@ enum PlaceActionBarPlan {
         }
         facts.myWaitlist = data.myWaitlist
         facts.canJoinLine = data.waitlistCanJoin != false
-        if data.rewardsLive != false, !team || viewAsCustomer {
-            facts.rewardsPoints = data.venueBalance ?? 0
-        }
+        // The one rule for "Get Rewards" (RewardsAvailability): a tile that
+        // shows always opens the page
+        facts.rewardsPoints = RewardsAvailability(data, viewAsCustomer: viewAsCustomer).details?.venueBalance
         return facts
     }
 }

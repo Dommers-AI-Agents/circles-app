@@ -66,3 +66,32 @@ struct StorefrontWaitlistDecodingTests {
         #expect(without.waitlist == nil)
     }
 }
+
+/// A Rewards tile that shows always opens Get Rewards: one rule
+/// (RewardsAvailability) for both (2026-12-04: the tile did nothing for an
+/// owner previewing the page as a customer).
+struct PlaceActionBarRewardsRuleTests {
+    private func data(isOwner: Bool, rewardsLive: Bool = true) throws -> PlaceVenueData {
+        let json = """
+        {"venue":{"venueId":"v1","venueName":"Sal's"},"rewardsLive":\(rewardsLive),"isOwner":\(isOwner),"venueBalance":40}
+        """
+        return try JSONDecoder().decode(PlaceVenueData.self, from: Data(json.utf8))
+    }
+
+    @Test func tileAndPageAgreeForEveryone() throws {
+        for (owner, preview, live) in [(false, false, true), (true, false, true), (true, true, true), (false, false, false)] {
+            let d = try data(isOwner: owner, rewardsLive: live)
+            let facts = PlaceActionBarPlan.facts(from: d, viewAsCustomer: preview, hasPhone: false)
+            let opens = RewardsAvailability(d, viewAsCustomer: preview) != .none
+            #expect((facts.rewardsPoints != nil) == opens)
+        }
+    }
+
+    @Test func anOwnerPreviewingSeesAndOpensRewards() throws {
+        let d = try data(isOwner: true)
+        #expect(PlaceActionBarPlan.facts(from: d, viewAsCustomer: true, hasPhone: false).rewardsPoints == 40)
+        #expect(PlaceActionBarPlan.facts(from: d, viewAsCustomer: false, hasPhone: false).rewardsPoints == nil)
+        #expect(RewardsAvailability(d, viewAsCustomer: true) != .none)
+        #expect(RewardsAvailability(d) == .none)
+    }
+}

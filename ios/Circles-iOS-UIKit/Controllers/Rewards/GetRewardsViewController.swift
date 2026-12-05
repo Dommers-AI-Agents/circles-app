@@ -129,8 +129,8 @@ final class GetRewardsViewController: BaseViewController {
     }()
 
     /// - Returns: nil when the data says there are no rewards to get here.
-    init?(place: Place, data: PlaceVenueData?) {
-        guard let details = RewardsAvailability(data).details else { return nil }
+    init?(place: Place, data: PlaceVenueData?, viewAsCustomer: Bool = false) {
+        guard let details = RewardsAvailability(data, viewAsCustomer: viewAsCustomer).details else { return nil }
         self.place = place
         self.details = details
         super.init(nibName: nil, bundle: nil)

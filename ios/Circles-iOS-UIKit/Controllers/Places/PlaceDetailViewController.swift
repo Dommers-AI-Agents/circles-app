@@ -1882,7 +1882,8 @@ class PlaceDetailViewController: BaseViewController {
     }
     
     @objc private func getRewardsTapped() {
-        guard let rewards = GetRewardsViewController(place: place, data: placeVenueData) else { return }
+        guard let rewards = GetRewardsViewController(place: place, data: placeVenueData,
+                                                     viewAsCustomer: venueRewardsView.viewAsCustomer) else { return }
         navigationController?.pushViewController(rewards, animated: true)
     }
 
