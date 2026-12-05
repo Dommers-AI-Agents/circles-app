@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=block" rel="stylesheet">
+<style>
+  /* One 1080 × 1350 carousel slide. ?n=<index> picks the slide from slides.json.
+     Same look as Marketing/instagram-2026-12/card.html: headline over a REAL app
+     screenshot in an iPhone frame rising from the bottom. `crop` = [top, bottom]
+     fractions of the screenshot to show, so counts and other people's avatars
+     lower on a screen stay out of the post. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1350px; background: #0E2A47; font-family: Inter, -apple-system, sans-serif; }
+  .card { position: relative; width: 1080px; height: 1350px; overflow: hidden; color: #fff;
+    background:
+      radial-gradient(90% 60% at 50% 100%, rgba(255,255,255,.22), rgba(255,255,255,0) 70%),
+      radial-gradient(70% 50% at 0% 0%, rgba(255,255,255,.16), rgba(255,255,255,0) 60%),
+      linear-gradient(165deg, var(--a), var(--b)); }
+  .top { position: absolute; left: 80px; right: 80px; top: 70px; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .brand img { width: 60px; height: 60px; border-radius: 15px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .brand b { font-size: 32px; font-weight: 800; letter-spacing: -.3px; }
+  .brand span { margin-left: auto; font-size: 26px; font-weight: 700; opacity: .9; }
+  .kicker { display: inline-flex; align-items: center; gap: 12px; margin-top: 48px; padding: 10px 22px 10px 16px; border-radius: 999px;
+    background: rgba(255,255,255,.18); font-size: 30px; font-weight: 700; }
+  .kicker i { font-style: normal; font-size: 34px; }
+  h1 { margin-top: 22px; font-size: 74px; line-height: 1.05; font-weight: 800; letter-spacing: -2px; text-wrap: balance; }
+  h1.long { font-size: 62px; }
+  .sub { margin-top: 16px; font-size: 34px; line-height: 1.25; font-weight: 600; opacity: .92; text-wrap: balance; }
+  .phone { position: absolute; left: 50%; bottom: -60px; width: 740px; transform: translateX(-50%);
+    padding: 16px 16px 74px; border-radius: 100px; background: linear-gradient(145deg, #3a3a3e, #121214 40%, #2a2a2e);
+    box-shadow: 0 40px 80px rgba(0,0,0,.45), 0 0 0 2px rgba(255,255,255,.08) inset; }
+  .screen { width: 708px; overflow: hidden; border-radius: 86px 86px 0 0; position: relative; background: #fff; }
+    .screen img { display: block; width: 708px; position: absolute; left: 0; }
+  .swipe { position: absolute; right: 40px; bottom: 40px; padding: 12px 22px; border-radius: 999px; background: rgba(0,0,0,.35);
+    font-size: 26px; font-weight: 700; }
+</style></head><body>
+<div class="card" id="card"><div class="top">
+<div class="brand"><img src="favcircles-icon.png" alt=""><b>FavCircles</b><span id="count"></span></div>
+<div class="kicker"><i id="emoji"></i><span id="kicker"></span></div><h1 id="headline"></h1><p class="sub" id="sub"></p></div>
+<div class="phone" id="phone"><div class="screen" id="screen"><img id="shot" alt=""></div></div>
+<div class="swipe" id="swipe"></div></div>
+<script>
+function darker(hex){const n=parseInt(hex.slice(1),16);const f=v=>Math.round(v*0.55).toString(16).padStart(2,'0');return '#'+f(n>>16)+f((n>>8)&255)+f(n&255);}
+const n=+(new URLSearchParams(location.search).get('n')||0);
+fetch('slides.json').then(r=>r.json()).then(({accent,slides})=>{const s=slides[n];const card=document.getElementById('card');
+const a=s.accent||accent;card.style.setProperty('--a',a);card.style.setProperty('--b',darker(a));
+document.getElementById('count').textContent=(n+1)+' / '+slides.length;
+document.getElementById('emoji').textContent=s.emoji;document.getElementById('kicker').textContent=s.kicker;
+const h=document.getElementById('headline');h.textContent=s.headline;if(s.headline.length>34)h.className='long';
+document.getElementById('sub').textContent=s.sub||'';
+document.getElementById('swipe').textContent=s.swipe||'';if(!s.swipe)document.getElementById('swipe').remove();
+const img=document.getElementById('shot');img.src='shots/'+s.shot+'.jpg';
+return Promise.all([document.fonts.ready,img.decode().catch(()=>{})]).then(()=>s);}).then((s)=>{
+// Screenshot is 1320×2868 → 708 wide = 1538 tall. Show only the crop window.
+const H=1538,[t,b]=s.crop||[0,1];const img=document.getElementById('shot');const screen=document.getElementById('screen');
+const top=document.getElementById('card').querySelector('.top').getBoundingClientRect().bottom;
+const room=1350+60-74-16-(top+40);              // space from under the text to the frame's bottom
+const want=Math.round((b-t)*H);const h=Math.min(want,room);
+screen.style.height=h+'px';img.style.top=(-Math.round(t*H))+'px';
+document.body.dataset.ready='1';});
+</script></body></html>

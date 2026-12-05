@@ -1,0 +1,32 @@
+{
+  "series": "Whose map is this?",
+  "episode": 1,
+  "accent": "#1E6FD9",
+  "basis": {
+    "oaklore": "Wes rated it 10/10, his own photo, his note: 'Cool small bar next to Rodeo'",
+    "caffeena": "Wes rated it 10/10, his own photo, his note: 'Coffee and cars'",
+    "tacos4life": "Wes rated it 10/10, his own photo",
+    "workmans": "his note: 'Cool place. Feels like an Irish pub'",
+    "thomas": "his note names the friend who sent him there; the slide says 'a friend' (no names from notes)"
+  },
+  "slides": [
+    { "emoji": "🗺️", "kicker": "Whose map is this? · #1", "headline": "5 Charlotte spots one local keeps going back to",
+      "shot": "mymap2", "crop": [0.12, 0.85], "swipe": "Swipe →" },
+    { "emoji": "🍸", "kicker": "Rated 10/10", "headline": "The cool little bar next to Rodeo",
+      "shot": "oaklore", "crop": [0, 0.585], "accent": "#7A3E9D" },
+    { "emoji": "☕", "kicker": "Rated 10/10", "headline": "Coffee and cars",
+      "sub": "Good coffee, and the car crowd shows up.",
+      "shot": "caffeena", "crop": [0, 0.585], "accent": "#C0602A" },
+    { "emoji": "🌮", "kicker": "Rated 10/10", "headline": "10 out of 10. That's the whole review.",
+      "shot": "tacos4life", "crop": [0, 0.585], "accent": "#D0412E" },
+    { "emoji": "🍺", "kicker": "In their words", "headline": "“Feels like an Irish pub”",
+      "shot": "workmans", "crop": [0, 0.585], "accent": "#2E7D4F" },
+    { "emoji": "🤝", "kicker": "A friend's tip", "headline": "On the map because a friend said so",
+      "sub": "That's how the best spots get saved.",
+      "shot": "thomas", "crop": [0, 0.585], "accent": "#8A5A2B" },
+    { "emoji": "👀", "kicker": "The reveal", "headline": "It's Wesley's map. He built FavCircles.",
+      "sub": "Your friends have maps like this too. See them on FavCircles, free on the App Store.",
+      "shot": "me", "crop": [0.325, 0.95] }
+  ],
+  "caption": "Whose map is this? 🗺️ #1\n\nFive Charlotte spots from one local's map, the places they keep going back to:\n\n1. Oaklore Bar & Bottle Shop, the cool little bar next to Rodeo\n2. Caffeena Coffee House, coffee and cars\n3. Tacos 4 Life\n4. The Workman's Friend, feels like an Irish pub\n5. Thomas Street Tavern, because a friend said so\n\nSwipe to the end to see whose map it is 👀\n\nSave this for your next night out in Charlotte. Want your map in the series? DM us your top 5.\n\n#charlotte #charlottenc #cltfood #clteats #favcircles"
+}
