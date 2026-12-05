@@ -2094,7 +2094,175 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
           `Hidden sections: ${site.hide?.length ? site.hide.join(", ") : "none"}`,
           `First section: ${site.first ?? "the usual order (photos, what's on, waitlist, menu, rewards)"}`,
         ];
+        // A store with its own design: the standard page's choices are saved but don't show
+        const design = await backend.getStoreSiteDesign(venue.venueId).catch(() => null);
+        if (design?.custom) lines.push("This store's website uses its own design, so the headline, tagline, hidden sections and first section above are saved but not shown. Change the page with get_store_website_design and save_store_website_draft, or return to the standard page with publish_store_website (action reset_to_standard).");
         return ok(`${changed.length ? `Saved ${changed.join(" and ")}. ` : ""}${lines.join("\n")}`, structured);
+      } catch (e) {
+        return storeErr(e);
+      }
+    }
+  );
+
+  // ---- A store's own website design (Wes, 2026-12-04): the assistant writes
+  // the page in HTML and CSS; the server cleans it (no scripts, forms or
+  // outside files) and the store's live parts are blocks the page places.
+
+  const DESIGN_META_OUT = {
+    title: z.string().nullable(), description: z.string().nullable(), fonts: z.array(z.string()),
+    blocks: z.array(z.string()), version: z.number().nullable(),
+  };
+
+  server.registerTool(
+    "get_store_website_design",
+    {
+      title: "Get store website design",
+      description:
+        "Read everything needed to design a store's website (your-store.favcircles.com) as a page of your own HTML and CSS: the page that is live now (if the store has its own design), the unpublished draft and its private preview link, earlier versions, the store's photos you may use, and the rules. ALWAYS call this before save_store_website_draft: it lists the blocks (<fc-block name=\"menu\"></fc-block> and others) that put the store's live menu and ordering, waitlist, rewards, hours and photos on the page, the tags that are allowed, and the limits. A store with no design of its own shows the standard page, which update_store_website adjusts.",
+      inputSchema: { venueId: VENUE_ID_INPUT },
+      outputSchema: {
+        url: z.string().nullable(), available: z.boolean(), unavailableReason: z.string().nullable(), custom: z.boolean(),
+        published: z.object({ ...DESIGN_META_OUT, publishedAt: z.string().nullable(), html: z.string(), css: z.string() }).nullable(),
+        draft: z.object({ ...DESIGN_META_OUT, savedAt: z.string().nullable(), html: z.string(), css: z.string(), previewUrl: z.string().nullable() }).nullable(),
+        versions: z.array(z.object({ version: z.number(), publishedAt: z.string(), title: z.string().nullable(), live: z.boolean() })),
+        photos: z.array(z.string()),
+        blocks: z.array(z.object({ name: z.string(), shows: z.string(), tag: z.string() })),
+        allowedTags: z.array(z.string()), rules: z.array(z.string()), limits: z.record(z.string(), z.number()),
+      },
+      annotations: { title: "Get store website design", ...OWNER },
+      _meta: inv("Reading the store's website design", "Website design read"),
+    },
+    async ({ venueId }: { venueId?: string }): Promise<ToolResult> => {
+      try {
+        const venue = await resolveVenue(venueId);
+        const d = await backend.getStoreSiteDesign(venue.venueId);
+        const structured = {
+          url: d.url, available: d.available, unavailableReason: d.unavailableReason, custom: d.custom,
+          published: d.published ? { title: d.published.title, description: d.published.description, fonts: d.published.fonts, blocks: d.published.blocks, version: d.published.version, publishedAt: d.published.publishedAt, html: d.published.html ?? "", css: d.published.css ?? "" } : null,
+          draft: d.draft ? { title: d.draft.title, description: d.draft.description, fonts: d.draft.fonts, blocks: d.draft.blocks, version: d.draft.version, savedAt: d.draft.savedAt, html: d.draft.html ?? "", css: d.draft.css ?? "", previewUrl: d.draft.previewUrl } : null,
+          versions: d.versions, photos: d.photos,
+          blocks: d.guide.blocks, allowedTags: d.guide.allowedTags, rules: d.guide.rules, limits: d.guide.limits,
+        };
+        const lines = [
+          `${venue.venueName}'s website: ${d.url ?? "no address yet; open Manage Store in the app once"}`,
+          d.available ? null : `Not available: ${d.unavailableReason}`,
+          d.custom ? `Live now: the store's own design, version ${d.published?.version} (HTML and CSS are in the structured result).` : "Live now: the standard FavCircles page (no design of its own).",
+          d.draft ? `Draft saved ${d.draft.savedAt}, not published. Preview: ${d.draft.previewUrl}` : "No unpublished draft.",
+          d.versions.length ? `Versions: ${d.versions.map((v) => `${v.version}${v.live ? " (live)" : ""}`).join(", ")}` : null,
+          `Store photos you may use: ${d.photos.length ? d.photos.join(" , ") : "none yet (add_store_website_image copies one in from a link)"}`,
+          "",
+          "Blocks (each puts a live part of the store on the page, once):",
+          ...d.guide.blocks.map((b) => `  ${b.tag}  ${b.shows}`),
+          "",
+          "Rules:",
+          ...d.guide.rules.map((r) => `  - ${r}`),
+          `Allowed tags: ${d.guide.allowedTags.join(", ")}`,
+        ].filter((l) => l !== null);
+        return ok(lines.join("\n"), structured);
+      } catch (e) {
+        return storeErr(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "save_store_website_draft",
+    {
+      title: "Save store website draft",
+      description:
+        "Save a page you wrote as the DRAFT of the store's website. Customers see nothing yet: the result has a private preview link for the owner to look at, and publish_store_website makes it live. Send the inside of the page only (no <html>, <head> or <script>), with <fc-block name=\"…\"></fc-block> tags where the store's live parts go, and the stylesheet in css. The server cleans the page and reports what it removed (scripts, forms, iframes, pictures and CSS files from other sites are not allowed) and what the page is missing, such as the menu block without which there is no online ordering. Tell the owner what was removed. This replaces any earlier draft. Call get_store_website_design first for the blocks, rules and the store's photos.",
+      inputSchema: {
+        venueId: VENUE_ID_INPUT,
+        html: z.string().min(1).max(150000).describe("The page's HTML: what goes inside <body>. Place live parts with <fc-block name=\"menu\"></fc-block> and the other block names."),
+        css: z.string().max(100000).optional().describe("The page's stylesheet. No @import or @font-face; name fonts in `fonts`."),
+        fonts: z.array(z.string().max(60)).max(4).optional().describe("Up to 4 Google Fonts by family name, with weights if needed, e.g. [\"Playfair Display:400,700\", \"Inter\"]. Use them in the CSS by family name."),
+        title: z.string().max(70).optional().describe("The browser and search title (up to 70 characters). Omit to use the store's name."),
+        description: z.string().max(160).optional().describe("The search description (up to 160 characters)."),
+      },
+      outputSchema: {
+        previewUrl: z.string(), blocks: z.array(z.string()), fonts: z.array(z.string()),
+        removed: z.array(z.string()), notes: z.array(z.string()), html: z.string(), css: z.string(),
+      },
+      annotations: { title: "Save store website draft", ...OVERWRITE },
+      _meta: inv("Saving the website draft", "Website draft saved"),
+    },
+    async ({ venueId, html, css, fonts, title, description }: {
+      venueId?: string; html: string; css?: string; fonts?: string[]; title?: string; description?: string;
+    }): Promise<ToolResult> => {
+      try {
+        const venue = await resolveVenue(venueId);
+        const r = await backend.saveStoreSiteDraft(venue.venueId, { html, css, fonts, title, description });
+        const structured = {
+          previewUrl: r.draft.previewUrl, blocks: r.draft.blocks, fonts: r.draft.fonts,
+          removed: r.removed, notes: r.notes, html: r.draft.html, css: r.draft.css,
+        };
+        const lines = [
+          `Draft saved for ${venue.venueName}. Nothing has changed for customers.`,
+          `Preview (private link, shows the draft): ${r.draft.previewUrl}`,
+          `Live parts on the page: ${r.draft.blocks.length ? r.draft.blocks.join(", ") : "none"}`,
+          r.removed.length ? `Removed while cleaning:\n${r.removed.map((x) => `  - ${x}`).join("\n")}` : "Nothing had to be removed.",
+          r.notes.length ? `Worth telling the owner:\n${r.notes.map((x) => `  - ${x}`).join("\n")}` : null,
+          "When the owner is happy with the preview, publish_store_website makes it live.",
+        ].filter((l) => l !== null);
+        return ok(lines.join("\n"), structured);
+      } catch (e) {
+        return storeErr(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "publish_store_website",
+    {
+      title: "Publish store website",
+      description:
+        "Change which design the store's website shows to customers. action publish_draft makes the saved draft live; restore_version brings back an earlier published version (give its number from get_store_website_design); reset_to_standard returns to the standard FavCircles page. Every published version is kept, so any of these can be undone by restoring a version. ALWAYS confirm with the owner first: have them open the draft's preview link before publish_draft, and name the version before restore_version.",
+      inputSchema: {
+        venueId: VENUE_ID_INPUT,
+        action: z.enum(["publish_draft", "restore_version", "reset_to_standard"]).describe("What to make live"),
+        version: z.number().int().positive().optional().describe("With restore_version: the version number to bring back"),
+      },
+      outputSchema: { url: z.string().nullable(), custom: z.boolean(), version: z.number().nullable() },
+      annotations: { title: "Publish store website", ...OVERWRITE },
+      _meta: inv("Publishing the store's website", "Store website published"),
+    },
+    async ({ venueId, action, version }: { venueId?: string; action: "publish_draft" | "restore_version" | "reset_to_standard"; version?: number }): Promise<ToolResult> => {
+      try {
+        const venue = await resolveVenue(venueId);
+        if (action === "reset_to_standard") {
+          const r = await backend.resetStoreSite(venue.venueId);
+          return ok(`${venue.venueName}'s website is back on the standard FavCircles page: ${r.url ?? ""}\nThe design and every version are still saved; restore_version brings one back.`, { url: r.url, custom: false, version: null });
+        }
+        if (action === "restore_version" && !version) return ok("Give the version number to bring back (see get_store_website_design).", { url: null, custom: false, version: null });
+        const r = await backend.publishStoreSite(venue.venueId, action === "restore_version" ? version : undefined);
+        return ok(
+          `${action === "restore_version" ? `Version ${version} is live again` : "The draft is live"} as version ${r.published.version}: ${r.url}\nCustomers may see the earlier page for up to a minute.`,
+          { url: r.url, custom: true, version: r.published.version });
+      } catch (e) {
+        return storeErr(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "add_store_website_image",
+    {
+      title: "Add a picture for the store's website",
+      description:
+        "Copy a picture from a public https link into FavCircles so the store's website design can use it (a logo, a photo from the store's own site or social page). Returns the address to put in <img src> or CSS url(). Pictures from other sites cannot be linked directly from the design. Only copy pictures the owner has the right to use; ask if unsure.",
+      inputSchema: {
+        venueId: VENUE_ID_INPUT,
+        url: z.string().url().max(2000).describe("The picture's public https address (JPEG, PNG or WebP, up to 8 MB)"),
+      },
+      outputSchema: { url: z.string(), copied: z.boolean() },
+      annotations: { title: "Add a picture for the store's website", ...CREATE },
+      _meta: inv("Copying the picture", "Picture added"),
+    },
+    async ({ venueId, url }: { venueId?: string; url: string }): Promise<ToolResult> => {
+      try {
+        const venue = await resolveVenue(venueId);
+        const r = await backend.importStoreSiteImage(venue.venueId, url);
+        return ok(`${r.copied ? "Copied." : "That picture is already on FavCircles."} Use this address in the design: ${r.url}`, { url: r.url, copied: r.copied });
       } catch (e) {
         return storeErr(e);
       }

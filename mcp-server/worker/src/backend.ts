@@ -631,6 +631,42 @@ export class Backend {
     return res.data;
   }
 
+  /** The store's own website design: what's live, the draft, the versions, and how to write a page. */
+  async getStoreSiteDesign(venueId: string): Promise<StoreSiteDesign> {
+    const res = await this.request<{ data: StoreSiteDesign }>(
+      "GET", `/rewards/venues/${encodeURIComponent(venueId)}/site-design`);
+    return res.data;
+  }
+
+  /** Save a page as the draft (the server cleans it; customers see nothing yet). */
+  async saveStoreSiteDraft(venueId: string, page: { html: string; css?: string; fonts?: string[]; title?: string; description?: string }): Promise<StoreSiteDraftSaved> {
+    const res = await this.request<{ data: StoreSiteDraftSaved }>(
+      "PUT", `/rewards/venues/${encodeURIComponent(venueId)}/site-design/draft`,
+      { designHtml: page.html, designCss: page.css ?? "", fonts: page.fonts ?? [], title: page.title ?? null, description: page.description ?? null });
+    return res.data;
+  }
+
+  /** Publish the draft, or bring back an earlier version. */
+  async publishStoreSite(venueId: string, version?: number): Promise<{ url: string; published: StoreSiteDesignMeta }> {
+    const res = await this.request<{ data: { url: string; published: StoreSiteDesignMeta } }>(
+      "POST", `/rewards/venues/${encodeURIComponent(venueId)}/site-design/publish`, version ? { version } : {});
+    return res.data;
+  }
+
+  /** Back to the standard page (the design and its versions stay saved). */
+  async resetStoreSite(venueId: string): Promise<{ url: string | null; custom: boolean }> {
+    const res = await this.request<{ data: { url: string | null; custom: boolean } }>(
+      "POST", `/rewards/venues/${encodeURIComponent(venueId)}/site-design/reset`, {});
+    return res.data;
+  }
+
+  /** Copy a picture from the web into FavCircles storage so a design can use it. */
+  async importStoreSiteImage(venueId: string, url: string): Promise<{ url: string; copied: boolean }> {
+    const res = await this.request<{ data: { url: string; copied: boolean } }>(
+      "POST", `/rewards/venues/${encodeURIComponent(venueId)}/site-design/images`, { url });
+    return res.data;
+  }
+
   /** The venue record. GET /places/global/:id answers { data: { globalPlace, … } }. */
   async getGlobalPlace(globalPlaceId: string): Promise<VenueRecord> {
     const res = await this.request<{ place?: any; data?: any }>(
@@ -881,6 +917,23 @@ export interface StoreWebsiteSettings {
   tagline: string | null;
   hide: string[];
   first: string | null;
+}
+
+export interface StoreSiteDesignMeta {
+  title: string | null; description: string | null; fonts: string[]; blocks: string[];
+  savedAt: string | null; publishedAt: string | null; version: number | null;
+}
+export interface StoreSiteDesign {
+  url: string | null; available: boolean; unavailableReason: string | null; custom: boolean;
+  published: (StoreSiteDesignMeta & { html?: string; css?: string }) | null;
+  draft: (StoreSiteDesignMeta & { html?: string; css?: string; previewUrl: string | null }) | null;
+  versions: { version: number; publishedAt: string; title: string | null; live: boolean }[];
+  photos: string[];
+  guide: { blocks: { name: string; shows: string; tag: string }[]; allowedTags: string[]; rules: string[]; limits: Record<string, number> };
+}
+export interface StoreSiteDraftSaved {
+  draft: StoreSiteDesignMeta & { html: string; css: string; previewUrl: string };
+  removed: string[]; notes: string[];
 }
 
 export interface StoreWebsite {

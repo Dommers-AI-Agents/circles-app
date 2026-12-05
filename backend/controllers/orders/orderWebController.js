@@ -5,6 +5,8 @@
 const web = require('../../services/orders/webOrderService');
 const pages = require('../../views/orderPage');
 const slugs = require('../../services/venueSlugService');
+const siteDesigns = require('../../services/storeSiteDesignService');
+const designRules = require('../../services/storeSiteDesign');
 const { sendServiceError } = require('../../utils/serviceError');
 
 const fail = (res, error) => sendServiceError(res, error, { log: 'Web order failed', fallbackCode: 'order_failed', fallbackMessage: 'Something went wrong with that order. Try again.' });
@@ -66,13 +68,21 @@ exports.page = async (req, res) => {
       }), { cache: 'no-store', noindex: true });
     }
     // The menu and ordering, plus the website parts (photos, about, what's on, score, earn, waitlist)
-    const p = { ...web.projection(page.venue, page.place, { live: page.live, ordering: page.ordering }), ...(await web.siteProjection(page.venue, page.place, { live: page.live })) };
-    const cardCheck = page.ordering && page.ordering.requireCard
+    const standard = { ...web.projection(page.venue, page.place, { live: page.live, ordering: page.ordering }), ...(await web.siteProjection(page.venue, page.place, { live: page.live })) };
+    // The store's own design, when it has published one (or ?preview= carries its draft's link)
+    const design = await siteDesigns.designForPage(page.venue, { previewToken: req.query.preview ? String(req.query.preview) : null })
+      .catch((e) => { console.warn('Site design load failed:', e.message); return null; });
+    const p = siteDesigns.applyToPage(standard, design);
+    const preview = !!(design && design.preview);
+    // A design that leaves the menu off has no ordering on it, so no card form either
+    const cardCheck = p.ordering && page.ordering && page.ordering.requireCard
       ? { publishableKey: require('../../services/stripeClient').publishableKey() } : null;
-    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore, cardCheck });
+    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore || preview, cardCheck });
+    // A designed page loads pictures from our hosts only, and Google Fonts when it names fonts
+    if (design) res.setHeader('Content-Security-Policy', designRules.designCsp(res.getHeader('Content-Security-Policy'), { fonts: design.fonts || [] }));
     if (cardCheck) allowStripe(res);
-    // The card form's page must not be cached past a switch flip
-    html(res, body, { noindex: page.isTestStore, ...(cardCheck ? { cache: 'no-store' } : {}) });
+    // The card form's page must not be cached past a switch flip, nor a draft's preview past its next save
+    html(res, body, { noindex: page.isTestStore || preview, ...(cardCheck || preview ? { cache: 'no-store' } : {}) });
   } catch (error) {
     console.error('Order page failed:', error.message);
     html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 500, cache: 'no-store', noindex: true });

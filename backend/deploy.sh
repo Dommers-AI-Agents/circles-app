@@ -259,7 +259,7 @@ fi
 # Store addresses, <slug>.favcircles.com (sites-worker/ + middleware/storeSiteHost).
 # SITE_PROXY_KEY is the key the Worker also holds; without it the server ignores
 # the Worker's headers. STORE_SITE_HOSTS=1 makes the store address the main one.
-for var in SITE_PROXY_KEY STORE_SITE_HOSTS STORE_SITE_DOMAIN; do
+for var in SITE_PROXY_KEY STORE_SITE_HOSTS STORE_SITE_DOMAIN STORE_SITE_DESIGN; do
     value="${!var}"
     if [ ! -z "$value" ]; then
         ENV_VARS="$ENV_VARS,$var=$value"

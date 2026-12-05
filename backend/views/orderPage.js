@@ -8,6 +8,7 @@
 const { escapeHtml: esc } = require('../utils/text');
 
 const { APP_STORE_URL } = require('../config/rewardConfig');
+const designs = require('../services/storeSiteDesign');
 const API_BASE = 'https://api.favcircles.com';
 
 // JSON inside <script type="application/json">: no '<' at all, so nothing in
@@ -65,7 +66,17 @@ section.site{margin-top:22px}section.site h2{font-size:20px;margin:0 0 8px}
 @media (prefers-color-scheme:dark){:root{--ink:#F7FAFC;--muted:#A0AEC0;--line:#2D3748;--bg:#111827;--card:#1A202C}.banner,.earn{background:#1A365D;border-color:#2C5282}.chips{background:var(--bg)}}
 `;
 
-const head = ({ title, description, url, image, noindex, extraMeta = '' }) => `<!DOCTYPE html>
+// Under a store's own design: the page is as wide as the screen, the look
+// doesn't flip with the phone's dark mode (the design chose its colours),
+// and the sticky menu chips take the design's background.
+const DESIGN_BASE = `
+body.designed{background:var(--bg)}
+.fc-foot{padding-bottom:120px}.fc-foot footer{margin-top:40px}
+.preview-note{margin:0;padding:8px 16px;background:#1A202C;color:#fff;font:600 14px/1.4 -apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;text-align:center}
+@media (prefers-color-scheme:dark){:root{--ink:#1A202C;--muted:#4A5568;--line:#E2E8F0;--bg:#F7FAFC;--card:#fff}.banner,.earn{background:#EBF8FF;border-color:#BEE3F8}}
+`;
+
+const head = ({ title, description, url, image, noindex, extraMeta = '', extraStyle = '' }) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
@@ -77,7 +88,7 @@ ${image ? `<meta property="og:image" content="${esc(image)}">` : ''}
 <meta name="theme-color" content="#3182CE">
 <link rel="apple-touch-icon" href="https://favcircles.com/app-icon.png">
 ${extraMeta}
-<style>${STYLE}</style>
+<style>${STYLE}</style>${extraStyle}
 </head>`;
 
 // Get the app → the store's own window link (Wes, 2026-12-02: "can it open
@@ -227,25 +238,54 @@ ${sections.map((s) => `<section class="menu" id="s-${esc(s.id)}"><h2>${esc(s.nam
   const order = ['photos', 'news', 'waitlist', 'menu', 'rewards'];
   if (site.first && order.includes(site.first)) order.unshift(...order.splice(order.indexOf(site.first), 1));
   const blocks = order.map((k) => block[k]);
-  return `${head({ title, description, url: canonicalUrl, image: p.coverPhotoUrl, noindex, extraMeta: jsonLd(p, canonicalUrl) })}
-<body>
-${p.coverPhotoUrl ? `<div class="cover" style="background-image:url('${esc(p.coverPhotoUrl)}')" role="img" aria-label="${esc(p.name)}"></div>` : ''}
+  const lead = canOrder ? `<p class="lead">Order ahead · <b>pay at pickup</b> · usually ready in ${p.ordering.leadMinutes} min${p.ordering.note ? `<br><span class="meta">${esc(p.ordering.note)}</span>` : ''}</p>` : '';
+  // The header's parts, named so a store's own design can place each one (services/storeSiteDesign BLOCKS)
+  const part = {
+    cover: p.coverPhotoUrl ? `<div class="cover" style="background-image:url('${esc(p.coverPhotoUrl)}')" role="img" aria-label="${esc(p.name)}"></div>` : '',
+    name: `<h1>${esc(p.name)}</h1>`,
+    address: p.address ? `<p class="meta"><a href="${esc(mapsHref)}" target="_blank" rel="noopener">${esc(p.address)}</a></p>` : '',
+    phone: p.phone ? `<p class="meta"><a href="tel:${esc(p.phone.replace(/[^+\d]/g, ''))}">${esc(p.phone)}</a></p>` : '',
+    hours: hoursHtml(p.hours),
+    buttons: actions.length ? `<div class="actions">${actions.map((a) => `<a${a.go ? ' class="go"' : ''} href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)}</a>`).join('')}</div>` : '',
+    about: p.description ? `<p class="about">${esc(p.description)}</p>` : '',
+    score: scoreHtml(p.score)
+  };
+  // A store's own design (services/storeSiteDesignService): its cleaned HTML
+  // is the page, with the live parts dropped in where it placed them. The
+  // ordering sheets and the footer below stay ours.
+  const design = p.design || null;
+  const pageHead = design
+    ? head({
+      title: design.title || title, description: design.description || description, url: canonicalUrl, image: p.coverPhotoUrl,
+      noindex: noindex || design.preview === true,
+      extraMeta: `${jsonLd(p, canonicalUrl)}${designs.fontsHref(design.fonts) ? `\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${esc(designs.fontsHref(design.fonts))}">` : ''}`,
+      extraStyle: `\n<style>${DESIGN_BASE}</style>\n<style>${design.css || ''}</style>`
+    })
+    : head({ title, description, url: canonicalUrl, image: p.coverPhotoUrl, noindex, extraMeta: jsonLd(p, canonicalUrl) });
+  const middle = design
+    ? `${design.preview ? '<p class="preview-note">Preview: only people with this link see this draft.</p>' : ''}
+${designs.fillBlocks(design.html, { ...part, ...block, menu: `${lead}${block.menu}` })}
+<div class="wrap fc-foot">${footer(p)}</div>`
+    : `${part.cover}
 <div class="wrap">
 <header class="head">
-<h1>${esc(p.name)}</h1>
+${part.name}
 ${site.headline ? `<p class="headline">${esc(site.headline)}</p>` : ''}
 ${site.tagline ? `<p class="tagline">${esc(site.tagline)}</p>` : ''}
-${p.address ? `<p class="meta"><a href="${esc(mapsHref)}" target="_blank" rel="noopener">${esc(p.address)}</a></p>` : ''}
-${p.phone ? `<p class="meta"><a href="tel:${esc(p.phone.replace(/[^+\d]/g, ''))}">${esc(p.phone)}</a></p>` : ''}
-${hoursHtml(p.hours)}
-${actions.length ? `<div class="actions">${actions.map((a) => `<a${a.go ? ' class="go"' : ''} href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)}</a>`).join('')}</div>` : ''}
-${p.description ? `<p class="about">${esc(p.description)}</p>` : ''}
-${scoreHtml(p.score)}
-${canOrder ? `<p class="lead">Order ahead · <b>pay at pickup</b> · usually ready in ${p.ordering.leadMinutes} min${p.ordering.note ? `<br><span class="meta">${esc(p.ordering.note)}</span>` : ''}</p>` : ''}
+${part.address}
+${part.phone}
+${part.hours}
+${part.buttons}
+${part.about}
+${part.score}
+${lead}
 </header>
 ${blocks.join('\n')}
 ${footer(p)}
-</div>
+</div>`;
+  return `${pageHead}
+<body${design ? ' class="designed"' : ''}>
+${middle}
 ${canOrder ? `
 <div class="bar" id="bar" hidden><button type="button" id="viewOrder"><span>View order · <span id="barCount">0</span> items</span><span id="barTotal"></span></button></div>
 <div class="dialog" id="itemDialog" hidden role="dialog" aria-modal="true" aria-labelledby="itemName"><div class="sheet">

@@ -235,6 +235,14 @@ router.get('/venues/:venueId/storefront', requireVenueOwner, storefront.getStore
 router.put('/venues/:venueId/slug', requireVenueOwner, storefront.setSlug); // the store's web address (order.favcircles.com/<slug>)
 router.put('/venues/:venueId/storefront/actions', requireVenueOwner, storefront.updateActions);
 router.put('/venues/:venueId/storefront/site', requireVenueOwner, storefront.updateSite); // the owner's choices about the store's website
+// A store's own website design, written by the owner's AI assistant (services/storeSiteDesignService)
+const siteDesign = require('../controllers/venues/venueSiteDesignController');
+const siteDesignLimiter = require('express-rate-limit')({ windowMs: 60 * 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => `site-design:${req.user && req.user.uid}` });
+router.get('/venues/:venueId/site-design', requireVenueOwner, siteDesign.get);
+router.put('/venues/:venueId/site-design/draft', requireVenueOwner, siteDesignLimiter, siteDesign.saveDraft);
+router.post('/venues/:venueId/site-design/publish', requireVenueOwner, siteDesignLimiter, siteDesign.publish);
+router.post('/venues/:venueId/site-design/reset', requireVenueOwner, siteDesignLimiter, siteDesign.reset);
+router.post('/venues/:venueId/site-design/images', requireVenueOwner, siteDesignLimiter, siteDesign.importImage);
 router.put('/venues/:venueId/storefront/offerings', requireVenueOwner, requireOwnerPremium, storefront.updateOfferings);
 router.put('/venues/:venueId/storefront/gallery', requireVenueOwner, requireOwnerPremium, storefront.updateGallery);
 // The full menu, and scans (menu photo / hours sign / flyer → a draft), Business

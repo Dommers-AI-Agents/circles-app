@@ -78,7 +78,11 @@ const SANITIZE_EXEMPT_KEYS = new Set([
   // Base64 image uploads (/api/upload/image, postcard print upload): a padded
   // tail like "…onAB=" matches the event-handler pattern and corrupted the
   // JPEG; skipping them also spares a 1–6 MB regex pass (security audit 2026-10-01)
-  'image'
+  'image',
+  // A store owner's own website design (services/storeSiteDesign): cleaned
+  // there with a real HTML and CSS parser, which is the only place that can
+  // do it properly; the regexes here would only damage it first
+  'designHtml', 'designCss'
 ]);
 
 // Strip <tag …>…</tag> blocks (case-insensitive), first open tag to the next
