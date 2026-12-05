@@ -163,7 +163,7 @@ for var in POSTCARD_MAIL_ENABLED POSTCARD_PRICE_CENTS_US \
            SCAN_ACTION_APP_LINKS \
            CLIP_STORE_WELCOME \
            ORDER_CARD_CHECK ORDER_CARD_CHECK_FAILURES_PER_HOUR ORDER_CARD_CHECK_DAILY_BUDGET \
-           POS_PAYMENTS SQUARE_APP_ID SQUARE_APP_SECRET SQUARE_ENV STRIPE_CONNECT_CLIENT_ID \
+           POS_PAYMENTS SQUARE_APP_ID SQUARE_ENV STRIPE_CONNECT_CLIENT_ID \
            STORE_WEB_PAGE CHAT_POLISHED WEB_APP WEB_APP_HOSTS \
            WEB_PUSH_PUBLIC_KEY WEB_PUSH_PRIVATE_KEY WEB_PUSH_SUBJECT \
            VENUE_SIMILAR_NAME_MATCH \
@@ -271,6 +271,8 @@ done
 # from Secret Manager, pinned to version 1: it must never change, or every
 # stored token becomes unreadable, and --set-env-vars replaces all plain env
 # vars on each deploy from whichever Mac runs this (2026-12-05).
+# SQUARE_APP_SECRET (Square's OAuth app secret) is there too, :latest so the
+# production secret replaces the sandbox one by adding a version.
 # Deploy to Cloud Run
 echo -e "\n${YELLOW}Deploying to Cloud Run...${NC}"
 
@@ -280,7 +282,7 @@ gcloud run deploy $SERVICE_NAME \
     --region $REGION \
     --allow-unauthenticated \
     --set-env-vars="$ENV_VARS" \
-    --set-secrets="POS_TOKEN_KEY=pos-token-key:1" \
+    --set-secrets="POS_TOKEN_KEY=pos-token-key:1,SQUARE_APP_SECRET=square-app-secret:latest" \
     --project=$PROJECT_ID \
     --memory=512Mi \
     --min-instances=2 \

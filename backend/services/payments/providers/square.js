@@ -50,8 +50,10 @@ function pickLocation(locations = []) {
   return ok[0] || null;
 }
 
-async function finishConnect({ code, redirectUri, fetchImpl }) {
-  const token = await call('/oauth2/token', { method: 'POST', fetchImpl, body: { client_id: process.env.SQUARE_APP_ID, client_secret: process.env.SQUARE_APP_SECRET, code, grant_type: 'authorization_code', redirect_uri: redirectUri } });
+async function finishConnect({ code, fetchImpl }) {
+  // No redirect_uri: the sign-in link sends none, so Square uses the Redirect
+  // URL saved in its Developer Console (OAuth page) for both steps
+  const token = await call('/oauth2/token', { method: 'POST', fetchImpl, body: { client_id: process.env.SQUARE_APP_ID, client_secret: process.env.SQUARE_APP_SECRET, code, grant_type: 'authorization_code' } });
   const [merchant, locations] = await Promise.all([
     call(`/v2/merchants/${token.merchant_id}`, { token: token.access_token, fetchImpl }).catch(() => ({})),
     call('/v2/locations', { token: token.access_token, fetchImpl })
