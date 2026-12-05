@@ -2118,7 +2118,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
     {
       title: "Get store website design",
       description:
-        "Read everything needed to design a store's website (your-store.favcircles.com) as a page of your own HTML and CSS: the page that is live now (if the store has its own design), the unpublished draft and its private preview link, earlier versions, the store's photos you may use, and the rules. ALWAYS call this before save_store_website_draft: it lists the blocks (<fc-block name=\"menu\"></fc-block> and others) that put the store's live menu and ordering, waitlist, rewards, hours and photos on the page, the tags that are allowed, and the limits. A store with no design of its own shows the standard page, which update_store_website adjusts.",
+        "Read everything needed to design a store's website (your-store.favcircles.com) as a page of your own HTML and CSS: the page that is live now (if the store has its own design), the unpublished draft and its private preview link, earlier versions, the store's photos you may use, and the rules. ALWAYS call this before save_store_website_draft: it lists the blocks (<fc-block name=\"menu\"></fc-block> and others) that put the store's live menu and ordering, waitlist, rewards, hours and photos on the page, the tags that are allowed, and the limits. A store with no design of its own shows the standard page, which update_store_website adjusts. To SHOW the owner a draft or the live site, give them its link (the draft's previewUrl, or url for the live site): the link is the real page with the store's photos, menu and fonts. Do not redraw the page as your own mockup, picture or artifact; a redrawing leaves those out and the owner would judge the wrong thing.",
       inputSchema: {
         venueId: VENUE_ID_INPUT,
         source: z.enum(["draft", "live", "none"]).optional().describe("Whose HTML and CSS to include: the unpublished draft, the live design, or none (just the facts and rules). Default: the draft if there is one, else the live design."),
@@ -2156,7 +2156,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
           d.available ? null : `Not available: ${d.unavailableReason}`,
           d.custom ? `Live now: the store's own design, version ${d.published?.version}.` : "Live now: the standard FavCircles page (no design of its own).",
           from && want ? `The ${want === "draft" ? "draft's" : "live design's"} HTML and CSS follow at the end.` : null,
-          d.draft ? `Draft saved ${d.draft.savedAt}, not published. Preview: ${d.draft.previewUrl}` : "No unpublished draft.",
+          d.draft ? `Draft saved ${d.draft.savedAt}, not published. To show it to the owner, give them this private preview link (the real page; don't redraw it): ${d.draft.previewUrl}` : "No unpublished draft.",
           d.versions.length ? `Versions: ${d.versions.map((v) => `${v.version}${v.live ? " (live)" : ""}`).join(", ")}` : null,
           `Store photos you may use: ${d.photos.length ? d.photos.join(" , ") : "none yet (add_store_website_image copies one in from a link)"}`,
           "",
@@ -2208,7 +2208,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
         };
         const lines = [
           `Draft saved for ${venue.venueName}. Nothing has changed for customers.`,
-          `Preview (private link, shows the draft): ${r.draft.previewUrl}`,
+          `Give the owner this private preview link to look at the draft (it is the real page; don't redraw it yourself): ${r.draft.previewUrl}`,
           `Live parts on the page: ${r.draft.blocks.length ? r.draft.blocks.join(", ") : "none"}`,
           r.removed.length ? `Removed while cleaning:\n${r.removed.map((x) => `  - ${x}`).join("\n")}` : "Nothing had to be removed.",
           r.notes.length ? `Worth telling the owner:\n${r.notes.map((x) => `  - ${x}`).join("\n")}` : null,
