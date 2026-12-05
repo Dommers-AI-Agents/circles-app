@@ -45,9 +45,30 @@ const kindOf = (record) => (record && record.kind === 'register' ? 'register' : 
 // Every sticker carries the window code now (kind no longer picks the code)
 const codeFor = (venue) => venue.windowCode;
 
-/// The link written onto the sticker: the window code plus its tag
+/// The path a points sticker adds after the store's code (Wes, 2026-12-05):
+/// /s/<windowCode>/p?t=<tag>. Apple picks the App Clip card by the link's
+/// address, so its own address gets its own card, "Love it here? Save us.
+/// Earn points!" (appClipExperienceService 'points'), instead of the window
+/// card. The scan itself goes by the tag, as before.
+const POINTS_PATH = 'p';
+
+/// The link written onto the sticker: the window code (plus /p for a points
+/// sticker) and its tag
 function stickerLink(venue, tag) {
-  return `${rewardService.stickerUrl(codeFor(venue))}?t=${tag}`;
+  const record = (venue.nfcStickers || {})[tag];
+  const points = record && kindOf(record) === 'register';
+  return `${rewardService.stickerUrl(codeFor(venue))}${points ? `/${POINTS_PATH}` : ''}?t=${tag}`;
+}
+
+/// The address a store's points card answers for, /s/<windowCode>/p
+function pointsCardLink(venue) {
+  const code = codeFor(venue);
+  return code ? `${rewardService.stickerUrl(code)}/${POINTS_PATH}` : null;
+}
+
+/// The store has at least one points sticker (so a points card is worth publishing)
+function hasPointsSticker(venue) {
+  return Object.values((venue && venue.nfcStickers) || {}).some((s) => kindOf(s) === 'register');
 }
 
 /// The tag when it names one of this store's register (points) stickers,
@@ -78,7 +99,10 @@ function listStickers(venue) {
       url: stickerLink(venue, tag),
       // Written with another code (a replaced window code, or an old
       // register-code sticker): write it again to get the lasting link
-      needsRewrite: !!(s.writtenCode && String(s.writtenCode).toUpperCase() !== String(codeFor(venue) || '').toUpperCase()),
+      // (or a points sticker written before points got their own address,
+      // 2026-12-05: it still pays, but shows the window card)
+      needsRewrite: !!(s.writtenCode && String(s.writtenCode).toUpperCase() !== String(codeFor(venue) || '').toUpperCase())
+        || (kindOf(s) === 'register' && !!s.writtenAt && s.writtenPath !== POINTS_PATH),
       taps: s.taps || 0,
       lastTapAt: s.lastTapAt || null,
       createdAt: s.createdAt || null,
@@ -105,6 +129,11 @@ async function createSticker(venue, rawLabel, rawKind = 'window') {
   const tag = uniqueTag(tagKey(label) || 'sticker', new Set(Object.keys(existing)));
   const record = { label, kind, createdAt: new Date().toISOString(), taps: 0 };
   await venueRef(venue.venueId).update({ [`nfcStickers.${tag}`]: record });
+  // The store's first points sticker: publish its points card now, not at
+  // the nightly card job
+  if (kind === 'register' && !hasPointsSticker(venue)) {
+    require('./appClipExperienceService').publishNewVenueQuiet(venue.venueId);
+  }
   return listStickers({ ...venue, nfcStickers: { ...existing, [tag]: record } }).find((s) => s.tag === tag);
 }
 
@@ -120,6 +149,7 @@ async function markWritten(venue, rawTag, { locked = false } = {}) {
   const update = {
     [`nfcStickers.${tag}.writtenAt`]: new Date().toISOString(),
     [`nfcStickers.${tag}.writtenCode`]: codeFor(venue) || null,
+    [`nfcStickers.${tag}.writtenPath`]: kindOf(venue.nfcStickers[tag]) === 'register' ? POINTS_PATH : null,
     [`nfcStickers.${tag}.writes`]: FieldValue.increment(1)
   };
   if (locked) update[`nfcStickers.${tag}.locked`] = true;
@@ -166,6 +196,6 @@ async function recordTap(venue, code, rawTag) {
 
 module.exports = {
   MAX_STICKERS, TAG_MAX, LABEL_MAX,
-  KINDS, tagKey, uniqueTag, stickerLink, listStickers, pointsStickerTag,
+  KINDS, POINTS_PATH, tagKey, uniqueTag, stickerLink, pointsCardLink, hasPointsSticker, listStickers, pointsStickerTag,
   createSticker, markWritten, renameSticker, deleteSticker, recordTap
 };

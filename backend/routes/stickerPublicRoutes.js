@@ -15,7 +15,9 @@ const { isAppleDevice } = require('../utils/clientPlatform');
 const storePage = require('../services/storePagePreview');
 const { renderStorePage } = require('../views/storePage');
 
-router.get('/:code', async (req, res) => {
+// /s/<code>/p is a points sticker's address (its own App Clip card; the
+// scan goes by its ?t= tag): the same page
+const stickerLanding = async (req, res) => {
   const code = String(req.params.code).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   const appStoreUrl = rewardConfig.APP_STORE_URL;
 
@@ -91,6 +93,8 @@ ${couponLine}<a id="get-app" href="${appStoreUrl}" data-clipboard="favcircles-st
 <meta name="fc-store-url" content="${appStoreUrl}">
 <script src="/public/landing.js"></script>
 </body></html>`);
-});
+};
+router.get('/:code', stickerLanding);
+router.get('/:code/p', stickerLanding);
 
 module.exports = router;

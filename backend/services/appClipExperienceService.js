@@ -24,7 +24,9 @@ const placePhotos = require('./placePhotoService');
 const rewardProgress = require('./rewardProgress');
 
 const APP_BUNDLE_ID = 'com.favcircles.circles';
-const KINDS = ['register', 'window'];
+// 'points': the store's points stickers, /s/<windowCode>/p (2026-12-05),
+// published only for a store that has one
+const KINDS = ['register', 'window', 'points'];
 // App Store Connect's limits for the card copy
 const TITLE_MAX = 30;
 const SUBTITLE_MAX = 56;
@@ -136,6 +138,13 @@ function copyFor(venue, kind, { live = true } = {}) {
       lead: first ? clip(rewardProgress.firstRewardLine(first), 44) : null
     };
   }
+  // A points sticker or Favvy at the counter (Wes, 2026-12-05): one card for
+  // a first visit and every visit after — save us, and earn points. Before
+  // the store's points are live, it's the window card's words.
+  if (kind === 'points' && live) {
+    return { title, subtitle: 'Save us on your map and earn points every visit.',
+      hook: ['Love it here?', 'Save us. Earn points!'], lead: null };
+  }
   // The window sticker, and the register code before loyalty is live
   return { title, subtitle, hook: saveUs, lead: null };
 }
@@ -198,6 +207,9 @@ const mapPin = (x, y, scale, color) => `<g transform="translate(${x},${y}) scale
 
 // The hook in the App Clip cards' serif: white first line, gold second, and
 // an optional lead under a rule. Vertically centred either way.
+/** Pure: the hook's font size for its longest line (150 unless it would run past ~1610 px) */
+const hookFontSize = (longest) => (longest * 79 > 1480 ? Math.floor((150 * 1480) / (longest * 79)) : 150);
+
 function hookSVG(copy) {
   // Three lines (the generic card): two white, the last in gold, smaller
   if (copy.hook.length === 3) {
@@ -208,8 +220,11 @@ function hookSVG(copy) {
   }
   const [ask, answer] = copy.hook;
   const top = copy.lead ? 470 : 540;
-  return `<text x="130" y="${top}" font-family="${SERIF}" font-weight="bold" font-size="150" fill="#ffffff">${esc(ask)}</text>
-  <text x="130" y="${top + 180}" font-family="${SERIF}" font-weight="bold" font-size="150" fill="#F6C945">${esc(answer)}</text>${copy.lead ? `
+  // A long line ("Save us. Earn points!") shrinks to stay inside the picture;
+  // the usual short ones keep 150 (about 79 px a character at that size)
+  const size = hookFontSize(Math.max(ask.length, answer.length));
+  return `<text x="130" y="${top}" font-family="${SERIF}" font-weight="bold" font-size="${size}" fill="#ffffff">${esc(ask)}</text>
+  <text x="130" y="${top + 180}" font-family="${SERIF}" font-weight="bold" font-size="${size}" fill="#F6C945">${esc(answer)}</text>${copy.lead ? `
   <path d="M130,${top + 270} H560" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2"/>
   <text x="130" y="${top + 360}" font-family="${SANS}" font-size="56" fill="#ffffff" fill-opacity="0.88">${esc(copy.lead)}</text>` : ''}`;
 }
@@ -432,10 +447,12 @@ async function syncVenue(venue, { force = false, kinds = KINDS, live = true } = 
   const existing = { ...(venue.appClipExperiences || {}) };
   const coverUrl = await coverUrlFor(venue);
   const changed = [];
+  const nfc = require('./nfcStickerService');
   for (const kind of kinds) {
+    if (kind === 'points' && !nfc.hasPointsSticker(venue)) continue;
     const code = kind === 'register' ? venue.registerCode : venue.windowCode;
     if (!code) continue;
-    const link = rewardService.stickerUrl(code);
+    const link = kind === 'points' ? nfc.pointsCardLink(venue) : rewardService.stickerUrl(code);
     const fingerprint = fingerprintFor(venue, kind, code, coverUrl, { live });
     const current = existing[kind];
     if (current && current.fingerprint === fingerprint && current.link === link && !force) continue;
@@ -550,4 +567,4 @@ async function publishFriendInviteExperience({ dryRun = false } = {}) {
   return { created: data.id, status: data.attributes.status };
 }
 
-module.exports = { publishFriendInviteExperience, FRIEND_INVITE_LINK, publishScanActionExperience, SCAN_ACTION_LINK, KINDS, HEADER_VERSION, copyFor, cardPreviewJPEG, businessCategoryFor, wrapName, headerImagePNG, fingerprintFor, syncVenue, syncVenueQuiet, publishNewVenueQuiet, removeExperience, TITLE_MAX, SUBTITLE_MAX };
+module.exports = { hookFontSize, publishFriendInviteExperience, FRIEND_INVITE_LINK, publishScanActionExperience, SCAN_ACTION_LINK, KINDS, HEADER_VERSION, copyFor, cardPreviewJPEG, businessCategoryFor, wrapName, headerImagePNG, fingerprintFor, syncVenue, syncVenueQuiet, publishNewVenueQuiet, removeExperience, TITLE_MAX, SUBTITLE_MAX };

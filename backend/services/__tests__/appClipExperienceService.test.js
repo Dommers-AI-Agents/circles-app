@@ -124,3 +124,22 @@ describe('appClipExperienceService copy', () => {
     expect(result.skipped).toBe('not configured');
   });
 });
+
+// A points sticker's own card (Wes, 2026-12-05): "Love it here? Save us. Earn
+// points!" — one card for a first visit and every visit after
+describe('points card', () => {
+  test('words for a store whose points are live; the window words before then', () => {
+    const live = svc.copyFor({ venueName: 'Rhino Market & Deli', earnRate: 25 }, 'points');
+    expect(live).toEqual({ title: 'Rhino Market & Deli', subtitle: 'Save us on your map and earn points every visit.',
+      hook: ['Love it here?', 'Save us. Earn points!'], lead: null });
+    expect(live.subtitle.length).toBeLessThanOrEqual(svc.SUBTITLE_MAX);
+    const notLive = svc.copyFor({ venueName: 'Rhino Market & Deli' }, 'points', { live: false });
+    expect(notLive.hook).toEqual(['Love it here?', 'Save us!']);
+  });
+
+  test('a long headline shrinks to fit; the usual ones keep their size', () => {
+    expect(svc.hookFontSize('Save us. Earn points!'.length)).toBeLessThan(150);
+    expect(svc.hookFontSize('Earn 25 points'.length)).toBe(150);
+    expect(svc.hookFontSize('Love it here?'.length)).toBe(150);
+  });
+});

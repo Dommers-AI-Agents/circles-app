@@ -82,12 +82,12 @@ describe('register (points) stickers', () => {
   test('a register sticker carries the lasting window link', async () => {
     const made = await svc.createSticker(venue(), 'Counter', 'register');
     expect(made.kind).toBe('register');
-    expect(made.url).toBe('https://api.favcircles.com/s/WIN123?t=counter');
+    expect(made.url).toBe('https://api.favcircles.com/s/WIN123/p?t=counter');
   });
 
   test('a register sticker works for a store with no register code', async () => {
     const made = await svc.createSticker({ ...venue(), registerCode: undefined }, 'Favvy', 'register');
-    expect(made.url).toBe('https://api.favcircles.com/s/WIN123?t=favvy');
+    expect(made.url).toBe('https://api.favcircles.com/s/WIN123/p?t=favvy');
   });
 
   test('its taps count on the window link, and on the register link it was once written with', async () => {
@@ -107,9 +107,10 @@ describe('register (points) stickers', () => {
     await svc.markWritten(venue({ counter: { label: 'Counter', kind: 'register' } }), 'counter', { locked: true });
     expect(mockUpdates[0].data['nfcStickers.counter.locked']).toBe(true);
     expect(mockUpdates[0].data['nfcStickers.counter.writtenCode']).toBe('WIN123');
+    expect(mockUpdates[0].data['nfcStickers.counter.writtenPath']).toBe('p');
     const old = venue({ counter: { label: 'Counter', kind: 'register', writtenCode: 'REG456' } });
     expect(svc.listStickers(old)[0].needsRewrite).toBe(true);
-    const current = venue({ counter: { label: 'Counter', kind: 'register', writtenCode: 'WIN123' } });
+    const current = venue({ counter: { label: 'Counter', kind: 'register', writtenCode: 'WIN123', writtenAt: '2026-12-05T00:00:00Z', writtenPath: 'p' } });
     expect(svc.listStickers({ ...current, registerCode: 'NEW789' })[0].needsRewrite).toBe(false);
   });
 
@@ -119,5 +120,22 @@ describe('register (points) stickers', () => {
     expect(svc.pointsStickerTag(v, 'table-7')).toBeNull();
     expect(svc.pointsStickerTag(v, 'made-up')).toBeNull();
     expect(svc.pointsStickerTag(v, undefined)).toBeNull();
+  });
+});
+
+// Points stickers get their own address, so Apple shows their own card (2026-12-05)
+describe('points sticker address', () => {
+  test('a points sticker written before /p needs a rewrite; a window sticker never does for that', () => {
+    const before = venue({ counter: { label: 'Counter', kind: 'register', writtenCode: 'WIN123', writtenAt: '2026-12-01T00:00:00Z' } });
+    expect(svc.listStickers(before)[0].needsRewrite).toBe(true);
+    const win = venue({ table: { label: 'Table', kind: 'window', writtenCode: 'WIN123', writtenAt: '2026-12-01T00:00:00Z' } });
+    expect(svc.listStickers(win)[0].needsRewrite).toBe(false);
+    expect(svc.listStickers(win)[0].url).toBe('https://api.favcircles.com/s/WIN123?t=table');
+  });
+
+  test('the points card answers for /s/<window>/p, only at a store with a points sticker', () => {
+    expect(svc.pointsCardLink(venue({}))).toBe('https://api.favcircles.com/s/WIN123/p');
+    expect(svc.hasPointsSticker(venue({ table: { label: 'T', kind: 'window' } }))).toBe(false);
+    expect(svc.hasPointsSticker(venue({ favvy: { label: 'F', kind: 'register' } }))).toBe(true);
   });
 });
