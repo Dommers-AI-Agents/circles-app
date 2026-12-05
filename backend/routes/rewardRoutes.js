@@ -257,6 +257,7 @@ router.put('/venues/:venueId/ordering', requireVenueOwner, requireOwnerPremium, 
 const venuePayments = require('../controllers/venues/venuePaymentsController');
 router.get('/venues/:venueId/payments', requireVenueOwner, venuePayments.status);
 router.post('/venues/:venueId/payments/:provider/connect', requireVenueOwner, requireOwnerPremium, venuePayments.connect);
+router.put('/venues/:venueId/payments/settings', requireVenueOwner, requireOwnerPremium, venuePayments.saveSettings);
 router.delete('/venues/:venueId/payments', requireVenueOwner, venuePayments.disconnect);
 // Delivery receipts: the store's setting and the team's queue, Business like the rest of rewards
 router.get('/venues/:venueId/receipts', requireVenueOwner, requireOwnerPremium, receiptClaims.list);

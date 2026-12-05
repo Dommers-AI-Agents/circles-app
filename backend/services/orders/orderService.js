@@ -17,6 +17,7 @@ const { sendInBackground } = require('../notifyQuiet');
 const { escapeHtml } = require('../../utils/text');
 const rules = require('./orderRules');
 const cardRules = require('./cardCheckRules');
+const orderPayments = require('../payments/orderPayments');
 const { fetchUsersById, nameOf } = require('../userLookup');
 
 const ORDERS = 'orders';
@@ -55,6 +56,8 @@ const view = (id, o, { forTeam = false, users = null } = {}) => ({
   pickup: o.pickup,
   // The card checked for $0 when the store requires one (cardCheckRules):
   // the name and "Visa ••4242" to match at the counter; never charged
+  // Paid on the store's own Square/Stripe: amounts and where the money stands
+  payment: orderPayments.paymentView(o.payment),
   card: o.card ? { brand: o.card.brand, last4: o.card.last4 || null, wallet: o.card.wallet || null, name: o.card.name || null, label: cardRules.cardLabel(o.card) } : null,
   estimate: o.estimate,
   estimateIsPartial: !!o.estimateIsPartial,
@@ -83,7 +86,7 @@ const timeText = (iso, timeZone) => {
  * email and no daily allowance spent. App Review uses it (2026-10-21).
  * Only stores whose owner pays for Business take orders: no comps.
  */
-async function place({ customerId, venueId, items, note, pickup, test = false, cardCheckId = null }, { db = getFirestore(), now = new Date() } = {}) {
+async function place({ customerId, venueId, items, note, pickup, test = false, cardCheckId = null, pay = null }, { db = getFirestore(), now = new Date() } = {}) {
   const { venue, ordering } = await orderableFor({ customerId, venueId, test }, { db });
   const open = await db.collection(ORDERS).where('customerId', '==', customerId).where('status', 'in', [...OPEN]).get();
   if (open.size >= LIMITS.openPerCustomer) {
@@ -96,7 +99,7 @@ async function place({ customerId, venueId, items, note, pickup, test = false, c
 
   const userDoc = await db.collection('users').doc(customerId).get();
   const customerName = (userDoc.exists && (userDoc.data().displayName || '').trim()) || 'A customer';
-  const made = await createOrder(venue, { ordering, customerId, customerName, channel: 'app', items, note, pickup, test, cardCheckId }, { db, now });
+  const made = await createOrder(venue, { ordering, customerId, customerName, channel: 'app', items, note, pickup, test, cardCheckId, pay }, { db, now });
   return view(made.orderId, made.order);
 }
 
@@ -138,7 +141,7 @@ async function startCardCheck({ customerId, venueId, items, pickup, test = false
  * `place` (app, signed in) and webOrderService.placeGuest (web, no account)
  * both end here. `ordering` is the store's live setting (rules.orderingFor).
  */
-async function createOrder(venue, { ordering, customerId = null, customerName, customer = null, guestKey = null, channel = 'app', items, note, pickup, test = false, cardCheckId = null }, { db = getFirestore(), now = new Date() } = {}) {
+async function createOrder(venue, { ordering, customerId = null, customerName, customer = null, guestKey = null, channel = 'app', items, note, pickup, test = false, cardCheckId = null, pay = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (!ordering) throw new ServiceError(409, 'ordering_off', 'This store isn’t taking orders right now.');
   const priced = rules.priceCart(venue.storefront.menu, items);
   const when = rules.pickupFor(pickup, { leadMinutes: ordering.leadMinutes, now });
@@ -147,7 +150,22 @@ async function createOrder(venue, { ordering, customerId = null, customerName, c
   // store that requires a card gets no order without a passed, unused check.
   // A store's own test order may skip it, or run it to see how it works.
   let card = null;
-  if ((ordering.requireCard && !test) || cardCheckId) {
+  // Paid on the store's own Square/Stripe: hold the card there now (tests
+  // too: the store's team sees the real flow, and the hold is released when
+  // they decline or the order expires)
+  let payment = null;
+  if (ordering.payment) {
+    if (!pay || !pay.client) {
+      throw new ServiceError(409, 'payment_required', channel === 'app'
+        ? 'This store takes payment when you order. Update FavCircles to order here.'
+        : 'Add your card to pay for the order.');
+    }
+    const held = await orderPayments.holdForOrder({
+      venue, payment: ordering.payment, lines: priced.lines, tip: pay.tip || null, client: pay.client, orderRef: ref.id, customerName
+    }, { db });
+    payment = held.payment;
+    card = { ...held.card, verifiedAt: now.toISOString() };
+  } else if ((ordering.requireCard && !test) || cardCheckId) {
     if (!cardCheckId) {
       throw new ServiceError(409, 'card_required', channel === 'app'
         ? 'This store asks for a card with each order. Update FavCircles to order here.'
@@ -174,13 +192,20 @@ async function createOrder(venue, { ordering, customerId = null, customerName, c
     estimate: priced.estimate,
     estimateIsPartial: priced.estimateIsPartial,
     ...(card ? { card } : {}),
+    ...(payment ? { payment } : {}),
     status: STATUS.PLACED,
     test: test === true,
     history: [{ status: STATUS.PLACED, at: now.toISOString(), by: customerId || 'guest' }],
     createdAt: now.toISOString(),
     updatedAt: now.toISOString()
   };
-  await ref.set(order);
+  try {
+    await ref.set(order);
+  } catch (e) {
+    // The card was held for an order that never got written: let it go
+    if (payment) await orderPayments.releaseQuietly(venue.venueId, payment.paymentId, { db });
+    throw e;
+  }
   notifyTeamOfNewOrder(db, ref.id, order).catch((e) => console.error('order: team notice failed', e.message));
   return { orderId: ref.id, order };
 }
@@ -295,6 +320,10 @@ async function act(orderId, action, { by, asGuest = false, venueId, actorId, rea
     tx.update(ref, patch);
     return { id: doc.id, order: { ...o, ...patch } };
   });
+  // Charge or release money held on the store's account (services/payments)
+  if (result.order.payment) {
+    result.order.payment = await orderPayments.settle(result.id, result.order, action, { db, now, notifyTeam: notifyChargeFailed });
+  }
   notifyStep(result.id, result.order, action, by);
   return view(result.id, result.order, { forTeam: by === 'store' });
 }
@@ -373,6 +402,13 @@ ${o.card ? `<p style="margin:14px 0">✓ <b>Card checked:</b> ${escapeHtml(cardR
   }
 }
 
+/** A held card didn't charge: the counter collects in person. */
+function notifyChargeFailed(orderId, o) {
+  for (const uid of o.team || []) {
+    sendInBackground(uid, { type: 'order_new', title: `Payment didn’t go through: ${o.customerName}`, body: 'Collect payment at the counter for this order.', data: { orderId, venueId: o.venueId, status: o.status } }, 'order_new');
+  }
+}
+
 function notifyStep(orderId, o, action, by = 'store') {
   const place = o.venueName;
   const notice = {
@@ -410,6 +446,7 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
     const o = doc.data();
     const patch = { status: STATUS.EXPIRED, updatedAt: now.toISOString(), history: [...(o.history || []), { status: STATUS.EXPIRED, at: now.toISOString(), by: 'system' }] };
     await doc.ref.update(patch);
+    if (o.payment) await orderPayments.settle(doc.id, { ...o, ...patch }, 'expire', { db, now });
     notifyStep(doc.id, { ...o, ...patch }, 'expire');
     expired += 1;
   }
@@ -417,7 +454,10 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
   const ready = await db.collection(ORDERS).where('status', '==', STATUS.READY).where('updatedAt', '<=', closeBy).limit(200).get();
   for (const doc of ready.docs) {
     const o = doc.data();
-    await doc.ref.update({ status: STATUS.PICKED_UP, updatedAt: now.toISOString(), history: [...(o.history || []), { status: STATUS.PICKED_UP, at: now.toISOString(), by: 'system' }] });
+    const closedPatch = { status: STATUS.PICKED_UP, updatedAt: now.toISOString(), history: [...(o.history || []), { status: STATUS.PICKED_UP, at: now.toISOString(), by: 'system' }] };
+    await doc.ref.update(closedPatch);
+    // A ready order nobody closed was picked up: its held card is charged
+    if (o.payment) await orderPayments.settle(doc.id, { ...o, ...closedPatch }, 'picked_up', { db, now, notifyTeam: notifyChargeFailed });
     closed += 1;
   }
   // The store's waitlist ages out on the same sweep (services/waitlistService)

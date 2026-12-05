@@ -18,6 +18,11 @@ exports.connect = async (req, res) => {
   try { res.json({ success: true, data: await pos.startConnect(req.venue, req.params.provider, who(req)) }); } catch (error) { fail(res, error); }
 };
 
+// @route PUT /api/rewards/venues/:venueId/payments/settings   body: { mode: 'counter'|'pos', captureOn: 'pickup'|'accept', tips, taxRate }
+exports.saveSettings = async (req, res) => {
+  try { res.json({ success: true, data: await pos.savePaymentSettings(req.venue, req.body || {}, who(req)) }); } catch (error) { fail(res, error); }
+};
+
 // @route DELETE /api/rewards/venues/:venueId/payments
 exports.disconnect = async (req, res) => {
   try { res.json({ success: true, data: await pos.disconnect(req.venue, who(req)) }); } catch (error) { fail(res, error); }

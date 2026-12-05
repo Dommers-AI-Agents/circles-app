@@ -81,6 +81,9 @@ async function refresh(conn, { fetchImpl } = {}) {
   return { accessToken: token.access_token, refreshToken: token.refresh_token || conn.refreshToken, expiresAt: token.expires_at || null };
 }
 
+/** What Square's card form (web SDK / iOS SDK) needs: public ids only. */
+const clientConfig = (conn) => ({ provider: PROVIDER, applicationId: process.env.SQUARE_APP_ID, locationId: conn.locationId, environment: env() });
+
 /** Square's card form needs our app id and the seller's location; no server call. */
 async function prepare({ conn }) {
   return { clientConfig: { provider: PROVIDER, applicationId: process.env.SQUARE_APP_ID, locationId: conn.locationId, environment: env() } };
@@ -136,4 +139,4 @@ async function release({ conn, paymentId, fetchImpl }) {
  */
 const CAPABILITIES = { holdDays: 7, posOrderNeedsPayment: true, posCalculatesTax: true, tipAtHoldOnly: true, nativeApplePay: 'unverified' };
 
-module.exports = { PROVIDER, CAPABILITIES, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, release };
+module.exports = { PROVIDER, CAPABILITIES, clientConfig, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, release };

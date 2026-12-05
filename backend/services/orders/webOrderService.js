@@ -227,7 +227,7 @@ function guestView(orderId, o, venuePhone = null) {
  * Guest checkout. `honeypot` is the hidden form field bots fill in: a
  * filled one is quietly ignored (nothing written, bare success).
  */
-async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardCheckId = null }, { db = getFirestore(), now = new Date() } = {}) {
+async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardCheckId = null, pay = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (honeypot) return { ignored: true };
   const page = await pageFor(slug, { db });
   if (!page || page.redirectTo) throw new ServiceError(404, 'store_not_found', 'That store isn’t taking online orders.');
@@ -246,7 +246,7 @@ async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardChec
   if (!budget.allowed) throw new ServiceError(429, 'order_limit', 'That’s a lot of orders for one day. Try again tomorrow.');
 
   const made = await orders.createOrder(page.venue, {
-    ordering: page.ordering, customerId: null, customerName: customer.name, customer, guestKey, channel: 'web', items, note, pickup, cardCheckId
+    ordering: page.ordering, customerId: null, customerName: customer.name, customer, guestKey, channel: 'web', items, note, pickup, cardCheckId, pay
   }, { db, now });
   // The slug rides on the doc so the status page can offer "Order again"
   await db.collection(orders.ORDERS).doc(made.orderId).update({ slug: page.venue.slug }).catch(() => {});

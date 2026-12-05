@@ -146,7 +146,11 @@ class FakeFirestore {
       async update(...args) {
         const current = store.docs.get(id);
         if (!current) throw new Error('NOT_FOUND');
-        store.docs.set(id, args.length > 1 ? applyPairs(current, args) : applyPatch(current, args[0]));
+        // Like Firestore, a dotted key in an update object is a field path
+        // ({ 'ordering.payment': x } sets ordering.payment, not a key with a dot)
+        const pairs = args.length > 1 ? args : Object.keys(args[0] || {}).some((k) => k.includes('.'))
+          ? Object.entries(args[0]).flat() : null;
+        store.docs.set(id, pairs ? applyPairs(current, pairs) : applyPatch(current, args[0]));
       }
     };
   }

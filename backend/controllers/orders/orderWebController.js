@@ -102,8 +102,8 @@ exports.menu = async (req, res) => {
 // @route POST /order/:slug/orders   body: { guest:{name,phone,email}, items, note, pickup, website (honeypot) }
 exports.place = async (req, res) => {
   try {
-    const { guest, items, note, pickup, website, cardCheckId } = req.body || {};
-    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website, cardCheckId: cardCheckId || null });
+    const { guest, items, note, pickup, website, cardCheckId, pay } = req.body || {};
+    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website, cardCheckId: cardCheckId || null, pay: pay || null });
     if (result.ignored) return res.json({ success: true });
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: { order: result.order, token: result.token, statusUrl: `${hostFor(req)}/o/${result.order.orderId}?t=${result.token}` } });

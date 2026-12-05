@@ -4,6 +4,7 @@
 // status can follow which. orderService does the I/O.
 const { ServiceError } = require('../../utils/serviceError');
 const cardRules = require('./cardCheckRules');
+const paymentRules = require('../payments/paymentRules');
 
 const STATUS = {
   PLACED: 'placed',        // sent, waiting for the store
@@ -58,11 +59,17 @@ function priceValue(price) {
 }
 
 /** Ordering as a customer sees it: on, with a menu, while the store's Business is live. Pure. */
-function orderingFor(venue, { live, cardMode = cardRules.mode(), stripeReady = cardRules.stripeConfigured() }) {
+function orderingFor(venue, { live, cardMode = cardRules.mode(), stripeReady = cardRules.stripeConfigured(), posMode = paymentRules.mode() }) {
   const o = (venue && venue.ordering) || {};
   const sections = (venue && venue.storefront && venue.storefront.menu && venue.storefront.menu.sections) || [];
   const hasItems = sections.some((s) => (s.items || []).length);
   if (!live || o.enabled !== true || !hasItems) return null;
+  // Paid on the store's own Square/Stripe (services/payments): the card is
+  // held there, so the $0 card check isn't asked for as well
+  const payment = paymentRules.paymentFor(venue, { posMode });
+  if (payment) {
+    return { enabled: true, leadMinutes: Number.isFinite(o.leadMinutes) ? o.leadMinutes : DEFAULT_LEAD_MINUTES, note: o.note || null, requireCard: false, payment };
+  }
   return {
     enabled: true,
     leadMinutes: Number.isFinite(o.leadMinutes) ? o.leadMinutes : DEFAULT_LEAD_MINUTES,

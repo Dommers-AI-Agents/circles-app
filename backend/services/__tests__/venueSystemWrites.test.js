@@ -2,7 +2,7 @@
 // propagation) reach the store record too, through the one venue-details
 // path or the one category fan-out (Wes, 2026-10-31: "make sure data points
 // like store name are stored in the db and pulled from one place").
-// FakeFirestore stores dotted update keys literally ('googleData.phone').
+// FakeFirestore treats dotted update keys as field paths, like Firestore ('googleData.phone' → googleData.phone).
 const { FakeFirestore } = require('../../__fixtures__/fakeFirestore');
 const mockDb = new FakeFirestore({ namespaced: true });
 jest.mock('../../config/firebase', () => ({
@@ -60,11 +60,9 @@ test('Google enrichment of a bare venue renames the venue, every save and the st
 
   const g = row('globalPlaces', 'g1');
   expect(g).toMatchObject({ name: "Sal's Bakery", nameLower: "sal's bakery", googlePlaceId: 'ChIJsal',
-    address: '1540 S Church St, Charlotte, NC 28203, USA', 'googleData.phone': '(704) 555-0100', 'googleData.website': 'https://sals.example' });
+    address: '1540 S Church St, Charlotte, NC 28203, USA', googleData: { phone: '(704) 555-0100', website: 'https://sals.example' } });
   // The owner's hours: neither replaced by Google's nor re-stamped
-  expect(g['googleData.openingHours']).toBeUndefined();
-  expect(g['googleData.hoursSource']).toBeUndefined();
-  expect(g.googleData).toEqual({ hoursSource: 'owner', openingHours: OWNER_HOURS });
+  expect(g.googleData).toMatchObject({ hoursSource: 'owner', openingHours: OWNER_HOURS });
   expect(row('places', 'p2')).toMatchObject({ name: "Sal's Bakery", address: g.address });
   expect(row('stickerVenues', 'v1')).toMatchObject({ venueName: "Sal's Bakery", placeName: "Sal's Bakery", placeAddress: g.address, slug: 'test-bakery' });
 });
@@ -73,7 +71,7 @@ test('Google hours still fill a venue whose hours did not come from its owner', 
   await mockDb.collection('globalPlaces').doc('g1').update({ googleData: {} });
   mockCanonical.doc = await mockDb.collection('globalPlaces').doc('g1').get();
   await enrichSaveFromGoogle({ name: 'Test Bakery', location: { type: 'Point', coordinates: [-80.86, 35.21] } });
-  expect(row('globalPlaces', 'g1')['googleData.openingHours']).toEqual([{ day: 1, hours: 'Monday: 7 AM – 3 PM' }]);
+  expect(row('globalPlaces', 'g1').googleData.openingHours).toEqual([{ day: 1, hours: 'Monday: 7 AM – 3 PM' }]);
 });
 
 test('a bare venue never takes a Google id another venue already holds', async () => {
@@ -121,7 +119,7 @@ test('the nightly sweep moves a venue out of Other on the venue, its saves and i
 test('venue propagation: shared details go through the one path (store too); ratings stay on the canonical record', async () => {
   await propagateVenueUpdates('p1', 'g1', { name: 'New Name', rating: 4.7, delivery: true, photos: ['x'] });
   const g = row('globalPlaces', 'g1');
-  expect(g).toMatchObject({ name: 'New Name', 'googleData.rating': 4.7, 'googleData.delivery': true });
+  expect(g).toMatchObject({ name: 'New Name', googleData: { rating: 4.7, delivery: true } });
   expect(g.photos).toBeUndefined();
   expect(row('places', 'p1').name).toBe('New Name');
   expect(row('places', 'p2').name).toBe('New Name');
@@ -130,6 +128,6 @@ test('venue propagation: shared details go through the one path (store too); rat
 
 test('venue propagation with ratings only leaves the details alone', async () => {
   await propagateVenueUpdates('p1', 'g1', { rating: 4.2, userRatingsTotal: 10, updatedAt: 'x' });
-  expect(row('globalPlaces', 'g1')).toMatchObject({ name: 'Test Bakery', 'googleData.rating': 4.2, 'googleData.userRatingsTotal': 10 });
+  expect(row('globalPlaces', 'g1')).toMatchObject({ name: 'Test Bakery', googleData: { rating: 4.2, userRatingsTotal: 10 } });
   expect(row('stickerVenues', 'v1').venueName).toBe('Test Bakery');
 });

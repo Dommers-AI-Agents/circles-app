@@ -75,6 +75,35 @@ function moneyStep(action, { captureOn = 'pickup' } = {}) {
   return null;
 }
 
+/**
+ * The server switch POS_PAYMENTS: 'off', 'test' (default: only super-users
+ * connect, so Wes tries it on a store first) or 'on'.
+ */
+const mode = (env = process.env) => {
+  const v = String(env.POS_PAYMENTS || 'test').toLowerCase();
+  return ['off', 'test', 'on'].includes(v) ? v : 'test';
+};
+
+/**
+ * How customers pay this store, as the menu/checkout shows it, or null for
+ * pay at the counter. Pure: reads only the venue's own setting.
+ */
+function paymentFor(venue, { posMode = mode() } = {}) {
+  const p = (venue && venue.ordering && venue.ordering.payment) || null;
+  if (!p || p.mode !== 'pos' || !p.provider || posMode === 'off') return null;
+  return {
+    mode: 'pos',
+    provider: p.provider,
+    // What the card form needs: public ids only (Square app + location, or
+    // Stripe's publishable key + the store's account)
+    client: p.client || null,
+    captureOn: p.captureOn || 'pickup',
+    tips: p.tips !== false,
+    tipPercents: TIP_PERCENTS,
+    taxRateBps: p.taxRateBps || 0
+  };
+}
+
 /** The store's payment setting, cleaned. Pure. */
 function normalizePayment(input = {}, existing = {}) {
   const mode = MODES.includes(input.mode) ? input.mode : (existing.mode || 'counter');
@@ -87,4 +116,4 @@ function normalizePayment(input = {}, existing = {}) {
   };
 }
 
-module.exports = { PROVIDERS, MODES, CAPTURE_ON, TIP_PERCENTS, LIMITS, priceCents, taxBps, totals, moneyStep, normalizePayment };
+module.exports = { mode, paymentFor, PROVIDERS, MODES, CAPTURE_ON, TIP_PERCENTS, LIMITS, priceCents, taxBps, totals, moneyStep, normalizePayment };

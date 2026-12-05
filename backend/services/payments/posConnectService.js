@@ -9,10 +9,7 @@ const connections = require('./connections');
 const providers = require('./providers');
 const box = require('../../utils/secretBox');
 
-const mode = (env = process.env) => {
-  const v = String(env.POS_PAYMENTS || 'test').toLowerCase();
-  return ['off', 'test', 'on'].includes(v) ? v : 'test';
-};
+const { mode } = require('./paymentRules');
 
 /** Whether this person may connect this store's payment system. Pure. */
 function mayConnect({ isPrimaryOwner = false, isSuperUser = false, mode: m = mode() } = {}) {
@@ -29,6 +26,7 @@ async function status(venue, { isPrimaryOwner = false, isSuperUser = false } = {
   const c = await connections.get(venue.venueId);
   return {
     connection: connections.publicView(c),
+    settings: (venue.ordering && venue.ordering.payment) || { mode: 'counter', captureOn: 'pickup', tips: true, taxRateBps: 0 },
     canConnect: mayConnect({ isPrimaryOwner, isSuperUser }) && box.isConfigured(),
     providers: providers.available()
   };
@@ -70,11 +68,47 @@ async function assertStillAllowed(venueId, userId, { db = require('../../config/
   if (!ok) throw new ServiceError(403, 'pos_connect_not_allowed', 'Only the store’s owner can connect its payment system.');
 }
 
-async function disconnect(venue, { userId, isPrimaryOwner = false, isSuperUser = false } = {}) {
+/**
+ * How the store takes payment for online orders: 'counter' (pay at pickup)
+ * or 'pos' (held on its connected account, charged at pickup or on accept),
+ * with tips on/off and the sales tax rate added to the total. The public
+ * values the card form needs ride on the venue so ordering stays pure.
+ */
+async function savePaymentSettings(venue, input, { isPrimaryOwner = false, isSuperUser = false, db = require('../../config/firebase').getFirestore() } = {}) {
+  if (!isPrimaryOwner && !isSuperUser) throw new ServiceError(403, 'pos_connect_not_allowed', 'Only the store’s owner can change how it takes payment.');
+  const existing = (venue.ordering && venue.ordering.payment) || {};
+  const value = require('./paymentRules').normalizePayment(input, existing);
+  if (value.mode === 'pos') {
+    if (!mayConnect({ isPrimaryOwner, isSuperUser })) throw new ServiceError(403, 'pos_connect_not_allowed', 'Online payment isn’t available for your store yet.');
+    const c = await connections.get(venue.venueId, { db });
+    if (!c || c.status !== 'connected') throw new ServiceError(409, 'pos_not_connected', 'Connect Square or Stripe first.');
+    const a = providers.adapter(c.provider);
+    if (!a.clientConfig) throw new ServiceError(409, 'pos_not_ready', `Paying online through ${providers.LABELS[c.provider]} is coming soon.`);
+    value.provider = c.provider;
+    value.client = a.clientConfig(c);
+  } else {
+    value.provider = existing.provider || null;
+    value.client = null;
+  }
+  value.updatedAt = new Date().toISOString();
+  await db.collection('stickerVenues').doc(venue.venueId).update({ 'ordering.payment': value });
+  return value;
+}
+
+async function disconnect(venue, { userId, isPrimaryOwner = false, isSuperUser = false, db = require('../../config/firebase').getFirestore() } = {}) {
   // Disconnecting is always the owner's (or a super-user's), even with the switch off
   if (!isPrimaryOwner && !isSuperUser) throw new ServiceError(403, 'pos_connect_not_allowed', 'Only the store’s owner can disconnect its payment system.');
+  // Money is held on this account for open orders: those must finish first
+  const open = await db.collection('orders').where('venueId', '==', venue.venueId).where('status', 'in', ['placed', 'accepted', 'ready']).get();
+  if (open.docs.some((d) => d.data().payment && d.data().payment.status === 'held')) {
+    throw new ServiceError(409, 'pos_has_open_payments', 'Some open orders have cards held on this account. Finish or decline them, then disconnect.');
+  }
+  // Orders go back to pay at the counter
+  if (venue.ordering && venue.ordering.payment) {
+    await db.collection('stickerVenues').doc(venue.venueId).update({ 'ordering.payment.mode': 'counter', 'ordering.payment.client': null });
+  }
   await connections.disconnect(venue.venueId, { userId });
   return { connection: connections.publicView(await connections.get(venue.venueId)) };
 }
 
-module.exports = { mode, mayConnect, redirectUriFor, status, startConnect, finishConnect, disconnect };
+module.exports = { mode, mayConnect, redirectUriFor, status, startConnect, finishConnect, savePaymentSettings, disconnect };
