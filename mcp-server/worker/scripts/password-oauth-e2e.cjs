@@ -110,6 +110,16 @@ async function main() {
     const me = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_current_user', arguments: {} } });
     const text = JSON.stringify(me.msg?.result || {});
     check('get_current_user returns the signed-in test user', text.includes('MCP Password Test'), text.slice(0, 160));
+    // The whole tool list loads for a signed-in person, and every tool says what it does to data
+    const list = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} });
+    const tools = (list.msg && list.msg.result && list.msg.result.tools) || [];
+    const names = tools.map((t) => t.name);
+    check(`tools/list answers (${tools.length} tools)`, tools.length > 40, `${list.status}`);
+    for (const name of ['update_store_website', 'get_store_website_design', 'save_store_website_draft', 'publish_store_website', 'add_store_website_image']) {
+      check(`tool ${name} is listed`, names.includes(name));
+    }
+    const unmarked = tools.filter((t) => !t.annotations || ['readOnlyHint', 'destructiveHint', 'openWorldHint'].some((k) => typeof t.annotations[k] !== 'boolean')).map((t) => t.name);
+    check('every tool carries readOnly, destructive and openWorld marks', unmarked.length === 0, unmarked.join(', '));
     console.log('6. replaying the code is refused');
     const wrong = await fetch(`${BASE}/token`, {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
