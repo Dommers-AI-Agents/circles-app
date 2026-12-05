@@ -133,6 +133,26 @@ exports.cardCheck = async (req, res) => {
   } catch (error) { fail(res, error); }
 };
 
+// @route GET /order/pay-sheet/:venueId?t=<total cents>   (the app's card sheet)
+// Square's card form for a store that takes payment online; the store's
+// public Square ids come from its own setting, never from the query.
+exports.paySheet = async (req, res) => {
+  try {
+    const orders = require('../../services/orders/orderService');
+    const venue = await orders.loadVenue(require('../../config/firebase').getFirestore(), req.params.venueId).catch(() => null);
+    const payment = venue && require('../../services/payments/paymentRules').paymentFor(venue);
+    if (!payment || payment.provider !== 'square' || !payment.client) {
+      return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
+    }
+    const totalCents = Math.max(0, Math.min(100000, Math.round(Number(req.query.t) || 0)));
+    allowSquare(res);
+    html(res, pages.renderPaySheet({ storeName: venue.name || venue.venueName || 'the store', client: payment.client, totalCents }), { cache: 'no-store', noindex: true });
+  } catch (error) {
+    console.error('Pay sheet failed:', error.message);
+    html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 500, cache: 'no-store', noindex: true });
+  }
+};
+
 // @route GET /order/o/:orderId   (the status page shell)
 exports.statusPage = (req, res) => {
   html(res, pages.renderOrderStatusPage({ base: baseFor(req), orderId: req.params.orderId }), { cache: 'no-store', noindex: true });

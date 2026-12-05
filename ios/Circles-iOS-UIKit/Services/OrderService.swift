@@ -10,12 +10,15 @@ final class OrderService {
 
     /// `pickupAt` nil = as soon as possible
     /// `test`: the store's own team trying it as a customer (marked TEST)
+    /// `paySourceId`/`tipPercent`: paid online through the store's Square (the card form's one-time token)
     func place(venueId: String, cart: OrderCart, note: String?, pickupAt: Date?, test: Bool = false, cardCheckId: String? = nil,
+               paySourceId: String? = nil, tipPercent: Int = 0,
                completion: @escaping (Result<StoreOrder, APIError>) -> Void) {
         var body: [String: Any] = ["venueId": venueId, "items": cart.requestItems,
                                    "pickup": pickupAt.map { ISO8601DateFormatter().string(from: $0) } ?? "asap"]
         if test { body["test"] = true }
         if let cardCheckId { body["cardCheckId"] = cardCheckId }
+        if let paySourceId { body["pay"] = ["client": ["sourceId": paySourceId], "tip": ["percent": tipPercent]] }
         if let note, !note.isEmpty { body["note"] = note }
         api.request(endpoint: "orders", method: .post, body: body, requiresAuth: true) { (r: Result<Envelope<StoreOrder>, APIError>) in
             completion(r.map(\.data))

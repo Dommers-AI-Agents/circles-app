@@ -18,6 +18,20 @@ final class OrderReviewViewController: BaseViewController {
     private var orderNote: String?
     private var pickupLater = false
     private let testOrder: Bool
+    /// Paid online through the store's own Square (2026-12-05); nil = at the counter
+    private var payment: OrderPaymentInfo? { ordering.payment }
+    private var tipPercent = 0
+    private lazy var tipControl: UISegmentedControl = {
+        let options = [0] + (payment?.tipPercents ?? [])
+        let control = UISegmentedControl(items: options.map { $0 == 0 ? "No tip" : "\($0)%" })
+        control.selectedSegmentIndex = 0
+        control.addAction(UIAction { [weak self, weak control] _ in
+            guard let self, let control else { return }
+            self.tipPercent = options[control.selectedSegmentIndex]
+            self.render()
+        }, for: .valueChanged)
+        return control
+    }()
 
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .insetGrouped)
@@ -89,7 +103,27 @@ final class OrderReviewViewController: BaseViewController {
     private func render() {
         placeButton.isEnabled = !cart.isEmpty
         placeButton.alpha = cart.isEmpty ? 0.5 : 1
+        if payment != nil {
+            placeButton.setTitle("Pay \(OrderPaymentMath.dollars(totals.total)) \u{00B7} place \(testOrder ? "test " : "")order", for: .normal)
+        }
         tableView.reloadData()
+    }
+
+    /// Subtotal, tax and tip for a store that takes payment online
+    private var totals: OrderPaymentMath.Totals {
+        OrderPaymentMath.totals(lines: cart.lines.map { (name: $0.name, price: $0.price, qty: $0.qty) },
+                                taxRateBps: payment?.taxRateBps ?? 0, tipPercent: payment?.tips == true ? tipPercent : 0)
+    }
+
+    /// The money section's rows when the store takes payment online
+    private enum PayRow { case subtotal, tax, tip, tipPicker, total }
+    private var payRows: [PayRow] {
+        guard let payment else { return [] }
+        var rows: [PayRow] = [.subtotal]
+        if payment.taxRateBps > 0 { rows.append(.tax) }
+        if payment.tips { rows += [.tipPicker, .tip] }
+        rows.append(.total)
+        return rows
     }
 
     // MARK: - Place
@@ -97,8 +131,27 @@ final class OrderReviewViewController: BaseViewController {
     @objc private func placeTapped() {
         guard !cart.isEmpty else { return }
         let pickupAt: Date? = pickupLater ? max(timePicker.date, earliestPickup) : nil
+        if payment != nil { return payThenSend(pickupAt: pickupAt) }
         guard ordering.requireCard else { send(pickupAt: pickupAt, cardCheckId: nil); return }
         checkCardThenSend(pickupAt: pickupAt)
+    }
+
+    /// The store takes payment online: Square's card sheet, then the order
+    /// with the card's one-time token (held on the store's account)
+    private func payThenSend(pickupAt: Date?) {
+        let t = totals
+        if let item = t.unpricedItem {
+            return showError("\u{201C}\(item)\u{201D} is priced at the counter, so this order can\u{2019}t be paid in the app. Remove it or call the store.")
+        }
+        let tip = tipPercent
+        let sheet = SquarePaySheetViewController(venueId: venueId, totalCents: t.total) { [weak self] outcome in
+            guard let self, case .token(let token) = outcome else { return }
+            DispatchQueue.main.async { self.send(pickupAt: pickupAt, cardCheckId: nil, paySourceId: token, tipPercent: tip) }
+        }
+        let nav = UINavigationController(rootViewController: sheet)
+        sheet.title = "Pay"
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
     }
 
     /// The store asks for a card: Apple Pay checks it for $0 (nothing is
@@ -134,9 +187,10 @@ final class OrderReviewViewController: BaseViewController {
         }
     }
 
-    private func send(pickupAt: Date?, cardCheckId: String?) {
+    private func send(pickupAt: Date?, cardCheckId: String?, paySourceId: String? = nil, tipPercent: Int = 0) {
         let loading = AlertPresenter.showLoading(message: "Sending your order\u{2026}", from: self)
-        OrderService.shared.place(venueId: venueId, cart: cart, note: orderNote, pickupAt: pickupAt, test: testOrder, cardCheckId: cardCheckId) { [weak self] result in
+        OrderService.shared.place(venueId: venueId, cart: cart, note: orderNote, pickupAt: pickupAt, test: testOrder, cardCheckId: cardCheckId,
+                                  paySourceId: paySourceId, tipPercent: tipPercent) { [weak self] result in
             DispatchQueue.main.async {
                 loading.dismiss(animated: true) {
                     guard let self else { return }
@@ -168,6 +222,7 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
         switch section {
         case 0: return max(1, cart.lines.count)
         case 1: return pickupLater ? 2 : 1
+        case 3 where payment != nil: return payRows.count
         default: return 1
         }
     }
@@ -179,6 +234,10 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch section {
         case 1: return "Usually ready in about \(ordering.leadMinutes) minutes. The store confirms your order and gives you a time.\(ordering.note.map { " \($0)" } ?? "")"
+        case 3 where payment != nil:
+            let when = payment?.captureOn == "pickup" ? "when you pick it up" : "when \(placeName) accepts your order"
+            return (testOrder ? "A test order to your own store, paid with a real card on your own Square account. " : "")
+                + "Your card is charged \(when). If they can\u{2019}t take it, nothing is charged."
         case 3: return testOrder
             ? "A test order to your own store: it shows in Orders marked TEST, so you can accept it and see what customers see."
             : OrderCardCheckRules.paymentFooter(requireCard: ordering.requireCard, placeName: placeName)
@@ -236,6 +295,32 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
             config = UIListContentConfiguration.cell()
             config.text = orderNote ?? "Allergies, how you\u{2019}d like it\u{2026}"
             config.textProperties.color = orderNote == nil ? Constants.Colors.secondaryLabel : Constants.Colors.label
+        case 3 where payment != nil:
+            let t = totals
+            switch payRows[indexPath.row] {
+            case .tipPicker:
+                cell.selectionStyle = .none
+                tipControl.translatesAutoresizingMaskIntoConstraints = false
+                cell.contentView.subviews.forEach { if $0 === tipControl { $0.removeFromSuperview() } }
+                cell.contentView.addSubview(tipControl)
+                NSLayoutConstraint.activate([
+                    tipControl.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 8),
+                    tipControl.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -8),
+                    tipControl.leadingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.leadingAnchor),
+                    tipControl.trailingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.trailingAnchor)
+                ])
+                cell.contentConfiguration = nil
+                return cell
+            case .subtotal: config = UIListContentConfiguration.valueCell(); config.text = "Subtotal"; config.secondaryText = OrderPaymentMath.dollars(t.subtotal)
+            case .tax: config = UIListContentConfiguration.valueCell(); config.text = "Tax"; config.secondaryText = OrderPaymentMath.dollars(t.tax)
+            case .tip: config = UIListContentConfiguration.valueCell(); config.text = "Tip"; config.secondaryText = OrderPaymentMath.dollars(t.tip)
+            case .total:
+                config = UIListContentConfiguration.valueCell()
+                config.text = "Total"; config.secondaryText = OrderPaymentMath.dollars(t.total)
+                config.textProperties.font = .systemFont(ofSize: 17, weight: .semibold)
+                config.secondaryTextProperties.font = .systemFont(ofSize: 17, weight: .semibold)
+            }
+            cell.selectionStyle = .none
         default:
             config = UIListContentConfiguration.valueCell()
             config.text = "Estimate"

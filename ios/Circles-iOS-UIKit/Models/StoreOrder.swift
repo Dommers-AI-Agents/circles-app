@@ -40,6 +40,8 @@ struct StoreOrder: Codable, Equatable {
     /// The card checked for $0 when the store requires one (2026-12-04):
     /// never charged; the name and last 4 let the counter match the customer
     let card: OrderCard?
+    /// Paid online on the store's own Square (2026-12-05): amounts and where the money stands
+    let payment: OrderPaymentView?
     let estimate: Double?
     let estimateIsPartial: Bool
     /// placed · accepted · ready · picked_up · declined · cancelled · expired
@@ -62,6 +64,35 @@ struct StoreOrder: Codable, Equatable {
     }
     var itemCount: Int { lines.reduce(0) { $0 + $1.qty } }
     var summary: String { lines.map { "\($0.qty)\u{00D7} \($0.name)" }.joined(separator: ", ") }
+}
+
+/// An order paid online on the store's own account, as the server reports it (cents)
+struct OrderPaymentView: Codable, Equatable {
+    let provider: String
+    /// held · charged · released · refunded · charge_failed · refund_failed · release_failed
+    let status: String
+    let captureOn: String?
+    let subtotal: Int
+    let tax: Int
+    let tip: Int
+    let total: Int
+}
+
+/// How a store takes payment, as its menu shows customers (null = pay at the counter)
+struct OrderPaymentInfo: Codable, Equatable {
+    struct Client: Codable, Equatable {
+        let provider: String?
+        let applicationId: String?
+        let locationId: String?
+        let environment: String?
+    }
+    let mode: String
+    let provider: String
+    let client: Client?
+    let captureOn: String?
+    let tips: Bool
+    let tipPercents: [Int]
+    let taxRateBps: Int
 }
 
 /// The card that went with an order: brand, last 4, the wallet, the name given
@@ -99,11 +130,13 @@ struct StoreOrdering: Codable, Equatable {
     var applePayMerchantId: String?
     /// Owner side: whether the switch is offered and on
     var cardCheck: OrderCardCheckSetting?
+    /// Customer side: paid online on the store's own Square (nil = at the counter)
+    var payment: OrderPaymentInfo?
 
     init(enabled: Bool = false, leadMinutes: Int = 15, note: String? = nil, requireCard: Bool = false) {
         self.enabled = enabled; self.leadMinutes = leadMinutes; self.note = note; self.requireCard = requireCard
     }
-    enum CodingKeys: String, CodingKey { case enabled, leadMinutes, note, requireCard, cardPublishableKey, applePayMerchantId, cardCheck }
+    enum CodingKeys: String, CodingKey { case enabled, leadMinutes, note, requireCard, cardPublishableKey, applePayMerchantId, cardCheck, payment }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? false
@@ -113,5 +146,6 @@ struct StoreOrdering: Codable, Equatable {
         cardPublishableKey = try? c.decodeIfPresent(String.self, forKey: .cardPublishableKey)
         applePayMerchantId = try? c.decodeIfPresent(String.self, forKey: .applePayMerchantId)
         cardCheck = try? c.decodeIfPresent(OrderCardCheckSetting.self, forKey: .cardCheck)
+        payment = try? c.decodeIfPresent(OrderPaymentInfo.self, forKey: .payment)
     }
 }

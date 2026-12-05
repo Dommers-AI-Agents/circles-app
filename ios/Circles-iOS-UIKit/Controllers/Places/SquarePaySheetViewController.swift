@@ -1,0 +1,96 @@
+import UIKit
+import WebKit
+
+/// The card sheet for an order at a store that takes payment online through
+/// its own Square (2026-12-05). Square's own card form (and Apple Pay where
+/// the store's domain allows it) runs in this sheet, served by our backend
+/// (order.favcircles.com/pay-sheet/<venueId>); the card goes only to Square,
+/// and the one-time token comes back here through the "fcPay" message. The
+/// order is then placed with that token, which holds the card on the store's
+/// account. Kept as a web sheet so the app needs no Square SDK or separate
+/// Apple Pay merchant setup.
+final class SquarePaySheetViewController: BaseViewController, WKScriptMessageHandler, WKNavigationDelegate {
+
+    override var showsLoadingIndicator: Bool { false }
+    override var loadsDataOnViewDidLoad: Bool { false }
+
+    enum Outcome { case token(String), cancelled }
+
+    private let url: URL
+    private let onFinish: (Outcome) -> Void
+    private var finished = false
+    private var webView: WKWebView!
+    private let spinner = UIActivityIndicatorView(style: .medium)
+
+    init(venueId: String, totalCents: Int, onFinish: @escaping (Outcome) -> Void) {
+        var c = URLComponents(string: "\(ShareLinks.orderBase)/pay-sheet/\(venueId)")!
+        c.queryItems = [URLQueryItem(name: "t", value: String(totalCents))]
+        self.url = c.url!
+        self.onFinish = onFinish
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let config = WKWebViewConfiguration()
+        // A weak relay: WKUserContentController retains its handlers
+        config.userContentController.add(WeakScriptHandler(self), name: "fcPay")
+        webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = self
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(webView)
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        spinner.startAnimating()
+        view.addSubview(spinner)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
+        webView.load(URLRequest(url: url))
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // Swiped away: that's a cancel
+        finish(.cancelled)
+    }
+
+    private func finish(_ outcome: Outcome) {
+        guard !finished else { return }
+        finished = true
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "fcPay")
+        onFinish(outcome)
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        if body["ready"] != nil { spinner.stopAnimating(); return }
+        if let token = body["token"] as? String, !token.isEmpty {
+            finish(.token(token))
+            dismiss(animated: true)
+        } else if body["cancel"] != nil {
+            finish(.cancelled)
+            dismiss(animated: true)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        spinner.stopAnimating()
+    }
+}
+
+/// Breaks the retain cycle WKUserContentController makes with its handler
+private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(c, didReceive: message)
+    }
+}

@@ -194,7 +194,8 @@ extension VenueOrdersViewController: UITableViewDataSource, UITableViewDelegate 
         config.textProperties.font = .systemFont(ofSize: 17, weight: .semibold)
         var detail = o.lines.map { line in "\(line.qty)\u{00D7} \(line.name)\(line.note.map { " (\($0))" } ?? "")" }.joined(separator: "\n")
         if let note = o.note { detail += "\nNote: \(note)" }
-        if let est = OrderCart.estimateText(total: o.estimate, partial: o.estimateIsPartial) { detail += "\n\(est) at the counter" }
+        if let paid = OrderPaymentMath.teamLine(o.payment) { detail += "\n\(paid)" }
+        else if let est = OrderCart.estimateText(total: o.estimate, partial: o.estimateIsPartial) { detail += "\n\(est) at the counter" }
         // The card they added (checked for $0, not charged): match it at pickup
         if let card = OrderCardCheckRules.cardLine(o.card) { detail += "\n\(card)" }
         config.secondaryText = detail
@@ -238,6 +239,8 @@ final class VenueOrderingSettingsViewController: BaseViewController {
     private lazy var tryHint = VenueFormLayout.hintLabel(
         "See it the way customers do: order from your menu, then accept it in Orders. Test orders are marked TEST and nobody is charged.")
     private lazy var pageButton = UIButton.secondaryButton(title: "Your ordering page")
+    /// "Take payment online": the store's own Square (2026-12-05)
+    private lazy var paymentsButton = UIButton.secondaryButton(title: "Take payment online")
     private let page: StorefrontOrderingPage?
     private let enabledSwitch = UISwitch()
     private let cardSwitch = UISwitch()
@@ -297,6 +300,11 @@ final class VenueOrderingSettingsViewController: BaseViewController {
         }
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         stack.addArrangedSubview(saveButton)
+        stack.addArrangedSubview(VenueFormLayout.hintLabel(
+            "Want customers to pay when they order? Connect your Square account and the money goes straight to it."))
+        paymentsButton.setImage(UIImage(systemName: "creditcard"), for: .normal)
+        paymentsButton.addTarget(self, action: #selector(paymentsTapped), for: .touchUpInside)
+        stack.addArrangedSubview(paymentsButton)
         // Shown once there's a menu, including one just added from here
         stack.addArrangedSubview(tryHint)
         tryButton.setImage(UIImage(systemName: "bag"), for: .normal)
@@ -312,6 +320,10 @@ final class VenueOrderingSettingsViewController: BaseViewController {
             stack.addArrangedSubview(pageButton)
         }
         leadChanged()
+    }
+
+    @objc private func paymentsTapped() {
+        navigationController?.pushViewController(VenuePaymentsViewController(venueId: venueId, venueName: venueName), animated: true)
     }
 
     /// The full menu editor (scan photos or a PDF, read the website, or type it)

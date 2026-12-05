@@ -34,6 +34,8 @@ router.post('/api/waitlist/join', waitlistLimiter, express.json({ limit: '8kb' }
 router.get(`/api/waitlist/${ENTRY}`, statusLimiter, c.waitlistStatus);
 router.post(`/api/waitlist/${ENTRY}/leave`, waitlistLimiter, c.leaveWaitlist);
 router.get(`/o/${ORDER}`, pageLimiter, c.statusPage);
+// The app's card sheet for a store paid through Square (before the slug route: "pay-sheet" looks like a slug)
+router.get('/pay-sheet/:venueId([A-Za-z0-9_-]{8,48})', pageLimiter, c.paySheet);
 router.get(`/api/orders/${ORDER}`, statusLimiter, c.status);
 router.post(`/api/orders/${ORDER}/cancel`, cancelLimiter, c.cancel);
 router.get(`/${SLUG}`, pageLimiter, c.page);

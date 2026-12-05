@@ -179,7 +179,10 @@ final class OrderStatusViewController: BaseViewController {
         if let estimate = OrderCart.estimateText(total: order.estimate, partial: order.estimateIsPartial) {
             lines.append("\n\(estimate), paid at pickup")
         }
-        if let card = OrderCardCheckRules.cardLine(order.card) { lines.append("\(card). Nothing was charged.") }
+        if let payment = order.payment {
+            // Paid online on the store's own Square: where the money stands
+            lines.append(OrderPaymentMath.customerLine(payment))
+        } else if let card = OrderCardCheckRules.cardLine(order.card) { lines.append("\(card). Nothing was charged.") }
         linesLabel.text = lines.joined(separator: "\n")
         cancelButton.isHidden = order.status != "placed"
         pickedUpButton.isHidden = !["accepted", "ready"].contains(order.status)

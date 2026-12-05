@@ -377,4 +377,32 @@ ${phone ? `<p class="meta"><a href="tel:${esc(phone.replace(/[^+\d]/g, ''))}">${
 <footer>Powered by <b>FavCircles</b> · <a class="get" href="${APP_STORE_URL}">Get the app</a></footer></div></body></html>`;
 }
 
-module.exports = { renderPausedPage, renderOrderPage, renderOrderStatusPage, renderNotFound, priceText };
+/**
+ * The app's card sheet (2026-12-05): Square's card form, alone, for an
+ * order at a store that takes payment online. public/pay-sheet.js hands the
+ * one-time token back to the app, which places the order with it.
+ */
+function renderPaySheet({ storeName, client, totalCents }) {
+  const sdk = client.environment === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="robots" content="noindex">
+<title>Pay ${esc(storeName)}</title>
+<style>:root{color-scheme:light dark}body{margin:0;padding:20px 16px;font:16px -apple-system,Helvetica,Arial,sans-serif;background:#fff;color:#111}
+@media (prefers-color-scheme:dark){body{background:#000;color:#f2f2f2}}
+h1{font-size:20px;margin:0 0 4px}p.sub{margin:0 0 18px;color:#888}
+#sqApplePay{height:48px;border-radius:10px;-webkit-appearance:-apple-pay-button;-apple-pay-button-type:plain;-apple-pay-button-style:black;cursor:pointer;margin-bottom:14px}
+button.pay{width:100%;height:50px;border:0;border-radius:12px;background:#2f80d1;color:#fff;font:600 17px -apple-system,Helvetica,sans-serif;margin-top:14px}button.pay:disabled{opacity:.5}
+button.cancel{width:100%;background:none;border:0;color:#2f80d1;font:16px -apple-system,Helvetica,sans-serif;margin-top:10px;padding:10px}
+.err{color:#c0392b;min-height:20px;margin:10px 0 0}</style></head><body>
+<h1>Pay ${esc(storeName)}</h1><p class="sub">${esc(`$${(totalCents / 100).toFixed(2)}`)} · paid to the store through Square</p>
+<div id="sqApplePay" hidden role="button" aria-label="Pay with Apple Pay"></div>
+<div id="sqCard"></div>
+<p class="err" id="payError" role="alert"></p>
+<button class="pay" id="payBtn" disabled>Use this card</button>
+<button class="cancel" id="payCancel" type="button">Cancel</button>
+<script type="application/json" id="pay-data">${jsonBlock({ applicationId: client.applicationId, locationId: client.locationId, storeName, totalCents })}</script>
+<script src="${sdk}"></script>
+<script src="/public/pay-sheet.js" defer></script>
+</body></html>`;
+}
+
+module.exports = { renderPausedPage, renderOrderPage, renderOrderStatusPage, renderNotFound, renderPaySheet, priceText };
