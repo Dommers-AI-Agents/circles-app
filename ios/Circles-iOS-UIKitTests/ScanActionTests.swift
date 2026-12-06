@@ -158,3 +158,25 @@ struct ScanActionCopyTests {
         #expect(ScreenGuideCopy.stops(.sharePlace, placeName: "Over Easy").first?.title == "Share Over Easy")
     }
 }
+
+/// Friend Coins screen (2026-12-05): what a chip read back is
+struct FriendCoinCopyTests {
+    private func coin(_ code: String, active: Bool = true) -> FriendCoin {
+        FriendCoin(code: code, url: "https://api.favcircles.com/q/\(code)", userId: "u", ownerName: "Wesley", ownerPhoto: nil,
+                   active: active, scans: 2, createdAt: nil, lastScannedAt: nil, nfcWrittenAt: nil)
+    }
+
+    @Test func aChipIsMatchedToItsCoin() {
+        let coins = [coin("J4VACMTE")]
+        #expect(FriendCoinCopy.match(nil, coins: coins) == .blank)
+        #expect(FriendCoinCopy.match("https://api.favcircles.com/q/J4VACMTE", coins: coins) == .coin(code: "J4VACMTE"))
+        #expect(FriendCoinCopy.match("https://api.favcircles.com/q/j4vacmte", coins: coins) == .coin(code: "J4VACMTE"))
+        #expect(FriendCoinCopy.match("https://api.favcircles.com/q/AB7K2MQZ", coins: coins) == .unknownCoin(code: "AB7K2MQZ"))
+        #expect(FriendCoinCopy.match("https://example.com/q/J4VACMTE", coins: coins) == .other("https://example.com/q/J4VACMTE"))
+    }
+
+    @Test func theRowSaysWhatStateTheCoinIsIn() {
+        #expect(FriendCoinCopy.subtitle(coin("J4VACMTE"), written: true) == "J4VACMTE \u{00B7} Chip written \u{00B7} 2 scans")
+        #expect(FriendCoinCopy.subtitle(coin("J4VACMTE", active: false), written: false) == "J4VACMTE \u{00B7} Off \u{00B7} Chip not written \u{00B7} 2 scans")
+    }
+}

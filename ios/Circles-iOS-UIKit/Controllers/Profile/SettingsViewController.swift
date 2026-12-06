@@ -37,6 +37,7 @@ class SettingsViewController: BaseTableViewController {
         case dashboard
         case joinCode       // the generic Join FavCircles code: its QR, NFC stickers, App Clip card
         case sellSheet      // the printable store-owner sell sheet, hosted on the website
+        case friendCoins    // the printed compass coins: make one, write its NFC chip (2026-12-05)
     }
 
     /// Lives on favcircles.com so a new sheet never needs an app build.
@@ -1023,6 +1024,10 @@ extension SettingsViewController {
                 config.text = "Store Sell Sheet"
                 config.secondaryText = "Open the PDF to print or share"
                 config.image = UIImage(systemName: "printer")
+            } else if AdminRow(rawValue: indexPath.row) == .friendCoins {
+                config.text = "Friend Coins"
+                config.secondaryText = "Make a coin for someone and write its NFC chip"
+                config.image = UIImage(systemName: "seal")
             } else if AdminRow(rawValue: indexPath.row) == .joinCode {
                 config.text = "Join FavCircles Code"
                 config.secondaryText = "QR, NFC stickers and the App Clip card for any flyer or coaster"
@@ -1076,7 +1081,9 @@ extension SettingsViewController {
         
         switch section {
         case .admin:
-            if AdminRow(rawValue: indexPath.row) == .joinCode {
+            if AdminRow(rawValue: indexPath.row) == .friendCoins {
+                navigationController?.pushViewController(FriendCoinsViewController(), animated: true)
+            } else if AdminRow(rawValue: indexPath.row) == .joinCode {
                 openJoinCode()
             } else if AdminRow(rawValue: indexPath.row) == .sellSheet {
                 // Safari's share button has Print

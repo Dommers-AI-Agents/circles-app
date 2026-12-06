@@ -75,6 +75,14 @@ test('coins list newest first, per person', async () => {
   await svc.createFriendCoin(admin, { userId: 'other' });
   expect((await svc.listFriendCoins('jamie')).map((c) => c.userId)).toEqual(['jamie']);
   expect((await svc.listFriendCoins()).length).toBe(2);
+  expect((await svc.listFriendCoins('jamie'))[0]).toMatchObject({ ownerName: 'Jamie Rivera', nfcWrittenAt: null });
+});
+
+test('writing the NFC chip is recorded on the coin', async () => {
+  const coin = await svc.createFriendCoin(admin, { userId: 'jamie' });
+  const out = await svc.markFriendCoinWritten(coin.code);
+  expect((await svc.listFriendCoins('jamie'))[0].nfcWrittenAt).toBe(out.nfcWrittenAt);
+  await expect(svc.markFriendCoinWritten('ZZZZZZZZ')).rejects.toMatchObject({ status: 404 });
 });
 
 test('map pins come only from the visible list and need a spot', () => {

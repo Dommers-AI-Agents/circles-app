@@ -54,3 +54,18 @@ exports.listGuides = (req, res) => {
     }
   });
 };
+
+// Friend coins in the app, super-users only (Wes, 2026-12-05: "put it in my app to write as the
+// super user"): Settings → Admin → Friend Coins lists, makes, writes the NFC chip, switches off.
+const coinReply = (fn) => async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: await fn(req) });
+  } catch (error) {
+    sendServiceError(res, error, { log: '❌ friend coin failed', fallbackMessage: 'Couldn’t update the coin' });
+  }
+};
+exports.listFriendCoins = coinReply(async (req) => ({ coins: await scanActions.listFriendCoins(req.query.userId || null) }));
+exports.createFriendCoin = coinReply((req) => scanActions.createFriendCoin(req.user, req.body || {}));
+exports.setFriendCoinActive = coinReply((req) => scanActions.setFriendCoinActive(req.params.code, (req.body || {}).active === true));
+exports.markFriendCoinWritten = coinReply((req) => scanActions.markFriendCoinWritten(req.params.code));

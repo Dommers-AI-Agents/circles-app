@@ -349,10 +349,28 @@ class ScanActionService {
     let query = this.col.where('kind', '==', 'friendCoin');
     if (userId) query = query.where('userId', '==', String(userId));
     const snap = await query.get();
+    const owners = await getDocsById(COLLECTIONS.USERS, [...new Set(snap.docs.map((d) => String(d.data().userId)))], { db: this.db });
     return snap.docs.map((d) => {
       const c = d.data();
-      return { code: d.id, url: urlFor(d.id), userId: c.userId, name: c.name, active: c.active !== false, scans: c.scans || 0, createdAt: c.createdAt, lastScannedAt: c.lastScannedAt || null };
+      const owner = owners.get(String(c.userId));
+      const o = owner ? owner.data() : {};
+      return {
+        code: d.id, url: urlFor(d.id), userId: c.userId, name: c.name,
+        ownerName: (o.displayName || '').trim() || c.name || 'Someone', ownerPhoto: o.profilePicture || null,
+        active: c.active !== false, scans: c.scans || 0, createdAt: c.createdAt, lastScannedAt: c.lastScannedAt || null,
+        nfcWrittenAt: c.nfcWrittenAt || null
+      };
     }).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
+
+  /** The app wrote the coin's link onto its NFC chip (Settings → Admin → Friend Coins). */
+  async markFriendCoinWritten(rawCode) {
+    const code = normalizeCode(rawCode);
+    const data = code ? await this.readDoc(code) : null;
+    if (!data || data.kind !== 'friendCoin') throw new ServiceError(404, 'not_found', 'No such coin');
+    const at = new Date(this._now()).toISOString();
+    await this.col.doc(code).update({ nfcWrittenAt: at, nfcWrites: FieldValue.increment(1) });
+    return { code, nfcWrittenAt: at };
   }
 
   /**
