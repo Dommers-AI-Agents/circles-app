@@ -7,6 +7,7 @@
 # (bambu/ is gitignored: a coin's code is its invite.) Writes bambu/<CODE>/Coin <CODE>.3mf: filament 1 = the coin (gold), filament 2 = the code + compass (black),
 # and a PAUSE before the 1.96 mm layer: press the 25 mm NFC sticker into the pocket, Resume.
 set -e
+export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH   # openscad over a plain ssh
 (( $# )) || { echo "usage: bambu-coin.sh <CODE> [<CODE> ...]"; exit 1; }
 (( $# <= 9 )) || { echo "9 coins a plate at most (P1S)"; exit 1; }
 CODES=(${(U)@})
