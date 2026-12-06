@@ -1,22 +1,21 @@
 #!/bin/zsh
 # The Bambu Studio project for a coin made by make-coin.sh (run this where Bambu Studio runs with a
 # screen session: on the MacBook; headless it hangs on the mini).
-#   ./bambu-coin.sh <CODE> "<Name>"
-# (bambu/ is gitignored: a coin's code is its invite.) Writes bambu/<CODE>/Coin <Name>.3mf: filament 1 = white body, filament 2 = navy code + back,
+#   ./bambu-coin.sh <CODE>
+# (bambu/ is gitignored: a coin's code is its invite.) Writes bambu/<CODE>/Coin <CODE>.3mf: filament 1 = the coin (gold), filament 2 = the code + compass (black),
 # and a PAUSE before the 1.96 mm layer: press the 25 mm NFC sticker into the pocket, Resume.
 set -e
-CODE=${1:?usage: bambu-coin.sh <CODE> "<Name>"}
-NAME=${2:?usage: bambu-coin.sh <CODE> "<Name>"}
+CODE=${1:?usage: bambu-coin.sh <CODE>}
 CODE=${CODE:u}
 HERE=${0:A:h}
 OUT="$HERE/bambu/$CODE"
 P="$HERE/presets"
 BAMBU=/Applications/BambuStudio.app/Contents/MacOS/BambuStudio
 PAUSE_Z=1.96
-FILE="Coin $NAME.3mf"
+FILE="Coin $CODE.3mf"
 [[ -f "$OUT/coin-body.stl" ]] || { echo "Run make-coin.sh first"; exit 1; }
 $BAMBU --load-settings "$P/machine-P1S-0.4.json;$P/process-0.16-fine-3walls.json" \
-  --load-filaments "$P/filament-body-white.json;$P/filament-ink-navy.json" --load-filament-ids "1,2" \
+  --load-filaments "$P/filament-coin.json;$P/filament-ink.json" --load-filament-ids "1,2" \
   --assemble --outputdir "$OUT" --export-3mf "$FILE" "$OUT/coin-body.stl" "$OUT/coin-ink.stl" >/dev/null 2>&1
 # The pause for the NFC sticker (Bambu reads Metadata/custom_gcode_per_layer.xml; type 1 = pause)
 TMP=$(mktemp -d)

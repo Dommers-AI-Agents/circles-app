@@ -1,6 +1,6 @@
 {
  "type": "filament",
- "name": "Bambu PLA Basic @BBL P1S 0.4 nozzle",
+ "name": "Bambu PLA Matte @BBL P1S 0.4 nozzle",
  "from": "system",
  "instantiation": "true",
  "activate_air_filtration": [
@@ -52,10 +52,10 @@
   "70"
  ],
  "eng_plate_temp": [
-  "55"
+  "0"
  ],
  "eng_plate_temp_initial_layer": [
-  "55"
+  "0"
  ],
  "fan_cooling_layer_time": [
   "100"
@@ -97,11 +97,11 @@
   "15.99"
  ],
  "filament_density": [
-  "1.26"
+  "1.32"
  ],
  "filament_deretraction_speed": [
   "nil",
-  "50"
+  "40"
  ],
  "filament_dev_ams_drying_ams_limitations": [
   "1",
@@ -180,7 +180,7 @@
   "nil"
  ],
  "filament_max_volumetric_speed": [
-  "21",
+  "22",
   "29"
  ],
  "filament_metal_stickiness": [
@@ -199,7 +199,7 @@
   "1"
  ],
  "filament_prime_volume": [
-  "30"
+  "45"
  ],
  "filament_prime_volume_nc": [
   "60"
@@ -241,7 +241,7 @@
  ],
  "filament_retraction_speed": [
   "nil",
-  "50"
+  "40"
  ],
  "filament_scarf_seam_type": [
   "none"
@@ -281,7 +281,7 @@
   "0"
  ],
  "filament_scarf_height": [
-  "10%"
+  "5%"
  ],
  "filament_scarf_gap": [
   "0%"
@@ -318,7 +318,7 @@
   "25"
  ],
  "filament_change_length": [
-  "5"
+  "10"
  ],
  "filament_velocity_adaptation_factor": [
   "1"
@@ -348,7 +348,7 @@
   "0.088"
  ],
  "impact_strength_z": [
-  "13.8"
+  "6.6"
  ],
  "long_retractions_when_ec": [
   "0",
@@ -436,16 +436,15 @@
  "filament_adhesiveness_category": [
   "100"
  ],
- "filament_id": "GFA00",
+ "filament_id": "GFA01",
  "fins_extrude_safe_temp": [
   "57"
  ],
- "setting_id": "GFSA00_34",
+ "setting_id": "GFSA01_34",
  "include": [
   "fdm_filament_template_direct_dual"
  ],
  "filament_colour": [
-  "#F7F4EE"
- ],
- "is_custom_defined": "0"
+  "#17181C"
+ ]
 }

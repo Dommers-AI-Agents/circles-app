@@ -318,7 +318,7 @@ class ScanActionService {
 
   // ── Friend coins ─────────────────────────────────────────────────────────
 
-  /** A super-user makes a coin for `userId`; `name` is what's printed on its back (default: their first name). */
+  /** A super-user makes a coin for `userId`. Nothing personal is printed (every coin is the compass coin); `name` is only the dashboard's label. */
   async createFriendCoin(admin, { userId, name } = {}) {
     if (!admin || admin.isSuperUser !== true) throw new ServiceError(403, 'forbidden', 'Only FavCircles staff make coins');
     const { invitePreview } = require('./friendInviteProfile');

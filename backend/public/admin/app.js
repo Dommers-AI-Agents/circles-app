@@ -347,19 +347,17 @@
     if (!box) return;
     try {
       const { coins } = await api(`/admin/dashboard/friend-coins?userId=${encodeURIComponent(userId)}`);
-      const first = String(personName || '').trim().split(/\s+/)[0] || '';
       box.innerHTML = (coins.length ? `<table>${coins.map((c) => `<tr>
-          <td><b>${esc(c.name)}</b><div class="muted" style="word-break:break-all">${esc(c.url)}</div>
-          <div class="muted" style="font-size:12px">Print: <code>Marketing/mascot/coin-print/make-coin.sh ${esc(c.code)} "${esc(c.name)}"</code> · write the link to the NFC sticker</div></td>
+          <td><b>Coin ${esc(c.code)}</b><div class="muted" style="word-break:break-all">${esc(c.url)}</div>
+          <div class="muted" style="font-size:12px">Print: <code>Marketing/mascot/coin-print/make-coin.sh ${esc(c.code)}</code> · write the link to the NFC sticker</div></td>
           <td class="num">${fmt(c.scans)} scan${c.scans === 1 ? '' : 's'}<div class="muted">${date(c.createdAt)}</div></td>
           <td><button class="coin-toggle" data-code="${esc(c.code)}" data-active="${c.active ? '1' : ''}">${c.active ? 'Switch off (lost)' : 'Switch on'}</button>
           ${c.active ? '' : '<div class="muted" style="font-size:12px">Off: a scan only sends a request</div>'}</td></tr>`).join('')}</table>`
         : '<p class="muted">No coin yet. A coin opens the App Clip: the friend signs up, connects with this person and sees their profile, places and map.</p>') +
-        `<p style="display:flex;gap:8px;align-items:center;margin-top:8px"><label>Name on the back <input id="coinName" maxlength="14" value="${esc(first)}" style="width:130px"></label>
-          <button id="makeCoin">Make a coin</button></p>`;
+        `<p style="margin-top:8px"><button id="makeCoin">Make a coin</button> <span class="muted">Every coin is the same compass coin; only its code and NFC chip are this person's.</span></p>`;
       $('#makeCoin').addEventListener('click', async () => {
         $('#makeCoin').disabled = true;
-        try { await apiPost('/admin/dashboard/friend-coins', { userId, name: $('#coinName').value }); } catch (err) { alert(err.message); }
+        try { await apiPost('/admin/dashboard/friend-coins', { userId }); } catch (err) { alert(err.message); }
         renderCoins(userId, personName);
       });
       box.querySelectorAll('.coin-toggle').forEach((b) => b.addEventListener('click', async () => {
