@@ -27,6 +27,7 @@ const medScan = require('../controllers/widgets/medScanController');
 const widgetSuggestions = require('../controllers/widgets/widgetSuggestionController');
 const storeWidgets = require('../controllers/widgets/storeWidgetController');
 const garage = require('../controllers/widgets/riderGarageController');
+const brews = require('../controllers/widgets/brewsController');
 const appAttestMonitor = require('../middleware/appAttestMonitor');
 const { getMyInnerCircleLists } = require('../controllers/users/innerCircleController');
 
@@ -281,6 +282,12 @@ router.post('/care/asks/:id/comment', messageLimiter, care.comment);
 router.put('/care/plans/:id/reaction-pushes', care.setReactionPushes);
 
 // Workouts shared with the Inner Circle (feed = grantors ∩ connections)
+// Brew Journal (beer): the catalog and venue tap lists. Never posts to home Activity.
+router.get('/brews/venues', brews.venues);
+router.get('/brews/venues/:placeId/taps', brews.taps);
+router.get('/brews/beers/search', brews.search);
+router.get('/brews/beers/:beerId', brews.beer);
+
 router.post('/workouts/share', messageLimiter, workoutFeed.share);
 router.post('/workouts/link', messageLimiter, workoutFeed.link);
 router.get('/workouts/feed', workoutFeed.feed);
