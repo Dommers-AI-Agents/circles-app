@@ -99,3 +99,25 @@ test('"coin:<code>" is the only coin form an invite takes', () => {
   expect(coinCodeOf('coin:../x')).toBeNull();
   expect(coinCodeOf(undefined)).toBeNull();
 });
+
+describe('friend coin App Clip card words (Wes, 2026-12-07)', () => {
+  const { friendCoinCopy } = require('../friendCoinClipCard');
+  const { TITLE_MAX, SUBTITLE_MAX } = require('../appClipExperienceService');
+  test('names the owner within Apple’s limits', () => {
+    const c = friendCoinCopy('Brittany');
+    expect(c.title).toBe('Brittany wants to connect');
+    expect(c.subtitle).toBe('See Brittany’s favorite places and share yours.');
+    expect(c.hook).toEqual(['Brittany’s map.', 'Now yours too.']);
+  });
+  test('a name too long for the title or subtitle drops the name, never cuts it', () => {
+    const c = friendCoinCopy('Bartholomewsworth');
+    expect(c.title).toBe('A friend wants to connect');
+    expect(c.subtitle).toBe('See Bartholomewsworth\u2019s favorite places and share yours.');
+    expect(friendCoinCopy('Maximilianalexander').subtitle).toBe('See their favorite places and share yours.');
+    for (const n of ['', 'Al', 'Christopherson', 'Bartholomewsworth']) {
+      const w = friendCoinCopy(n);
+      expect(w.title.length).toBeLessThanOrEqual(TITLE_MAX);
+      expect(w.subtitle.length).toBeLessThanOrEqual(SUBTITLE_MAX);
+    }
+  });
+});

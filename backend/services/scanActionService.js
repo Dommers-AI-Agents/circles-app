@@ -332,6 +332,8 @@ class ScanActionService {
       name: printed, active: true, createdAt: nowIso, deletedAt: null, expiresAt: null, scans: 0, taps: 0
     };
     await this.col.doc(code).set(doc);
+    // Its own App Clip card: "<Name> wants to connect" (Wes, 2026-12-07)
+    require('./friendCoinClipCard').syncFriendCoinCardQuiet(code);
     return { code, url: urlFor(code), userId: owner.userId, name: printed, ownerName: owner.displayName, active: true, createdAt: nowIso };
   }
 
@@ -341,6 +343,8 @@ class ScanActionService {
     const data = code ? await this.readDoc(code) : null;
     if (!data || data.kind !== 'friendCoin') throw new ServiceError(404, 'not_found', 'No such coin');
     await this.col.doc(code).update({ active: active === true, activeChangedAt: new Date(this._now()).toISOString() });
+    // A switched-off coin's card stops serving; back on, it serves again
+    require('./friendCoinClipCard').syncFriendCoinCardQuiet(code);
     return { code, active: active === true };
   }
 

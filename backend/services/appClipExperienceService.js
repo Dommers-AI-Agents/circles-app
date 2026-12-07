@@ -567,4 +567,8 @@ async function publishFriendInviteExperience({ dryRun = false } = {}) {
   return { created: data.id, status: data.attributes.status };
 }
 
-module.exports = { hookFontSize, publishFriendInviteExperience, FRIEND_INVITE_LINK, publishScanActionExperience, SCAN_ACTION_LINK, KINDS, HEADER_VERSION, copyFor, cardPreviewJPEG, businessCategoryFor, wrapName, headerImagePNG, fingerprintFor, syncVenue, syncVenueQuiet, publishNewVenueQuiet, removeExperience, TITLE_MAX, SUBTITLE_MAX };
+module.exports = {
+  // For one-link cards built elsewhere (friendCoinClipCard.js)
+  uploadHeaderImage, createExperience, findExperienceByLink, updateExperienceWords, updateExperienceImage,
+  charcoalSVG, mapPin, streetGridSVG, SERIF, SANS, W, H, esc, clip,
+  hookFontSize, publishFriendInviteExperience, FRIEND_INVITE_LINK, publishScanActionExperience, SCAN_ACTION_LINK, KINDS, HEADER_VERSION, copyFor, cardPreviewJPEG, businessCategoryFor, wrapName, headerImagePNG, fingerprintFor, syncVenue, syncVenueQuiet, publishNewVenueQuiet, removeExperience, TITLE_MAX, SUBTITLE_MAX };
