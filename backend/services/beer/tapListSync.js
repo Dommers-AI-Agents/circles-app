@@ -163,9 +163,12 @@ async function syncTapList(source, { fetchImpl = fetch, dryRun = false, force = 
     }
   });
 
+  // A beer poured on two floors is one beer on the list the widget shows.
+  const beerCount = new Set(taps.map(t => beerIdFor(t.brewery, t.name))).size;
   const summary = {
     venue: tapiVenueId,
     taps: taps.length,
+    beers: beerCount,
     added: plan.added.length,
     changed: plan.changed.length,
     leftTap: plan.leftTap.length,
@@ -206,7 +209,7 @@ async function syncTapList(source, { fetchImpl = fetch, dryRun = false, force = 
     source: 'tapi',
     tapiVenueId,
     fingerprint: print,
-    onTapCount: taps.length,
+    onTapCount: beerCount,
     checkedAt: now,
     changedAt: now
   }, { merge: true });
