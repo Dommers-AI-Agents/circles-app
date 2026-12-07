@@ -1961,6 +1961,34 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "beerRatings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "beerId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "beerComments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "ratingId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

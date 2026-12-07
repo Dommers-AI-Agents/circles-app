@@ -561,9 +561,9 @@
  "brews": {
   "slug": "beer-tap-list-style-guide-app",
   "title": "Beer App: What's on Tap, Beer Styles, Beer of the Day",
-  "description": "See what's on tap at Charlotte Beer Garden with prices and pours, get a beer of the day, keep a want-to-try list, and learn every beer style with food pairings.",
+  "description": "See what's on tap at Charlotte Beer Garden, rate beers by scanning the barcode or label, see what your friends are drinking, and learn every beer style.",
   "h1": "What's on tap near you, and a guide to every beer style",
-  "intro": "Brew Journal shows the full tap list at Charlotte Beer Garden, with each beer's style, strength and pours. It picks a beer of the day, keeps a list of beers you want to try, and explains more than 70 beer styles, plus glassware, serving temperatures and food pairing.",
+  "intro": "Brew Journal shows the full tap list at Charlotte Beer Garden, with each beer's style, strength and pours. Rate a beer by scanning its barcode, snapping the label or typing it, see what your friends rated, and cheer them on. It also picks a beer of the day, suggests what to try next, and explains more than 70 beer styles, plus glassware, serving temperatures and food pairing.",
   "faq": [
    [
     "Which bars does it cover?",

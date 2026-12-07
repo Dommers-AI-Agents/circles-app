@@ -14,8 +14,10 @@ const { COLLECTIONS } = require('../../models/FirestoreModels');
 const { queryTokens, anchorToken, hasAllTokens } = require('../../utils/searchTokens');
 const { ServiceError } = require('../../utils/serviceError');
 const { TAP_LIST_SOURCES } = require('../../config/tapListSources');
+const { GLOBAL_COLLECTIONS } = require('../../models/GlobalPlace');
 
 const SEARCH_LIMIT = 25;
+const VENUE_LIMIT = 50;
 const LIST_CACHE_MS = 10 * 60 * 1000;
 const tapCache = new Map(); // globalPlaceId → { changedAt, at, taps }
 
@@ -55,29 +57,60 @@ function beerView(id, doc) {
   };
 }
 
-/** The venues that have a tap list, with how many beers are on now. */
+/** Names for venues from their globalPlaces docs (one getAll). */
+async function venueNames(ids, { db }) {
+  const names = new Map();
+  const wanted = [...new Set(ids.filter(Boolean))];
+  for (const id of wanted) {
+    const source = TAP_LIST_SOURCES.find(s => s.globalPlaceId === id);
+    if (source) names.set(id, source.name);
+  }
+  const missing = wanted.filter(id => !names.has(id));
+  if (missing.length) {
+    const snaps = await db.getAll(...missing.map(id => db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(id)));
+    snaps.forEach(s => { if (s.exists) names.set(s.id, s.data().name || null); });
+  }
+  return names;
+}
+
+/**
+ * The venues that have a tap list, with how many beers are on now: the
+ * configured Tapi venues plus any store whose owner keeps its own list.
+ */
 async function tapVenues({ db = getFirestore() } = {}) {
   const ids = TAP_LIST_SOURCES.map(s => s.globalPlaceId);
-  if (!ids.length) return [];
-  const snaps = await db.getAll(...ids.map(id => db.collection(COLLECTIONS.TAP_LISTS).doc(id)));
-  return snaps
-    .filter(s => s.exists && s.data().onTapCount)
-    .map(s => {
-      const source = TAP_LIST_SOURCES.find(x => x.globalPlaceId === s.id);
-      const d = s.data();
-      return { globalPlaceId: s.id, name: source ? source.name : null, onTapCount: d.onTapCount, changedAt: d.changedAt || null };
-    });
+  const configured = ids.length
+    ? await db.getAll(...ids.map(id => db.collection(COLLECTIONS.TAP_LISTS).doc(id)))
+    : [];
+  const owned = await db.collection(COLLECTIONS.TAP_LISTS)
+    .where('onTapCount', '>', 0)
+    .limit(VENUE_LIMIT)
+    .get();
+  const rows = new Map();
+  for (const s of [...configured, ...owned.docs]) {
+    if (!s.exists || rows.has(s.id)) continue;
+    const d = s.data();
+    if (!d.onTapCount) continue;
+    if (!ids.includes(s.id) && d.source !== 'owner') continue;
+    rows.set(s.id, d);
+  }
+  if (!rows.size) return [];
+  const names = await venueNames([...rows.keys()], { db });
+  return [...rows.entries()].map(([id, d]) => (
+    { globalPlaceId: id, name: names.get(id) || null, onTapCount: d.onTapCount, changedAt: d.changedAt || null }
+  ));
 }
 
 /** What's on tap at a venue now, newest arrivals first. */
 async function tapsAt(globalPlaceId, { db = getFirestore(), now = Date.now() } = {}) {
   if (!globalPlaceId || typeof globalPlaceId !== 'string') throw new ServiceError(400, 'bad_place', 'Pick a place.');
   const listSnap = await db.collection(COLLECTIONS.TAP_LISTS).doc(globalPlaceId).get();
-  if (!listSnap.exists) return { globalPlaceId, taps: [], changedAt: null };
+  if (!listSnap.exists) return { globalPlaceId, taps: [], changedAt: null, source: null };
   const changedAt = listSnap.data().changedAt || null;
+  const source = listSnap.data().source || null;
   const cached = tapCache.get(globalPlaceId);
   if (cached && cached.changedAt === changedAt && now - cached.at < LIST_CACHE_MS) {
-    return { globalPlaceId, taps: cached.taps, changedAt };
+    return { globalPlaceId, taps: cached.taps, changedAt, source };
   }
   const snap = await db.collection(COLLECTIONS.TAP_LIST_ITEMS)
     .where('globalPlaceId', '==', globalPlaceId)
@@ -86,7 +119,12 @@ async function tapsAt(globalPlaceId, { db = getFirestore(), now = Date.now() } =
   const taps = snap.docs.map(d => tapRow(d.data()))
     .sort((a, b) => String(b.firstSeenAt || '').localeCompare(String(a.firstSeenAt || '')) || a.name.localeCompare(b.name));
   tapCache.set(globalPlaceId, { changedAt, at: now, taps });
-  return { globalPlaceId, taps, changedAt };
+  return { globalPlaceId, taps, changedAt, source };
+}
+
+/** Drop a venue's cached list (an owner just changed it). */
+function forgetTaps(globalPlaceId) {
+  tapCache.delete(globalPlaceId);
 }
 
 /** One beer, plus where it's on tap now. */
@@ -99,12 +137,12 @@ async function beer(beerId, { db = getFirestore() } = {}) {
     .where('onTap', '==', true)
     .limit(20)
     .get();
+  const names = onTap.docs.length ? await venueNames(onTap.docs.map(d => d.data().globalPlaceId), { db }) : new Map();
   return {
     beer: beerView(snap.id, snap.data()),
     onTapAt: onTap.docs.map(d => {
       const item = d.data();
-      const source = TAP_LIST_SOURCES.find(s => s.globalPlaceId === item.globalPlaceId);
-      return { globalPlaceId: item.globalPlaceId, name: source ? source.name : null, menu: item.menu || null, pours: item.pours || [] };
+      return { globalPlaceId: item.globalPlaceId, name: names.get(item.globalPlaceId) || null, menu: item.menu || null, pours: item.pours || [] };
     })
   };
 }
@@ -126,4 +164,4 @@ async function search(query, { db = getFirestore(), limit = SEARCH_LIMIT } = {})
     .map(({ breweryDescription, tastingNote, ...row }) => row);
 }
 
-module.exports = { tapVenues, tapsAt, beer, search, tapRow, beerView, _tapCache: tapCache };
+module.exports = { tapVenues, tapsAt, forgetTaps, beer, search, tapRow, beerView, _tapCache: tapCache };

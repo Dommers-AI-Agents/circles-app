@@ -53,7 +53,7 @@ const pageURL = (id) => `/widgets/${seo[id].slug}.html`;
 // The app's "i" on each widget page reads the same words (one source)
 const appCopy = path.resolve(root, '../ios/Circles-iOS-UIKit/Resources/WidgetAbout.json');
 const about = {};
-for (const g of data.groups) for (const w of g.widgets) about[w.id] = { name: w.name, tagline: w.tagline, features: w.features };
+for (const g of data.groups) for (const w of g.widgets) about[w.id] = { name: w.name, tagline: w.tagline, features: w.features, ...(w.note ? { note: w.note } : {}) };
 fs.writeFileSync(appCopy, JSON.stringify(about, null, 1) + '\n');
 
 // So does the server's shared-widget landing page (/app/widget/:id) and the

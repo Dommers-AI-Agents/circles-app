@@ -34,6 +34,7 @@ const OLD_TYPE_MAP = {
   daily_quote: 'dailyQuote',
   club_joined: 'socialActivity', club_invite: 'socialActivity', club_event: 'socialActivity', club_bulletin: 'socialActivity', club_reply: 'socialActivity',
   dog_pet: 'socialActivity', dog_comment: 'socialActivity', daily_dog: 'dailyDog',
+  brews_cheer: 'socialActivity', brews_comment: 'socialActivity',
   store_alert: 'storeAlerts',
   store_nudge: 'storeAlerts',
   check_in_response: 'checkIns', reengagement: 'reengagement', activity_notification: 'socialActivity'
@@ -77,6 +78,7 @@ test('every row is complete', () => {
 test('the rows a person can catch up on in Notifications (Wes, 2026-10-01)', () => {
   const recorded = Object.keys(TYPES).filter(recordsRow).sort();
   expect(recorded).toEqual([
+    'brews_cheer', 'brews_comment',
     'care_accepted', 'care_alert_response', 'care_comment', 'care_invite', 'care_silence', 'care_watcher_accepted', 'care_watcher_declined',
     'care_watcher_invite', 'care_watcher_joined', 'care_watcher_removed', 'care_watcher_request',
     'check_in_response', 'club_bulletin', 'club_event', 'club_invite', 'club_joined', 'club_reply', 'dog_comment', 'dog_pet', 'event_invite', 'event_joined', 'event_message', 'event_rsvp', 'favcoin_claim_settled', 'follow_request', 'follow_request_accepted', 'fridgemail', 'milestone', 'nextbar_result',

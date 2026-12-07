@@ -208,6 +208,13 @@ router.post('/venues/:venueId/managers', requireVenueOwner, addVenueManager);
 router.delete('/venues/:venueId/managers/:managerId', requireVenueOwner, removeVenueManager);
 // NFC stickers: the window link with a tag per sticker, written by the
 // owner's phone; free like the window sticker (2026-11-01)
+// Tap list: the store keeps its own "on tap now" list (Brew Journal, 2026-12-07);
+// free like the place page basics
+const venueTapList = require('../controllers/venues/venueTapListController');
+router.get('/venues/:venueId/tap-list', requireVenueOwner, venueTapList.getTapList);
+router.post('/venues/:venueId/tap-list/items', requireVenueOwner, venueTapList.addTap);
+router.patch('/venues/:venueId/tap-list/items/:beerId', requireVenueOwner, venueTapList.updateTap);
+router.delete('/venues/:venueId/tap-list/items/:beerId', requireVenueOwner, venueTapList.removeTap);
 const venueNfcStickers = require('../controllers/venues/venueNfcStickersController');
 router.get('/venues/:venueId/nfc-stickers', requireVenueOwner, venueNfcStickers.listStickers);
 // Rewards used at the store: who, what, when, given or expired (2026-11-01)

@@ -7,6 +7,7 @@ const { protect } = require('../middleware/firebaseAuth');
 const { perUserLimit } = require('../middleware/security');
 const webVenueSearch = require('../services/webVenueSearch');
 const { sendServiceError } = require('../utils/serviceError');
+const beerCatalog = require('../services/beer/beerCatalogService');
 
 const {
   getGlobalPlace,
@@ -35,6 +36,17 @@ router.get('/web-search', perUserLimit({ bucket: 'web-venue-search', windowMs: 3
     res.status(200).json({ success: true, data, attribution: webVenueSearch.ATTRIBUTION });
   } catch (error) {
     sendServiceError(res, error, { log: 'web venue search', fallbackMessage: 'Place search failed. Please try again.' });
+  }
+});
+
+// What's on tap now at a place (Brew Journal): the place page's "On tap now"
+// section. Read from the memory-cached tap list (services/beer/beerCatalogService).
+router.get('/global/:placeId/taps', async (req, res) => {
+  try {
+    const { taps, changedAt, source } = await beerCatalog.tapsAt(req.params.placeId);
+    res.status(200).json({ success: true, data: { taps, onTapCount: taps.length, changedAt, source } });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'place taps', fallbackMessage: 'Could not load what’s on tap.' });
   }
 });
 

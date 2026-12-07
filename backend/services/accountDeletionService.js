@@ -199,6 +199,32 @@ async function deleteAccount(uid, { db = getFirestore(), auth = getAuth(), stora
   await deleteAll('dogPosts', db.collection(COLLECTIONS.DOG_POSTS).where('authorId', '==', uid));
   await deleteAll('dogDailySends', db.collection(COLLECTIONS.DOG_DAILY_SENDS).where('userId', '==', uid));
 
+  // 3f. Brew Journal: their beer ratings (taking each beer's count down), and
+  // their cheers and comments (taking the counts on other people's ratings
+  // down); cheers and comments on their own ratings go with them
+  const myRatings = await db.collection('beerRatings').where('userId', '==', uid).get();
+  for (const d of myRatings.docs) {
+    await db.collection(COLLECTIONS.BEERS).doc(String(d.data().beerId)).update({ ratingsCount: FieldValue.increment(-1) }).catch(() => {});
+    await d.ref.delete();
+    counts.beerRatings = (counts.beerRatings || 0) + 1;
+  }
+  const beerTraces = [
+    { key: 'beerCheers', col: 'beerCheers', count: 'cheersCount' },
+    { key: 'beerComments', col: 'beerComments', count: 'commentsCount' }
+  ];
+  for (const t of beerTraces) {
+    const mine = await db.collection(t.col).where('userId', '==', uid).get();
+    for (const d of mine.docs) {
+      if (d.data().ratingOwnerId !== uid && d.data().ratingId) {
+        await db.collection('beerRatings').doc(String(d.data().ratingId)).update({ [t.count]: FieldValue.increment(-1) }).catch(() => {});
+      }
+      await d.ref.delete();
+      counts[t.key] = (counts[t.key] || 0) + 1;
+    }
+  }
+  await deleteAll('beerCheersOnTheirRatings', db.collection('beerCheers').where('ratingOwnerId', '==', uid));
+  await deleteAll('beerCommentsOnTheirRatings', db.collection('beerComments').where('ratingOwnerId', '==', uid));
+
   // 3e. Apple Wallet store cards (with the devices registered for their
   // updates) and this account's App Attest keys (2026-11-01)
   const passes = await db.collection('walletPasses').where('userId', '==', uid).get();

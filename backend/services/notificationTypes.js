@@ -95,6 +95,9 @@ const TYPES = {
   // Park post land in the bell; Daily Dog is a reminder (no row), muted with
   // its own key like daily_quote
   dog_pet:                 { category: null,                      pref: 'socialActivity',         badge: false, record: true },
+  // Brew Journal (beer widget): someone cheered / commented on your rating. Throttled 1 per rating per 6 h.
+  brews_cheer:             { category: null,                      pref: 'socialActivity',         badge: false, record: true },
+  brews_comment:           { category: null,                      pref: 'socialActivity',         badge: false, record: true },
   dog_comment:             { category: null,                      pref: 'socialActivity',         badge: false, record: true },
   daily_dog:               { category: null,                      pref: 'dailyDog',               badge: false },
   event_invite:            { category: null,                      pref: 'socialActivity',         badge: false, record: true },

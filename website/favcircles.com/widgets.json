@@ -155,10 +155,12 @@
      "id": "brews",
      "emoji": "🍺",
      "name": "Brew Journal",
-     "tagline": "What's on tap near you, and a guide to every beer style.",
+     "tagline": "What's on tap near you, what your friends are drinking, and every beer style.",
      "features": [
       "Charlotte Beer Garden's full tap list, with prices and pours",
-      "A beer of the day and a want-to-try list",
+      "Rate beers in seconds: scan the barcode, snap the label or type it",
+      "See what your friends rated, cheer them and comment",
+      "A beer of the day, a want-to-try list and picks for what to try next",
       "A style guide and Beer 101: glassware, serving temps, food pairing"
      ],
      "page": "https://favcircles.com/widgets/beer-tap-list-style-guide-app.html"
