@@ -104,7 +104,7 @@ function classifyClick(href = '', { host = '', tag = '' } = {}) {
 
 // Query keys worth keeping (campaign tags); everything else in a query can
 // be a token (order status, unsubscribe, signed links), so it never lands.
-const KEEP_QUERY = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ref', 'src', 't'];
+const KEEP_QUERY = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ref', 'src'];
 // Path segments that are someone's key, not a page: shown as a short hash so
 // one event's page still groups, but the link can't be rebuilt from a row.
 const SECRET_AFTER = /^\/(rsvp|postcard|app\/(event|club|run|workout|clip-card)|api\/widgets\/(events|clubs)\/invite|api\/widgets\/postcard\/share|calendar\/event)\/([^/]+)/;
@@ -185,7 +185,9 @@ function normalizeHit(raw, ctx = {}) {
       }
     }
     const ref = splitUrl(raw.ref);
-    row.title = PRIVATE_HOSTS.has(page.host) ? '' : str(raw.title, 160);
+    // A page behind someone's key (an RSVP, a private invite) is titled with
+    // their event's name: like the signed-in web app, it keeps no title
+    row.title = PRIVATE_HOSTS.has(page.host) || page.path.includes('/#') ? '' : str(raw.title, 160);
     if (ref) { row.ref = `${ref.host}${ref.path}`.slice(0, 300); row.refHost = ref.host; }
     if (Object.keys(q).length) row.q = q;
     row.source = classifySource({ refHost: ref ? ref.host : '', q, host: page.host });

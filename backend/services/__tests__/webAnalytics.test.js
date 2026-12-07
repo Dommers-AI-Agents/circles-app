@@ -70,6 +70,11 @@ describe('privacy', () => {
     const chosen = w.normalizeHit({ ...base, t: 'click', url: 'https://app.favcircles.com/', label: 'add_place', dt: 1, href: '' }, ctx);
     expect(chosen.label).toBe('add_place');
   });
+  test('keyed pages keep no title; ?t= (order and invite tokens) never lands', () => {
+    const rsvp = w.normalizeHit({ ...base, t: 'view', url: 'https://api.favcircles.com/rsvp/guestKey123?t=abc', title: "Brittany's birthday" }, ctx);
+    expect(rsvp.title).toBe('');
+    expect(rsvp.query).toBeUndefined();
+  });
 });
 
 describe('classifiers', () => {
