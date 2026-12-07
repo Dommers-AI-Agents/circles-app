@@ -10,6 +10,12 @@ import UIKit
 /// Deleting a list is not a cosmetic act: anything set to it stops being
 /// visible to those people immediately, because access is judged against the
 /// lists as they are now, on every read. The confirmation says so.
+///
+/// List | Circles at the top (Wes, 2026-12-07): the list is the summary that
+/// scans well when there are many; Circles is the same picture as My Network
+/// → My People → Inner Circles (`InnerCirclesVisualViewController`, embedded
+/// as is, so both places edit and draw the same way). The choice is kept on
+/// the account (`InnerCirclesViewPreference`).
 final class InnerCircleListsViewController: BaseViewController {
 
     override var showsLoadingIndicator: Bool { true }
@@ -24,6 +30,33 @@ final class InnerCircleListsViewController: BaseViewController {
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private var changeObserver: NSObjectProtocol?
 
+    private var mode: InnerCirclesViewMode = InnerCirclesViewPreference.cached ?? .standard
+    /// Set once the person switches here, so a late answer from the account
+    /// doesn't flip the view back under them
+    private var modeChangedHere = false
+    private lazy var modeControl: UISegmentedControl = {
+        let control = UISegmentedControl(items: InnerCirclesViewMode.allCases.map(\.title))
+        control.translatesAutoresizingMaskIntoConstraints = false
+        control.accessibilityLabel = "Show inner circles as"
+        control.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
+        return control
+    }()
+    /// Frosted strip behind the switch in Circles, so faces scrolling up
+    /// don't pass straight under it
+    private let switchBar: UIVisualEffectView = {
+        let bar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.isHidden = true
+        return bar
+    }()
+    private lazy var circlesVC = InnerCirclesVisualViewController()
+    private let circlesContainer: UIView = {
+        let view = UIView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.isHidden = true
+        return view
+    }()
+
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Inner Circles"
@@ -32,13 +65,43 @@ final class InnerCircleListsViewController: BaseViewController {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(modeControl)
         view.addSubview(tableView)
+        view.addSubview(circlesContainer)
         NSLayoutConstraint.activate([
-            tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            modeControl.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            modeControl.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            modeControl.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            modeControl.heightAnchor.constraint(equalToConstant: 34),
+
+            tableView.topAnchor.constraint(equalTo: modeControl.bottomAnchor, constant: 8),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            // Full height: the rings' backdrop runs under the switch, and the
+            // child's safe area is pushed down below it (viewDidLayoutSubviews)
+            circlesContainer.topAnchor.constraint(equalTo: view.topAnchor),
+            circlesContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            circlesContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            circlesContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        view.addSubview(switchBar)
+        NSLayoutConstraint.activate([
+            switchBar.topAnchor.constraint(equalTo: view.topAnchor),
+            switchBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            switchBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            switchBar.bottomAnchor.constraint(equalTo: modeControl.bottomAnchor, constant: 8)
+        ])
+        view.bringSubviewToFront(modeControl)
+        show(mode)
+        InnerCirclesViewPreference.fetchAccount { [weak self] account in
+            guard let self else { return }
+            let resolved = InnerCirclesViewMode.resolved(account: account, phone: self.mode, changedHere: self.modeChangedHere)
+            guard resolved != self.mode else { return }
+            self.show(resolved)
+            InnerCirclesViewPreference.cache(resolved)
+        }
         // Every write anywhere (the member editor, a picker's Edit list)
         // lands in the manager; mirror it here at once, no round-trip.
         changeObserver = NotificationCenter.default.addObserver(forName: .innerCircleDidChange, object: nil, queue: .main) { [weak self] _ in
@@ -49,6 +112,49 @@ final class InnerCircleListsViewController: BaseViewController {
 
     deinit {
         if let changeObserver { NotificationCenter.default.removeObserver(changeObserver) }
+    }
+
+    override func setupRefreshControl() {
+        tableView.refreshControl = refreshControl
+    }
+
+    // MARK: - List | Circles
+
+    @objc private func modeChanged() {
+        let chosen = InnerCirclesViewMode.allCases[modeControl.selectedSegmentIndex]
+        modeChangedHere = true
+        show(chosen)
+        InnerCirclesViewPreference.save(chosen)
+    }
+
+    private func show(_ newMode: InnerCirclesViewMode) {
+        mode = newMode
+        modeControl.selectedSegmentIndex = InnerCirclesViewMode.allCases.firstIndex(of: newMode) ?? 0
+        let showsCircles = newMode == .circles
+        if showsCircles && circlesVC.parent == nil {
+            addChild(circlesVC)
+            circlesVC.view.translatesAutoresizingMaskIntoConstraints = false
+            circlesContainer.addSubview(circlesVC.view)
+            NSLayoutConstraint.activate([
+                circlesVC.view.topAnchor.constraint(equalTo: circlesContainer.topAnchor),
+                circlesVC.view.leadingAnchor.constraint(equalTo: circlesContainer.leadingAnchor),
+                circlesVC.view.trailingAnchor.constraint(equalTo: circlesContainer.trailingAnchor),
+                circlesVC.view.bottomAnchor.constraint(equalTo: circlesContainer.bottomAnchor)
+            ])
+            circlesVC.didMove(toParent: self)
+        }
+        circlesContainer.isHidden = !showsCircles
+        switchBar.isHidden = !showsCircles
+        tableView.isHidden = showsCircles
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // The rings scroll from just under the switch
+        let below = modeControl.frame.maxY + 8 - view.safeAreaInsets.top
+        if circlesVC.parent != nil, modeControl.frame.maxY > 0, abs(circlesVC.additionalSafeAreaInsets.top - below) > 0.5 {
+            circlesVC.additionalSafeAreaInsets.top = below
+        }
     }
 
     override func loadData(completion: (() -> Void)? = nil) {

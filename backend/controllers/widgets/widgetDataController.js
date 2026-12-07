@@ -5,7 +5,7 @@
 const widgetDataService = require('../../services/widgetDataService');
 const { sendServiceError } = require('../../utils/serviceError');
 const flags = require('../../config/flags');
-const { VersionConflictError, SchemaTooOldError } = require('../../services/widgetDataService');
+const { VersionConflictError, SchemaTooOldError, isSettingsDocument } = require('../../services/widgetDataService');
 const piggyBankService = require('../../services/piggyBankService');
 
 // Read at call time so the flag can flip without a restart in tests.
@@ -54,9 +54,10 @@ exports.putData = async (req, res) => {
 
     // First save of the UTC day earns the daily-use coin; repeat saves cost
     // nothing extra because the previous updatedAt rides on the write result.
-    // `prefs` is the tab's own bookkeeping, not a widget being used.
+    // Settings documents (`prefs`, `app_shortcuts`, ...) are not a widget
+    // being used, so they earn nothing.
     let piggyBank;
-    if (piggyEnabled() && widgetId !== 'prefs') {
+    if (piggyEnabled() && !isSettingsDocument(widgetId)) {
       const today = utcDay(result.document.updatedAt);
       if (utcDay(result.previousUpdatedAt) !== today) {
         piggyBank = await piggyBankService.credit({

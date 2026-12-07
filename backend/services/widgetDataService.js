@@ -197,5 +197,12 @@ module.exports.SchemaTooOldError = SchemaTooOldError;
 module.exports.normalizePayload = normalizePayload;
 module.exports.toClientDoc = toClientDoc;
 module.exports.WIDGET_ID_RE = WIDGET_ID_RE;
+
+// Documents that hold the account's app settings rather than a widget being
+// used: the Widgets tab's bookkeeping, Home Screen shortcuts, how Inner
+// Circles are shown. Saving one is not "using a widget" and earns nothing.
+const SETTINGS_DOCUMENT_IDS = new Set(['prefs', 'app_shortcuts', 'inner_circles_view']);
+module.exports.SETTINGS_DOCUMENT_IDS = SETTINGS_DOCUMENT_IDS;
+module.exports.isSettingsDocument = (widgetId) => SETTINGS_DOCUMENT_IDS.has(widgetId);
 module.exports.WIDGET_PAYLOAD_MAX_BYTES = WIDGET_PAYLOAD_MAX_BYTES;
 module.exports.MAX_BATCH_IDS = MAX_BATCH_IDS;

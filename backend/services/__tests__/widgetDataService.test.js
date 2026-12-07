@@ -268,3 +268,19 @@ describe('schema downgrade protection', () => {
     expect(again.document.schemaVersion).toBe(1);
   });
 });
+
+describe('settings documents', () => {
+  const { isSettingsDocument, WIDGET_ID_RE } = require('../widgetDataService');
+
+  test('app settings are not a widget being used', () => {
+    for (const id of ['prefs', 'app_shortcuts', 'inner_circles_view']) {
+      expect(isSettingsDocument(id)).toBe(true);
+      expect(WIDGET_ID_RE.test(id)).toBe(true);
+    }
+  });
+
+  test('real widgets still count', () => {
+    expect(isSettingsDocument('water')).toBe(false);
+    expect(isSettingsDocument('workouts')).toBe(false);
+  });
+});
