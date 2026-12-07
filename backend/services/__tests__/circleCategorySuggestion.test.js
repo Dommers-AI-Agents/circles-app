@@ -37,6 +37,14 @@ describe('suggestCircleCategory', () => {
   test('Charlotte and Fort Mill are one area, not a trip', () => {
     expect(suggestCircleCategory([p('hotel'), p('outdoor', FORT_MILL), p('retail'), p('fitness')])).toBeNull();
   });
+  test('imports and app-made circles get none; starter circles do', () => {
+    const { isOwnCuration } = require('../circleCategorySuggestion');
+    expect(isOwnCuration({ name: 'Google Imports', isImportCircle: true, importSource: 'google_maps' })).toBe(false);
+    expect(isOwnCuration({ name: 'Check-in Places', isCheckInCircle: true })).toBe(false);
+    expect(isOwnCuration({ name: 'Places I Follow', systemKind: 'followedPlaces' })).toBe(false);
+    expect(isOwnCuration({ name: 'Want to Try', systemKind: 'wantToTry' })).toBe(true);
+    expect(isOwnCuration({ name: 'Uptown' })).toBe(true);
+  });
   test('plain {lat,lng} locations work too', () => {
     expect(suggestCircleCategory([p('hotel', { latitude: 35.2, longitude: -80.8 }), p('outdoor', { lat: 33.4, lng: -112 }), p('fitness')]).category).toBe('travel');
   });

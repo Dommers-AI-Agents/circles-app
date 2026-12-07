@@ -12,6 +12,9 @@
 // Place Details request SKU; Wes, 2026-10-29: never add calls without his OK):
 //   GOOGLE_FETCH=true MAX_CALLS=50 node scripts/backfill-venue-neighborhoods.js
 // asks only for address_components (Basic, no Contact/Atmosphere add-on).
+// A dry run never calls Google (it only counts and prices the queue). Every
+// answer is stamped (googleData.addressPartsCheckedAt), including "none" and
+// errors like NOT_FOUND, so no venue is paid for twice.
 //
 // Usage:
 //   DRY_RUN=true node scripts/backfill-venue-neighborhoods.js
@@ -91,7 +94,8 @@ async function main() {
       const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
       if (top) { hood = top[0]; via = 'fromSaves'; }
     }
-    if (!hood && v.googlePlaceId && !(v.googleData && v.googleData.addressParts)) googleQueue.push(doc);
+    const gd = v.googleData || {};
+    if (!hood && v.googlePlaceId && !gd.addressParts && !gd.addressPartsCheckedAt) googleQueue.push(doc);
     if (!hood) continue;
 
     if (via) {
@@ -111,17 +115,24 @@ async function main() {
   }
 
   console.log(`\n🔎 Google pass candidates (Google id, no stored parts, no neighborhood): ${googleQueue.length} ≈ $${(googleQueue.length * USD_PER_CALL).toFixed(2)} if all fetched`);
-  if (GOOGLE_FETCH && MAX_CALLS > 0) {
+  if (GOOGLE_FETCH && DRY_RUN) {
+    console.log(`   (dry run: no Google calls; a live run would make up to ${Math.min(MAX_CALLS, googleQueue.length)})`);
+  } else if (GOOGLE_FETCH && MAX_CALLS > 0) {
     for (const doc of googleQueue.slice(0, MAX_CALLS)) {
       tally.googleCalls++;
       let r = null;
       try { r = await fetchParts(doc.data().googlePlaceId); } catch (e) { tally.failed++; continue; }
-      if (!r || !r.parts) { tally.googleNone++; continue; }
+      if (!r) { tally.failed++; continue; }   // HTTP/network trouble: try again another run
+      const update = { 'googleData.addressPartsCheckedAt': now, updatedAt: now };
+      if (!r.parts) {
+        tally.googleNone++;
+        await doc.ref.update(update);
+        continue;
+      }
       const hood = neighborhoodFromGoogleParts(r.parts);
       if (!hood) tally.googleNone++; else tally.fromGoogle++;
       if (sample.length < 40 && hood) sample.push(`${doc.data().name} → ${hood} (google)`);
-      if (DRY_RUN) continue;
-      const update = { 'googleData.addressParts': r.parts, updatedAt: now };
+      update['googleData.addressParts'] = r.parts;
       if (hood) update.neighborhood = hood;
       await doc.ref.update(update);
       if (hood) {

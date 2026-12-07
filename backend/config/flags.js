@@ -24,6 +24,8 @@ const flags = {
   weeklyMapDigest: () => on('WEEKLY_MAP_DIGEST_ENABLED', 'true'),
   /** Kill switch for all outgoing email. */
   emailSendingDisabled: () => on('EMAIL_SENDING_DISABLED', 'true'),
+  /** Edit Circle's suggested category (on unless explicitly '0'). */
+  circleCategorySuggestions: () => process.env.CIRCLE_CATEGORY_SUGGESTIONS_ENABLED !== '0',
   /** Paid LLM tiers need the flag AND a key. */
   categoryLlm: () => on('CATEGORY_LLM_ENABLED', 'true') && Boolean(process.env.ANTHROPIC_API_KEY),
   circleAdvisor: () => on('CIRCLE_ADVISOR_ENABLED', 'true') && Boolean(process.env.ANTHROPIC_API_KEY)

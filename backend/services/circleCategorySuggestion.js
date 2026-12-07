@@ -91,6 +91,17 @@ function suggestCircleCategory(places, circleName = '') {
 }
 
 /**
+ * A circle the person curates: not an import ("Google Imports", Mapstr,
+ * photos) or an app-made one (check-ins, follows, dog spots); starter circles
+ * ("Want to Try") count — people fill those themselves. Pure.
+ */
+function isOwnCuration(circle) {
+  if (!circle || circle.isImportCircle === true) return false;
+  const systemCircles = require('./systemCircles');
+  return !systemCircles.kindOf(circle) || systemCircles.isStarterCircle(circle);
+}
+
+/**
  * GET /circles/:id/category-suggestion — the owner's Edit Circle screen asks
  * once when it opens. One bounded read of the circle's saves (category and
  * location only). Null when the circle already has a category of its own.
@@ -103,7 +114,9 @@ async function suggestionForCircle(circleId, userId, { db = require('../config/f
   if (!doc.exists || doc.data().deletedAt) throw new ServiceError(404, 'circle_not_found', 'Circle not found');
   const circle = doc.data();
   if (!isSameUser(circle.owner, userId)) throw new ServiceError(403, 'not_owner', 'Only the circle owner can do this');
+  if (!require('../config/flags').circleCategorySuggestions()) return null;
   if ((circle.category || 'other') !== 'other' || circle.customCategoryId) return null;
+  if (!isOwnCuration(circle)) return null;
   const snap = await db.collection(COLLECTIONS.PLACES)
     .where('circleId', '==', doc.id)
     .select('category', 'location', 'deletedAt')
@@ -113,4 +126,4 @@ async function suggestionForCircle(circleId, userId, { db = require('../config/f
   return suggestCircleCategory(places, circle.name);
 }
 
-module.exports = { suggestCircleCategory, suggestionForCircle, PLACE_TO_CIRCLE, MIN_PLACES, MIN_SHARE, TRAVEL_SPREAD_KM };
+module.exports = { suggestCircleCategory, suggestionForCircle, isOwnCuration, PLACE_TO_CIRCLE, MIN_PLACES, MIN_SHARE, TRAVEL_SPREAD_KM };
