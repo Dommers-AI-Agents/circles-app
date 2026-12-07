@@ -41,6 +41,36 @@ if (fs.existsSync(registry)) {
     console.error(`⚠️  In the app but not on the website: ${missing.join(', ')} — add them to website/widgets/widgets.json`);
     process.exitCode = 1;
   }
+
+  // Groups (Wes, 2026-12-07): the package's FavWidgetCategory is THE list.
+  // Each website group must carry a package group's id and title, and each
+  // widget must sit in the group its descriptor names.
+  const descriptorSwift = fs.readFileSync(path.join(registry, '../FavWidgetsCore/Descriptor/FavWidgetDescriptor.swift'), 'utf8');
+  const enumBody = descriptorSwift.slice(descriptorSwift.indexOf('enum FavWidgetCategory'));
+  const caseToRaw = {};
+  for (const m of enumBody.slice(0, enumBody.indexOf('public var title')).matchAll(/case (\w+)(?: = "([^"]+)")?/g)) caseToRaw[m[1]] = m[2] || m[1];
+  const rawTitle = {};
+  for (const m of enumBody.matchAll(/case \.(\w+): return "([^"]+)"/g)) if (caseToRaw[m[1]] && !rawTitle[caseToRaw[m[1]]]) rawTitle[caseToRaw[m[1]]] = m[2];
+  const pkgGroupOf = {};
+  for (const s of swift) {
+    const literal = (s.match(/FavWidgetDescriptor\([\s\S]*?id:\s*"([a-z0-9_-]+)"/) || [])[1];
+    const constant = (s.match(/static let widgetId\s*=\s*"([a-z0-9_-]+)"/) || [])[1];
+    const category = (s.match(/FavWidgetDescriptor\([\s\S]*?category:\s*\.(\w+)/) || [])[1];
+    const id = literal || constant;
+    if (id && category) pkgGroupOf[id] = caseToRaw[category];
+  }
+  const groupProblems = [];
+  for (const g of data.groups) {
+    if (!rawTitle[g.id]) groupProblems.push(`website group "${g.title}" has id "${g.id}", which isn't a package group (${Object.keys(rawTitle).join(', ')})`);
+    else if (rawTitle[g.id] !== g.title) groupProblems.push(`group "${g.id}" is titled "${g.title}" here but "${rawTitle[g.id]}" in the app`);
+    for (const w of g.widgets) {
+      if (pkgGroupOf[w.id] && pkgGroupOf[w.id] !== g.id) groupProblems.push(`${w.id} is under "${g.id}" here but "${pkgGroupOf[w.id]}" in the app`);
+    }
+  }
+  if (groupProblems.length) {
+    console.error(`⚠️  Website groups differ from the app's (FavWidgetCategory):\n   ${groupProblems.join('\n   ')}`);
+    process.exit(1);
+  }
 }
 
 const noSeo = ids.filter((id) => !seo[id] || !seo[id].slug);
