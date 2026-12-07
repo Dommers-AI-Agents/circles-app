@@ -88,3 +88,34 @@ describe('categories from Google', () => {
     expect(classifyFromGoogle({ googleTypes: ['restaurant', 'lodging', 'food', 'establishment'], name: 'Castle Hill Inn' }).category).toBe('hotel');
   });
 });
+
+describe('neighborhood from the same details call (2026-12-07)', () => {
+  const { updatesForSignals } = require('../venueGoogleSignals');
+  const details = {
+    ...FRENCHYS,
+    address_components: [
+      { types: ['neighborhood', 'political'], long_name: 'North Beach', short_name: 'North Beach' },
+      { types: ['locality', 'political'], long_name: 'San Francisco', short_name: 'SF' },
+      { types: ['country', 'political'], long_name: 'United States', short_name: 'US' }
+    ]
+  };
+  test('the field list already asks for address_components (no new cost)', () => {
+    expect(fields.DETAILS_ALL).toContain('address_components');
+  });
+  test('signals keep the parts and name the neighborhood; the venue stores the parts', () => {
+    const s = fields.googleSignals(details);
+    expect(s.neighborhood).toBe('North Beach');
+    expect(fields.venueSignalUpdates(s)['googleData.addressParts']).toMatchObject({ neighborhood: 'North Beach', locality: 'San Francisco', countryCode: 'US' });
+    expect(fields.googleSignals(FRENCHYS).neighborhood).toBeNull();
+    expect(fields.venueSignalUpdates(fields.googleSignals(FRENCHYS))['googleData.addressParts']).toBeUndefined();
+  });
+  test('fills an empty neighborhood; never overwrites one (Apple subLocality, an owner)', () => {
+    const s = fields.googleSignals(details);
+    const empty = updatesForSignals({ name: 'Tupelo', category: 'bar', categorySource: 'google' }, s);
+    expect(empty.neighborhood).toBe('North Beach');
+    expect(empty.updates.neighborhood).toBe('North Beach');
+    const kept = updatesForSignals({ name: 'Tupelo', category: 'bar', neighborhood: 'Telegraph Hill' }, s);
+    expect(kept.neighborhood).toBeNull();
+    expect(kept.updates.neighborhood).toBeUndefined();
+  });
+});

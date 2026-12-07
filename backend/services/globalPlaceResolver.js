@@ -211,10 +211,12 @@ async function createGlobalPlaceFromLegacy(legacyPlaceDoc) {
   }
 
   // Derive the State/City lens from the address string (free, no geocoding).
+  // Neighborhood: the phone's Apple subLocality, else the one Google named
+  // in the details fetched on this save (signals.neighborhood, free)
   const loc = deriveLocation({
     address: legacyPlace.address,
     location: legacyPlace.location,
-    neighborhood: legacyPlace.neighborhood
+    neighborhood: legacyPlace.neighborhood || signals.neighborhood || null
   });
   const locationMeta = loc.placed
     ? {

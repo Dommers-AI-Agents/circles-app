@@ -99,3 +99,42 @@ describe('country derivation', () => {
     expect(loc.stateCode).toBeNull();
   });
 });
+
+describe('neighborhood from Google address_components (2026-12-07)', () => {
+  const { addressPartsFromGoogle, neighborhoodFromGoogleParts } = require('../placeLocationDerivation');
+  const c = (types, long, short = long) => ({ types, long_name: long, short_name: short });
+  // Real shapes from Place Details, Dec 2026
+  const PLAZA_MIDWOOD = [
+    c(['street_number'], '1331'), c(['route'], 'Central Avenue', 'Central Ave'),
+    c(['neighborhood', 'political'], 'Plaza Midwood'), c(['locality', 'political'], 'Charlotte'),
+    c(['administrative_area_level_2', 'political'], 'Mecklenburg County'),
+    c(['administrative_area_level_1', 'political'], 'North Carolina', 'NC'),
+    c(['country', 'political'], 'United States', 'US'), c(['postal_code'], '28205')
+  ];
+  const MANHATTAN = [
+    c(['political', 'sublocality', 'sublocality_level_1'], 'Manhattan'), c(['locality', 'political'], 'New York'),
+    c(['administrative_area_level_1', 'political'], 'New York', 'NY'), c(['country', 'political'], 'United States', 'US')
+  ];
+  const SOUTH_END_NO_HOOD = [
+    c(['locality', 'political'], 'Charlotte'), c(['administrative_area_level_1', 'political'], 'North Carolina', 'NC'),
+    c(['country', 'political'], 'United States', 'US')
+  ];
+
+  test('a named neighborhood wins', () => {
+    const parts = addressPartsFromGoogle(PLAZA_MIDWOOD);
+    expect(parts).toMatchObject({ neighborhood: 'Plaza Midwood', locality: 'Charlotte', adminArea1: 'NC', countryCode: 'US', postalCode: '28205' });
+    expect(neighborhoodFromGoogleParts(parts)).toBe('Plaza Midwood');
+  });
+  test('New York: the borough (sublocality) is the closest Google gets', () => {
+    expect(neighborhoodFromGoogleParts(addressPartsFromGoogle(MANHATTAN))).toBe('Manhattan');
+  });
+  test('no neighborhood component → none (never the city)', () => {
+    expect(neighborhoodFromGoogleParts(addressPartsFromGoogle(SOUTH_END_NO_HOOD))).toBeNull();
+    expect(neighborhoodFromGoogleParts({ sublocality: 'Charlotte', locality: 'Charlotte' })).toBeNull();
+  });
+  test('no components at all → null parts, null neighborhood', () => {
+    expect(addressPartsFromGoogle(undefined)).toBeNull();
+    expect(addressPartsFromGoogle([])).toBeNull();
+    expect(neighborhoodFromGoogleParts(null)).toBeNull();
+  });
+});

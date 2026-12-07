@@ -114,7 +114,8 @@ const createGlobalPlace = (placeData) => {
         businessStatus: placeData.googleSignals.businessStatus || null,
         wheelchairAccessibleEntrance: placeData.googleSignals.wheelchairAccessibleEntrance ?? null,
         mapsUrl: placeData.googleSignals.mapsUrl || null,
-        utcOffsetMinutes: placeData.googleSignals.utcOffsetMinutes ?? null
+        utcOffsetMinutes: placeData.googleSignals.utcOffsetMinutes ?? null,
+        addressParts: placeData.googleSignals.addressParts || null
       } : {}),
       lastRefreshedAt: placeData.lastRefreshedAt || null
     },

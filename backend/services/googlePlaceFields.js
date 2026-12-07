@@ -39,8 +39,15 @@ const bool = (v) => (v === true || v === false ? v : null);
  */
 function googleSignals(details = {}) {
   if (!details || typeof details !== 'object') return null;
+  // Lazy: placeLocationDerivation loads the offline country-borders table
+  const loc = require('./placeLocationDerivation');
+  const addressParts = loc.addressPartsFromGoogle(details.address_components);
   return {
     googleTypes: Array.isArray(details.types) ? details.types : [],
+    // address_components was asked for and dropped until 2026-12-07; the
+    // neighborhood fills the venue's location lens when it has none
+    addressParts,
+    neighborhood: loc.neighborhoodFromGoogleParts(addressParts),
     serves: {
       breakfast: bool(details.serves_breakfast),
       brunch: bool(details.serves_brunch),
@@ -66,6 +73,7 @@ function venueSignalUpdates(signals) {
   if (!signals) return {};
   const out = {};
   if (signals.googleTypes.length) out.googleTypes = signals.googleTypes;
+  if (signals.addressParts) out['googleData.addressParts'] = signals.addressParts;
   out['googleData.serves'] = signals.serves;
   if (signals.dineIn !== null) out['googleData.dineIn'] = signals.dineIn;
   if (signals.businessStatus) out['googleData.businessStatus'] = signals.businessStatus;

@@ -44,7 +44,29 @@ function updatesForSignals(venue, signals, name) {
     dineIn: signals.dineIn ?? (venue.googleData || {}).dineIn,
     name: name || venue.name
   });
-  return { updates: { ...venueSignalUpdates(signals), ...(reclass || {}) }, reclass };
+  // Google's neighborhood fills an empty one only: an Apple subLocality or an
+  // owner's value stays (fill, never overwrite)
+  const neighborhood = !venue.neighborhood && signals.neighborhood ? signals.neighborhood : null;
+  return {
+    updates: { ...venueSignalUpdates(signals), ...(reclass || {}), ...(neighborhood ? { neighborhood } : {}) },
+    reclass,
+    neighborhood
+  };
+}
+
+/**
+ * A venue's newly filled neighborhood reaches every save's query cache (the
+ * browse city view reads the saves). Returns how many saves were updated.
+ */
+async function syncNeighborhoodToSaves(globalPlaceId, neighborhood, now, { db = getFirestore() } = {}) {
+  const siblings = await db.collection('places').where('globalPlaceId', '==', globalPlaceId).get();
+  const stale = siblings.docs.filter((doc) => doc.data().neighborhood !== neighborhood);
+  for (let i = 0; i < stale.length; i += 400) {
+    const batch = db.batch();
+    stale.slice(i, i + 400).forEach((doc) => batch.update(doc.ref, { neighborhood, updatedAt: now }));
+    await batch.commit();
+  }
+  return stale.length;
 }
 
 function updatesFor(venue, details) {
@@ -61,8 +83,12 @@ async function applyGoogleDetails(globalPlaceId, details, { db = getFirestore(),
   const data = venue || (await ref.get()).data();
   if (!data) return null;
   const now = new Date().toISOString();
-  const { updates, reclass } = signals ? updatesForSignals(data, signals, name) : updatesFor(data, details);
+  const { updates, reclass, neighborhood } = signals ? updatesForSignals(data, signals, name) : updatesFor(data, details);
   await ref.update({ ...updates, ...extra, updatedAt: now });
+  if (neighborhood) {
+    await syncNeighborhoodToSaves(globalPlaceId, neighborhood, now, { db })
+      .catch((e) => console.error(`⚠️ [GlobalPlace] neighborhood sync failed for ${globalPlaceId}: ${e.message}`));
+  }
   if (reclass && reclass.category !== (data.category || 'other')) {
     await syncCategoryToSaves(globalPlaceId, reclass.category, now, { db, venue: data });
     console.log(`🏷️ [GlobalPlace] "${data.name}" ${globalPlaceId}: ${data.category} → ${reclass.category}${reclass.subcategory ? ` · ${reclass.subcategory}` : ''} (google)`);
@@ -70,4 +96,4 @@ async function applyGoogleDetails(globalPlaceId, details, { db = getFirestore(),
   return reclass;
 }
 
-module.exports = { updatesFor, updatesForSignals, applyGoogleDetails, syncCategoryToSaves };
+module.exports = { updatesFor, updatesForSignals, applyGoogleDetails, syncCategoryToSaves, syncNeighborhoodToSaves };

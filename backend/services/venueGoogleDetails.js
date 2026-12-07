@@ -114,17 +114,26 @@ async function fillVenue(globalPlaceId, { force = false, fetcher = fetchDetails 
     // unless an owner or admin chose it (services/venueGoogleSignals)
     let reclassified = null;
     if (!result.gone) {
-      const { updatesFor, syncCategoryToSaves } = require('./venueGoogleSignals');
-      const { updates, reclass } = updatesFor(venue, result);
+      const { updatesFor, syncCategoryToSaves, syncNeighborhoodToSaves } = require('./venueGoogleSignals');
+      const { updates, reclass, neighborhood } = updatesFor(venue, result);
       Object.assign(update, updates);
+      const syncNeighborhood = () => (neighborhood
+        ? syncNeighborhoodToSaves(globalPlaceId, neighborhood, now, { db })
+          .catch((e) => console.error(`[venue-details] neighborhood sync failed for ${globalPlaceId}: ${e.message}`))
+        : null);
       if (reclass && reclass.category !== (venue.category || 'other')) {
         await ref.update(update);
+        await syncNeighborhood();
         await syncCategoryToSaves(globalPlaceId, reclass.category, now, { db });
         reclassified = reclass.category;
         return { filled, reclassified };
       }
     }
     await ref.update(update);
+    if (!result.gone && update.neighborhood) {
+      await require('./venueGoogleSignals').syncNeighborhoodToSaves(globalPlaceId, update.neighborhood, now, { db })
+        .catch((e) => console.error(`[venue-details] neighborhood sync failed for ${globalPlaceId}: ${e.message}`));
+    }
     return reclassified ? { filled, reclassified } : { filled };
   } catch (error) {
     console.error(`[venue-details] fill failed for ${globalPlaceId}: ${error.message}`);

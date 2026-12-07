@@ -206,4 +206,39 @@ function deriveLocation(signals = {}) {
   };
 }
 
-module.exports = { deriveLocation, US_STATES, COUNTRIES, cleanAddress, parseStateAndCity, parseCountry, countryFromCoordinates };
+// Google Place Details `address_components` → the compact parts we keep on the
+// venue (googleData.addressParts). Free: every details call already asks for
+// the field (googlePlaceFields BASIC). Pure; null when Google gave none.
+function addressPartsFromGoogle(components) {
+  if (!Array.isArray(components) || components.length === 0) return null;
+  const find = (type, short = false) => {
+    const c = components.find((x) => Array.isArray(x.types) && x.types.includes(type));
+    if (!c) return null;
+    return (short ? c.short_name : c.long_name) || c.long_name || null;
+  };
+  const parts = {
+    neighborhood: find('neighborhood'),
+    sublocality: find('sublocality_level_1') || find('sublocality'),
+    locality: find('locality') || find('postal_town'),
+    adminArea1: find('administrative_area_level_1', true),
+    countryCode: find('country', true),
+    postalCode: find('postal_code')
+  };
+  return Object.values(parts).some(Boolean) ? parts : null;
+}
+
+// The neighborhood a venue's Google parts name (Dec 2026: Google gives one for
+// most US venues — "Plaza Midwood", "North Beach"; New York gives the borough
+// as a sublocality, which is the closest it gets). Never the city itself.
+function neighborhoodFromGoogleParts(parts) {
+  if (!parts) return null;
+  const pick = parts.neighborhood || parts.sublocality || null;
+  if (!pick) return null;
+  if (parts.locality && pick.trim().toLowerCase() === parts.locality.trim().toLowerCase()) return null;
+  return pick.trim() || null;
+}
+
+module.exports = {
+  deriveLocation, US_STATES, COUNTRIES, cleanAddress, parseStateAndCity, parseCountry, countryFromCoordinates,
+  addressPartsFromGoogle, neighborhoodFromGoogleParts
+};
