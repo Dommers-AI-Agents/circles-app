@@ -13,6 +13,22 @@ class EditCircleViewController: UIViewController, UIGestureRecognizerDelegate {
     private var selectedCategory: CategoryItem?
     private var selectedCategoryType: CircleCategory
     private var selectedDefaultImageName: String?
+    /// The server's suggested category for a circle with none yet (from the
+    /// places in it; backend services/circleCategorySuggestion). A hint only:
+    /// tapping it fills the picker, Save writes it.
+    private var suggestedCategory: CircleCategory?
+    private lazy var categorySuggestionButton: UIButton = {
+        let button = UIButton.smallActionButton(title: "", style: .secondary)
+        button.setImage(UIImage(systemName: "sparkles"), for: .normal)
+        button.imageEdgeInsets = UIEdgeInsets(top: 0, left: -4, bottom: 0, right: 4)
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.titleLabel?.minimumScaleFactor = 0.8
+        button.isHidden = true
+        button.accessibilityIdentifier = "editCircle.categorySuggestion"
+        return button
+    }()
+    private var categorySuggestionTop: NSLayoutConstraint?
+    private var categorySuggestionHeight: NSLayoutConstraint?
     
     // MARK: - UI Elements
     private let scrollView: UIScrollView = {
@@ -288,6 +304,7 @@ class EditCircleViewController: UIViewController, UIGestureRecognizerDelegate {
         setupUI()
         setupActions()
         populateFields()
+        loadCategorySuggestion()
     }
     
     override func viewWillDisappear(_ animated: Bool) {
@@ -321,6 +338,7 @@ class EditCircleViewController: UIViewController, UIGestureRecognizerDelegate {
         contentView.addSubview(descriptionTextView)
         contentView.addSubview(categoryLabel)
         contentView.addSubview(categoryButton)
+        contentView.addSubview(categorySuggestionButton)
         contentView.addSubview(privacyLabel)
         contentView.addSubview(privacyPicker)
         contentView.addSubview(showOnMapRow)
@@ -398,8 +416,12 @@ class EditCircleViewController: UIViewController, UIGestureRecognizerDelegate {
             categoryButton.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.large),
             categoryButton.heightAnchor.constraint(equalToConstant: 40),
             
+            // Suggested category (collapsed until there is one)
+            categorySuggestionButton.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.large),
+            categorySuggestionButton.trailingAnchor.constraint(lessThanOrEqualTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.large),
+
             // Privacy label
-            privacyLabel.topAnchor.constraint(equalTo: categoryButton.bottomAnchor, constant: Constants.Spacing.medium),
+            privacyLabel.topAnchor.constraint(equalTo: categorySuggestionButton.bottomAnchor, constant: Constants.Spacing.medium),
             privacyLabel.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.large),
             
             // Privacy segmented control
@@ -469,6 +491,7 @@ class EditCircleViewController: UIViewController, UIGestureRecognizerDelegate {
         addCoverPhotoButton.addTarget(self, action: #selector(addCoverPhotoButtonTapped), for: .touchUpInside)
         useDefaultImageButton.addTarget(self, action: #selector(useDefaultImageButtonTapped), for: .touchUpInside)
         categoryButton.addTarget(self, action: #selector(categoryButtonTapped), for: .touchUpInside)
+        categorySuggestionButton.addTarget(self, action: #selector(categorySuggestionTapped), for: .touchUpInside)
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         deleteButton.addTarget(self, action: #selector(deleteButtonTapped), for: .touchUpInside)
         addEditorButton.addTarget(self, action: #selector(addEditorTapped), for: .touchUpInside)
@@ -548,6 +571,48 @@ class EditCircleViewController: UIViewController, UIGestureRecognizerDelegate {
         coverImageView.contentMode = .scaleAspectFit
     }
     
+    // MARK: - Suggested category
+    private func setCategorySuggestionVisible(_ visible: Bool) {
+        if categorySuggestionTop == nil {
+            categorySuggestionTop = categorySuggestionButton.topAnchor.constraint(equalTo: categoryButton.bottomAnchor)
+            categorySuggestionHeight = categorySuggestionButton.heightAnchor.constraint(equalToConstant: 0)
+            categorySuggestionTop?.isActive = true
+            categorySuggestionHeight?.isActive = true
+        }
+        categorySuggestionButton.isHidden = !visible
+        categorySuggestionTop?.constant = visible ? Constants.Spacing.small : 0
+        categorySuggestionHeight?.constant = visible ? 32 : 0
+    }
+
+    /// Only for a circle with no category of its own (Other, no custom one);
+    /// silent on any failure — it's a hint.
+    private func loadCategorySuggestion() {
+        setCategorySuggestionVisible(false)
+        guard circle.category == .other, circle.customCategoryId == nil else { return }
+        CircleService.shared.fetchCategorySuggestion(circleId: circle.id) { [weak self] category in
+            DispatchQueue.main.async {
+                guard let self, let category, category != .other,
+                      self.selectedCategoryType == .other, self.selectedCategory == nil else { return }
+                self.suggestedCategory = category
+                self.categorySuggestionButton.setTitle("Suggested: \(category.displayName) · Use it", for: .normal)
+                self.categorySuggestionButton.accessibilityLabel = "Suggested category \(category.displayName). Double tap to use it."
+                UIView.performWithoutAnimation { self.setCategorySuggestionVisible(true) }
+            }
+        }
+    }
+
+    @objc private func categorySuggestionTapped() {
+        guard let category = suggestedCategory else { return }
+        AnalyticsService.shared.logEvent("circle_category_suggestion_used", parameters: ["category": category.rawValue])
+        selectedCategory = nil
+        selectedCategoryType = category
+        categoryButton.setTitle(category.displayName, for: .normal)
+        UIView.animate(withDuration: 0.2) {
+            self.setCategorySuggestionVisible(false)
+            self.view.layoutIfNeeded()
+        }
+    }
+
     // MARK: - Helper Methods
     private func getCurrentCategory() -> CircleCategory {
         return selectedCategoryType
@@ -1020,6 +1085,7 @@ extension EditCircleViewController: CategoryPickerDelegate {
     func categoryPicker(_ picker: CategoryPickerViewController, didSelectCategory category: CategoryItem) {
         selectedCategory = category
         categoryButton.setTitle(category.name, for: .normal)
+        setCategorySuggestionVisible(false)
         
         // Map the selected category to CircleCategory enum
         switch category.name.lowercased() {

@@ -89,6 +89,17 @@ router.post('/:id/place-privacy/match-circle', async (req, res) => {
   }
 });
 
+// Edit Circle: a suggested category from the circle's places, for a circle
+// with none yet (2026-12-07; services/circleCategorySuggestion). Never written.
+router.get('/:id/category-suggestion', async (req, res) => {
+  try {
+    const suggestion = await require('../services/circleCategorySuggestion').suggestionForCircle(req.params.id, req.user.uid);
+    res.json({ success: true, data: { suggestion } });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'circle category suggestion failed', fallbackMessage: 'Something went wrong.' });
+  }
+});
+
 // Sharing a circle with a named person. Writes a circleShares doc AND pushes
 // them onto circles.sharedWith, which is the array the read gates consult.
 router.route('/:id/share')

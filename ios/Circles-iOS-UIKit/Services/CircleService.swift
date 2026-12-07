@@ -118,6 +118,25 @@ class CircleService {
         })
     }
     
+    /// Edit Circle's hint: a category suggested from the circle's places, for
+    /// a circle with none yet (backend services/circleCategorySuggestion).
+    /// nil when there's no suggestion or the call fails — it's only a hint.
+    func fetchCategorySuggestion(circleId: String, completion: @escaping (CircleCategory?) -> Void) {
+        struct Response: Decodable {
+            struct Suggestion: Decodable { let category: String }
+            struct Payload: Decodable { let suggestion: Suggestion? }
+            let data: Payload
+        }
+        APIService.shared.request(endpoint: "circles/\(circleId)/category-suggestion", method: .get, requiresAuth: true) {
+            (result: Result<Response, APIError>) in
+            guard case .success(let response) = result, let raw = response.data.suggestion?.category else {
+                completion(nil)
+                return
+            }
+            completion(CircleCategory(rawValue: raw))
+        }
+    }
+
     func fetchCircleByIdPublic(id: String, completion: @escaping (Result<Circle, Error>) -> Void) {
         APIService.shared.request(
             endpoint: "circles/\(id)/public",
