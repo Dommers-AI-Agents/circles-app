@@ -3,9 +3,7 @@
 # the NFC sticker differ. No name.
 #   1. Admin dashboard → People → the person → Friend coin → Make a coin (gives the code)
 #   2. ./make-coin.sh <CODE> [<LETTER>]  (STLs + face/back previews; checks the face scans)
-#      A LETTER (Wes, 2026-12-07: Brittany's coin has a B) is knocked into the middle of the code;
-#      the code then uses the highest error correction (H) so it still scans, and checks it does
-#      even blurred and shrunk.
+#      A LETTER (Wes, 2026-12-07: Brittany's coin has a B) sits small in the middle of the code.
 #   3. ./bambu-coin.sh <CODE>         (on the MacBook: the Bambu Studio project)
 #   4. Print face down. It PAUSES before the 1.96 mm layer: press a 25 mm NFC sticker into the
 #      pocket (written with the same link first, and tested), Resume.
@@ -16,10 +14,11 @@ CODE=${1:?usage: make-coin.sh <CODE>}
 CODE=${CODE:u}
 INITIAL=${2:u}
 [[ -z $INITIAL || ${#INITIAL} -eq 1 ]] || { echo "One letter"; exit 1; }
-# With a letter: Q (25% damage-tolerant) keeps the squares at 0.84 mm; H made
-# 0.745 mm squares that melted into blobs and did not scan (Brittany's first print, 2026-12-07).
-# ECL=M CLEAR=7 keeps the full 0.95 mm squares with a smaller letter.
-ECL=${ECL:-$([[ -n $INITIAL ]] && echo Q || echo M)}
+# With a letter (Wes, 2026-12-07: "lets just go with safest. a small b is fine"): the code keeps
+# the 0.95 mm squares every working coin has (level M, 29 modules) and clears a 7-module square for
+# a ~5 mm letter. Level H made 0.745 mm squares that melted into blobs and did not scan (Brittany's
+# first print). ECL=Q CLEAR=9 gives a bigger letter on 0.84 mm squares (never printed).
+ECL=${ECL:-M}
 CLEAR=${CLEAR:-$([[ $ECL == M ]] && echo 7 || echo 9)}
 HERE=${0:A:h}
 OUT="$HERE/bambu/$CODE${SUFFIX:+-$SUFFIX}"

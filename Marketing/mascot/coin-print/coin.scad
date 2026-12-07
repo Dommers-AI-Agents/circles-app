@@ -11,8 +11,8 @@ design = "compass";
 part = "ink";
 qr = [[1]];
 initial = "";               // optional: a letter knocked into the middle of the code (Wes, 2026-12-07:
-                            // Brittany's coin has a B). Needs a high-error-correction code (make-coin.sh).
-clear = 13;                 // the letter's square, in modules (odd: centred on the middle module)
+                            // Brittany's coin has a B). make-coin.sh keeps the 0.95 mm squares.
+clear = 7;                  // the letter's square, in modules (odd: centred on the middle module)
 
 D = 44; R = D / 2;
 MOD = 0.95;
