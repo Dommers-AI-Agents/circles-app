@@ -37,6 +37,8 @@ enum NotificationDestination: Equatable {
     /// the daily dog push opens that day's card.
     case dogPost(id: String)
     case dailyDog(id: String)
+    /// Brew Journal: a cheer or comment push opens that rating.
+    case brewsRating(id: String)
     /// A mailed Fridge Mail card ("printing / out for delivery / delivered"):
     /// that card, as printed, with its status.
     case fridgeMailCard(id: String)
@@ -158,6 +160,9 @@ enum NotificationTapRouter {
         case "dog_pet", "dog_comment":
             if let id = string("postId", in: userInfo) { return .dogPost(id: id) }
             return .homeWidget(id: "dogs")
+        case "brews_cheer", "brews_comment":
+            if let id = string("ratingId", in: userInfo) { return .brewsRating(id: id) }
+            return .homeWidget(id: "brews")
         case "dog_reminder": return .homeWidget(id: "dogs")   // local: vaccine due, birthday
         case "daily_dog":
             if let id = string("dailyId", in: userInfo) { return .dailyDog(id: id) }

@@ -52,10 +52,11 @@ struct VenueManageLayoutTests {
     }
 
     @Test func menuAndOrderingSitTogether() {
-        #expect(rows(L.Facts(), .menuOrdering) == [.fullMenu, .menu, .onlineOrdering, .waitlist, .orderPage])
+        #expect(rows(L.Facts(), .menuOrdering) == [.fullMenu, .menu, .tapList, .onlineOrdering, .waitlist, .orderPage])
+        #expect(rows(L.Facts(hasPlace: false), .menuOrdering) == [.fullMenu, .menu, .onlineOrdering, .waitlist, .orderPage])
         #expect(rows(L.Facts(isVirtual: true, hasPlace: false), .menuOrdering) == [.fullMenu, .menu, .onlineOrdering])
         // Payments shows where the server offers it (super-users during the test)
-        #expect(rows(L.Facts(paymentsOffered: true), .menuOrdering) == [.fullMenu, .menu, .onlineOrdering, .payments, .waitlist, .orderPage])
+        #expect(rows(L.Facts(paymentsOffered: true), .menuOrdering) == [.fullMenu, .menu, .tapList, .onlineOrdering, .payments, .waitlist, .orderPage])
         #expect(L.isBusiness(.payments))
     }
 
@@ -94,7 +95,7 @@ struct VenueManageLayoutTests {
     @Test func freePlanKeepsTheBasics() {
         let free: [L.Row] = [.statTiles, .fullStats, .viewPage, .details, .hours, .photos, .storefrontButtons,
                              .showWindowSticker, .clipWelcome, .nfcStickers, .emailStickers, .contactName, .contactEmail, .managers,
-                             .plan, .ownerGuide, .brandStorefront, .storeWidget, .addBusiness]
+                             .plan, .ownerGuide, .brandStorefront, .storeWidget, .addBusiness, .tapList]
         free.forEach { #expect(!L.isBusiness($0), "\($0) should be free") }
     }
 

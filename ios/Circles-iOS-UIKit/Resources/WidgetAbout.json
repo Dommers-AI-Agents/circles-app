@@ -112,12 +112,15 @@
  },
  "brews": {
   "name": "Brew Journal",
-  "tagline": "What's on tap near you, and a guide to every beer style.",
+  "tagline": "What's on tap near you, what your friends are drinking, and every beer style.",
   "features": [
    "Charlotte Beer Garden's full tap list, with prices and pours",
-   "A beer of the day and a want-to-try list",
+   "Rate beers in seconds: scan the barcode, snap the label or type it",
+   "See what your friends rated, cheer them and comment",
+   "A beer of the day, a want-to-try list and picks for what to try next",
    "A style guide and Beer 101: glassware, serving temps, food pairing"
-  ]
+  ],
+  "note": "Tap lists come from each venue's public menu (Charlotte Beer Garden's is published on Tapi) and are checked every Friday, so what's pouring may have changed. Beer descriptions are the brewery's own words; notes marked FavCircles are ours. Barcode details from Open Food Facts (ODbL). For people of legal drinking age. Please drink responsibly."
  },
  "workouts": {
   "name": "Workouts",

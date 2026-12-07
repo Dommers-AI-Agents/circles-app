@@ -189,7 +189,7 @@ final class HomeWidgetsViewController: BaseViewController, HomeContentTab {
               fridgeMailCardId: String? = nil, clubToken: String? = nil,
               clubId: String? = nil, clubPostId: String? = nil,
               dogPostId: String? = nil, dailyDogId: String? = nil,
-              motivationVideoId: String? = nil) {
+              motivationVideoId: String? = nil, brewsRatingId: String? = nil) {
         guard ensureModel(), let model else { return }
         guard let descriptor = model.descriptors.first(where: { $0.id == widgetId }),
               let widget = model.widget(for: descriptor) else {
@@ -235,6 +235,8 @@ final class HomeWidgetsViewController: BaseViewController, HomeContentTab {
         }
         // A shared workout tapped in the activity feed opens over the page
         if widgetId == "workouts", let workoutPostId { context.launchWorkoutPostId = workoutPostId }
+        // Brew Journal: a cheer or comment push opens that rating
+        if widgetId == "brews", let brewsRatingId { context.launchBrewsRatingId = brewsRatingId }
         // A drink a friend sent, tapped in chat, opens on that recipe
         if widgetId == "drink", let drinkId { context.launchDrinkId = drinkId }
         // Coach Mane's line: from a push's "Send to someone" (send sheet up)

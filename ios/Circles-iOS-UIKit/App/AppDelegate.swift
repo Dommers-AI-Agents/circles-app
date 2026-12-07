@@ -683,6 +683,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         case .clubJoin(let token):
             postOrStashDeepLink(navName: Notification.Name.navigateToHomeWidget.rawValue, pending: "club-token:\(token)",
                                 object: "clubs", userInfo: ["clubToken": token])
+        case .brewsRating(let id):
+            postOrStashDeepLink(navName: Notification.Name.navigateToHomeWidget.rawValue, pending: "brews-rating:\(id)",
+                                object: "brews", userInfo: ["brewsRatingId": id])
         case .dogPost(let id):
             postOrStashDeepLink(navName: Notification.Name.navigateToHomeWidget.rawValue, pending: "dog-post:\(id)",
                                 object: "dogs", userInfo: ["dogPostId": id])

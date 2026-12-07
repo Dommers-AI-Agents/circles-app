@@ -47,6 +47,8 @@ enum VenueManageLayout {
         case menu
         /// The whole menu, sections of items; scan the printed one (2026-10-20)
         case fullMenu
+        /// What's on tap now, kept by the store (Brew Journal, 2026-12-07; free)
+        case tapList
         /// Order ahead from the menu, pay at pickup (2026-10-20)
         case orders
         case onlineOrdering
@@ -146,7 +148,10 @@ enum VenueManageLayout {
 
         // Ordering off: the Online ordering row is the way in (Orders opened
         // the same settings screen, so it isn't listed twice)
-        var menuOrdering: [Row] = [.fullMenu, .menu, .onlineOrdering]
+        var menuOrdering: [Row] = [.fullMenu, .menu]
+        // A tap list belongs to a real place (it's keyed by the venue record)
+        if physical && facts.hasPlace { menuOrdering.append(.tapList) }
+        menuOrdering.append(.onlineOrdering)
         // Wes, 2026-12-05: "add a Payments row directly on Manage Store"
         if facts.paymentsOffered { menuOrdering.append(.payments) }
         if physical && !facts.waitlistOn { menuOrdering.append(.waitlist) }

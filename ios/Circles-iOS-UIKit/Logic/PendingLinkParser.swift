@@ -36,6 +36,8 @@ enum PendingLink: Equatable {
     case clubOpen(id: String, postId: String?)
     /// "dog-post:<id>" / "daily-dog:<id>": a dog post or daily dog (link or push) on a cold start.
     case dogPost(id: String)
+    /// "brews-rating:<id>": a Brew Journal cheer/comment push on a cold start.
+    case brewsRating(id: String)
     case dailyDog(id: String)
     /// "motivation-video:<id>": Coach Mane's shared gym video on a cold start.
     case motivationVideo(id: String)
@@ -109,7 +111,7 @@ extension PendingLink {
     var opensInTabBar: Bool {
         switch self {
         case .widget, .homeTab, .quote, .workout, .postcardOrder, .motivationSend, .postcardShare,
-             .eventInvite, .eventOpen, .clubJoin, .clubOpen, .dogPost, .dailyDog, .motivationVideo,
+             .eventInvite, .eventOpen, .clubJoin, .clubOpen, .dogPost, .dailyDog, .brewsRating, .motivationVideo,
              .runOpen, .runJoin, .careAnswer, .fridgeMailCard:
             return true
         default:
@@ -161,6 +163,7 @@ enum PendingLinkParser {
             let bits = payload.split(separator: "/", maxSplits: 1).map(String.init)
             return bits.first.map { .clubOpen(id: $0, postId: bits.count > 1 ? bits[1] : nil) }
         case "dog-post": return .dogPost(id: payload)
+        case "brews-rating": return .brewsRating(id: payload)
         case "daily-dog": return .dailyDog(id: payload)
         case "motivation-video": return .motivationVideo(id: payload)
         case "run-id": return .runOpen(id: payload)

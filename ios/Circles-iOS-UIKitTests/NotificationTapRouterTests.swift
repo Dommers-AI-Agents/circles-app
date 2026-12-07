@@ -82,6 +82,13 @@ struct NotificationTapRouterTests {
         #expect(route(["type": "dog_reminder"]) == .homeWidget(id: "dogs"))
     }
 
+    /// Brew Journal: a cheer or a comment opens that rating; without an id, the widget.
+    @Test func brewsPushesOpenTheRating() {
+        #expect(route(["type": "brews_cheer", "ratingId": "u_e1"]) == .brewsRating(id: "u_e1"))
+        #expect(route(["type": "brews_comment", "ratingId": "u_e1"]) == .brewsRating(id: "u_e1"))
+        #expect(route(["type": "brews_cheer"]) == .homeWidget(id: "brews"))
+    }
+
     @Test func fridgeMailCardsOpenTheirCard() {
         // Pushes from 2026-10-18 on
         #expect(route(["type": "fridgemail", "cardId": "fm_abc"]) == .fridgeMailCard(id: "fm_abc"))

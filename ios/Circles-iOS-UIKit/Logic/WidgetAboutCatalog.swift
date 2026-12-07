@@ -7,6 +7,8 @@ struct WidgetAbout: Decodable, Equatable {
     let name: String
     let tagline: String
     let features: [String]
+    /// Small print at the bottom (sources, disclaimers); most widgets have none.
+    var note: String? = nil
 }
 
 enum WidgetAboutCatalog {

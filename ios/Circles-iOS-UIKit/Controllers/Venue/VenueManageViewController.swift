@@ -989,6 +989,8 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         case .orderPage:
             let url = storefront?.orderingPage?.url.replacingOccurrences(of: "https://", with: "")
             set("Your website", url ?? "Your store's page on the web \u{2014} photos, hours, what's on, menu, waitlist", "globe")
+        case .tapList:
+            set("Tap list", "What's on tap now \u{2014} shown on your place page and in Brew Journal", "mug")
         case .menu:
             let label = storefront?.offeringsLabel ?? "Menu"
             let o = storefront?.offerings
@@ -1133,6 +1135,8 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
             openPhotoLibrary()
         case .storefrontButtons, .menu, .fullMenu, .orders, .onlineOrdering, .orderPage, .gallery:
             openStorefrontRow(row)
+        case .tapList:
+            navigationController?.pushViewController(VenueTapListViewController(venueId: venueId, venueName: venueName), animated: true)
         case .payments:
             let vc = VenuePaymentsViewController(venueId: venueId, venueName: venueName)
             vc.onChanged = { [weak self] in

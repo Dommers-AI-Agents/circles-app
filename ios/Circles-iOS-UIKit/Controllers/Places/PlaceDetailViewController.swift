@@ -374,6 +374,10 @@ class PlaceDetailViewController: BaseViewController {
     private let hoursLabel: UILabel = PlaceDetailViewFactory.hoursLabel()
     /// "Good to know": what it serves and offers, from Google (2026-10-29)
     private let goodToKnowLabel: UILabel = PlaceDetailViewFactory.hoursLabel()
+    /// "On tap now" (Brew Journal): hidden until the place has a tap list
+    private let tapListView = PlaceTapListView()
+    /// What the tap list read returned, handed to See all
+    private var onTapBeers: [TapBeer] = []
     /// Google lists the place as closed
     private let closedNoticeLabel: UILabel = {
         let label = PlaceDetailViewFactory.hoursLabel()
@@ -622,6 +626,7 @@ class PlaceDetailViewController: BaseViewController {
 
         // Rewards venue (offers + announcements), if this place has one
         loadVenueRewards()
+        loadTapList()
 
         // Partner action chips (Delivery / Reserve / Ride), if any apply
         loadPartnerActions()
@@ -858,6 +863,8 @@ class PlaceDetailViewController: BaseViewController {
         aboutStackView.addArrangedSubview(descriptionLabel)
         aboutStackView.addArrangedSubview(hoursLabel)
         aboutStackView.addArrangedSubview(goodToKnowLabel)
+        aboutStackView.addArrangedSubview(tapListView)
+        tapListView.onSeeAll = { [weak self] in self?.openTapList() }
 
         // Add tap gesture recognizer for clickable URLs in description
         let descriptionTapGesture = UITapGestureRecognizer(target: self, action: #selector(descriptionLabelTapped(_:)))
@@ -4138,13 +4145,35 @@ extension PlaceDetailViewController: PlaceOwnerPreviewDelegate {
         ownerPreviewNavButton?.image = UIImage(systemName: viewingAsCustomer ? "eye.slash" : "eye")
     }
 
+    // MARK: - On tap now (Brew Journal, 2026-12-07)
+
+    /// One GET when the page opens, only for places with a venue record; a
+    /// failure or an empty list leaves the section hidden.
+    private func loadTapList() {
+        guard let globalPlaceId = place.globalPlaceId, !globalPlaceId.isEmpty else { return }
+        TapListService.shared.placeTaps(globalPlaceId: globalPlaceId) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, case .success(let data) = result, !data.taps.isEmpty else { return }
+                self.onTapBeers = data.taps
+                self.tapListView.configure(taps: data.taps)
+                self.updateAboutCardVisibility()
+            }
+        }
+    }
+
+    private func openTapList() {
+        guard let globalPlaceId = place.globalPlaceId else { return }
+        let list = PlaceTapListViewController(globalPlaceId: globalPlaceId, placeName: place.name, taps: onTapBeers)
+        navigationController?.pushViewController(list, animated: true)
+    }
+
     /// About card collapses entirely when none of description, hours or the
     /// saver's rating have content (hidden arranged subviews already
     /// collapse in-stack).
     func updateAboutCardVisibility() {
         // The combined card always has the address and the map
         let aboutIsEmpty = !usesCombinedInfoCard && descriptionLabel.isHidden && hoursLabel.isHidden && userRatingLabel.isHidden
-            && goodToKnowLabel.isHidden && closedNoticeLabel.isHidden
+            && goodToKnowLabel.isHidden && closedNoticeLabel.isHidden && tapListView.isHidden
         aboutTitleLabel.isHidden = aboutIsEmpty
         aboutCardView.isHidden = aboutIsEmpty
         aboutTopConstraint?.constant = aboutIsEmpty ? 0 : Constants.Spacing.medium

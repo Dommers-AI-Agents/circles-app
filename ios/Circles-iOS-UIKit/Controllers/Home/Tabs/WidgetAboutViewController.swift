@@ -61,6 +61,12 @@ final class WidgetAboutViewController: BaseViewController {
                 stack.addArrangedSubview(featureRow(feature))
             }
         }
+        if let note = about.note, !note.isEmpty {
+            // Small print (data sources, disclaimers): there, not called out
+            let small = label(note, font: .systemFont(ofSize: 13), color: .tertiaryLabel)
+            if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(28, after: last) }
+            stack.addArrangedSubview(small)
+        }
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
         NSLayoutConstraint.activate([
