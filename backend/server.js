@@ -96,6 +96,12 @@ app.use((req, res, next) => {
   next();
 });
 
+// Our own web visitor tracker (services/webAnalytics): the script and its
+// beacons answer every host before CORS and helmet, and every HTML page
+// this server sends gets the script tag (middleware/webTrackerTag).
+app.use(require('./routes/webTrackRoutes'));
+app.use(require('./middleware/webTrackerTag').webTrackerTag);
+
 // Middleware - CORS with production security for Cloud Run
 const corsOptions = {
   origin: function (origin, callback) {

@@ -20,7 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { menuHTML, footerHTML, ACTIVE_STYLE } = require('./site-chrome');
+const { menuHTML, footerHTML, ACTIVE_STYLE, withTracker } = require('./site-chrome');
 
 const root = path.resolve(__dirname, '..');
 const site = path.join(root, 'favcircles.com');
@@ -50,7 +50,7 @@ if (missing.length) {
 }
 // The button shares the link only: the card names the video
 watch = watch.replace(/\n\s*text: btn\.getAttribute\('data-share-text'\),?/, '');
-fs.writeFileSync(watchPath, watch);
+fs.writeFileSync(watchPath, withTracker(watch));
 
 // --- one page + preview card per video --------------------------------------
 fs.mkdirSync(path.join(site, 'watch'), { recursive: true });
@@ -149,7 +149,7 @@ ${ctaHTML(v)}
 for (const v of videos) {
   if (!fs.existsSync(path.join(site, v.poster))) { console.error(`✗ ${v.id}: poster ${v.poster} is not in favcircles.com/`); process.exit(1); }
   if (v.page) { console.log(`• ${v.id}: shares ${v.page} (its own page)`); continue; }
-  fs.writeFileSync(path.join(site, 'watch', `${v.id}.html`), pageHTML(v));
+  fs.writeFileSync(path.join(site, 'watch', `${v.id}.html`), withTracker(pageHTML(v)));
   renderCard(v, path.join(site, 'watch', `${v.id}-card.jpg`));
   console.log(`✓ ${v.id}: watch/${v.id}.html + card`);
 }
@@ -222,7 +222,7 @@ for (const c of (JSON.parse(fs.readFileSync(path.join(root, 'watch/videos.json')
     if (!byId[id]) { console.error(`✗ collection ${c.id}: ${id} is not in videos.json`); process.exit(1); }
     return byId[id];
   });
-  fs.writeFileSync(path.join(site, c.page.slice(1)), collectionHTML(c, list));
+  fs.writeFileSync(path.join(site, c.page.slice(1)), withTracker(collectionHTML(c, list)));
   const tmp = path.join(require('os').tmpdir(), `watch-card-${c.id}`);
   fs.mkdirSync(tmp, { recursive: true });
   fs.writeFileSync(path.join(tmp, 'card.html'), COLLECTION_CARD(c, list.map((v) => path.join(site, v.poster))));

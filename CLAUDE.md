@@ -702,6 +702,16 @@ Moments (formerly called "Reels") is a multimedia content sharing feature that a
   move; with an origin, catalog search is distance-first (indexes searchTokens+geohash,
   category+geohash). People search = `userSearchService.findUsersByName`; the auth
   middleware heals stale user tokens. Never add a whole-collection scan for search.
+- Web visitor analytics (Dec 2026): our own tracker, no third party. `backend/public/t.js`
+  posts views/clicks/leave beats to `POST /public/t` (`routes/webTrackRoutes`, mounted before
+  cors/helmet) → `webEvents` rows via `services/webAnalytics` (pure normalize + summarize;
+  query strings keep only campaign tags, key-like path segments are hashed, the signed-in web
+  app keeps no titles and only `data-track` labels). Every HTML page the backend `res.send`s
+  gets the tag from `middleware/webTrackerTag`; static `.html` files in `public/` and
+  `webapp/index.html` carry it themselves; favcircles.com pages get it from
+  `website/tools/site-chrome.js` (`build-site-chrome.js` stamps every page; the generators
+  add it). Admin dashboard → "Web visitors". Mark a moment from a page with
+  `window.fcTrack('name', {...})` or `data-track="name"`; `?fc_track=off` stops counting a browser.
 - Firestore indexes: the ROOT `firestore.indexes.json` is the deployed one
   (`firebase.json` there); `backend/deploy-indexes.sh` deploys from the root. Create
   indexes before deploying code that queries them.

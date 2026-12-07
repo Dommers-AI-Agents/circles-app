@@ -143,6 +143,7 @@
       <nav role="tablist">
         <button data-tab="overview" aria-selected="true">Overview</button>
         <button data-tab="people">People</button>
+        <button data-tab="web">Web visitors</button>
         <button data-tab="money">Money &amp; partners</button>
         <button data-tab="messaging">Email &amp; push</button>
         <button data-tab="instagram">Instagram</button>
@@ -190,6 +191,28 @@
           <tbody></tbody>
         </table>
       </div>
+    </div>
+
+    <div id="tab-web" class="hidden">
+      <div class="grid kpis" id="webKpis"></div>
+      <div class="stamp" id="webStamp"></div>
+      <section class="grid two">
+        <div class="card"><h2>Visitors &amp; App Store taps per day</h2><div class="chartbox"><canvas id="chartWeb"></canvas></div></div>
+        <div class="card"><h2>Where they came from <span class="muted">(first page of each visit)</span></h2><div class="scroll"><table id="webSources"></table></div></div>
+      </section>
+      <section class="card"><h2>Pages</h2><div class="scroll"><table id="webPages"></table></div></section>
+      <section class="grid two">
+        <div class="card"><h2>What they tapped</h2><div class="scroll"><table id="webClicks"></table></div></div>
+        <div class="card"><h2>Landing pages</h2><div class="scroll"><table id="webLandings"></table></div>
+          <h2 style="margin-top:18px">Campaigns <span class="muted">(utm_campaign)</span></h2><div class="scroll"><table id="webCampaigns"></table></div></div>
+      </section>
+      <section class="grid two">
+        <div class="card"><h2>Sites</h2><div class="scroll"><table id="webHosts"></table></div>
+          <h2 style="margin-top:18px">Where they are <span class="muted">(country, else time zone)</span></h2><div class="scroll"><table id="webPlaces"></table></div></div>
+        <div class="card"><h2>Devices</h2><div class="scroll"><table id="webDevices"></table></div>
+          <h2 style="margin-top:18px">Systems &amp; browsers</h2><div class="scroll"><table id="webSystems"></table></div></div>
+      </section>
+      <section class="card"><h2>Recent visits <span class="muted">(newest first · tap one to see every step)</span></h2><div class="scroll"><table id="webSessions"></table></div></section>
     </div>
 
     <div id="tab-money" class="hidden">

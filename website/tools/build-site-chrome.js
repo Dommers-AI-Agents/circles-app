@@ -5,7 +5,7 @@
 // are left alone. Exits non-zero if a page's menu can't be found.
 const fs = require('fs');
 const path = require('path');
-const { menuHTML, footerHTML, ACTIVE_STYLE } = require('./site-chrome');
+const { menuHTML, footerHTML, ACTIVE_STYLE, withTracker } = require('./site-chrome');
 
 const site = path.join(__dirname, '..', 'favcircles.com');
 let changed = 0;
@@ -23,4 +23,18 @@ for (const name of fs.readdirSync(site).filter((f) => f.endsWith('.html'))) {
     console.log('updated', name);
   }
 }
+// Every page in every folder carries the visitor tracker (site-chrome.js)
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith('.html') ? [path.join(dir, e.name)] : []));
+const untracked = [];
+for (const file of walk(site)) {
+  const before = fs.readFileSync(file, 'utf8');
+  const html = withTracker(before);
+  if (!html.includes('/public/t.js')) { untracked.push(path.relative(site, file)); continue; }
+  if (html !== before) {
+    fs.writeFileSync(file, html);
+    changed += 1;
+    console.log('tracker added', path.relative(site, file));
+  }
+}
 console.log(`${changed} page(s) changed`);
+if (untracked.length) { console.error(`✗ no </head> to put the tracker in: ${untracked.join(', ')}`); process.exit(1); }

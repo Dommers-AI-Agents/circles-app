@@ -159,7 +159,7 @@
     }
   });
 
-  const TABS = ['overview', 'people', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
+  const TABS = ['overview', 'people', 'web', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
 
   // Sales kit tab: the list comes from the server (config/salesKit.js), so
   // only a signed-in admin sees it; the files are on favcircles.com
@@ -196,6 +196,7 @@
     try {
       if (tab === 'overview') renderOverview(await api(`/admin/dashboard/overview?${q()}${f}`));
       if (tab === 'people') { const d = await api(`/admin/dashboard/people?${f.slice(1)}`); peopleRows = d.rows; renderPeople(); }
+      if (tab === 'web') renderWeb(await api(`/admin/dashboard/web-visitors?${q()}${f}`));
       if (tab === 'money') renderMoney(await api(`/admin/dashboard/money?${q()}${f}`));
       if (tab === 'messaging') {
         const [msg, eh, ee] = await Promise.all([api(`/admin/dashboard/messaging?${q()}${f}`), api('/admin/dashboard/email-health'), api('/admin/dashboard/email-engagement?days=30')]);
@@ -214,6 +215,81 @@
       document.body.classList.remove('loading');
     }
   }
+
+  // Web visitors tab: our own tracker (public/t.js → services/webAnalytics)
+  const dur = (ms) => {
+    if (ms == null) return '–';
+    const s = Math.round(ms / 1000);
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`;
+  };
+  const pct = (x) => (x == null ? '–' : `${Math.round(x * 100)}%`);
+  const table = (sel, head, rows, empty) => {
+    $(sel).innerHTML = rows.length
+      ? `<thead><tr>${head.map((h) => `<th${h.num ? ' class="num"' : ''}>${esc(h.label)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`
+      : `<tbody><tr><td class="muted">${esc(empty || 'Nothing yet.')}</td></tr></tbody>`;
+  };
+  const tallyTable = (sel, key, rows, label) => table(sel,
+    [{ label }, { label: 'Visits', num: true }, { label: 'Visitors', num: true }, { label: 'App Store', num: true }],
+    rows.map((r) => `<tr><td>${esc(r[key])}</td><td class="num">${fmt(r.sessions)}</td><td class="num">${fmt(r.visitors)}</td><td class="num">${r.appStore ? fmt(r.appStore) : '<span class="muted">0</span>'}</td></tr>`));
+  let webSessions = [];
+
+  function renderWeb(d) {
+    const t = d.totals;
+    $('#webKpis').innerHTML = [
+      kpi('Visitors', fmt(t.visitors), `${fmt(t.newVisitors)} new · ${fmt(t.sessions)} visits`),
+      kpi('Page views', fmt(t.views), `${t.pagesPerSession == null ? '–' : t.pagesPerSession} pages per visit`),
+      kpi('Time per visit', dur(t.medianSessionMs), 'median, while the page was on screen'),
+      kpi('Left right away', pct(t.bounceRate), 'one page, under 10 seconds'),
+      kpi('Tapped App Store', fmt(t.appStoreVisitors), `${pct(t.appStoreRate)} of visitors · ${fmt(t.appStoreClicks)} taps`),
+      kpi('Used the web app', fmt(t.webAppVisitors), 'app.favcircles.com')
+    ].join('');
+    $('#webStamp').textContent = `Numbers as of ${new Date(d.loadedAt).toLocaleTimeString()} · refreshed every 5 minutes · robots and our own ?fc_track=off browsers aren't counted`;
+    lineChart('chartWeb', d.byDay.map((r) => short(r.day)), [
+      { label: 'Visitors', data: d.byDay.map((r) => r.visitors), borderColor: '#4FD1C5', backgroundColor: 'rgba(79,209,197,.15)', fill: true },
+      { label: 'Page views', data: d.byDay.map((r) => r.views), borderColor: '#1E3A70' },
+      { label: 'App Store taps', data: d.byDay.map((r) => r.appStore), borderColor: '#F2B84B' }
+    ]);
+    tallyTable('#webSources', 'source', d.sources, 'Source');
+    table('#webPages', [{ label: 'Page' }, { label: 'Views', num: true }, { label: 'Visitors', num: true }, { label: 'Landed here', num: true },
+      { label: 'Time on page', num: true }, { label: 'Scrolled', num: true }, { label: 'App Store taps', num: true }],
+    d.pages.map((p) => `<tr><td><a href="https://${esc(p.page)}" target="_blank" rel="noopener">${esc(p.page)}</a>${p.title ? `<div class="muted">${esc(p.title)}</div>` : ''}</td>
+      <td class="num">${fmt(p.views)}</td><td class="num">${fmt(p.visitors)}</td><td class="num">${fmt(p.entries)}</td>
+      <td class="num">${dur(p.medianMs)}</td><td class="num">${p.medianScroll == null ? '–' : `${p.medianScroll}%`}</td><td class="num">${fmt(p.appStore)}</td></tr>`),
+    'No page views yet. Pages report once the tracker is live on them.');
+    table('#webClicks', [{ label: 'Tapped' }, { label: 'Kind' }, { label: 'Taps', num: true }, { label: 'People', num: true }],
+      d.clicks.map((c) => `<tr><td><b>${esc(c.label)}</b>${c.target ? `<div class="muted">${esc(c.target)}</div>` : ''}<div class="muted">on ${esc(c.pages.join(', '))}</div></td>
+      <td><span class="pill ${c.kind === 'app_store' ? 'on' : 'unknown'}">${esc(c.kindLabel)}</span></td><td class="num">${fmt(c.clicks)}</td><td class="num">${fmt(c.visitors)}</td></tr>`));
+    tallyTable('#webLandings', 'page', d.landings, 'First page');
+    tallyTable('#webCampaigns', 'campaign', d.campaigns, 'Campaign');
+    table('#webHosts', [{ label: 'Site' }, { label: 'Views', num: true }, { label: 'Visitors', num: true }],
+      d.hosts.map((h) => `<tr><td>${esc(h.host)}</td><td class="num">${fmt(h.views)}</td><td class="num">${fmt(h.visitors)}</td></tr>`));
+    tallyTable('#webPlaces', 'place', d.places, 'Where');
+    tallyTable('#webDevices', 'device', d.devices, 'Device');
+    table('#webSystems', [{ label: 'System' }, { label: 'Visits', num: true }],
+      [...d.systems.map((r) => `<tr><td>${esc(r.os)}</td><td class="num">${fmt(r.sessions)}</td></tr>`),
+        ...d.browsers.map((r) => `<tr><td class="muted">${esc(r.browser)}</td><td class="num">${fmt(r.sessions)}</td></tr>`)]);
+    webSessions = d.recentSessions;
+    table('#webSessions', [{ label: 'When' }, { label: 'From' }, { label: 'First page' }, { label: 'Pages', num: true }, { label: 'Time', num: true }, { label: 'Device' }, { label: 'Where' }, { label: '' }],
+      webSessions.map((s, i) => `<tr class="web-session" data-i="${i}" style="cursor:pointer"><td>${ago(s.start)}${s.returning ? ' <span class="pill unknown">back again</span>' : ''}</td>
+      <td>${esc(s.source)}${s.campaign ? `<div class="muted">${esc(s.campaign)}</div>` : ''}</td><td>${esc(s.landing)}</td>
+      <td class="num">${fmt(s.views)}</td><td class="num">${dur(s.ms)}</td><td>${esc(s.device)} · ${esc(s.os)}<div class="muted">${esc(s.browser)}</div></td>
+      <td>${esc(s.country || (s.tz || '').replace(/_/g, ' ') || '–')}</td><td>${s.appStore ? '<span class="pill on">App Store</span>' : ''}</td></tr>`));
+  }
+  $('#webSessions').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr.web-session');
+    if (!tr) return;
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains('web-steps')) { next.remove(); return; }
+    const s = webSessions[Number(tr.dataset.i)];
+    if (!s) return;
+    const steps = s.steps.map((st) => (st.t === 'view'
+      ? `<li><b>Viewed</b> ${esc(st.page)}${st.title ? ` <span class="muted">· ${esc(st.title)}</span>` : ''} <span class="muted">· ${dur(st.ms)} · scrolled ${st.scroll}%</span></li>`
+      : `<li>&nbsp;&nbsp;↳ <b>Tapped</b> ${esc(st.label || '(no words)')} <span class="muted">· ${esc(st.kind)}${st.href ? ` · ${esc(st.href.slice(0, 80))}` : ''}</span></li>`)).join('');
+    tr.insertAdjacentHTML('afterend', `<tr class="web-steps"><td colspan="8"><ol style="margin:4px 0 8px;padding-left:18px;line-height:1.7">${steps}</ol>
+      <div class="muted">Visitor ${esc(s.vid.slice(0, 8))} · ${esc(s.lang || '')} · ${new Date(s.start).toLocaleString()}</div></td></tr>`);
+  });
 
   function kpi(label, value, sub) {
     return `<div class="card kpi"><div class="label">${esc(label)}</div><div class="value">${value}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>`;

@@ -12,7 +12,7 @@ const os = require('os');
 
 const root = path.resolve(__dirname, '..');
 // The menu and footer every page shares (site-chrome.js)
-const { menuHTML, footerHTML, ACTIVE_STYLE } = require('./site-chrome');
+const { menuHTML, footerHTML, ACTIVE_STYLE, withTracker } = require('./site-chrome');
 const data = JSON.parse(fs.readFileSync(path.join(root, 'widgets/widgets.json'), 'utf8'));
 const out = path.join(root, 'favcircles.com/widgets.html');
 // Each widget's search page (favcircles.com/widgets/<slug>.html), Wes
@@ -190,7 +190,7 @@ ${groups}
 </body>
 </html>
 `;
-fs.writeFileSync(out, html);
+fs.writeFileSync(out, withTracker(html));
 console.log(`Wrote ${path.relative(process.cwd(), out)} (${total} widgets)`);
 
 // One page per widget, written for what people search ("Pandora alarm clock
@@ -309,7 +309,7 @@ ${siblings.length ? `
 </body>
 </html>
 `;
-    fs.writeFileSync(path.join(pagesDir, `${s.slug}.html`), page);
+    fs.writeFileSync(path.join(pagesDir, `${s.slug}.html`), withTracker(page));
     written.push(pageURL(w.id));
   }
 }

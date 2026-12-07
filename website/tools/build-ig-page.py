@@ -138,5 +138,8 @@ page = f'''<!doctype html>
 '''
 out = os.path.join(ROOT, 'favcircles.com/ig/index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
+# Our own visitor tracker (same tag as tools/site-chrome.js TRACKER_TAG)
+if '/public/t.js' not in page:
+    page = page.replace('</head>', '    <script defer src="https://api.favcircles.com/public/t.js"></script>\n</head>', 1)
 open(out, 'w').write(page)
 print('wrote', os.path.relpath(out, ROOT), '-', len(widgets), 'widgets')

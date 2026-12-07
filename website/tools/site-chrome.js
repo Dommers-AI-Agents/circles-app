@@ -45,4 +45,14 @@ ${rows.join('\n')}
 /// One style rule every page needs for the marked menu item
 const ACTIVE_STYLE = '<style data-site-chrome>.nav-links a.active{text-decoration:underline;text-underline-offset:6px}</style>';
 
-module.exports = { MENU, FOOTER_ROWS, menuHTML, footerHTML, ACTIVE_STYLE };
+// Our own visitor tracker (backend/public/t.js → admin dashboard "Web
+// visitors"). Every page on favcircles.com carries it; build-site-chrome.js
+// stamps it into every .html and the generators add it to what they write.
+const TRACKER_TAG = '<script defer src="https://api.favcircles.com/public/t.js"></script>';
+const withTracker = (html) => {
+  const s = String(html);
+  if (s.includes('/public/t.js')) return s;
+  return s.includes('</head>') ? s.replace('</head>', `    ${TRACKER_TAG}\n</head>`) : `${s.replace(/\s*$/, '')}\n${TRACKER_TAG}\n`;
+};
+
+module.exports = { MENU, FOOTER_ROWS, menuHTML, footerHTML, ACTIVE_STYLE, TRACKER_TAG, withTracker };
