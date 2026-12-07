@@ -228,7 +228,10 @@ async function syncAllTapLists(options = {}) {
   if (failed.length && failed.length === results.length) {
     throw new Error(`Every tap list failed: ${failed.map(f => `${f.venue}: ${f.error}`).join('; ')}`);
   }
-  return results;
+  // New beers with thin brewery text get their one tasting note (no-op when none are due)
+  const { writeMissingTastingNotes } = require('./tastingNoteWriter');
+  const notes = await writeMissingTastingNotes({ dryRun: !!options.dryRun, db: options.db || getFirestore() });
+  return { venues: results, tastingNotes: notes };
 }
 
 module.exports = { syncTapList, syncAllTapLists, planTapListUpdate, itemFromTap, catalogDocFromTap, catalogPatchFromTap, TAPI_URL };

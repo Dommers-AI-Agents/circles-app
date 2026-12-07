@@ -114,3 +114,20 @@ describe('planTapListUpdate', () => {
     expect(catalogPatchFromTap({ ...t, description: 'x', tapiIds: ['cbg:1'] }, t, 'now')).toEqual({});
   });
 });
+
+describe('tastingNoteWriter', () => {
+  const { promptFor, cleanNote } = require('../beer/tastingNoteWriter');
+
+  test('the prompt carries only the facts we have', () => {
+    expect(promptFor({ name: 'Maximilian', style: 'Lager - Munich Dunkel', abv: 5.3, description: null }))
+      .toBe('Beer: Maximilian\nStyle: Lager - Munich Dunkel\nABV: 5.3%');
+  });
+
+  test('notes are trimmed, calm and short', () => {
+    expect(cleanNote('  Bright and   crisp! Lemon zest on a dry finish. ')).toBe('Bright and crisp. Lemon zest on a dry finish.');
+    expect(cleanNote('Too short')).toBeNull();
+    const long = cleanNote(`${'Malty caramel sweetness with a toasted bread crust. '.repeat(8)}`);
+    expect(long.length).toBeLessThanOrEqual(260);
+    expect(long.endsWith('.')).toBe(true);
+  });
+});

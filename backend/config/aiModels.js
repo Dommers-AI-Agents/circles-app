@@ -18,6 +18,10 @@ const JOBS = {
   scanFlyerWording: { env: 'SCAN_FLYER_MODEL', model: 'claude-haiku-5-5', previous: 'claude-haiku-4-5' },
   // Medication labels → draft medications (Meds widget)
   scanMeds: { env: 'SCAN_MED_MODEL', model: 'claude-haiku-5-5', previous: 'claude-haiku-4-5' },
+  // Brew Journal: one short original tasting note for a beer whose brewery text is too thin (once per beer)
+  beerTastingNote: { env: 'BEER_NOTE_MODEL', model: 'claude-haiku-5-5' },
+  // Brew Journal: a beer label photo → draft name/brewery/style/ABV (only when barcode + catalog missed)
+  scanBeerLabel: { env: 'SCAN_BEER_MODEL', model: 'claude-haiku-5-5' },
   // Place categories the rules couldn't decide
   categoryClassifier: { env: 'CATEGORY_LLM_MODEL', model: 'claude-haiku-5-5', previous: 'claude-haiku-4-5' },
   // Circle advisor: labels a person's circles and spots overlaps
