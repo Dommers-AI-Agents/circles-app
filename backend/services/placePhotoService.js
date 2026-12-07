@@ -341,13 +341,73 @@ async function setLiked(globalPlaceId, photoId, userId, liked) {
 async function append(globalPlaceId, entry) {
   let existing = null;
   let added = false;
+  const hashes = await libraryFingerprints(globalPlaceId, [entry.url]);
   await mutatePhotos(globalPlaceId, (photos) => {
+    stampFingerprints(photos, hashes);
     existing = photos.find((p) => urlOf(p) === entry.url) || null;
+    // The same picture under a new file name is the photo already there
+    const sha1 = hashes.get(entry.url);
+    if (!existing && sha1) existing = photos.find((p) => p && typeof p === 'object' && p.sha1 === sha1) || null;
     if (existing || isRawGooglePhotoUrl(entry.url)) return photos;
     added = true;
-    return [...photos, entry];
+    return [...photos, sha1 ? { ...entry, sha1 } : entry];
   });
   return { entry: existing || entry, added };
+}
+
+// ---------- Same picture, new file name (Wes, 2026-12-07) ----------
+// The phone uploads a fresh file for every save, even of a picture the
+// library already has (a save sending one photo twice; saving a friend's
+// place re-uploads their photos). Comparing addresses missed those, so the
+// library also compares the bytes' SHA-1 (services/photoFingerprint),
+// stamped on each entry as `sha1`. A download that fails just leaves the
+// address check, so this can prevent a duplicate but never block a save.
+
+/** SHA-1s for these new URLs and for library entries not stamped yet (up to 30). */
+async function libraryFingerprints(globalPlaceId, newUrls) {
+  const fresh = (newUrls || []).filter((u) => typeof u === 'string' && u && !isRawGooglePhotoUrl(u));
+  if (!fresh.length) return new Map();
+  let library = [];
+  try {
+    const snap = await placeRef(globalPlaceId).get();
+    library = snap.exists ? (snap.data().photos || []) : [];
+  } catch (e) { return new Map(); }
+  const known = new Set(library.map(urlOf));
+  const toHash = fresh.filter((u) => !known.has(u));
+  if (!toHash.length) return new Map();
+  const unstamped = library.filter((p) => p && typeof p === 'object' && p.url && !p.sha1).map(urlOf).slice(0, 30);
+  return require('./photoFingerprint').fingerprints([...toHash, ...unstamped]);
+}
+
+/** Stamps `sha1` on library entries we just hashed. Mutates `photos`. */
+function stampFingerprints(photos, hashes) {
+  for (let i = 0; i < photos.length; i++) {
+    const p = photos[i];
+    if (p && typeof p === 'object' && !p.sha1 && hashes.has(p.url)) photos[i] = { ...p, sha1: hashes.get(p.url) };
+  }
+}
+
+/** Points saves of this place at the kept copy of a duplicate (null = drop it). Best-effort. */
+async function repointSavePhotos(globalPlaceId, replaced) {
+  if (!replaced.size) return 0;
+  let changed = 0;
+  const saves = await db.collection(COLLECTIONS.PLACES).where('globalPlaceId', '==', globalPlaceId).get();
+  for (const doc of saves.docs) {
+    const photos = doc.data().photos;
+    if (!Array.isArray(photos) || !photos.some((p) => replaced.has(urlOf(p)))) continue;
+    const seen = new Set();
+    const next = [];
+    for (const p of photos) {
+      const url = urlOf(p);
+      const kept = replaced.has(url) ? replaced.get(url) : url;
+      if (!kept || seen.has(kept)) continue;
+      seen.add(kept);
+      next.push(typeof p === 'string' ? kept : { ...p, url: kept });
+    }
+    await doc.ref.update({ photos: next });
+    changed += 1;
+  }
+  return changed;
 }
 
 /**
@@ -371,11 +431,27 @@ async function adoptSavePhotos({ globalPlaceId, user, photos = [], ownUrls = [],
   if (!globalPlaceId || !userId) return out;
   const own = new Set((ownUrls || []).filter((u) => typeof u === 'string' && u && !isRawGooglePhotoUrl(u)));
   const incoming = (photos || []).map(urlOf).filter((u) => u && !isRawGooglePhotoUrl(u));
+  // New URL → the URL of the same picture already in the library (null when
+  // that copy was removed: it must not ride back in)
+  const replaced = new Map();
   try {
+    const hashes = await libraryFingerprints(globalPlaceId, [...own, ...incoming]);
     await mutatePhotos(globalPlaceId, (list) => {
+      replaced.clear();   // a transaction retry starts over
+      stampFingerprints(list, hashes);
+      const bySha = new Map();
+      for (const p of list) if (p && typeof p === 'object' && p.sha1 && !bySha.has(p.sha1)) bySha.set(p.sha1, p);
       const hasPublic = list.some((p) => canSee(p, null));
       for (const url of new Set([...own, ...incoming])) {
         const index = list.findIndex((p) => urlOf(p) === url);
+        const sha1 = index === -1 ? hashes.get(url) : null;
+        const same = sha1 ? bySha.get(sha1) : null;
+        // Removed: stays out. Visible to this person: use it. Someone else's
+        // private copy: theirs is hidden from this person, so keep this one.
+        if (same && (isRemoved(same) || canSee(same, userId))) {
+          replaced.set(url, isRemoved(same) ? null : same.url);
+          continue;
+        }
         if (index !== -1) {
           const entry = list[index];
           if (own.has(url) && typeof entry === 'object' && !entry.uploadedBy && !entry.removedAt) {
@@ -387,10 +463,13 @@ async function adoptSavePhotos({ globalPlaceId, user, photos = [], ownUrls = [],
         if (own.has(url)) {
           const entry = createAttributedPhoto({ url, uploadedBy: userId, uploadedByName: user.displayName || null, source: 'user_upload' });
           if (isPrivate) entry.private = true;
+          if (sha1) { entry.sha1 = sha1; bySha.set(sha1, entry); }
           list.push(entry);
           out.added += 1;
         } else if (!hasPublic && !isPrivate) {
-          list.push(createAttributedPhoto({ url, uploadedBy: null, source: 'auto' }));
+          const entry = createAttributedPhoto({ url, uploadedBy: null, source: 'auto' });
+          if (sha1) { entry.sha1 = sha1; bySha.set(sha1, entry); }
+          list.push(entry);
           out.added += 1;
         }
       }
@@ -398,6 +477,10 @@ async function adoptSavePhotos({ globalPlaceId, user, photos = [], ownUrls = [],
     });
   } catch (e) {
     console.error('[place-photos] adopt failed', e.message);
+  }
+  if (replaced.size) {
+    out.duplicates = replaced.size;
+    try { await repointSavePhotos(globalPlaceId, replaced); } catch (e) { console.error('[place-photos] repoint failed', e.message); }
   }
   if ((removedUrls || []).length > 0) {
     try {
@@ -437,5 +520,6 @@ module.exports = {
   // rules
   urlOf, isRemoved, isRawGooglePhotoUrl, canSee, visiblePhotos, publicUrls, ownUrlsNotFromLibrary, hasVisiblePhotos, hiddenUrls, coverUrl, venueCoverUrl, venueGallery, reordered, movedToFront, permissionsFor,
   // data
-  effectivelyPrivate, saveIsPrivate, venueForPlace, rightsFor, uploaderSaveIsPrivate, mutatePhotos, reorder, setCover, remove, setLiked, append, adoptSavePhotos, saveIdsForPlace
+  effectivelyPrivate, saveIsPrivate, venueForPlace, rightsFor, uploaderSaveIsPrivate, mutatePhotos, reorder, setCover, remove, setLiked, append, adoptSavePhotos, saveIdsForPlace,
+  stampFingerprints, repointSavePhotos
 };

@@ -7,6 +7,13 @@ jest.mock('../../config/firebase', () => ({
   FieldValue: require('../../__fixtures__/fakeFirestore').FakeFieldValue
 }));
 
+// Image fingerprints: none by default (the URL rules below are unchanged);
+// the same-picture tests set mockHashes
+let mockHashes = {};
+jest.mock('../photoFingerprint', () => ({
+  fingerprints: async (urls) => new Map(urls.filter((u) => mockHashes[u]).map((u) => [u, mockHashes[u]]))
+}));
+
 const svc = require('../placePhotoService');
 
 const P = (id, extra = {}) => ({ id, url: `https://x/${id}.jpg`, uploadedBy: 'cust', ...extra });
@@ -222,4 +229,59 @@ test('a raw Google photo link is never shown, never counts as a photo, and never
   await seed([]);
   expect((await svc.append('gp', { id: 'n', url: raw })).added).toBe(false);
   expect(stored().photos).toEqual([]);
+});
+
+describe('the same picture under a new file name (Wes, 2026-12-07, Charlotte Beer Garden)', () => {
+  const user = { uid: 'wes', displayName: 'Wes' };
+  afterEach(() => { mockHashes = {}; });
+
+  test('a save re-uploading a library photo adds nothing and the save points at the kept copy', async () => {
+    await seed([P('a', { uploadedBy: 'brit' })]);
+    await mockDb.collection('places').doc('s1').set({ globalPlaceId: 'gp', photos: ['https://x/a-copy.jpg', 'https://x/new.jpg'] });
+    mockHashes = { 'https://x/a.jpg': 'H1', 'https://x/a-copy.jpg': 'H1', 'https://x/new.jpg': 'H2' };
+    const out = await svc.adoptSavePhotos({ globalPlaceId: 'gp', user, photos: ['https://x/a-copy.jpg', 'https://x/new.jpg'],
+      ownUrls: ['https://x/a-copy.jpg', 'https://x/new.jpg'] });
+    expect(out).toMatchObject({ added: 1, duplicates: 1 });
+    expect(stored().photos.map((p) => p.url)).toEqual(['https://x/a.jpg', 'https://x/new.jpg']);
+    expect(stored().photos.map((p) => p.sha1)).toEqual(['H1', 'H2']);
+    expect(mockDb.rows('places').get('s1').photos).toEqual(['https://x/a.jpg', 'https://x/new.jpg']);
+  });
+
+  test('one save sending the same picture twice keeps one', async () => {
+    await seed([]);
+    mockHashes = { 'https://x/p1.jpg': 'H', 'https://x/p2.jpg': 'H' };
+    const out = await svc.adoptSavePhotos({ globalPlaceId: 'gp', user, ownUrls: ['https://x/p1.jpg', 'https://x/p2.jpg'] });
+    expect(out.added).toBe(1);
+    expect(stored().photos.map((p) => p.url)).toEqual(['https://x/p1.jpg']);
+  });
+
+  test('a removed picture can\'t come back under a new name; the save drops it', async () => {
+    await seed([P('gone', { removedAt: 'x' })]);
+    await mockDb.collection('places').doc('s1').set({ globalPlaceId: 'gp', photos: [{ url: 'https://x/again.jpg' }] });
+    mockHashes = { 'https://x/gone.jpg': 'H', 'https://x/again.jpg': 'H' };
+    await svc.adoptSavePhotos({ globalPlaceId: 'gp', user, ownUrls: ['https://x/again.jpg'] });
+    expect(stored().photos).toHaveLength(1);
+    expect(mockDb.rows('places').get('s1').photos).toEqual([]);
+  });
+
+  test('someone else\'s private copy doesn\'t swallow yours', async () => {
+    await seed([P('theirs', { uploadedBy: 'brit', private: true })]);
+    mockHashes = { 'https://x/theirs.jpg': 'H', 'https://x/mine.jpg': 'H' };
+    const out = await svc.adoptSavePhotos({ globalPlaceId: 'gp', user, ownUrls: ['https://x/mine.jpg'] });
+    expect(out.added).toBe(1);
+  });
+
+  test('append matches by picture too', async () => {
+    await seed([P('a')]);
+    mockHashes = { 'https://x/a.jpg': 'H', 'https://x/b.jpg': 'H' };
+    const res = await svc.append('gp', { id: 'n', url: 'https://x/b.jpg' });
+    expect(res).toMatchObject({ added: false, entry: { id: 'a' } });
+    expect(stored().photos).toHaveLength(1);
+  });
+
+  test('when fingerprints are unavailable, the address check still works', async () => {
+    await seed([P('a')]);
+    const out = await svc.adoptSavePhotos({ globalPlaceId: 'gp', user, ownUrls: ['https://x/b.jpg'] });
+    expect(out.added).toBe(1);
+  });
 });
