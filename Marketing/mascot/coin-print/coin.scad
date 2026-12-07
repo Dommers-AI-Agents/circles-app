@@ -10,6 +10,9 @@ $fn = 120;
 design = "compass";
 part = "ink";
 qr = [[1]];
+initial = "";               // optional: a letter knocked into the middle of the code (Wes, 2026-12-07:
+                            // Brittany's coin has a B). Needs a high-error-correction code (make-coin.sh).
+clear = 13;                 // the letter's square, in modules (odd: centred on the middle module)
 
 D = 44; R = D / 2;
 MOD = 0.95;
@@ -23,12 +26,19 @@ HOLE = [0, 18.3]; HOLE_R = 1.9;   // keyring hole inside the rim, above the code
 REEDS = 150;
 FONT = "Avenir Next:style=Demi Bold";
 
-n = len(qr); side = n * MOD;
+n = len(qr);
+// With a letter the code is denser (more modules), so the squares shrink to keep the same size
+M = initial == "" ? MOD : 27.55 / n;
+side = n * M;
+function in_clear(r, c) = initial != "" && abs(r - (n - 1) / 2) <= (clear - 1) / 2 && abs(c - (n - 1) / 2) <= (clear - 1) / 2;
 
 module code2d() {
-  mirror([1, 0, 0]) translate([-side / 2, side / 2])
-    for (r = [0:n - 1], c = [0:n - 1]) if (qr[r][c] == 1)
-      translate([c * MOD, -(r + 1) * MOD]) square([MOD + 0.001, MOD + 0.001]);
+  mirror([1, 0, 0]) {
+    translate([-side / 2, side / 2])
+      for (r = [0:n - 1], c = [0:n - 1]) if (qr[r][c] == 1 && !in_clear(r, c))
+        translate([c * M, -(r + 1) * M]) square([M + 0.001, M + 0.001]);
+    if (initial != "") text(initial, size = (clear - 3) * M * 0.98, font = "Avenir Next:style=Heavy", halign = "center", valign = "center");
+  }
 }
 module ring(r1, r2) { difference() { circle(r2); circle(r1); } }
 module hole_keep() { translate(HOLE) circle(HOLE_R + 1.15); }      // clear zone round the hole

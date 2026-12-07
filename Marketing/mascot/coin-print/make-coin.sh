@@ -2,7 +2,10 @@
 # A FavCircles friend coin (Wes, 2026-12-05). Every coin is the same compass coin; only the QR and
 # the NFC sticker differ. No name.
 #   1. Admin dashboard → People → the person → Friend coin → Make a coin (gives the code)
-#   2. ./make-coin.sh <CODE>          (STLs + face/back previews; checks the face scans)
+#   2. ./make-coin.sh <CODE> [<LETTER>]  (STLs + face/back previews; checks the face scans)
+#      A LETTER (Wes, 2026-12-07: Brittany's coin has a B) is knocked into the middle of the code;
+#      the code then uses the highest error correction (H) so it still scans, and checks it does
+#      even blurred and shrunk.
 #   3. ./bambu-coin.sh <CODE>         (on the MacBook: the Bambu Studio project)
 #   4. Print face down. It PAUSES before the 1.96 mm layer: press a 25 mm NFC sticker into the
 #      pocket (written with the same link first, and tested), Resume.
@@ -11,21 +14,25 @@
 set -e
 CODE=${1:?usage: make-coin.sh <CODE>}
 CODE=${CODE:u}
+INITIAL=${2:u}
+[[ -z $INITIAL || ${#INITIAL} -eq 1 ]] || { echo "One letter"; exit 1; }
+ECL=M; [[ -n $INITIAL ]] && ECL=H
 HERE=${0:A:h}
 BACKEND=${HERE:h:h:h}/backend
 URL="https://api.favcircles.com/q/$CODE"
 OUT="$HERE/bambu/$CODE"
 mkdir -p "$OUT"
 QR=$(node -e "
-const q=require('$BACKEND/node_modules/qrcode').create(process.argv[1],{errorCorrectionLevel:'M'});
+const q=require('$BACKEND/node_modules/qrcode').create(process.argv[1],{errorCorrectionLevel:process.argv[2]});
 const n=q.modules.size,d=q.modules.data,rows=[];
 for(let y=0;y<n;y++){const r=[];for(let x=0;x<n;x++)r.push(d[y*n+x]?1:0);rows.push('['+r.join(',')+']');}
-process.stdout.write('['+rows.join(',')+']');" "$URL")
+process.stdout.write('['+rows.join(',')+']');" "$URL" "$ECL")
+SC=(-D "qr=$QR" -D "initial=\"$INITIAL\"")
 for p in body ink; do
-  openscad --backend Manifold -D "qr=$QR" -D "part=\"$p\"" --export-format binstl -o "$OUT/coin-$p.stl" "$HERE/coin.scad" >/dev/null 2>&1
+  openscad --backend Manifold "${SC[@]}" -D "part=\"$p\"" --export-format binstl -o "$OUT/coin-$p.stl" "$HERE/coin.scad" >/dev/null 2>&1
 done
-openscad --backend Manifold --render -D "qr=$QR" -D 'part="face"' --camera 0,0,0,0,0,0,140 --projection o --imgsize 1200,1200 --colorscheme Tomorrow -o "$OUT/face.png" "$HERE/coin.scad" >/dev/null 2>&1
-openscad --backend Manifold --render -D "qr=$QR" -D 'part="show"' --camera 0,0,2,25,0,15,125 --imgsize 1200,1200 --colorscheme Tomorrow -o "$OUT/back.png" "$HERE/coin.scad" >/dev/null 2>&1
+openscad --backend Manifold --render "${SC[@]}" -D 'part="face"' --camera 0,0,0,0,0,0,140 --projection o --imgsize 1200,1200 --colorscheme Tomorrow -o "$OUT/face.png" "$HERE/coin.scad" >/dev/null 2>&1
+openscad --backend Manifold --render "${SC[@]}" -D 'part="show"' --camera 0,0,2,25,0,15,125 --imgsize 1200,1200 --colorscheme Tomorrow -o "$OUT/back.png" "$HERE/coin.scad" >/dev/null 2>&1
 echo "$URL" > "$OUT/link.txt"
 # The face must scan (macOS: Apple's QR detector reads the render)
 if command -v swift >/dev/null; then
