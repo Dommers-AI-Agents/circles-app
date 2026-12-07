@@ -37,7 +37,7 @@ module code2d() {
     translate([-side / 2, side / 2])
       for (r = [0:n - 1], c = [0:n - 1]) if (qr[r][c] == 1 && !in_clear(r, c))
         translate([c * M, -(r + 1) * M]) square([M + 0.001, M + 0.001]);
-    if (initial != "") text(initial, size = (clear - 3) * M * 0.98, font = "Avenir Next:style=Heavy", halign = "center", valign = "center");
+    if (initial != "") text(initial, size = (clear - (clear <= 7 ? 1.8 : 3)) * M * 0.98, font = "Avenir Next:style=Heavy", halign = "center", valign = "center");
   }
 }
 module ring(r1, r2) { difference() { circle(r2); circle(r1); } }

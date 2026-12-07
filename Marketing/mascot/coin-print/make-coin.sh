@@ -16,18 +16,22 @@ CODE=${1:?usage: make-coin.sh <CODE>}
 CODE=${CODE:u}
 INITIAL=${2:u}
 [[ -z $INITIAL || ${#INITIAL} -eq 1 ]] || { echo "One letter"; exit 1; }
-ECL=M; [[ -n $INITIAL ]] && ECL=H
+# With a letter: Q (25% damage-tolerant) keeps the squares at 0.84 mm; H made
+# 0.745 mm squares that melted into blobs and did not scan (Brittany's first print, 2026-12-07).
+# ECL=M CLEAR=7 keeps the full 0.95 mm squares with a smaller letter.
+ECL=${ECL:-$([[ -n $INITIAL ]] && echo Q || echo M)}
+CLEAR=${CLEAR:-$([[ $ECL == M ]] && echo 7 || echo 9)}
 HERE=${0:A:h}
+OUT="$HERE/bambu/$CODE${SUFFIX:+-$SUFFIX}"
 BACKEND=${HERE:h:h:h}/backend
 URL="https://api.favcircles.com/q/$CODE"
-OUT="$HERE/bambu/$CODE"
 mkdir -p "$OUT"
 QR=$(node -e "
 const q=require('$BACKEND/node_modules/qrcode').create(process.argv[1],{errorCorrectionLevel:process.argv[2]});
 const n=q.modules.size,d=q.modules.data,rows=[];
 for(let y=0;y<n;y++){const r=[];for(let x=0;x<n;x++)r.push(d[y*n+x]?1:0);rows.push('['+r.join(',')+']');}
 process.stdout.write('['+rows.join(',')+']');" "$URL" "$ECL")
-SC=(-D "qr=$QR" -D "initial=\"$INITIAL\"")
+SC=(-D "qr=$QR" -D "initial=\"$INITIAL\"" -D "clear=$CLEAR")
 for p in body ink; do
   openscad --backend Manifold "${SC[@]}" -D "part=\"$p\"" --export-format binstl -o "$OUT/coin-$p.stl" "$HERE/coin.scad" >/dev/null 2>&1
 done
