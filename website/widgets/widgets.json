@@ -140,6 +140,17 @@
       "Calories on every drink",
       "Send a recipe to a friend's chat"
      ]
+    },
+    {
+     "id": "brews",
+     "emoji": "🍺",
+     "name": "Brew Journal",
+     "tagline": "What's on tap near you, and a guide to every beer style.",
+     "features": [
+      "Charlotte Beer Garden's full tap list, with prices and pours",
+      "A beer of the day and a want-to-try list",
+      "A style guide and Beer 101: glassware, serving temps, food pairing"
+     ]
     }
    ]
   },

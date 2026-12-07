@@ -59,6 +59,12 @@
   "emoji": "🍹",
   "page": "https://favcircles.com/widgets/cocktail-recipes-app.html"
  },
+ "brews": {
+  "title": "Brew Journal",
+  "blurb": "What's on tap near you, and a guide to every beer style.",
+  "emoji": "🍺",
+  "page": "https://favcircles.com/widgets/beer-tap-list-style-guide-app.html"
+ },
  "workouts": {
   "title": "Workouts",
   "blurb": "Log sets, reps and personal records.",

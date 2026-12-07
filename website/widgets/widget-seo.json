@@ -557,5 +557,22 @@
     "No. Receipt photos stay on your phone; the list itself is saved on your account."
    ]
   ]
+ },
+ "brews": {
+  "slug": "beer-tap-list-style-guide-app",
+  "title": "Beer App: What's on Tap, Beer Styles, Beer of the Day",
+  "description": "See what's on tap at Charlotte Beer Garden with prices and pours, get a beer of the day, keep a want-to-try list, and learn every beer style with food pairings.",
+  "h1": "What's on tap near you, and a guide to every beer style",
+  "intro": "Brew Journal shows the full tap list at Charlotte Beer Garden, with each beer's style, strength and pours. It picks a beer of the day, keeps a list of beers you want to try, and explains more than 70 beer styles, plus glassware, serving temperatures and food pairing.",
+  "faq": [
+   [
+    "Which bars does it cover?",
+    "Charlotte Beer Garden today, with more bars and breweries coming. Beer spots you and your friends saved show up too."
+   ],
+   [
+    "Is it for everyone?",
+    "It's for people of legal drinking age. Please drink responsibly."
+   ]
+  ]
  }
 }

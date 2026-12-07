@@ -110,6 +110,15 @@
    "Send a recipe to a friend's chat"
   ]
  },
+ "brews": {
+  "name": "Brew Journal",
+  "tagline": "What's on tap near you, and a guide to every beer style.",
+  "features": [
+   "Charlotte Beer Garden's full tap list, with prices and pours",
+   "A beer of the day and a want-to-try list",
+   "A style guide and Beer 101: glassware, serving temps, food pairing"
+  ]
+ },
  "workouts": {
   "name": "Workouts",
   "tagline": "Log sets, reps and personal records.",
