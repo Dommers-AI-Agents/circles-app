@@ -66,6 +66,12 @@ const COLLECTIONS = {
   QUOTE_SENDS: 'quoteSends', // doc id = userId_YYYY-MM-DD — one a day, retry-safe
   CARE_PLANS: 'carePlans',   // doc id = ownerId_parentId
   CARE_ASKS: 'careAsks',     // doc id = planId_YYYY-MM-DD_HHMM
+  // Brew Journal (2026-12-07): the shared beer catalog (doc id = beerKeys.beerIdFor),
+  // a venue's tap list state (doc id = globalPlaceId) and its taps
+  // (doc id = globalPlaceId_beerId; onTap=false when a beer leaves, never deleted)
+  BEERS: 'beers',
+  TAP_LISTS: 'tapLists',
+  TAP_LIST_ITEMS: 'tapListItems',
   // Workouts posted to the Inner Circle feed, doc id = userId_startedAtMs
   WORKOUT_POSTS: 'workoutPosts',
   WORKOUT_LINKS: 'workoutLinks',    // doc id = the link's random token → { postId, userId }
