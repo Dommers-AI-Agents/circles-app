@@ -25,7 +25,7 @@ describe('appClipExperienceService copy', () => {
     expect(register.name).toBeUndefined();
     for (const copy of [register, window]) {
       expect(copy.title).toBe('Test Bakery');
-      expect(copy.subtitle).toBe('Stay connected. Catch every moment.');
+      expect(copy.subtitle).toBe('Tap Open to continue.');
       expect(copy.subtitle.length).toBeLessThanOrEqual(svc.SUBTITLE_MAX);
       const picture = [...copy.hook, copy.lead || ''].join(' ');
       expect(picture).not.toMatch(/FavCircles|Test Bakery/);
@@ -93,7 +93,7 @@ describe('appClipExperienceService copy', () => {
     const venue = { venueName: 'X', earnRate: 25, offers: [{ title: 'Free lunch', pointsCost: 300 }, { title: 'Free coffee', pointsCost: 100 }] };
     const copy = svc.copyFor(venue, 'register');
     expect(copy.lead).toBe('100 points = Free coffee');
-    expect(copy.subtitle).toBe('Stay connected. Catch every moment.');
+    expect(copy.subtitle).toBe('Tap Open to continue.');
     expect(copy.hook).toEqual(['Earn 25 points', 'every visit.']);
     expect(svc.copyFor({ ...venue, offers: [] }, 'register').lead).toBeNull();
     // A changed offer republishes the picture
@@ -133,7 +133,7 @@ describe('appClipExperienceService copy', () => {
 describe('points card', () => {
   test('words for a store whose points are live; the window words before then', () => {
     const live = svc.copyFor({ venueName: 'Rhino Market & Deli', earnRate: 25 }, 'points');
-    expect(live).toEqual({ title: 'Rhino Market & Deli', subtitle: 'Save us on your map and earn points every visit.',
+    expect(live).toEqual({ title: 'Rhino Market & Deli', subtitle: 'Tap Open to continue.',
       name: 'Rhino Market & Deli', hook: ['Love it here?', 'Save us. Earn points!'], lead: null });
     expect(live.subtitle.length).toBeLessThanOrEqual(svc.SUBTITLE_MAX);
     const notLive = svc.copyFor({ venueName: 'Rhino Market & Deli' }, 'points', { live: false });

@@ -89,7 +89,10 @@ function copyFor(venue, kind, { live = true } = {}) {
   // hook, the title the store's name, the subtitle why to keep it; FavCircles
   // itself only in Apple's "Powered by" row. `hook` is the picture's two
   // serif lines, `lead` an optional line under them.
-  const subtitle = 'Stay connected. Catch every moment.';
+  // The line beside Apple's Open button says what to do (Wes, 2026-12-08:
+  // "The card already says save it to your map. The smaller message next to
+  // the open button should say something like tap open to continue").
+  const subtitle = 'Tap Open to continue.';
   // A store's own card leads with its name, big, in the picture (Wes,
   // 2026-12-08: Apple's title under the picture is small and can't be made
   // larger; "I love the big name followed by Love it here, Save us on your
@@ -146,7 +149,7 @@ function copyFor(venue, kind, { live = true } = {}) {
   // a first visit and every visit after — save us, and earn points. Before
   // the store's points are live, it's the window card's words.
   if (kind === 'points' && live) {
-    return { title, subtitle: 'Save us on your map and earn points every visit.',
+    return { title, subtitle,
       name: title, hook: ['Love it here?', 'Save us. Earn points!'], lead: null };
   }
   // The window sticker, and the register code before loyalty is live
