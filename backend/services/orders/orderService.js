@@ -225,9 +225,61 @@ async function createOrder(venue, { ordering, customerId = null, customerName, c
   return { orderId: ref.id, order };
 }
 
-async function mine(customerId, { db = getFirestore() } = {}) {
-  const snap = await db.collection(ORDERS).where('customerId', '==', customerId).orderBy('createdAt', 'desc').limit(30).get();
-  return snap.docs.map((d) => view(d.id, d.data()));
+/** How many of the customer's orders My Orders reads, and shows per list. */
+const MINE_SCAN = 200;
+const MINE_SHOWN = 30;
+
+/** Hidden from the customer's own My Orders (never from the store). */
+const isHiddenByCustomer = (o) => !!(o && o.customerHiddenAt);
+
+/**
+ * The customer's orders for My Orders, newest first: the newest 30 they
+ * haven't hidden, plus how many are hidden ("Show hidden orders"). With
+ * `hidden: true`, the hidden ones instead. Filtered in memory over the
+ * newest 200 so no extra index is needed and hiding never pulls an older
+ * order into view in place of a newer one.
+ */
+async function mineWithHidden(customerId, { hidden = false, db = getFirestore() } = {}) {
+  const snap = await db.collection(ORDERS).where('customerId', '==', customerId).orderBy('createdAt', 'desc').limit(MINE_SCAN).get();
+  const rows = snap.docs.map((d) => ({ id: d.id, o: d.data() }));
+  const hiddenRows = rows.filter((r) => isHiddenByCustomer(r.o));
+  const list = hidden ? hiddenRows : rows.filter((r) => !isHiddenByCustomer(r.o));
+  return { orders: list.slice(0, MINE_SHOWN).map((r) => view(r.id, r.o)), hiddenCount: hiddenRows.length };
+}
+
+async function mine(customerId, opts = {}) {
+  return (await mineWithHidden(customerId, opts)).orders;
+}
+
+/**
+ * Hide (or bring back) one finished order on the customer's My Orders
+ * (Wes, 2026-12-08). Only a mark on the order: the store's record, the
+ * receipt and any points are untouched. Open orders can't be hidden; the
+ * customer still needs their status. Opening it by id still works.
+ */
+async function setHidden(orderId, customerId, hidden, { db = getFirestore() } = {}) {
+  const ref = db.collection(ORDERS).doc(String(orderId || ''));
+  const doc = await ref.get();
+  const o = doc.exists ? doc.data() : null;
+  if (!o || !isSameUser(o.customerId, customerId)) throw new ServiceError(404, 'order_not_found', 'That order wasn’t found.');
+  if (hidden && rules.OPEN.has(o.status)) {
+    throw new ServiceError(409, 'order_open', 'This order is still open. You can hide it once it’s picked up or closed.');
+  }
+  await ref.update({ customerHiddenAt: hidden ? new Date().toISOString() : null });
+  return view(doc.id, { ...o, customerHiddenAt: hidden ? 'x' : null });
+}
+
+/** "Clear earlier orders": hides every finished order the customer has. */
+async function hideEarlier(customerId, { db = getFirestore() } = {}) {
+  const snap = await db.collection(ORDERS).where('customerId', '==', customerId).get();
+  const at = new Date().toISOString();
+  const targets = snap.docs.filter((d) => !rules.OPEN.has(d.data().status) && !isHiddenByCustomer(d.data()));
+  for (let i = 0; i < targets.length; i += 400) {
+    const batch = db.batch();
+    targets.slice(i, i + 400).forEach((d) => batch.update(d.ref, { customerHiddenAt: at }));
+    await batch.commit();
+  }
+  return { hidden: targets.length };
 }
 
 /**
@@ -486,4 +538,4 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
   return { expired, closed, ...waitlist, ...checks, ...intents };
 }
 
-module.exports = { ORDERS, view, isGuest, loadVenue, createOrder, place, orderableFor, startCardCheck, startPayment, cardCheckSetting, mine, openOrdersAtVenue, get, cancel, pickedUp, cancelAsGuest, newCount, forVenue, storeAction, normalizeSettings, saveSettings, sweep, timeText, summary };
+module.exports = { ORDERS, view, isGuest, loadVenue, createOrder, place, orderableFor, startCardCheck, startPayment, cardCheckSetting, mine, mineWithHidden, setHidden, hideEarlier, isHiddenByCustomer, openOrdersAtVenue, get, cancel, pickedUp, cancelAsGuest, newCount, forVenue, storeAction, normalizeSettings, saveSettings, sweep, timeText, summary };

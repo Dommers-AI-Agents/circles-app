@@ -202,3 +202,44 @@ describe('the store\'s queue names customers as they are now', () => {
     expect((await orders.get(placed.orderId, 'owner')).customerName).toBe('Ana Maria');
   });
 });
+
+describe('hiding orders on My Orders (Wes, 2026-12-08)', () => {
+  const placeOne = () => orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'm', qty: 1 }], pickup: 'asap' });
+  const finish = async (id) => {
+    await orders.storeAction('v1', id, 'accept', { actorId: 'owner', readyInMinutes: 5 });
+    await orders.storeAction('v1', id, 'ready', { actorId: 'owner' });
+    return orders.storeAction('v1', id, 'picked_up', { actorId: 'owner' });
+  };
+
+  test('a finished order hides and comes back; the store and a direct open still see it', async () => {
+    const placed = await placeOne();
+    await finish(placed.orderId);
+    await orders.setHidden(placed.orderId, 'cust', true);
+    const shown = await orders.mineWithHidden('cust');
+    expect(shown.orders).toEqual([]);
+    expect(shown.hiddenCount).toBe(1);
+    expect((await orders.mineWithHidden('cust', { hidden: true })).orders.map((o) => o.orderId)).toEqual([placed.orderId]);
+    await expect(orders.get(placed.orderId, 'cust')).resolves.toMatchObject({ orderId: placed.orderId });
+    await expect(orders.get(placed.orderId, 'owner')).resolves.toMatchObject({ orderId: placed.orderId });
+
+    await orders.setHidden(placed.orderId, 'cust', false);
+    expect((await orders.mineWithHidden('cust')).orders.map((o) => o.orderId)).toEqual([placed.orderId]);
+  });
+
+  test('an open order can’t be hidden, and nobody else can hide yours', async () => {
+    const placed = await placeOne();
+    await expect(orders.setHidden(placed.orderId, 'cust', true)).rejects.toMatchObject({ code: 'order_open' });
+    await finish(placed.orderId);
+    await expect(orders.setHidden(placed.orderId, 'stranger', true)).rejects.toMatchObject({ code: 'order_not_found' });
+  });
+
+  test('clear earlier hides every finished order and leaves open ones', async () => {
+    const a = await placeOne(); await finish(a.orderId);
+    const b = await placeOne(); await finish(b.orderId);
+    const open = await placeOne();
+    expect(await orders.hideEarlier('cust')).toEqual({ hidden: 2 });
+    const shown = await orders.mineWithHidden('cust');
+    expect(shown.orders.map((o) => o.orderId)).toEqual([open.orderId]);
+    expect(shown.hiddenCount).toBe(2);
+  });
+});

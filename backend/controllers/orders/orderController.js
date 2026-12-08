@@ -33,7 +33,10 @@ exports.payIntent = async (req, res) => {
 
 // @route GET /api/orders/mine
 exports.mine = async (req, res) => {
-  try { res.json({ success: true, data: await orders.mine(req.user.uid) }); } catch (error) { fail(res, error); }
+  try {
+    const { orders: data, hiddenCount } = await orders.mineWithHidden(req.user.uid, { hidden: req.query.hidden === '1' });
+    res.json({ success: true, data, hiddenCount });
+  } catch (error) { fail(res, error); }
 };
 
 // @route GET /api/orders/:orderId   (the customer or the store's team)
@@ -49,4 +52,17 @@ exports.cancel = async (req, res) => {
 // @route POST /api/orders/:orderId/picked-up   (the customer has it)
 exports.pickedUp = async (req, res) => {
   try { res.json({ success: true, data: await orders.pickedUp(req.params.orderId, req.user.uid) }); } catch (error) { fail(res, error); }
+};
+
+// @route POST /api/orders/:orderId/hide  { hidden: true|false }
+exports.hide = async (req, res) => {
+  try {
+    const hidden = !(req.body && req.body.hidden === false);
+    res.json({ success: true, data: await orders.setHidden(req.params.orderId, req.user.uid, hidden) });
+  } catch (error) { fail(res, error); }
+};
+
+// @route POST /api/orders/hide-earlier
+exports.hideEarlier = async (req, res) => {
+  try { res.json({ success: true, data: await orders.hideEarlier(req.user.uid) }); } catch (error) { fail(res, error); }
 };

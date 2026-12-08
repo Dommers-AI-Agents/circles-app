@@ -71,8 +71,45 @@ final class OrderService {
     }
 
     func mine(completion: @escaping (Result<[StoreOrder], APIError>) -> Void) {
-        api.request(endpoint: "orders/mine", method: .get, requiresAuth: true) { (r: Result<Envelope<[StoreOrder]>, APIError>) in
+        mine(hidden: false) { completion($0.map(\.orders)) }
+    }
+
+    /// My Orders: the orders shown (or, with `hidden`, the ones hidden) and
+    /// how many are hidden, for "Show hidden orders"
+    struct MyOrders: Decodable {
+        let orders: [StoreOrder]
+        let hiddenCount: Int
+        private enum CodingKeys: String, CodingKey { case data, hiddenCount }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            orders = try c.decode([StoreOrder].self, forKey: .data)
+            hiddenCount = try c.decodeIfPresent(Int.self, forKey: .hiddenCount) ?? 0
+        }
+    }
+
+    func mine(hidden: Bool, completion: @escaping (Result<MyOrders, APIError>) -> Void) {
+        api.request(endpoint: "orders/mine", method: .get, queryParams: hidden ? ["hidden": "1"] : nil,
+                    requiresAuth: true) { (r: Result<MyOrders, APIError>) in
+            completion(r)
+        }
+    }
+
+    /// Hide a finished order from My Orders, or bring it back. The store's
+    /// record, the receipt and points are untouched.
+    func setHidden(_ orderId: String, hidden: Bool, completion: @escaping (Result<StoreOrder, APIError>) -> Void) {
+        api.request(endpoint: "orders/\(orderId)/hide", method: .post, body: ["hidden": hidden],
+                    requiresAuth: true) { (r: Result<Envelope<StoreOrder>, APIError>) in
             completion(r.map(\.data))
+        }
+    }
+
+    private struct HideEarlierResult: Decodable { let hidden: Int }
+
+    /// "Clear earlier orders": hides every finished order
+    func hideEarlier(completion: @escaping (Result<Int, APIError>) -> Void) {
+        api.request(endpoint: "orders/hide-earlier", method: .post, body: [:],
+                    requiresAuth: true) { (r: Result<Envelope<HideEarlierResult>, APIError>) in
+            completion(r.map(\.data.hidden))
         }
     }
 
