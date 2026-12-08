@@ -47,6 +47,10 @@ const BUCKETS = {
   // store's own Stripe (services/payments/orderPayments.prepareIntent); fail
   // closed for the same card-testing reason
   posPayIntent: { env: 'POS_PAY_INTENT_DAILY_BUDGET', limit: 10, failOpen: false },
+  // The same per internet connection, in Firestore so every server copy
+  // shares one count (the per-instance rate limiter doesn't): a phone number
+  // is the attacker's to change, an IP mostly isn't (security review 2026-12-08)
+  posPayIp: { env: 'POS_PAY_IP_DAILY_BUDGET', limit: 60, failOpen: false },
   // Every paid scan one PERSON starts in a day, whatever it's for and
   // whichever store (Wes, 2026-10-23: "a limit on how many scans anyone can
   // do from any place in the app"). Sits on top of venueScan, so a person

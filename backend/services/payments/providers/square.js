@@ -32,7 +32,9 @@ async function call(path, { method = 'GET', token, body, fetchImpl = fetch } = {
   if (!res.ok) {
     const err = (json.errors && json.errors[0]) || {};
     const e = new ServiceError(res.status === 401 ? 409 : 400, err.code === 'CARD_DECLINED' || err.category === 'PAYMENT_METHOD_ERROR' ? 'card_declined' : 'square_error',
-      err.code === 'CARD_DECLINED' || err.category === 'PAYMENT_METHOD_ERROR' ? 'That card didn’t go through. Try another card.' : `Square said: ${err.detail || res.status}`);
+      // Square's own wording stays in our logs, never shown to customers (review #10)
+      err.code === 'CARD_DECLINED' || err.category === 'PAYMENT_METHOD_ERROR' ? 'That card didn’t go through. Try another card.' : 'The store’s payment system didn’t answer. Try again in a moment.');
+    if (!(err.code === 'CARD_DECLINED' || err.category === 'PAYMENT_METHOD_ERROR')) console.warn(`Square ${method} ${path}: ${res.status} ${err.code || ''} ${String(err.detail || '').slice(0, 200)}`);
     e.squareCode = err.code;
     throw e;
   }
@@ -216,6 +218,25 @@ async function refund({ conn, paymentId, amountCents, orderRef, fetchImpl }) {
   });
 }
 
+/** Where a payment stands at Square: held / charged / refunded / released. */
+async function paymentState({ conn, paymentId, fetchImpl }) {
+  const p = (await call(`/v2/payments/${encodeURIComponent(paymentId)}`, { token: conn.accessToken, fetchImpl })).payment || {};
+  if (p.status === 'APPROVED') return 'held';
+  if (p.status === 'COMPLETED') return p.refunded_money && p.refunded_money.amount > 0 ? 'refunded' : 'charged';
+  if (p.status === 'CANCELED' || p.status === 'FAILED') return 'released';
+  return null;
+}
+
+/** Disconnect: FavCircles' access to the seller's Square is revoked at Square too. */
+async function revoke({ conn, fetchImpl = fetch }) {
+  const res = await fetchImpl(`${host()}/oauth2/revoke`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Client ${process.env.SQUARE_APP_SECRET}` },
+    body: JSON.stringify({ client_id: process.env.SQUARE_APP_ID, merchant_id: conn.merchantId })
+  });
+  if (!res.ok) throw new Error(`Square revoke ${res.status}`);
+}
+
 async function release({ conn, paymentId, fetchImpl }) {
   return call(`/v2/payments/${encodeURIComponent(paymentId)}/cancel`, { method: 'POST', token: conn.accessToken, body: {}, fetchImpl });
 }
@@ -228,4 +249,4 @@ async function release({ conn, paymentId, fetchImpl }) {
  */
 const CAPABILITIES = { holdDays: 7, posOrderNeedsPayment: true, posCalculatesTax: true, tipAtHoldOnly: true, nativeApplePay: 'unverified' };
 
-module.exports = { PROVIDER, CAPABILITIES, clientConfig, squareOrder, squareStateFor, syncOrder, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, refund, release };
+module.exports = { PROVIDER, CAPABILITIES, clientConfig, squareOrder, squareStateFor, syncOrder, SCOPES, env, host, isConfigured, connectUrl, pickLocation, finishConnect, needsRefresh, refresh, prepare, hold, capture, refund, release, paymentState, revoke };

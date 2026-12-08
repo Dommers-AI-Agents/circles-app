@@ -227,8 +227,10 @@ function guestView(orderId, o, venuePhone = null) {
  * Guest checkout. `honeypot` is the hidden form field bots fill in: a
  * filled one is quietly ignored (nothing written, bare success).
  */
-async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardCheckId = null, pay = null }, { db = getFirestore(), now = new Date() } = {}) {
+async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardCheckId = null, pay = null, ip = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (honeypot) return { ignored: true };
+  // A Square card token placed here authorizes on the store's account: counted per connection
+  if (pay && pay.client && pay.client.sourceId) await guardIp(ip, now);
   const page = await pageFor(slug, { db });
   if (!page || page.redirectTo) throw new ServiceError(404, 'store_not_found', 'That store isn’t taking online orders.');
   if (!page.ordering) throw new ServiceError(409, 'ordering_off', 'This store isn’t taking online orders right now.');
@@ -278,9 +280,17 @@ async function startGuestCardCheck({ slug, guest, items, pickup, honeypot }, { d
   }, { db, now });
 }
 
+/** Paying online from one internet connection: a daily cap shared by every server copy. */
+async function guardIp(ip, now) {
+  const key = `ip_${String(ip || 'unknown').replace(/[^A-Za-z0-9]/g, '_').slice(0, 60)}`;
+  const budget = await dailyBudget.consume('posPayIp', key, 1, { now });
+  if (!budget.allowed) throw new ServiceError(429, 'pay_limit', 'That’s a lot of payment tries for one day. Call the store to order.');
+}
+
 /** A store paid through its own Stripe: the held payment the page's card form confirms. */
-async function startGuestPayment({ slug, guest, items, pickup, tip = null, honeypot }, { db = getFirestore(), now = new Date() } = {}) {
+async function startGuestPayment({ slug, guest, items, pickup, tip = null, honeypot, ip = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (honeypot) throw new ServiceError(400, 'pay_refused', 'That didn’t go through. Try again.');
+  await guardIp(ip, now);
   const page = await pageFor(slug, { db });
   if (!page || page.redirectTo || page.paused) throw new ServiceError(404, 'store_not_found', 'That store isn’t taking online orders.');
   if (!page.ordering || !page.ordering.payment || page.ordering.payment.provider !== 'stripe') throw new ServiceError(409, 'not_needed', 'This store doesn’t need that step.');

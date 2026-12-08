@@ -106,6 +106,20 @@ async function refund({ conn, paymentId, orderRef }) {
   return platform().refunds.create({ payment_intent: paymentId, ...(hadFee ? { refund_application_fee: true } : {}) }, { stripeAccount: conn.merchantId, idempotencyKey: `pos-refund-${paymentId}` });
 }
 
+/** Where a payment stands on the store's Stripe: held / charged / refunded / released. */
+async function paymentState({ conn, paymentId }) {
+  const pi = await platform().paymentIntents.retrieve(paymentId, { expand: ['latest_charge'] }, { stripeAccount: conn.merchantId });
+  if (pi.status === 'requires_capture') return 'held';
+  if (pi.status === 'canceled') return 'released';
+  if (pi.status === 'succeeded') return pi.latest_charge && pi.latest_charge.amount_refunded > 0 ? 'refunded' : 'charged';
+  return null;
+}
+
+/** Disconnect: FavCircles' read_write access to the store's Stripe is revoked at Stripe too. */
+async function revoke({ conn }) {
+  return platform().oauth.deauthorize({ client_id: process.env.STRIPE_CONNECT_CLIENT_ID, stripe_user_id: conn.merchantId });
+}
+
 async function release({ conn, paymentId }) {
   return platform().paymentIntents.cancel(paymentId, {}, { stripeAccount: conn.merchantId });
 }
@@ -129,4 +143,4 @@ async function registerDomains(conn, domains) {
   }
 }
 
-module.exports = { PROVIDER, CAPABILITIES, clientConfig, isConfigured, connectUrl, finishConnect, prepare, hold, capture, refund, release, registerDomains };
+module.exports = { PROVIDER, CAPABILITIES, clientConfig, isConfigured, connectUrl, finishConnect, prepare, hold, capture, refund, release, registerDomains, paymentState, revoke };

@@ -28,7 +28,8 @@ function message(event, { venue = {}, user = {}, provider, merchantName = null, 
     turned_off: `${store} stopped taking payment online`,
     changed: `${store} changed its online payment settings`,
     disconnected: `${store} disconnected ${via}`,
-    needs_reconnect: `${store}'s ${via} connection needs signing in again`
+    needs_reconnect: `${store}'s ${via} connection needs signing in again`,
+    paused: `${store}'s online payments were paused`
   }[event] || `${store}: payments ${event}`;
   return { title, body: lines.join('\n') };
 }

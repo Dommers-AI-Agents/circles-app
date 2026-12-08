@@ -144,6 +144,77 @@ test('“MP” items can’t be paid ahead; an older app is told to update', asy
   expect(mockDb.rows('orders').size).toBe(0);
 });
 
+test('a quick decline right after accept waits for the charge instead of racing it', async () => {
+  await turnOn();
+  const o = await place();
+  // Simulate the charge still on its way when the decline arrives
+  await mockDb.collection('orders').doc(o.orderId).update({ status: 'accepted', 'payment.status': 'capturing', 'payment.pendingStep': 'capture', 'payment.pendingAction': 'accept', 'payment.pendingSince': new Date().toISOString() });
+  await expect(orders.storeAction('v1', o.orderId, 'decline', { actorId: 'owner' })).rejects.toMatchObject({ code: 'payment_busy' });
+});
+
+test('the sweep never expires an order the store accepted meanwhile', async () => {
+  await turnOn();
+  const o = await place();
+  await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 });
+  await orders.sweep({ now: new Date(Date.now() + 31 * 60000) });
+  const doc = (await mockDb.collection('orders').doc(o.orderId).get()).data();
+  expect(doc.status).toBe('accepted');
+  expect(doc.payment.status).toBe('charged');
+});
+
+test('a payment left mid-step by a restart is finished from the provider by the sweep', async () => {
+  await turnOn();
+  const o = await place();
+  mockLedger.get(`pay_${o.orderId}`).status = 'held';
+  const stuck = new Date(Date.now() - 10 * 60000).toISOString();
+  await mockDb.collection('orders').doc(o.orderId).update({ status: 'accepted', 'payment.status': 'capturing', 'payment.pendingStep': 'capture', 'payment.pendingAction': 'accept', 'payment.pendingSince': stuck });
+  await require('../payments/orderPayments').reconcileStuck();
+  expect((await mockDb.collection('orders').doc(o.orderId).get()).data().payment.status).toBe('charged');
+});
+
+test('saving prep time keeps online payment on (it used to wipe it)', async () => {
+  await turnOn();
+  const venue = { venueId: 'v1', ...(await mockDb.collection('stickerVenues').doc('v1').get()).data() };
+  await orders.saveSettings(venue, { enabled: true, leadMinutes: 25 });
+  const after = (await mockDb.collection('stickerVenues').doc('v1').get()).data().ordering;
+  expect(after.leadMinutes).toBe(25);
+  expect(after.payment.mode).toBe('pos');
+});
+
+test('only a card the bank declined counts toward pausing a store (made-up tokens don’t)', async () => {
+  await turnOn();
+  const orderPayments = require('../payments/orderPayments');
+  const providers = require('../payments/providers');
+  const failing = { hold: async () => { const { ServiceError } = require('../../utils/serviceError'); throw new ServiceError(400, 'square_error', 'bad token'); }, clientConfig: () => ({ applicationId: 'app', locationId: 'L1' }) };
+  const spy = jest.spyOn(providers, 'adapter').mockReturnValue(failing);
+  for (let i = 0; i < 20; i++) await place().catch(() => {});
+  expect((await mockDb.collection('stickerVenues').doc('v1').get()).data().ordering.payment.pausedUntil).toBeUndefined();
+  spy.mockRestore();
+  expect(typeof orderPayments.recordDecline).toBe('function');
+});
+
+test('when a charge errors and the provider can’t be asked, the step is left for the sweep (no false “collect at the counter”)', async () => {
+  await turnOn();
+  const o = await place();
+  const providers = require('../payments/providers');
+  const real = providers.adapter('square');
+  const flaky = { ...real, capture: async () => { throw new Error('timeout'); }, paymentState: async () => { throw new Error('timeout'); } };
+  const spy = jest.spyOn(providers, 'adapter').mockReturnValue(flaky);
+  const accepted = await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 });
+  expect(accepted.payment.status).toBe('capturing');
+  expect(mockPushes.some((p) => /Payment didn’t go through/.test(p.title))).toBe(false);
+  spy.mockRestore();
+});
+
+test('money never moves on an account other than the one that holds it', async () => {
+  await turnOn();
+  const o = await place();
+  await connections.save('v1', { provider: 'square', userId: 'owner', merchantId: 'SOMEONE_ELSE', locationId: 'L1', accessToken: 't', refreshToken: 'r', expiresAt: '2099-01-01T00:00:00Z' });
+  const accepted = await orders.storeAction('v1', o.orderId, 'accept', { actorId: 'owner', readyInMinutes: 10 });
+  expect(accepted.payment.status).toBe('charge_failed');
+  expect(mockLedger.get(`pay_${o.orderId}`).status).toBe('held');
+});
+
 test('no disconnecting while cards are held; afterwards orders go back to the counter', async () => {
   await turnOn();
   const o = await place();
@@ -210,8 +281,13 @@ describe('Square token refresh', () => {
 
     await turnOn();
     await connections.update('v1', { expiresAt: '2026-12-08T00:00:00Z' });
-    sq.refresh.mockRejectedValueOnce(new Error('revoked'));
+    // One or two bad days don't drop the store; the third failure in a row does
+    sq.refresh.mockRejectedValue(new Error('revoked'));
     expect(await orderPayments.refreshTokens()).toEqual({ refreshed: 0, failed: 1, fine: 0 });
+    expect((await connections.get('v1')).status).toBe('connected');
+    await orderPayments.refreshTokens();
+    expect((await connections.get('v1')).status).toBe('connected');
+    await orderPayments.refreshTokens();
     expect((await connections.get('v1')).status).toBe('needs_reconnect');
     expect((await mockDb.collection('stickerVenues').doc('v1').get()).data().ordering.payment.mode).toBe('counter');
     spy.mockRestore();

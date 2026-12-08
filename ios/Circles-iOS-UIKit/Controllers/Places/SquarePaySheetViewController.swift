@@ -76,7 +76,12 @@ final class SquarePaySheetViewController: BaseViewController, WKScriptMessageHan
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any] else { return }
+        // Only our own pay-sheet page, in the main frame, can hand back a token
+        // (not a card provider's iframe or anything it navigates to; security review 2026-12-08)
+        guard message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.host == URL(string: ShareLinks.orderBase)?.host,
+              message.frameInfo.securityOrigin.protocol == "https",
+              let body = message.body as? [String: Any] else { return }
         if body["ready"] != nil { spinner.stopAnimating(); return }
         if let token = body["token"] as? String, !token.isEmpty {
             pendingOutcome = .token(token)

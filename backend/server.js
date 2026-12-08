@@ -188,6 +188,17 @@ app.use(require('./services/profilePrivacy').profilePrivacyReady);
   const rawJson = express.raw({ type: 'application/json' });
   app.post('/api/widgets/postcard/mail/stripe-webhook', rawJson, postcardMail.stripeWebhook);
   app.post('/api/widgets/postcard/mail/lob-webhook', rawJson, postcardMail.lobWebhook);
+  // Stores' own Stripe accounts (Connect): failed card tries and disconnects (services/payments)
+  app.post('/api/pos/stripe/webhook', rawJson, async (req, res) => {
+    const events = require('./services/payments/stripeConnectEvents');
+    let event;
+    try { event = events.constructEvent(req.body, req.headers['stripe-signature']); } catch (e) {
+      console.error('Stripe Connect webhook signature rejected:', e.message);
+      return res.status(400).send('Webhook Error');
+    }
+    try { await events.handle(event); } catch (e) { console.error('Stripe Connect webhook failed:', event.type, e.message); }
+    res.json({ received: true });
+  });
 }
 
 // Body limits (security audit 2026-10-01): a 50 MB global JSON limit let any

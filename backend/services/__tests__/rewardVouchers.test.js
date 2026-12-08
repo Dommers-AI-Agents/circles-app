@@ -51,7 +51,7 @@ test('an unclaimed ticket expires and its points come back, once', async () => {
   expect(await svc.expireOne('r1', t0 + 21 * MIN)).toBe(false);
   const user = mockDb.rows('users').get('cust');
   expect(user.rewardPoints).toBe(100);
-  expect(user['rewardPointsByVenue.v1.points']).toBe(100);
+  expect(user.rewardPointsByVenue.v1.points).toBe(100);
   expect(mockDb.rows('rewardVouchers').get('r1')).toMatchObject({ status: 'expired', refunded: true });
   expect(mockDb.rows('rewardEvents').get('refund:r1')).toMatchObject({ type: 'redemption_refund', points: 100 });
 });

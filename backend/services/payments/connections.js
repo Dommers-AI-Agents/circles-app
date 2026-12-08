@@ -20,18 +20,37 @@ const { PROVIDERS } = require('./paymentRules');
 const COLLECTION = 'venuePaymentConnections';
 const STATE_PURPOSE = 'pos_connect';
 
-function signState({ venueId, userId, provider }) {
-  return jwt.sign({ venueId, userId, provider, purpose: STATE_PURPOSE }, jwtSecret(), { expiresIn: '20m' });
+const STATES = 'posConnectStates';
+
+/** A signed sign-in link naming the store and person; `jti` makes it single-use. */
+function signState({ venueId, userId, provider, jti = require('crypto').randomUUID() }) {
+  return jwt.sign({ venueId, userId, provider, purpose: STATE_PURPOSE, jti }, jwtSecret(), { expiresIn: '20m' });
 }
 
 function readState(state, provider) {
   try {
     const d = jwt.verify(String(state || ''), jwtSecret(), { algorithms: ['HS256'] });
     if (d.purpose !== STATE_PURPOSE || d.provider !== provider) throw new Error('wrong purpose');
-    return { venueId: d.venueId, userId: d.userId };
+    return { venueId: d.venueId, userId: d.userId, jti: d.jti || null };
   } catch (e) {
     throw new ServiceError(400, 'connect_expired', 'That sign-in link expired. Start again from your store’s Payments screen.');
   }
+}
+
+/** Records a sign-in link as issued (startConnect). */
+async function issueState(jti, { venueId, userId, provider }, { db = getFirestore(), now = new Date() } = {}) {
+  await db.collection(STATES).doc(jti).set({ venueId, userId, provider, used: false, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 2 * 86400000) });
+}
+
+/** Uses a sign-in link once: a second callback with the same link is refused (forwarded or replayed links). */
+async function consumeState(jti, { db = getFirestore(), now = new Date() } = {}) {
+  if (!jti) throw new ServiceError(400, 'connect_expired', 'That sign-in link expired. Start again from your store’s Payments screen.');
+  const ref = db.collection(STATES).doc(String(jti));
+  await db.runTransaction(async (tx) => {
+    const doc = await tx.get(ref);
+    if (!doc.exists || doc.data().used) throw new ServiceError(400, 'connect_expired', 'That sign-in link was already used. Start again from your store’s Payments screen.');
+    tx.update(ref, { used: true, usedAt: now.toISOString() });
+  });
 }
 
 /** What the store's team sees about the connection: never a token. Pure. */
@@ -84,4 +103,4 @@ async function disconnect(venueId, { db = getFirestore(), now = new Date(), user
   }, { merge: true });
 }
 
-module.exports = { COLLECTION, signState, readState, publicView, get, save, credentials, update, disconnect };
+module.exports = { COLLECTION, STATES, signState, readState, issueState, consumeState, publicView, get, save, credentials, update, disconnect };

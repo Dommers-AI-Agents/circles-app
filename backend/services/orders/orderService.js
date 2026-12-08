@@ -384,6 +384,9 @@ async function act(orderId, action, { by, asGuest = false, venueId, actorId, rea
       patch.readyAt = new Date(Math.max(base.getTime(), now.getTime() + minutes * 60000)).toISOString();
     }
     if (action === 'decline') patch.declineReason = String(reason || '').trim().slice(0, 200) || null;
+    // The money step is marked in this same transaction (paymentRules.beginMoneyStep)
+    const money = require('../payments/paymentRules').beginMoneyStep(o.payment, action, { now });
+    if (money.step) patch.payment = money.payment;
     tx.update(ref, patch);
     return { id: doc.id, order: { ...o, ...patch } };
   });
@@ -427,7 +430,12 @@ async function saveSettings(venue, input, { db = getFirestore(), isSuperUser = f
     // Turning it OFF is always allowed, so a store is never stuck asking for cards
     if (value.requireCard) throw new ServiceError(403, 'card_check_unavailable', 'Requiring a card isn’t available for your store yet.');
   }
-  await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(venue.venueId).update({ ordering: value, updatedAt: nowIso() });
+  // Field by field: writing the whole `ordering` map wiped ordering.payment,
+  // so a manager saving prep time turned online payment off (review 2026-12-08)
+  await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(venue.venueId).update({
+    'ordering.enabled': value.enabled, 'ordering.leadMinutes': value.leadMinutes, 'ordering.note': value.note,
+    'ordering.requireCard': value.requireCard, 'ordering.updatedAt': value.updatedAt, updatedAt: nowIso()
+  });
   // Apple Pay on the store's own web address needs it registered with Stripe
   if (value.requireCard && changingCard) require('./cardCheckService').registerStoreDomain(venue).catch(() => {});
   return { ...value, cardCheck: cardCheckSetting({ ...venue, ordering: value }, { isSuperUser }) };
@@ -512,30 +520,54 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
   const answerBy = new Date(now.getTime() - LIMITS.answerMinutes * 60000).toISOString();
   const stale = await db.collection(ORDERS).where('status', '==', STATUS.PLACED).where('createdAt', '<=', answerBy).limit(200).get();
   for (const doc of stale.docs) {
-    const o = doc.data();
-    const patch = { status: STATUS.EXPIRED, updatedAt: now.toISOString(), history: [...(o.history || []), { status: STATUS.EXPIRED, at: now.toISOString(), by: 'system' }] };
-    await doc.ref.update(patch);
-    if (o.payment) await orderPayments.settle(doc.id, { ...o, ...patch }, 'expire', { db, now });
-    notifyStep(doc.id, { ...o, ...patch }, 'expire');
+    // Re-read inside a transaction: the store may have accepted it since the
+    // query (security review 2026-12-08: an accepted, charged order was being
+    // overwritten as expired)
+    const moved = await sweepOne(db, doc.ref, STATUS.PLACED, STATUS.EXPIRED, 'expire', now).catch((e) => { console.error('order sweep:', doc.id, e.message); return null; });
+    if (!moved) continue;
+    if (moved.payment) moved.payment = await orderPayments.settle(doc.id, moved, 'expire', { db, now });
+    notifyStep(doc.id, moved, 'expire');
     expired += 1;
   }
   const closeBy = new Date(now.getTime() - LIMITS.closeReadyAfterHours * 3600000).toISOString();
   const ready = await db.collection(ORDERS).where('status', '==', STATUS.READY).where('updatedAt', '<=', closeBy).limit(200).get();
   for (const doc of ready.docs) {
-    const o = doc.data();
-    const closedPatch = { status: STATUS.PICKED_UP, updatedAt: now.toISOString(), history: [...(o.history || []), { status: STATUS.PICKED_UP, at: now.toISOString(), by: 'system' }] };
-    await doc.ref.update(closedPatch);
+    const moved = await sweepOne(db, doc.ref, STATUS.READY, STATUS.PICKED_UP, 'picked_up', now).catch((e) => { console.error('order sweep:', doc.id, e.message); return null; });
+    if (!moved) continue;
     // A ready order nobody closed was picked up: its held card is charged
-    if (o.payment) await orderPayments.settle(doc.id, { ...o, ...closedPatch }, 'picked_up', { db, now, notifyTeam: notifyChargeFailed });
+    if (moved.payment) await orderPayments.settle(doc.id, moved, 'picked_up', { db, now, notifyTeam: notifyChargeFailed });
     closed += 1;
   }
+  // Payments a restart left "on their way" are finished from the provider's state
+  const stuck = await orderPayments.reconcileStuck({ db, now }).catch((e) => { console.error('payment reconcile failed', e.message); return {}; });
   // The store's waitlist ages out on the same sweep (services/waitlistService)
   const waitlist = await require('../waitlistService').sweep({ now }).catch((e) => { console.error('waitlist sweep failed', e.message); return {}; });
   // Card checks nobody used are canceled at Stripe (cardCheckService)
   const checks = await require('./cardCheckService').sweep({ db, now }).catch((e) => { console.error('card check sweep failed', e.message); return {}; });
   // Stripe payments started for orders nobody placed are cancelled on the store's account
   const intents = await orderPayments.sweepIntents({ db, now }).catch((e) => { console.error('pay intent sweep failed', e.message); return {}; });
-  return { expired, closed, ...waitlist, ...checks, ...intents };
+  return { expired, closed, ...waitlist, ...checks, ...intents, ...stuck };
+}
+
+/**
+ * One order moved by the sweep, in a transaction that re-checks its status
+ * and marks its money step; null when it moved on meanwhile (or its payment
+ * is mid-step: the next sweep gets it). Returns the order as written.
+ */
+async function sweepOne(db, ref, from, to, action, now) {
+  return db.runTransaction(async (tx) => {
+    const doc = await tx.get(ref);
+    if (!doc.exists) return null;
+    const o = doc.data();
+    if (o.status !== from) return null;
+    const rulesP = require('../payments/paymentRules');
+    if (o.payment && rulesP.IN_FLIGHT.has(o.payment.status)) return null;
+    const patch = { status: to, updatedAt: now.toISOString(), history: [...(o.history || []), { status: to, at: now.toISOString(), by: 'system' }] };
+    const money = rulesP.beginMoneyStep(o.payment, action, { now });
+    if (money.step) patch.payment = money.payment;
+    tx.update(ref, patch);
+    return { ...o, ...patch };
+  });
 }
 
 module.exports = { ORDERS, view, isGuest, loadVenue, createOrder, place, orderableFor, startCardCheck, startPayment, cardCheckSetting, mine, mineWithHidden, setHidden, hideEarlier, isHiddenByCustomer, openOrdersAtVenue, get, cancel, pickedUp, cancelAsGuest, newCount, forVenue, storeAction, normalizeSettings, saveSettings, sweep, timeText, summary };

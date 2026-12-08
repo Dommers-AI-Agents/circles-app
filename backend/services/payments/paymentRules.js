@@ -96,9 +96,12 @@ const mode = (env = process.env) => {
  * How customers pay this store, as the menu/checkout shows it, or null for
  * pay at the counter. Pure: reads only the venue's own setting.
  */
-function paymentFor(venue, { posMode = mode() } = {}) {
+function paymentFor(venue, { posMode = mode(), now = new Date() } = {}) {
   const p = (venue && venue.ordering && venue.ordering.payment) || null;
   if (!p || p.mode !== 'pos' || !p.provider || posMode === 'off') return null;
+  // Paused after a burst of declined cards (possible card testing): back to
+  // the counter until the pause runs out, then on again by itself
+  if (p.pausedUntil && Date.parse(p.pausedUntil) > now.getTime()) return null;
   return {
     mode: 'pos',
     provider: p.provider,
@@ -145,6 +148,31 @@ function teamPayLine(payment, { estimate = null, estimateIsPartial = false } = {
   return estimate ? `About $${Number(estimate).toFixed(2)}${estimateIsPartial ? ' (plus items priced at the counter)' : ''}, paid at pickup.` : 'Paid at pickup.';
 }
 
+// A money step on its way to Square/Stripe. Written in the SAME transaction
+// that moves the order, so a second action (a quick decline after accept,
+// the sweep, a customer's "picked up") sees it and waits instead of racing
+// it (security review 2026-12-08: accept→decline could capture and then fail
+// to release, leaving a charged, declined order with no refund).
+const MARKERS = { capture: 'capturing', void: 'releasing', refund: 'refunding' };
+const IN_FLIGHT = new Set(Object.values(MARKERS));
+const DONE = { capture: 'charged', void: 'released', refund: 'refunded' };
+const FAILED = { capture: 'charge_failed', void: 'release_failed', refund: 'refund_failed' };
+
+/**
+ * Inside the order's transaction: the payment as it should be written with
+ * the new status, and the step to run after. Throws while another step is
+ * still on its way. Pure.
+ */
+function beginMoneyStep(payment, action, { now = new Date() } = {}) {
+  if (!payment) return { payment: null, step: null };
+  if (IN_FLIGHT.has(payment.status)) {
+    throw new ServiceError(409, 'payment_busy', 'The payment for this order is still going through. Try again in a moment.');
+  }
+  const step = moneyStep(action, { captureOn: payment.captureOn, status: payment.status });
+  if (!step) return { payment, step: null };
+  return { step, payment: { ...payment, status: MARKERS[step], pendingStep: step, pendingAction: action, pendingSince: now.toISOString() } };
+}
+
 /** The store's payment setting, cleaned. Pure. */
 function normalizePayment(input = {}, existing = {}) {
   const mode = MODES.includes(input.mode) ? input.mode : (existing.mode || 'counter');
@@ -157,4 +185,4 @@ function normalizePayment(input = {}, existing = {}) {
   };
 }
 
-module.exports = { mode, paymentFor, customerPayLine, teamPayLine, PROVIDERS, MODES, CAPTURE_ON, DEFAULT_CAPTURE_ON, TIP_PERCENTS, LIMITS, priceCents, taxBps, totals, moneyStep, normalizePayment };
+module.exports = { MARKERS, IN_FLIGHT, DONE, FAILED, beginMoneyStep, mode, paymentFor, customerPayLine, teamPayLine, PROVIDERS, MODES, CAPTURE_ON, DEFAULT_CAPTURE_ON, TIP_PERCENTS, LIMITS, priceCents, taxBps, totals, moneyStep, normalizePayment };

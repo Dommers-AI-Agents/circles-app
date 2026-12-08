@@ -6,7 +6,7 @@ const pos = require('../../services/payments/posConnectService');
 const { sendServiceError } = require('../../utils/serviceError');
 
 const fail = (res, error) => sendServiceError(res, error, { log: 'Store payments failed', fallbackCode: 'pos_failed', fallbackMessage: 'Something went wrong with your payment system. Try again.' });
-const who = (req) => ({ userId: req.user.uid, isPrimaryOwner: req.isPrimaryVenueOwner === true, isSuperUser: req.user.isSuperUser === true });
+const who = (req) => ({ userId: req.user.uid, isPrimaryOwner: req.isPrimaryVenueOwner === true, isSuperUser: req.user.isSuperUser === true, emailUnverified: req.user.emailUnverified === true });
 
 // @route GET /api/rewards/venues/:venueId/payments
 exports.status = async (req, res) => {

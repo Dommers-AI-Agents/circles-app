@@ -117,7 +117,7 @@ exports.menu = async (req, res) => {
 exports.place = async (req, res) => {
   try {
     const { guest, items, note, pickup, website, cardCheckId, pay } = req.body || {};
-    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website, cardCheckId: cardCheckId || null, pay: pay || null });
+    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website, cardCheckId: cardCheckId || null, pay: pay || null, ip: req.siteClientIp || req.ip });
     if (result.ignored) return res.json({ success: true });
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: { order: result.order, token: result.token, statusUrl: `${hostFor(req)}/o/${result.order.orderId}?t=${result.token}` } });
@@ -140,7 +140,7 @@ exports.payIntent = async (req, res) => {
   try {
     const { guest, items, pickup, tip, website } = req.body || {};
     res.set('Cache-Control', 'no-store');
-    res.json({ success: true, data: await web.startGuestPayment({ slug: req.params.slug, guest, items, pickup, tip: tip || null, honeypot: website }) });
+    res.json({ success: true, data: await web.startGuestPayment({ slug: req.params.slug, guest, items, pickup, tip: tip || null, honeypot: website, ip: req.siteClientIp || req.ip }) });
   } catch (error) { fail(res, error); }
 };
 

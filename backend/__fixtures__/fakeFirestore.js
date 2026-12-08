@@ -188,7 +188,11 @@ class FakeFirestore {
     const tx = {
       // A query reads like the query itself; a ref reads its doc
       async get(ref) { return ref.id === undefined && ref.get ? ref.get() : storeOf(ref).snapshot(ref.id, storeOf(ref).docs.get(ref.id)); },
-      update(ref, ...args) { writes.push([ref, args.length > 1 ? { __pairs: args } : args[0]]); },
+      // Like Firestore (and ref.update here), a dotted key in an update object is a field path
+      update(ref, ...args) {
+        const pairs = args.length > 1 ? args : Object.keys(args[0] || {}).some((k) => k.includes('.')) ? Object.entries(args[0]).flat() : null;
+        writes.push([ref, pairs ? { __pairs: pairs } : args[0]]);
+      },
       set(ref, data) { writes.push([ref, data]); },
       delete(ref) { writes.push([ref, null]); }
     };

@@ -4,6 +4,8 @@ const mockDb = new FakeFirestore({ namespaced: true });
 jest.mock('../../config/firebase', () => ({ getFirestore: () => mockDb }));
 const mockAlerts = [];
 jest.mock('../adminAlerts', () => ({ alertAdmin: async (a) => { mockAlerts.push(a); return true; } }));
+const mockEmails = [];
+jest.mock('../emailService', () => ({ sendEmail: async (m) => { mockEmails.push(m); return {}; } }));
 
 process.env.POS_TOKEN_KEY = Buffer.alloc(32, 3).toString('base64');
 process.env.SQUARE_APP_ID = 'sandbox-sq0idb-app';
@@ -57,7 +59,7 @@ describe('who may connect', () => {
     const q = new URL(url).searchParams;
     expect(q.get('session')).toBe('false');
     expect(q.get('scope').split(' ')).toEqual(expect.arrayContaining(['PAYMENTS_WRITE', 'ORDERS_WRITE', 'ITEMS_READ', 'MERCHANT_PROFILE_READ']));
-    expect(connections.readState(q.get('state'), 'square')).toEqual({ venueId: 'v1', userId: 'wes' });
+    expect(connections.readState(q.get('state'), 'square')).toMatchObject({ venueId: 'v1', userId: 'wes', jti: expect.any(String) });
     expect(() => connections.readState(q.get('state'), 'stripe')).toThrow(expect.objectContaining({ code: 'connect_expired' }));
     await expect(pos.startConnect(accepted, 'square', { userId: 'owner', isPrimaryOwner: true })).rejects.toMatchObject({ code: 'pos_connect_not_allowed' });
     await expect(pos.startConnect(accepted, 'toast', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_supported' });
@@ -125,21 +127,94 @@ describe('Square', () => {
 });
 
 describe('the callback', () => {
+  let n = 0;
+    const stateFor = (userId) => {
+      const jti = `jti-${userId}-${(n += 1)}`;
+      mockDb.collection(connections.STATES).doc(jti).set({ venueId: 'v1', userId, provider: 'square', used: false });
+      return connections.signState({ venueId: 'v1', userId, provider: 'square', jti });
+    };
   test('connects only if the person may still connect that store; a forwarded link is refused', async () => {
     await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'owner' });
     await mockDb.collection('users').doc('wes').set({ isSuperUser: true });
     await mockDb.collection('users').doc('mgr').set({});
     const sq = require('../payments/providers/square');
     const spy = jest.spyOn(sq, 'finishConnect').mockResolvedValue({ merchantId: 'M1', merchantName: 'Rhino', locationId: 'L1', accessToken: 'tok', refreshToken: 'ref' });
-    const stateFor = (userId) => connections.signState({ venueId: 'v1', userId, provider: 'square' });
     await expect(pos.finishConnect('square', { code: 'c', state: stateFor('mgr') })).rejects.toMatchObject({ code: 'pos_connect_not_allowed' });
     expect(spy).not.toHaveBeenCalled();
     await expect(pos.finishConnect('square', { code: null, state: stateFor('wes'), error: 'access_denied' })).rejects.toMatchObject({ code: 'connect_cancelled' });
     const done = await pos.finishConnect('square', { code: 'c', state: stateFor('wes') });
     expect(done).toMatchObject({ venueId: 'v1', connection: { provider: 'square', merchantName: 'Rhino', status: 'connected' } });
-    // Wes is told a store connected
-    await new Promise((r) => setTimeout(r, 20));
+    // Wes is told a store connected, and the store's owner gets an email
+    await new Promise((r) => setTimeout(r, 30));
     expect(mockAlerts.map((a) => a.title)).toContain('Rhino connected Square');
+    spy.mockRestore();
+  });
+
+  test('each sign-in link works once; a forwarded or replayed link is refused', async () => {
+    await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'owner' });
+    await mockDb.collection('users').doc('wes').set({ isSuperUser: true });
+    const sq = require('../payments/providers/square');
+    const spy = jest.spyOn(sq, 'finishConnect').mockResolvedValue({ merchantId: 'M1', merchantName: 'Rhino', locationId: 'L1', accessToken: 'tok', refreshToken: 'ref' });
+    await mockDb.collection(connections.STATES).doc('once').set({ venueId: 'v1', userId: 'wes', provider: 'square', used: false });
+    const state = connections.signState({ venueId: 'v1', userId: 'wes', provider: 'square', jti: 'once' });
+    await pos.finishConnect('square', { code: 'c', state });
+    await expect(pos.finishConnect('square', { code: 'c2', state })).rejects.toMatchObject({ code: 'connect_expired' });
+    // A link that was never issued (made up) is refused too
+    await expect(pos.finishConnect('square', { code: 'c3', state: connections.signState({ venueId: 'v1', userId: 'wes', provider: 'square', jti: 'never' }) })).rejects.toMatchObject({ code: 'connect_expired' });
+    spy.mockRestore();
+  });
+
+  test('the store’s owner is emailed when a payment account is connected', async () => {
+    mockEmails.length = 0;
+    await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'owner' });
+    await mockDb.collection('users').doc('owner').set({ email: 'owner@rhino.example', displayName: 'Ana' });
+    await mockDb.collection('users').doc('wes').set({ isSuperUser: true, displayName: 'Wes' });
+    const sq = require('../payments/providers/square');
+    const spy = jest.spyOn(sq, 'finishConnect').mockResolvedValue({ merchantId: 'M1', merchantName: 'Rhino Square', locationId: 'L1', accessToken: 'tok', refreshToken: 'ref' });
+    await pos.finishConnect('square', { code: 'c', state: stateFor('wes') });
+    await new Promise((r) => setTimeout(r, 30));
+    const mail = mockEmails.find((m) => m.to === 'owner@rhino.example');
+    expect(mail.subject).toBe('Rhino is connected to Square on FavCircles');
+    expect(mail.text).toContain('by Wes');
+    expect(mail.text).toContain('disconnect it');
+    spy.mockRestore();
+  });
+
+  test('an email nobody has proven can’t connect, at the start or in the callback', async () => {
+    const accepted = { venueId: 'v1', paymentTermsAcceptance: { version: require('../../config/posPaymentTerms').VERSION } };
+    await expect(pos.startConnect(accepted, 'square', { userId: 'x', isSuperUser: true, emailUnverified: true })).rejects.toMatchObject({ code: 'email_unverified' });
+    await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'grabber' });
+    await mockDb.collection('users').doc('grabber').set({ emailUnverified: true });
+    process.env.POS_PAYMENTS = 'on';
+    await expect(pos.finishConnect('square', { code: 'c', state: stateFor('grabber') })).rejects.toMatchObject({ code: 'email_unverified' });
+    delete process.env.POS_PAYMENTS;
+  });
+
+  test('disconnecting one store never revokes an account another connected store still uses', async () => {
+    const sq = require('../payments/providers/square');
+    const rev = jest.spyOn(sq, 'revoke').mockResolvedValue();
+    await connections.save('v1', { provider: 'square', userId: 'o', merchantId: 'CHAIN', accessToken: 't1', refreshToken: 'r', expiresAt: '2099-01-01T00:00:00Z' });
+    await connections.save('v2', { provider: 'square', userId: 'o', merchantId: 'CHAIN', accessToken: 't2', refreshToken: 'r', expiresAt: '2099-01-01T00:00:00Z' });
+    await pos.disconnect({ venueId: 'v1' }, { userId: 'o', isPrimaryOwner: true });
+    expect(rev).not.toHaveBeenCalled();
+    await pos.disconnect({ venueId: 'v2' }, { userId: 'o', isPrimaryOwner: true });
+    expect(rev).toHaveBeenCalledTimes(1);
+    rev.mockRestore();
+  });
+
+  test('a different account can’t replace one that has open paid orders', async () => {
+    await mockDb.collection('stickerVenues').doc('v1').set({ name: 'Rhino', ownerUserId: 'owner' });
+    await mockDb.collection('users').doc('wes').set({ isSuperUser: true });
+    await connections.save('v1', { provider: 'square', userId: 'wes', merchantId: 'OLD', accessToken: 't', refreshToken: 'r', expiresAt: '2099-01-01T00:00:00Z' });
+    await mockDb.collection('orders').doc('o1').set({ venueId: 'v1', status: 'accepted', payment: { status: 'charged', paymentId: 'P1' } });
+    const sq = require('../payments/providers/square');
+    const spy = jest.spyOn(sq, 'finishConnect').mockResolvedValue({ merchantId: 'NEW', merchantName: 'Other', locationId: 'L9', accessToken: 'tok2', refreshToken: 'ref2' });
+    const rev = jest.spyOn(sq, 'revoke').mockResolvedValue();
+    await expect(pos.finishConnect('square', { code: 'c', state: stateFor('wes') })).rejects.toMatchObject({ code: 'pos_has_open_payments' });
+    expect((await connections.get('v1')).merchantId).toBe('OLD');
+    expect(rev).toHaveBeenCalled();
+    mockDb.rows('orders').clear();
+    spy.mockRestore(); rev.mockRestore();
     spy.mockRestore();
   });
 });

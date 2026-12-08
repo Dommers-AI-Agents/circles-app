@@ -282,7 +282,7 @@ gcloud run deploy $SERVICE_NAME \
     --region $REGION \
     --allow-unauthenticated \
     --set-env-vars="$ENV_VARS" \
-    --set-secrets="POS_TOKEN_KEY=pos-token-key:1,SQUARE_APP_SECRET=square-app-secret:latest" \
+    --set-secrets="POS_TOKEN_KEY=pos-token-key:1,SQUARE_APP_SECRET=square-app-secret:latest,STRIPE_CONNECT_WEBHOOK_SECRET=stripe-connect-webhook-secret:latest" \
     --project=$PROJECT_ID \
     --memory=512Mi \
     --min-instances=2 \
