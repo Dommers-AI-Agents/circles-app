@@ -1,5 +1,4 @@
 import UIKit
-import SafariServices
 
 /// Opens the admin dashboard already signed in: the server hands this
 /// signed-in admin a one-time code (60 s, single use) that the page trades
@@ -20,9 +19,11 @@ enum AdminDashboardOpener {
                     switch result {
                     case .success(let response):
                         guard let url = URL(string: response.url) else { return }
-                        let safari = SFSafariViewController(url: url)
-                        safari.preferredControlTintColor = Constants.Colors.primary
-                        presenter.present(safari, animated: true)
+                        // Its own screen with an X, so closing a PDF from the
+                        // Sales kit comes back to the dashboard (2026-12-08)
+                        let nav = UINavigationController(rootViewController: AdminDashboardViewController(url: url))
+                        nav.modalPresentationStyle = .fullScreen
+                        presenter.present(nav, animated: true)
                     case .failure(let error):
                         AlertPresenter.showError(error, from: presenter)
                     }
