@@ -49,9 +49,8 @@ final class ScanGuidesViewController: BaseViewController, UITableViewDataSource,
     }
 
     private func configureHero() {
-        let count = guides.count
         chrome.hero.configure(title: "Show Someone How",
-                              subtitle: count == 0 ? nil : "\(count) \(count == 1 ? "guide" : "guides") to walk a friend through, in their own FavCircles",
+                              subtitle: HelpCopy.guidesLine(guides.count),
                               symbol: "qrcode", tint: RichStyle.Tint.blue)
         chrome.heroDidChange()
     }

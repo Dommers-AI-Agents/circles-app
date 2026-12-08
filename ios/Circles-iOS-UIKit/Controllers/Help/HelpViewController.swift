@@ -183,7 +183,7 @@ extension HelpViewController: UITableViewDataSource {
             let category = categories[indexPath.row]
             let count = HelpContentProvider.shared.topics(for: category).count
             card = RichRowCard(title: category.rawValue)
-            card.subtitle = count == 1 ? "1 topic" : "\(count) topics"
+            card.subtitle = HelpCopy.topics(count)
             card.leading = .symbol(category.icon, category.color)
         }
         card.trailing = .chevron
@@ -343,7 +343,7 @@ class HelpCategoryViewController: BaseViewController {
         ])
         chrome.install(in: self, tableView: tableView)
         chrome.hero.configure(title: category.rawValue,
-                              subtitle: topics.count == 1 ? "1 topic" : "\(topics.count) topics",
+                              subtitle: HelpCopy.topics(topics.count),
                               symbol: category.icon, tint: category.color)
     }
 

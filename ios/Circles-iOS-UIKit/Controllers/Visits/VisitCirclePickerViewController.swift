@@ -115,6 +115,10 @@ extension VisitCirclePickerViewController: UITableViewDataSource {
 
 // MARK: - UITableViewDelegate
 extension VisitCirclePickerViewController: UITableViewDelegate {
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         let circle = circles[indexPath.row]
 

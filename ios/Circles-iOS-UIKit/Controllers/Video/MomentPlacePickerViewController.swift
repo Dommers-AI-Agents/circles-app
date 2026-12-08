@@ -96,7 +96,6 @@ class MomentPlacePickerViewController: BaseViewController {
         t.translatesAutoresizingMaskIntoConstraints = false
         t.rowHeight = UITableView.automaticDimension
         t.estimatedRowHeight = 84
-        t.keyboardDismissMode = .onDrag
         t.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         return t
     }()

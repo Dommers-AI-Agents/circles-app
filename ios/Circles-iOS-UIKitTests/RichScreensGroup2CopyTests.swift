@@ -92,3 +92,13 @@ struct OrganizeCirclesCopyTests {
         #expect(OrganizeCirclesCopy.symbol(forScheme: "whatever") == "questionmark.circle.fill")
     }
 }
+
+struct HelpCopyTests {
+    @Test func countsTopicsAndGuides() {
+        #expect(HelpCopy.topics(1) == "1 topic")
+        #expect(HelpCopy.topics(12) == "12 topics")
+        #expect(HelpCopy.guidesLine(0) == nil)
+        #expect(HelpCopy.guidesLine(1) == "1 guide to walk a friend through, in their own FavCircles")
+        #expect(HelpCopy.guidesLine(6) == "6 guides to walk a friend through, in their own FavCircles")
+    }
+}

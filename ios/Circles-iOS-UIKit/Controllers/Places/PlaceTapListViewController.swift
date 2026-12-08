@@ -109,12 +109,22 @@ extension PlaceTapListViewController: UITableViewDataSource, UITableViewDelegate
     /// The bar's menus ("Draft", "Rooftop") when it has more than one; the
     /// header already names the store and the count
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-        guard let title = sections[section].title else { return nil }
+        guard chrome.isRich, let title = sections[section].title else { return nil }
         return RichSectionHeader(title: title, symbol: "mug.fill", tint: RichStyle.Tint.orange)
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        sections[section].title == nil ? 4 : RichSectionHeader.height
+        guard chrome.isRich else { return UITableView.automaticDimension }
+        return sections[section].title == nil ? 4 : RichSectionHeader.height
+    }
+
+    /// Switched off: the plain headers, as before
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        guard !chrome.isRich else { return nil }
+        if section == 0 && sections.count == 1 {
+            return "\(placeName) \u{00B7} \(TapListFormat.countLine(sections[0].taps.count))"
+        }
+        return sections[section].title
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

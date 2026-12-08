@@ -40,6 +40,8 @@ class ImportReviewViewController: BaseViewController {
         return table
     }()
     private let chrome = RichListChrome(compactTitle: "Review Import")
+    /// Each list's header, so its "N of M" can change without reloading the list
+    private var headerHosts: [Int: UIView] = [:]
 
     private lazy var importButton = UIButton.primaryButton(title: "Import")
 
@@ -227,11 +229,23 @@ extension ImportReviewViewController: UITableViewDataSource, UITableViewDelegate
     }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let host = UIView()
+        headerHosts[section] = host
+        fillHeader(host, section: section)
+        return host
+    }
+
+    /// A list's name and how many of its places are ticked
+    private func fillHeader(_ host: UIView, section: Int) {
+        host.subviews.forEach { $0.removeFromSuperview() }
         let reviewSection = sections[section]
-        return RichSectionHeader(title: ImportCopy.sectionTitle(name: reviewSection.circleName,
-                                                                selected: reviewSection.selectedCount,
-                                                                total: reviewSection.places.count),
-                                 symbol: "list.bullet", tint: RichStyle.Tint.forKey(reviewSection.circleName))
+        let header = RichSectionHeader(title: ImportCopy.sectionTitle(name: reviewSection.circleName,
+                                                                      selected: reviewSection.selectedCount,
+                                                                      total: reviewSection.places.count),
+                                       symbol: "list.bullet", tint: RichStyle.Tint.forKey(reviewSection.circleName))
+        header.frame = host.bounds
+        header.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.addSubview(header)
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
@@ -285,9 +299,10 @@ extension ImportReviewViewController: UITableViewDataSource, UITableViewDelegate
         tableView.deselectRow(at: indexPath, animated: true)
 
         sections[indexPath.section].places[indexPath.row].selected.toggle()
+        tableView.reloadRows(at: [indexPath], with: .none)
         // The section header carries the "N of M" count
-        UIView.performWithoutAnimation {
-            tableView.reloadSections(IndexSet(integer: indexPath.section), with: .none)
+        if let host = headerHosts[indexPath.section] {
+            fillHeader(host, section: indexPath.section)
         }
         updateImportButton()
     }

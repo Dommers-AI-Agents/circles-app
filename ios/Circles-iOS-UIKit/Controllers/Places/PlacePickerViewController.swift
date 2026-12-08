@@ -28,7 +28,6 @@ class PlacePickerViewController: BaseViewController {
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 84
-        table.keyboardDismissMode = .onDrag
         return table
     }()
     private let chrome = RichListChrome(compactTitle: "Select Place", showsHero: false)

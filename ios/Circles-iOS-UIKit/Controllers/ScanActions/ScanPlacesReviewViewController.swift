@@ -210,6 +210,10 @@ final class ScanPlacesReviewViewController: BaseViewController, UITableViewDataS
         return cell
     }
 
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let place = places[indexPath.row]
