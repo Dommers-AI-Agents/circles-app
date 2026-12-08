@@ -48,6 +48,7 @@ final class OrderReviewViewController: BaseViewController {
         picker.minuteInterval = 5
         return picker
     }()
+    private lazy var chrome = RichListChrome(compactTitle: title)
     private lazy var placeButton = UIButton.primaryButton(title: OrderCardCheckRules.placeButtonTitle(requireCard: ordering.requireCard, testOrder: testOrder))
 
     init(venueId: String, placeName: String, ordering: StoreOrdering, cart: OrderCart, testOrder: Bool = false) {
@@ -80,10 +81,31 @@ final class OrderReviewViewController: BaseViewController {
             placeButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
             placeButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10)
         ])
+        chrome.install(in: self, tableView: tableView)
         whenControl.selectedSegmentIndex = 0
         whenControl.addTarget(self, action: #selector(whenChanged), for: .valueChanged)
         resetTimeLimits()
         render()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// The store, how many items and about what they come to
+    private func renderHero() {
+        let est = cart.estimate
+        chrome.hero.configure(title: testOrder ? "Test order" : "Your order",
+                              subtitle: OrderListCopy.reviewSummary(placeName: placeName, items: cart.itemCount,
+                                                                    estimate: OrderCart.estimateText(total: est.total, partial: est.partial)),
+                              symbol: "bag.fill", tint: RichStyle.Tint.orange)
+        chrome.heroDidChange()
+    }
+
+    /// A row's colored tile, in the rich look only
+    private func richImage(_ symbol: String, _ tint: UIColor) -> UIImage? {
+        chrome.isRich ? RichStyle.iconTile(symbol: symbol, tint: tint) : nil
     }
 
     private var earliestPickup: Date { Date().addingTimeInterval(TimeInterval(ordering.leadMinutes * 60)) }
@@ -107,6 +129,7 @@ final class OrderReviewViewController: BaseViewController {
             placeButton.setTitle("Pay \(OrderPaymentMath.dollars(totals.total)) \u{00B7} place \(testOrder ? "test " : "")order", for: .normal)
         }
         tableView.reloadData()
+        renderHero()
     }
 
     /// Subtotal, tax and tip for a store that takes payment online
@@ -241,6 +264,10 @@ final class OrderReviewViewController: BaseViewController {
 }
 
 extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate {
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     // 0 items · 1 pickup · 2 note · 3 estimate
     func numberOfSections(in tableView: UITableView) -> Int { 4 }
 
@@ -275,6 +302,7 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
         let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
         cell.accessoryView = nil
         cell.selectionStyle = .default
+        cell.applyRichSettingsStyle(symbol: nil, tint: Constants.Colors.primary)
         var config = UIListContentConfiguration.subtitleCell()
         switch indexPath.section {
         case 0:
@@ -285,6 +313,7 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
                 break
             }
             let line = cart.lines[indexPath.row]
+            config.image = richImage("fork.knife", RichStyle.Tint.forKey(line.name))
             config.text = "\(line.qty)\u{00D7} \(line.name)"
             config.secondaryText = [line.price, line.note.map { "\u{201C}\($0)\u{201D}" } ?? "Tap to add a note"].compactMap { $0 }.joined(separator: " \u{00B7} ")
             config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
@@ -313,12 +342,14 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
                 return cell
             }
             config = UIListContentConfiguration.cell()
+            config.image = richImage("clock.fill", RichStyle.Tint.blue)
             config.text = "Pick up at"
             cell.accessoryView = timePicker
             timePicker.sizeToFit()
             cell.selectionStyle = .none
         case 2:
             config = UIListContentConfiguration.cell()
+            config.image = richImage("text.bubble.fill", RichStyle.Tint.purple)
             config.text = orderNote ?? "Allergies, how you\u{2019}d like it\u{2026}"
             config.textProperties.color = orderNote == nil ? Constants.Colors.secondaryLabel : Constants.Colors.label
         case 3 where payment != nil:
@@ -337,11 +368,18 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
                 ])
                 cell.contentConfiguration = nil
                 return cell
-            case .subtotal: config = UIListContentConfiguration.valueCell(); config.text = "Subtotal"; config.secondaryText = OrderPaymentMath.dollars(t.subtotal)
-            case .tax: config = UIListContentConfiguration.valueCell(); config.text = "Tax"; config.secondaryText = OrderPaymentMath.dollars(t.tax)
-            case .tip: config = UIListContentConfiguration.valueCell(); config.text = "Tip"; config.secondaryText = OrderPaymentMath.dollars(t.tip)
+            case .subtotal:
+                config = UIListContentConfiguration.valueCell(); config.text = "Subtotal"; config.secondaryText = OrderPaymentMath.dollars(t.subtotal)
+                config.image = richImage("cart.fill", RichStyle.Tint.teal)
+            case .tax:
+                config = UIListContentConfiguration.valueCell(); config.text = "Tax"; config.secondaryText = OrderPaymentMath.dollars(t.tax)
+                config.image = richImage("percent", RichStyle.Tint.gray)
+            case .tip:
+                config = UIListContentConfiguration.valueCell(); config.text = "Tip"; config.secondaryText = OrderPaymentMath.dollars(t.tip)
+                config.image = richImage("heart.fill", RichStyle.Tint.pink)
             case .total:
                 config = UIListContentConfiguration.valueCell()
+                config.image = richImage("creditcard.fill", RichStyle.Tint.green)
                 config.text = "Total"; config.secondaryText = OrderPaymentMath.dollars(t.total)
                 config.textProperties.font = .systemFont(ofSize: 17, weight: .semibold)
                 config.secondaryTextProperties.font = .systemFont(ofSize: 17, weight: .semibold)
@@ -349,6 +387,7 @@ extension OrderReviewViewController: UITableViewDataSource, UITableViewDelegate 
             cell.selectionStyle = .none
         default:
             config = UIListContentConfiguration.valueCell()
+            config.image = richImage("dollarsign.circle.fill", RichStyle.Tint.green)
             config.text = "Estimate"
             let est = cart.estimate
             config.secondaryText = OrderCart.estimateText(total: est.total, partial: est.partial) ?? "\u{2014}"

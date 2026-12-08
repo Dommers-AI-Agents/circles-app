@@ -19,6 +19,9 @@ final class PlaceMenuViewController: BaseViewController {
     private let venueId: String?
     /// The owner trying it as a customer: orders go in marked TEST
     private let testOrder: Bool
+    /// The store's photo, across the top behind the search box
+    private let photoURL: String?
+    private lazy var chrome = RichListChrome(compactTitle: title, showsHero: false)
     private var cart = OrderCart()
     private lazy var orderBar = UIButton.primaryButton(title: "View order")
 
@@ -45,10 +48,11 @@ final class PlaceMenuViewController: BaseViewController {
     }()
 
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .plain)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 64
+        table.estimatedRowHeight = 84
+        table.separatorStyle = .none
         table.allowsSelection = false
         table.keyboardDismissMode = .onDrag
         return table
@@ -66,8 +70,9 @@ final class PlaceMenuViewController: BaseViewController {
     }()
 
     init(menu: StorefrontMenu, label: String, placeName: String, ordering: StoreOrdering? = nil, venueId: String? = nil,
-         testOrder: Bool = false) {
+         testOrder: Bool = false, photoURL: String? = nil) {
         self.testOrder = testOrder
+        self.photoURL = photoURL
         self.menu = menu
         self.label = label
         self.placeName = placeName
@@ -88,7 +93,8 @@ final class PlaceMenuViewController: BaseViewController {
         searchBar.placeholder = "Search the \(label.lowercased())"
         searchBar.delegate = self
         tableView.dataSource = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "item")
+        tableView.delegate = self
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         chipScroll.addSubview(chips)
         [searchBar, chipScroll, tableView, emptyLabel].forEach(view.addSubview)
         NSLayoutConstraint.activate([
@@ -112,6 +118,8 @@ final class PlaceMenuViewController: BaseViewController {
             emptyLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 32),
             emptyLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -32)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.backdrop.showPhoto(from: photoURL)
         buildChips()
         if ordering != nil { installOrderBar() }
         AnalyticsService.shared.logEvent("place_menu_opened", parameters: ["items": String(menu.itemCount), "ordering": ordering == nil ? "no" : "yes"])
@@ -199,43 +207,40 @@ extension PlaceMenuViewController: UISearchBarDelegate {
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
 }
 
-extension PlaceMenuViewController: UITableViewDataSource {
+extension PlaceMenuViewController: UITableViewDataSource, UITableViewDelegate {
     func numberOfSections(in tableView: UITableView) -> Int { shown.count }
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { shown[section].items.count }
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { shown[section].name }
+
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        RichSectionHeader(title: shown[section].name, symbol: "fork.knife", tint: RichStyle.Tint.forKey(shown[section].name))
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "item", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let item = shown[indexPath.section].items[indexPath.row]
-        var config = UIListContentConfiguration.subtitleCell()
-        config.text = item.name
-        config.textProperties.font = .systemFont(ofSize: 17, weight: .semibold)
-        let details = [item.description, item.tags.isEmpty ? nil : item.tags.joined(separator: " · ")].compactMap { $0 }
-        config.secondaryText = details.isEmpty ? nil : details.joined(separator: "\n")
-        config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
-        config.secondaryTextProperties.numberOfLines = 0
-        cell.contentConfiguration = config
-        let priceLabel = UILabel()
-        priceLabel.text = item.price
-        priceLabel.font = .systemFont(ofSize: 16, weight: .semibold)
-        priceLabel.textColor = Constants.Colors.label
+        var card = RichRowCard(title: item.name)
+        card.subtitle = item.description
+        card.chips = item.tags.prefix(3).map { RichChip($0, tint: RichStyle.Tint.forKey($0)) }
         if ordering != nil {
-            // Price, then Add (or how many are in the order)
+            // Price by the name, then Add (or how many are in the order)
+            if let price = item.price { card.badge = (price, Constants.Colors.primary) }
             let qty = cart.quantity(of: item.id)
-            let add = UIButton.smallActionButton(title: qty > 0 ? "\(qty) \u{2713}" : "Add", style: qty > 0 ? .primary : .secondary)
-            add.addAction(UIAction { [weak self] _ in self?.add(item) }, for: .touchUpInside)
-            add.accessibilityLabel = qty > 0 ? "Add another \(item.name), \(qty) in your order" : "Add \(item.name) to your order"
-            let row = UIStackView(arrangedSubviews: [priceLabel, add])
-            row.spacing = 10
-            row.alignment = .center
-            row.frame.size = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-            cell.accessoryView = row
-        } else if item.price != nil {
-            priceLabel.sizeToFit()
-            cell.accessoryView = priceLabel
+            card.trailing = .button(title: qty > 0 ? "\(qty) \u{2713}" : "Add", style: qty > 0 ? .primary : .secondary)
+            cell.configure(card)
+            cell.onButton = { [weak self] in self?.add(item) }
+            cell.setButtonAccessibilityLabel(qty > 0
+                ? "Add another \(item.name), \(qty) in your order" : "Add \(item.name) to your order")
         } else {
-            cell.accessoryView = nil
+            card.trailing = item.price.map { .value($0, Constants.Colors.label) } ?? .none
+            cell.configure(card)
         }
+        cell.selectionStyle = .none
         return cell
     }
 }

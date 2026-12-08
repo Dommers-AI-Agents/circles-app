@@ -18,7 +18,8 @@ final class PhotoPlacesReviewViewController: BaseViewController, UITableViewData
     /// The sign-up step: after saving, end the step instead of opening the circle
     var onFinished: (() -> Void)?
 
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
+    private lazy var chrome = RichListChrome(compactTitle: title, showsHero: false)
     private let statusLabel = UILabel()
     private lazy var lookButton = UIButton.secondaryButton(title: "Stop")
     private lazy var saveButton = UIButton.primaryButton(title: "Save")
@@ -58,7 +59,10 @@ final class PhotoPlacesReviewViewController: BaseViewController, UITableViewData
         }
         tableView.delegate = self
         tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.rowHeight = 64
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 84
+        tableView.separatorStyle = .none
+        tableView.register(PhotoFindCardCell.self, forCellReuseIdentifier: PhotoFindCardCell.reuseId)
 
         statusLabel.font = .systemFont(ofSize: 13)
         statusLabel.textColor = Constants.Colors.secondaryLabel
@@ -86,6 +90,7 @@ final class PhotoPlacesReviewViewController: BaseViewController, UITableViewData
             footer.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
         ])
         buildHeader()
+        chrome.install(in: self, tableView: tableView)
         lookButton.addTarget(self, action: #selector(lookTapped), for: .touchUpInside)
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
 
@@ -302,34 +307,34 @@ final class PhotoPlacesReviewViewController: BaseViewController, UITableViewData
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { finder.finds.count }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        let cell = tableView.dequeueReusableCell(withIdentifier: PhotoFindCardCell.reuseId, for: indexPath) as! PhotoFindCardCell
         let find = finder.finds[indexPath.row]
         let item = find.item
-        cell.textLabel?.text = item.name
-        cell.textLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
         let when = DateFormatter.localizedString(from: find.lastVisit, dateStyle: .medium, timeStyle: .none)
         let photos = "\(find.photoCount) photo\(find.photoCount == 1 ? "" : "s")"
         let visits = find.visits > 1 ? "\(find.visits) visits" : when
         // Rough location with another place about as close: say so, so it
         // gets a tap before saving (the place card lists the others)
         let guess = find.isBestGuess ? "Best guess \u{00B7} " : ""
-        cell.detailTextLabel?.text = find.saved ? "Saved" : "\(guess)\(PhotoPlaceKind.label(item)) \u{00B7} \(visits) \u{00B7} \(photos)"
-        cell.detailTextLabel?.textColor = find.saved ? .systemGreen : .secondaryLabel
-        cell.accessoryView = find.saved ? nil : checkButton(for: find, row: indexPath.row)
-        cell.selectionStyle = .default
+        cell.configure(name: item.name ?? "Place",
+                       detail: find.saved ? "Saved" : "\(guess)\(PhotoPlaceKind.label(item)) \u{00B7} \(visits) \u{00B7} \(photos)",
+                       saved: find.saved,
+                       check: find.saved ? nil : checkButton(for: find, row: indexPath.row))
         // Apple's street-level picture of the place (free, on the phone);
         // a map symbol until it arrives or where Apple has none
-        cell.imageView?.image = UIImage(systemName: "mappin.circle.fill")
-        cell.imageView?.tintColor = Constants.Colors.secondaryLabel
-        cell.imageView?.layer.cornerRadius = 6
-        cell.imageView?.clipsToBounds = true
+        cell.showThumbnail(nil)
+        let token = ObjectIdentifier(find)
+        cell.thumbnailToken = token
         PlaceStreetThumbnails.shared.thumbnail(for: item) { [weak cell] image in
-            guard let cell, let image else { return }
-            cell.imageView?.image = image
-            cell.setNeedsLayout()
+            guard let cell, cell.thumbnailToken == token, let image else { return }
+            cell.showThumbnail(image)
         }
         cell.accessibilityHint = "Shows what Apple Maps knows about this place"
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     /// Tap a place: what Apple Maps knows about it, its street picture, and
@@ -551,5 +556,77 @@ final class PhotoPlacesReviewViewController: BaseViewController, UITableViewData
     private static func address(_ p: MKPlacemark) -> String {
         let street = [p.subThoroughfare, p.thoroughfare].compactMap { $0 }.joined(separator: " ")
         return [street, p.locality, p.administrativeArea, p.postalCode].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// A place found in the photos, as a card: Apple's street picture, the
+/// name and what's known, and the check on the right
+private final class PhotoFindCardCell: RichCardCell {
+    static let reuseId = "PhotoFindCardCell"
+
+    /// The find this cell's thumbnail is for (cells are reused)
+    var thumbnailToken: ObjectIdentifier?
+
+    private let thumb = UIImageView()
+    private let nameLabel = UILabel()
+    private let detailLabel = UILabel()
+    private let checkSlot = UIStackView()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        thumb.contentMode = .center
+        thumb.clipsToBounds = true
+        thumb.layer.cornerRadius = 14
+        thumb.layer.cornerCurve = .continuous
+        thumb.tintColor = RichStyle.Tint.teal
+        thumb.backgroundColor = RichStyle.Tint.teal.withAlphaComponent(0.16)
+        thumb.translatesAutoresizingMaskIntoConstraints = false
+
+        nameLabel.font = .systemFont(ofSize: 16, weight: .bold)
+        nameLabel.textColor = Constants.Colors.label
+        nameLabel.numberOfLines = 2
+        detailLabel.font = .systemFont(ofSize: 14)
+        detailLabel.numberOfLines = 2
+        let text = UIStackView(arrangedSubviews: [nameLabel, detailLabel])
+        text.axis = .vertical
+        text.spacing = 3
+
+        checkSlot.setContentHuggingPriority(.required, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [thumb, text, checkSlot])
+        row.spacing = 12
+        row.alignment = .center
+        embed(row, padding: 12)
+        NSLayoutConstraint.activate([
+            thumb.widthAnchor.constraint(equalToConstant: 56),
+            thumb.heightAnchor.constraint(equalToConstant: 56)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(name: String, detail: String, saved: Bool, check: UIButton?) {
+        nameLabel.text = name
+        detailLabel.text = detail
+        detailLabel.textColor = saved ? .systemGreen : Constants.Colors.secondaryLabel
+        checkSlot.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        if let check {
+            check.translatesAutoresizingMaskIntoConstraints = false
+            check.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            check.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            checkSlot.addArrangedSubview(check)
+        }
+        checkSlot.isHidden = check == nil
+    }
+
+    /// The street picture, or the map symbol until there is one
+    func showThumbnail(_ image: UIImage?) {
+        if let image {
+            thumb.contentMode = .scaleAspectFill
+            thumb.image = image
+        } else {
+            thumb.contentMode = .center
+            thumb.image = UIImage(systemName: "mappin.circle.fill",
+                                  withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold))
+        }
     }
 }

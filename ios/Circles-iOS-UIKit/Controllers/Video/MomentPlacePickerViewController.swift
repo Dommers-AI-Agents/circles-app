@@ -94,8 +94,13 @@ class MomentPlacePickerViewController: BaseViewController {
         let t = UITableView()
         t.backgroundColor = Constants.Colors.background
         t.translatesAutoresizingMaskIntoConstraints = false
+        t.rowHeight = UITableView.automaticDimension
+        t.estimatedRowHeight = 84
+        t.keyboardDismissMode = .onDrag
+        t.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         return t
     }()
+    private let chrome = RichListChrome(compactTitle: "Tag a place", showsHero: false)
     private let loadingIndicator: UIActivityIndicatorView = {
         let i = UIActivityIndicatorView(style: .medium)
         i.hidesWhenStopped = true
@@ -120,6 +125,7 @@ class MomentPlacePickerViewController: BaseViewController {
         [privacyLabel, privacyControl, tagPeopleButton, disappearRow, sourceControl, searchBar, tableView, loadingIndicator].forEach { view.addSubview($0) }
         refreshTagButton()
         setupConstraints()
+        chrome.install(in: self, tableView: tableView)
         if let query = initialQuery, !query.isEmpty {
             searchBar.text = query
             searchBar(searchBar, textDidChange: query)
@@ -354,32 +360,36 @@ extension MomentPlacePickerViewController: UITableViewDataSource, UITableViewDel
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "PlaceCell") ?? UITableViewCell(style: .subtitle, reuseIdentifier: "PlaceCell")
-        cell.imageView?.image = UIImage(systemName: "mappin.circle.fill")
-        cell.imageView?.tintColor = Constants.Colors.primary
-        cell.accessoryType = .disclosureIndicator
-        cell.detailTextLabel?.textColor = Constants.Colors.secondaryLabel
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
 
         if isSearching && indexPath.row >= savedMatches.count {
             // POI suggestion (no coordinates until resolved on selection)
             let result = searchResults[indexPath.row - savedMatches.count]
-            cell.textLabel?.text = result.title
-            cell.detailTextLabel?.text = result.subtitle
+            var card = RichRowCard(title: result.title)
+            card.subtitle = result.subtitle.isEmpty ? nil : result.subtitle
+            card.leading = .symbol("mappin.and.ellipse", RichStyle.Tint.teal)
+            cell.configure(card)
             return cell
         }
 
         let place = isSearching ? savedMatches[indexPath.row] : rows[indexPath.row]
-        cell.textLabel?.text = place.name
-        if isSearching { cell.imageView?.image = UIImage(systemName: "bookmark.circle.fill") }
-        var detail: [String] = []
+        var card = RichRowCard(title: place.name)
+        card.leading = .image(url: place.photos?.first, placeholder: place.category.systemIconName,
+                              tint: place.category.color, round: false)
+        card.subtitle = place.address.isEmpty ? nil : place.address
         if let loc = currentLocation, let d = distance(to: place, from: loc) {
             let f = MKDistanceFormatter(); f.unitStyle = .abbreviated
-            detail.append(f.string(fromDistance: d))
+            card.chips.append(RichChip(f.string(fromDistance: d), symbol: "location.fill", tint: RichStyle.Tint.teal))
         }
-        if isMyPlaces || isSearching, let circleName = place.circleName { detail.append(circleName) }
-        if !place.address.isEmpty { detail.append(place.address) }
-        cell.detailTextLabel?.text = detail.joined(separator: " • ")
+        if isMyPlaces || isSearching, let circleName = place.circleName {
+            card.chips.append(RichChip(circleName, symbol: "circle.circle.fill", tint: RichStyle.Tint.forKey(circleName)))
+        }
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

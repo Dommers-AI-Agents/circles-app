@@ -28,14 +28,18 @@ class ImportReviewViewController: BaseViewController {
     private let targetCircleName: String
 
     private lazy var tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.delegate = self
         table.dataSource = self
         table.allowsSelection = true
-        table.register(UITableViewCell.self, forCellReuseIdentifier: "PlaceCell")
+        table.separatorStyle = .none
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 84
+        table.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         return table
     }()
+    private let chrome = RichListChrome(compactTitle: "Review Import")
 
     private lazy var importButton = UIButton.primaryButton(title: "Import")
 
@@ -91,7 +95,20 @@ class ImportReviewViewController: BaseViewController {
             importButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
         ])
 
+        chrome.install(in: self, tableView: tableView)
+        let places = sections.flatMap(\.places).map(\.place)
+        chrome.hero.configure(title: "Review Import",
+                              subtitle: ImportCopy.reviewSummary(total: places.count,
+                                                                 duplicates: places.filter(\.isDuplicate).count,
+                                                                 unmapped: places.filter(\.isUnmapped).count,
+                                                                 circleName: targetCircleName),
+                              symbol: "square.and.arrow.down.fill", tint: RichStyle.Tint.teal)
         updateImportButton()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     // MARK: - State
@@ -209,9 +226,18 @@ extension ImportReviewViewController: UITableViewDataSource, UITableViewDelegate
         sections[section].places.count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         let reviewSection = sections[section]
-        return "\(reviewSection.circleName) — \(reviewSection.selectedCount) of \(reviewSection.places.count)"
+        return RichSectionHeader(title: ImportCopy.sectionTitle(name: reviewSection.circleName,
+                                                                selected: reviewSection.selectedCount,
+                                                                total: reviewSection.places.count),
+                                 symbol: "list.bullet", tint: RichStyle.Tint.forKey(reviewSection.circleName))
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -224,12 +250,13 @@ extension ImportReviewViewController: UITableViewDataSource, UITableViewDelegate
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "PlaceCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let reviewPlace = sections[indexPath.section].places[indexPath.row]
         let place = reviewPlace.place
 
-        var config = cell.defaultContentConfiguration()
-        config.text = place.name
+        var card = RichRowCard(title: place.name)
+        let category = PlaceCategory(rawValue: place.category ?? "") ?? .other
+        card.leading = .symbol(category.systemIconName, category.color)
 
         var detail = place.address ?? ""
         // Swarm: the check-ins say more than a pending address
@@ -237,18 +264,20 @@ extension ImportReviewViewController: UITableViewDataSource, UITableViewDelegate
             detail = SwarmImportCopy.historyLine(count: history.count, last: history.lastDate)
         }
         if place.isDuplicate {
-            detail = "Already in your circles" + (detail.isEmpty ? "" : " · \(detail)")
-            config.secondaryTextProperties.color = .systemOrange
+            card.badge = ("ALREADY SAVED", RichStyle.Tint.orange)
         } else if place.isUnmapped {
+            card.badge = ("NO PIN YET", RichStyle.Tint.gray)
             detail = "Location will be found in the background"
-            config.secondaryTextProperties.color = .secondaryLabel
         }
-        config.secondaryText = detail
-        config.secondaryTextProperties.numberOfLines = 1
-        cell.contentConfiguration = config
-
-        cell.accessoryType = reviewPlace.selected ? .checkmark : .none
-        cell.selectionStyle = .default
+        card.subtitle = detail.isEmpty ? nil : detail
+        // The list it came from, as tags
+        card.chips = (place.tags ?? []).filter { !$0.isEmpty }.prefix(2).map { RichChip($0, symbol: "tag.fill", tint: RichStyle.Tint.forKey($0)) }
+        if let notes = place.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+            card.footnote = "\u{201C}\(notes)\u{201D}"
+        }
+        card.trailing = .check(reviewPlace.selected)
+        card.muted = !reviewPlace.selected
+        cell.configure(card)
         return cell
     }
 
@@ -256,9 +285,9 @@ extension ImportReviewViewController: UITableViewDataSource, UITableViewDelegate
         tableView.deselectRow(at: indexPath, animated: true)
 
         sections[indexPath.section].places[indexPath.row].selected.toggle()
-        tableView.reloadRows(at: [indexPath], with: .none)
-        if let header = tableView.headerView(forSection: indexPath.section) {
-            header.textLabel?.text = self.tableView(tableView, titleForHeaderInSection: indexPath.section)
+        // The section header carries the "N of M" count
+        UIView.performWithoutAnimation {
+            tableView.reloadSections(IndexSet(integer: indexPath.section), with: .none)
         }
         updateImportButton()
     }

@@ -2,7 +2,7 @@ import UIKit
 import CoreLocation
 
 class AddPlaceToCircleViewController: BaseViewController {
-    
+
     // MARK: - Properties
     private var placeId: String?
     private var placeName: String = ""
@@ -13,7 +13,7 @@ class AddPlaceToCircleViewController: BaseViewController {
     private var globalPlaceId: String?
     private var circles: [Circle] = []
     private var selectedCircleId: String?
-    
+
     // MARK: - UI Elements
     private let headerLabel: UILabel = {
         let label = UILabel()
@@ -25,7 +25,7 @@ class AddPlaceToCircleViewController: BaseViewController {
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
-    
+
     private let placeNameLabel: UILabel = {
         let label = UILabel()
         label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
@@ -35,17 +35,20 @@ class AddPlaceToCircleViewController: BaseViewController {
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
-    
+
     private let tableView: UITableView = {
         let table = UITableView()
         table.translatesAutoresizingMaskIntoConstraints = false
         table.backgroundColor = Constants.Colors.background
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 84
         return table
     }()
-    
+    private let chrome = RichListChrome(compactTitle: "Add to Circle")
+
     private lazy var createCircleButton = UIButton.secondaryButton(title: "Create New Circle")
     private lazy var saveButton = UIButton.primaryButton(title: "Add to Circle")
-    
+
     // MARK: - Configuration
     override var showsLoadingIndicator: Bool { true }
     override var emptyStateMessage: String? { "No circles found. Create a circle first." }
@@ -57,14 +60,14 @@ class AddPlaceToCircleViewController: BaseViewController {
         create.delegate = self
         present(UINavigationController(rootViewController: create), animated: true)
     }
-    
+
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
         setupUI()
         loadData()
     }
-    
+
     // MARK: - Configuration
     func configureForCheckInPlace(placeId: String, name: String, address: String, latitude: Double? = nil, longitude: Double? = nil, photoURL: String? = nil, globalPlaceId: String? = nil) {
         self.placeId = placeId
@@ -74,102 +77,132 @@ class AddPlaceToCircleViewController: BaseViewController {
         self.latitude = latitude
         self.longitude = longitude
         self.photoURL = photoURL
-        
+
         if isViewLoaded {
             placeNameLabel.text = name
+            configureHero()
         }
     }
-    
+
+    /// The place's name over its photo, and what to do
+    private func configureHero() {
+        chrome.hero.configure(title: placeName.isEmpty ? "Add to Circle" : placeName,
+                              subtitle: "Pick the circle to add it to",
+                              symbol: photoURL == nil ? "plus.circle.fill" : nil, tint: RichStyle.Tint.teal)
+        if let photoURL, !photoURL.isEmpty {
+            chrome.hero.topInset = 96
+            chrome.backdrop.showPhoto(from: photoURL)
+        }
+        chrome.heroDidChange()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
     // MARK: - UI Setup
     private func setupUI() {
         title = "Add to Circle"
         view.backgroundColor = Constants.Colors.background
-        
+
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .cancel,
             target: self,
             action: #selector(cancelTapped)
         )
-        
-        view.addSubview(headerLabel)
-        view.addSubview(placeNameLabel)
+
+        // Rich: the place's name is the header on the list instead
+        let rich = chrome.isRich
+        if !rich {
+            view.addSubview(headerLabel)
+            view.addSubview(placeNameLabel)
+        }
         view.addSubview(tableView)
         view.addSubview(createCircleButton)
         view.addSubview(saveButton)
-        
+
         placeNameLabel.text = placeName
-        
+
         tableView.delegate = self
         tableView.dataSource = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "CircleCell")
-        
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+
         createCircleButton.addTarget(self, action: #selector(createCircleTapped), for: .touchUpInside)
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         saveButton.isEnabled = false
         saveButton.alpha = 0.6
-        
+
+        if rich {
+            tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor).isActive = true
+        } else {
+            NSLayoutConstraint.activate([
+                headerLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Constants.Spacing.medium),
+                headerLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
+                headerLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium),
+
+                placeNameLabel.topAnchor.constraint(equalTo: headerLabel.bottomAnchor, constant: Constants.Spacing.small),
+                placeNameLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
+                placeNameLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium),
+
+                tableView.topAnchor.constraint(equalTo: placeNameLabel.bottomAnchor, constant: Constants.Spacing.medium)
+            ])
+        }
         NSLayoutConstraint.activate([
-            headerLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Constants.Spacing.medium),
-            headerLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
-            headerLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium),
-            
-            placeNameLabel.topAnchor.constraint(equalTo: headerLabel.bottomAnchor, constant: Constants.Spacing.small),
-            placeNameLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
-            placeNameLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium),
-            
-            tableView.topAnchor.constraint(equalTo: placeNameLabel.bottomAnchor, constant: Constants.Spacing.medium),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: createCircleButton.topAnchor, constant: -Constants.Spacing.medium),
-            
+
             createCircleButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
             createCircleButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium),
             createCircleButton.bottomAnchor.constraint(equalTo: saveButton.topAnchor, constant: -Constants.Spacing.small),
-            
+
             saveButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
             saveButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium),
             saveButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Constants.Spacing.medium)
         ])
+        chrome.install(in: self, tableView: tableView)
+        configureHero()
     }
-    
+
     // MARK: - Data Loading
     override func loadData(completion: (() -> Void)? = nil) {
         CircleService.shared.fetchUserCircles { [weak self] result in
             DispatchQueue.main.async {
                 completion?()
-                
+
                 switch result {
                 case .success(let circles):
                     self?.circles = circles
                     self?.tableView.reloadData()
-                    
+
                     if circles.isEmpty {
                         self?.showEmptyState()
                     }
-                    
+
                 case .failure(let error):
                     self?.showError(error)
                 }
             }
         }
     }
-    
+
     // MARK: - Actions
     @objc private func cancelTapped() {
         dismiss(animated: true)
     }
-    
+
     @objc private func createCircleTapped() {
         let createVC = CreateCircleViewController()
         navigationController?.pushViewController(createVC, animated: true)
     }
-    
+
     @objc private func saveTapped() {
         guard let placeId = placeId,
               let circleId = selectedCircleId else { return }
-        
+
         saveButton.setLoading(true)
-        
+
         // If we have coordinates, create the place in the circle
         if let latitude = latitude, let longitude = longitude {
             let location = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -188,11 +221,11 @@ class AddPlaceToCircleViewController: BaseViewController {
                 completion: { [weak self] result in
                     DispatchQueue.main.async {
                         self?.saveButton.setLoading(false)
-                        
+
                         switch result {
                         case .success:
                             self?.finishAdded()
-                            
+
                         case .failure(let error):
                             self?.showError(error)
                         }
@@ -207,11 +240,11 @@ class AddPlaceToCircleViewController: BaseViewController {
                 completion: { [weak self] result in
                     DispatchQueue.main.async {
                         self?.saveButton.setLoading(false)
-                        
+
                         switch result {
                         case .success:
                             self?.finishAdded()
-                            
+
                         case .failure(let error):
                             // If adding existing place fails, create a new one
                             self?.saveButton.setLoading(true)
@@ -228,11 +261,11 @@ class AddPlaceToCircleViewController: BaseViewController {
                                 completion: { result in
                                     DispatchQueue.main.async {
                                         self?.saveButton.setLoading(false)
-                                        
+
                                         switch result {
                                         case .success:
                                             self?.finishAdded()
-                                            
+
                                         case .failure(let error):
                                             self?.showError(error)
                                         }
@@ -245,7 +278,7 @@ class AddPlaceToCircleViewController: BaseViewController {
             )
         }
     }
-    
+
     private func updateSaveButton() {
         let isEnabled = selectedCircleId != nil
         saveButton.isEnabled = isEnabled
@@ -258,22 +291,11 @@ extension AddPlaceToCircleViewController: UITableViewDataSource {
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         return circles.count
     }
-    
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "CircleCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let circle = circles[indexPath.row]
-        
-        cell.textLabel?.text = circle.name
-        cell.detailTextLabel?.text = "\(circle.placesCount ?? 0) places"
-        
-        if circle.id == selectedCircleId {
-            cell.accessoryType = .checkmark
-            cell.backgroundColor = Constants.Colors.primary.withAlphaComponent(0.1)
-        } else {
-            cell.accessoryType = .none
-            cell.backgroundColor = .clear
-        }
-        
+        cell.configure(circle.richRowCard(trailing: .check(circle.id == selectedCircleId)))
         return cell
     }
 }
@@ -282,19 +304,23 @@ extension AddPlaceToCircleViewController: UITableViewDataSource {
 extension AddPlaceToCircleViewController: UITableViewDelegate {
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        
+
         let previousSelection = selectedCircleId
         selectedCircleId = circles[indexPath.row].id
-        
+
         // Update UI
         var indexPathsToReload = [indexPath]
         if let previousId = previousSelection,
            let previousIndex = circles.firstIndex(where: { $0.id == previousId }) {
             indexPathsToReload.append(IndexPath(row: previousIndex, section: 0))
         }
-        
+
         tableView.reloadRows(at: indexPathsToReload, with: .automatic)
         updateSaveButton()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     /// Added: where to next (2026-11-02: never a dead end), not an alert that

@@ -3897,7 +3897,8 @@ extension PlaceDetailViewController: PlaceVenueRewardsViewDelegate {
     func placeVenueView(_ view: PlaceVenueRewardsView, didTapFullMenu menu: StorefrontMenu, label: String,
                         ordering: StoreOrdering?, venue: PlaceVenue) {
         let menuVC = PlaceMenuViewController(menu: menu, label: label, placeName: place.name,
-                                             ordering: ordering?.enabled == true ? ordering : nil, venueId: venue.venueId)
+                                             ordering: ordering?.enabled == true ? ordering : nil, venueId: venue.venueId,
+                                             photoURL: place.photos?.first)
         let nav = UINavigationController(rootViewController: menuVC)
         nav.modalPresentationStyle = .pageSheet
         present(nav, animated: true)
@@ -4163,7 +4164,8 @@ extension PlaceDetailViewController: PlaceOwnerPreviewDelegate {
 
     private func openTapList() {
         guard let globalPlaceId = place.globalPlaceId else { return }
-        let list = PlaceTapListViewController(globalPlaceId: globalPlaceId, placeName: place.name, taps: onTapBeers)
+        let list = PlaceTapListViewController(globalPlaceId: globalPlaceId, placeName: place.name, taps: onTapBeers,
+                                              photoURL: place.photos?.first)
         navigationController?.pushViewController(list, animated: true)
     }
 

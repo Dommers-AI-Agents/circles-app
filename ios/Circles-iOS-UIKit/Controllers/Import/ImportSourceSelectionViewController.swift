@@ -16,6 +16,7 @@ class ImportSourceSelectionViewController: BaseViewController {
     private struct SourceOption {
         let source: ImportSource
         let icon: String
+        let tint: UIColor
         let subtitle: String
         let instructions: String
         let actionTitle: String
@@ -24,7 +25,8 @@ class ImportSourceSelectionViewController: BaseViewController {
     private let options: [SourceOption] = [
         SourceOption(
             source: .mapstr,
-            icon: "map",
+            icon: "map.fill",
+            tint: RichStyle.Tint.orange,
             subtitle: "Import from Mapstr's email export",
             instructions: "In Mapstr:\n\n1. Open your Profile tab\n2. Tap Settings → \"Manage your data\"\n3. Tap \"Export your data\"\n4. Mapstr emails your places to you\n5. Save the .geojson attachment to Files, then pick it here\n\nTip: you can also open the attachment directly with Circles from Mail.",
             actionTitle: "Choose File"
@@ -32,13 +34,15 @@ class ImportSourceSelectionViewController: BaseViewController {
         SourceOption(
             source: .googleMaps,
             icon: "globe",
+            tint: RichStyle.Tint.blue,
             subtitle: "Import from Google Takeout",
             instructions: "In Google Takeout (takeout.google.com):\n\n1. Deselect all, then select only \"Saved\"\n2. Export and download the ZIP\n3. In the Files app, long-press the ZIP → Uncompress\n4. Pick the CSV files inside (one per list) here\n\nEverything lands in one import circle, with each list as a filterable tag.",
             actionTitle: "Choose Files"
         ),
         SourceOption(
             source: .swarm,
-            icon: "checkmark.seal",
+            icon: "checkmark.seal.fill",
+            tint: RichStyle.Tint.pink,
             subtitle: "Import your check-ins from Swarm's data export",
             instructions: SwarmImportInstructions.steps,
             actionTitle: "Choose File"
@@ -46,13 +50,17 @@ class ImportSourceSelectionViewController: BaseViewController {
     ]
 
     private lazy var tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.delegate = self
         table.dataSource = self
-        table.register(UITableViewCell.self, forCellReuseIdentifier: "SourceCell")
+        table.separatorStyle = .none
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 84
+        table.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         return table
     }()
+    private let chrome = RichListChrome(compactTitle: "Import Places")
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -70,6 +78,15 @@ class ImportSourceSelectionViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Import Places",
+                              subtitle: "Bring your saved places from \(ImportCopy.orList(options.map(\.source.displayName))). You review everything first.",
+                              symbol: "square.and.arrow.down.fill", tint: RichStyle.Tint.teal)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     @objc private func closeTapped() {
@@ -259,8 +276,14 @@ extension ImportSourceSelectionViewController: UITableViewDataSource, UITableVie
         options.count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        "Choose where your places live today"
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        RichSectionHeader(title: "Choose where your places live today", symbol: "tray.and.arrow.down.fill", tint: RichStyle.Tint.teal)
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -268,16 +291,13 @@ extension ImportSourceSelectionViewController: UITableViewDataSource, UITableVie
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "SourceCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let option = options[indexPath.row]
-
-        var config = cell.defaultContentConfiguration()
-        config.text = option.source.displayName
-        config.secondaryText = option.subtitle
-        config.image = UIImage(systemName: option.icon)
-        config.imageProperties.tintColor = Constants.Colors.primary
-        cell.contentConfiguration = config
-        cell.accessoryType = .disclosureIndicator
+        var card = RichRowCard(title: option.source.displayName)
+        card.subtitle = option.subtitle
+        card.leading = .symbol(option.icon, option.tint)
+        card.trailing = .chevron
+        cell.configure(card)
         return cell
     }
 

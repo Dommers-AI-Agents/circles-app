@@ -22,7 +22,8 @@ final class ScanPlacesReviewViewController: BaseViewController, UITableViewDataS
     private var requestId = UUID().uuidString
     private var isSaving = false
 
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
+    private lazy var chrome = RichListChrome(compactTitle: title, showsHero: false)
     private let header = UIStackView()
     private let mapView = MKMapView()
     private lazy var saveButton = UIButton.primaryButton(title: "Save")
@@ -52,7 +53,9 @@ final class ScanPlacesReviewViewController: BaseViewController, UITableViewDataS
         tableView.delegate = self
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 64
+        tableView.estimatedRowHeight = 84
+        tableView.separatorStyle = .none
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         tableView.allowsSelection = places.count > 1
 
         circleButton.configuration = {
@@ -85,6 +88,7 @@ final class ScanPlacesReviewViewController: BaseViewController, UITableViewDataS
             footer.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
         ])
         buildHeader()
+        chrome.install(in: self, tableView: tableView)
         refreshFooter()
     }
 
@@ -183,28 +187,26 @@ final class ScanPlacesReviewViewController: BaseViewController, UITableViewDataS
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let place = places[indexPath.row]
-        var content = cell.defaultContentConfiguration()
-        content.text = place.name
+        let category = PlaceCategory(rawValue: place.category ?? "") ?? .other
+        var card = RichRowCard(title: place.name)
+        card.leading = .image(url: place.photoUrl, placeholder: category.systemIconName, tint: category.color, round: false)
         let detail = [place.category.map { PlaceCategory(rawValue: $0)?.displayName ?? $0.capitalized }, place.address]
             .compactMap { $0 }.joined(separator: " · ")
-        content.secondaryText = place.alreadySaved == true ? "On your map" : detail
-        content.secondaryTextProperties.color = Constants.Colors.secondaryLabel
-        content.secondaryTextProperties.numberOfLines = 2
-        cell.contentConfiguration = content
-        cell.backgroundColor = .secondarySystemGroupedBackground
+        card.subtitle = detail.isEmpty ? nil : detail
+        card.trailing = .none
         if place.alreadySaved == true {
-            cell.accessoryView = UIImageView(image: UIImage(systemName: "checkmark.seal.fill"))
-            cell.accessoryView?.tintColor = Constants.Colors.secondaryLabel
+            card.badge = ("ON YOUR MAP", RichStyle.Tint.green)
+            cell.accessibilityTraits = .none
             cell.selectionStyle = .none
         } else if places.count > 1 {
             let on = selected.contains(place.globalPlaceId)
-            let mark = UIImageView(image: UIImage(systemName: on ? "checkmark.circle.fill" : "circle"))
-            mark.tintColor = on ? Constants.Colors.primary : Constants.Colors.secondaryLabel
-            cell.accessoryView = mark
+            card.trailing = .check(on)
             cell.accessibilityTraits = on ? [.button, .selected] : .button
+            cell.selectionStyle = .default
         }
+        cell.configure(card)
         return cell
     }
 

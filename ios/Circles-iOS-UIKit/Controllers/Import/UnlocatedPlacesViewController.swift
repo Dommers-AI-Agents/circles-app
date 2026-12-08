@@ -21,15 +21,18 @@ class UnlocatedPlacesViewController: BaseViewController {
     private var rows: [Row]
 
     private lazy var tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .plain)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.delegate = self
         table.dataSource = self
         table.allowsSelection = true
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 76
         table.register(UnlocatedPlaceCell.self, forCellReuseIdentifier: "UnlocatedCell")
         return table
     }()
 
+    private let chrome = RichListChrome(compactTitle: "Couldn't Be Located")
     private lazy var deleteButton = UIButton.dangerButton(title: "Delete Selected")
 
     private lazy var footerContainer: UIView = {
@@ -89,9 +92,21 @@ class UnlocatedPlacesViewController: BaseViewController {
             deleteButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
         ])
 
-        tableView.tableHeaderView = makeIntroHeader()
+        chrome.install(in: self, tableView: tableView)
+        if chrome.isRich {
+            chrome.hero.configure(title: "Couldn't Be Located", subtitle: introText, symbol: "mappin.slash", tint: RichStyle.Tint.gray)
+        } else {
+            tableView.tableHeaderView = makeIntroHeader()
+        }
         updateControls()
     }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private let introText = "These imported places couldn't be found on Apple Maps — usually saved articles or products rather than real places. Delete what you don't need, or tap a name to open and fix it."
 
     // MARK: - Header
 
@@ -101,7 +116,7 @@ class UnlocatedPlacesViewController: BaseViewController {
         label.numberOfLines = 0
         label.font = UIFont.systemFont(ofSize: 15)
         label.textColor = .secondaryLabel
-        label.text = "These imported places couldn't be found on Apple Maps — usually saved articles or products rather than real places. Delete what you don't need, or tap a name to open and fix it."
+        label.text = introText
 
         let container = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 0))
         container.addSubview(label)
@@ -243,62 +258,60 @@ extension UnlocatedPlacesViewController: UITableViewDataSource, UITableViewDeleg
         let detailVC = PlaceDetailViewController(place: rows[indexPath.row].place)
         navigationController?.pushViewController(detailVC, animated: true)
     }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
 }
 
 // MARK: - Cell
 
 /// Row with a leading checkbox that toggles deletion independently of the
-/// row tap (which opens the place detail screen).
-private class UnlocatedPlaceCell: UITableViewCell {
+/// row tap (which opens the place detail screen), on the rich card.
+private class UnlocatedPlaceCell: RichCardCell {
 
     var onCheckboxTapped: (() -> Void)?
 
     private lazy var checkboxButton: UIButton = {
-        let button = UIButton.iconButton(systemName: "circle")
+        let button = UIButton.iconButton(systemName: "circle", pointSize: 22)
         button.addTarget(self, action: #selector(checkboxTapped), for: .touchUpInside)
         return button
     }()
 
     private let nameLabel: UILabel = {
         let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 17)
+        label.font = UIFont.systemFont(ofSize: 16, weight: .bold)
         label.textColor = Constants.Colors.label
-        label.numberOfLines = 1
-        label.translatesAutoresizingMaskIntoConstraints = false
+        label.numberOfLines = 2
         return label
     }()
 
     private let subtitleLabel: UILabel = {
         let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 13)
-        label.textColor = .secondaryLabel
+        label.font = UIFont.systemFont(ofSize: 14)
+        label.textColor = Constants.Colors.secondaryLabel
         label.numberOfLines = 1
-        label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
 
+    private let chevron = UIImageView(image: UIImage(systemName: "chevron.right",
+                                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)))
+
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        accessoryType = .disclosureIndicator
+        chevron.tintColor = Constants.Colors.tertiaryLabel
+        chevron.setContentHuggingPriority(.required, for: .horizontal)
 
-        contentView.addSubview(checkboxButton)
-        contentView.addSubview(nameLabel)
-        contentView.addSubview(subtitleLabel)
-
+        let text = UIStackView(arrangedSubviews: [nameLabel, subtitleLabel])
+        text.axis = .vertical
+        text.spacing = 3
+        let row = UIStackView(arrangedSubviews: [checkboxButton, text, chevron])
+        row.spacing = 10
+        row.alignment = .center
+        embed(row, padding: 10)
         NSLayoutConstraint.activate([
-            checkboxButton.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            checkboxButton.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
             checkboxButton.widthAnchor.constraint(equalToConstant: 44),
-            checkboxButton.heightAnchor.constraint(equalToConstant: 44),
-
-            nameLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
-            nameLabel.leadingAnchor.constraint(equalTo: checkboxButton.trailingAnchor, constant: 8),
-            nameLabel.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-
-            subtitleLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2),
-            subtitleLabel.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(equalTo: nameLabel.trailingAnchor),
-            subtitleLabel.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10)
+            checkboxButton.heightAnchor.constraint(equalToConstant: 44)
         ])
     }
 
@@ -309,11 +322,10 @@ private class UnlocatedPlaceCell: UITableViewCell {
     func configure(name: String, subtitle: String, selected: Bool) {
         nameLabel.text = name
         subtitleLabel.text = subtitle
-        checkboxButton.setImage(
-            UIImage(systemName: selected ? "checkmark.circle.fill" : "circle"),
-            for: .normal
-        )
+        checkboxButton.setImage(Self.checkImage(selected), for: .normal)
         checkboxButton.tintColor = selected ? Constants.Colors.primary : .tertiaryLabel
+        checkboxButton.accessibilityLabel = selected ? "Marked to delete" : "Not marked to delete"
+        emphasized = selected
     }
 
     @objc private func checkboxTapped() {

@@ -43,6 +43,9 @@ final class CityPlacesViewController: BaseTableViewController {
 
     private let mapHeight: CGFloat = 200
     private let barHeight: CGFloat = 48
+    private lazy var chrome = RichListChrome(compactTitle: titleText)
+    private var showsPeopleBar = false
+    private var headerWidth: CGFloat = 0
 
     override var emptyStateMessage: String? { "No places here yet." }
 
@@ -66,24 +69,64 @@ final class CityPlacesViewController: BaseTableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = titleText
-        tableView.register(CityVenueCell.self, forCellReuseIdentifier: CityVenueCell.reuseId)
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 84
+        tableView.estimatedRowHeight = 104
+        chrome.install(in: self, tableView: tableView)
+        configureHero(subtitle: nil)
         mapView.delegate = self
         chipBar.onSelect = { [weak self] group in self?.selectedGroup = group; self?.refresh() }
         peopleBar.onSelect = { [weak self] id in self?.selectedPersonId = id; self?.refresh() }
         buildHeader(showPeople: false)
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // The header is laid out by width: redo it once the width is known
+        if tableView.bounds.width != headerWidth { buildHeader(showPeople: showsPeopleBar) }
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
+    /// The city's name over the faces of who saved here (or a city tile)
+    private func configureHero(subtitle: String?) {
+        chrome.hero.configure(title: titleText, subtitle: subtitle,
+                              symbol: people.isEmpty ? "building.2.fill" : nil,
+                              tint: RichStyle.Tint.forKey(titleText),
+                              faces: people.prefix(6).map(\.profilePicture))
+    }
+
+    /// The city's header, the map, and the filters. Rich: the header first
+    /// and the map as a rounded card, all over the wash.
     private func buildHeader(showPeople: Bool) {
-        let width = view.bounds.width
-        let height = mapHeight + (showPeople ? barHeight : 0) + barHeight
+        showsPeopleBar = showPeople
+        let width = tableView.bounds.width > 0 ? tableView.bounds.width : view.bounds.width
+        headerWidth = tableView.bounds.width
+        var heroHeight: CGFloat = 0
+        if chrome.isRich {
+            heroHeight = chrome.hero.systemLayoutSizeFitting(
+                CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        }
+        let height = heroHeight + mapHeight + (showPeople ? barHeight : 0) + barHeight
         let container = UIView(frame: CGRect(x: 0, y: 0, width: width, height: height))
         container.autoresizingMask = [.flexibleWidth]
 
-        mapView.frame = CGRect(x: 0, y: 0, width: width, height: mapHeight)
+        if chrome.isRich {
+            chrome.hero.frame = CGRect(x: 0, y: 0, width: width, height: heroHeight)
+            chrome.hero.autoresizingMask = [.flexibleWidth]
+            container.addSubview(chrome.hero)
+            mapView.frame = CGRect(x: 16, y: heroHeight, width: width - 32, height: mapHeight - 8)
+            mapView.layer.cornerRadius = 20
+            mapView.layer.cornerCurve = .continuous
+            mapView.clipsToBounds = true
+        } else {
+            mapView.frame = CGRect(x: 0, y: 0, width: width, height: mapHeight)
+        }
         container.addSubview(mapView)
-        var y = mapHeight
+        var y = heroHeight + mapHeight
         if showPeople {
             peopleBar.frame = CGRect(x: 0, y: y, width: width, height: barHeight)
             container.addSubview(peopleBar)
@@ -151,20 +194,16 @@ final class CityPlacesViewController: BaseTableViewController {
 
     private func updateHeaderStat() {
         let venues = filteredVenues
-        let noun = selectedGroup == .all ? (venues.count == 1 ? "pin" : "pins") : selectedGroup.title.lowercased()
-        var text = "\(venues.count) \(noun)"
-        if let hood = densestNeighborhood(in: venues) { text += " · Most in \(hood)" }
-        navigationItem.prompt = text
-    }
-
-    private func densestNeighborhood(in venues: [CityVenue]) -> String? {
-        var counts: [String: Int] = [:]
-        for v in venues {
-            guard let n = v.neighborhood, !n.isEmpty else { continue }
-            counts[n, default: 0] += 1
+        let group = selectedGroup == .all ? nil : selectedGroup.title
+        let hood = CityPlacesCopy.densestNeighborhood(venues.map(\.neighborhood))
+        guard chrome.isRich else {
+            navigationItem.prompt = CityPlacesCopy.stat(count: venues.count, groupTitle: group, neighborhood: hood)
+            return
         }
-        guard let top = counts.max(by: { $0.value < $1.value }), top.value >= 2 else { return nil }
-        return top.key
+        // Rich: the count lives in the header, under the city's name
+        configureHero(subtitle: CityPlacesCopy.summary(count: venues.count, groupTitle: group,
+                                                       people: people.count, neighborhood: hood))
+        buildHeader(showPeople: showsPeopleBar)
     }
 
     private func updateMap() {
@@ -210,14 +249,34 @@ final class CityPlacesViewController: BaseTableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: CityVenueCell.reuseId, for: indexPath) as! CityVenueCell
-        cell.configure(with: filteredVenues[indexPath.row])
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+        cell.configure(Self.card(for: filteredVenues[indexPath.row]))
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         openPlace(filteredVenues[indexPath.row])
+    }
+}
+
+// MARK: - Card
+
+extension CityPlacesViewController {
+    /// A venue as a card: its category tile, rating, "Café · South End", the
+    /// circles it's in and who added it
+    static func card(for venue: CityVenue) -> RichRowCard {
+        let category = PlaceCategory(rawValue: venue.category) ?? .other
+        var card = RichRowCard(title: venue.name)
+        card.leading = .symbol(category.systemIconName, category.color)
+        if let rating = venue.ratingText { card.badge = (rating, RichStyle.Tint.yellow) }
+        card.subtitle = venue.subtitle
+        card.chips = CityPlacesCopy.circleChips(venue.circles.map(\.name)).map {
+            $0.hasPrefix("+") ? RichChip($0, tint: RichStyle.Tint.gray) : RichChip($0, symbol: "circle.circle.fill")
+        }
+        card.footnote = venue.addedByText
+        card.trailing = .chevron
+        return card
     }
 }
 

@@ -29,14 +29,17 @@ class DuplicateReviewViewController: BaseViewController {
     private var rows: [Row]
 
     private lazy var tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .plain)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.delegate = self
         table.dataSource = self
         table.allowsSelection = true
-        table.register(UITableViewCell.self, forCellReuseIdentifier: "DuplicateCell")
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 80
+        table.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         return table
     }()
+    private let chrome = RichListChrome(compactTitle: "Duplicates Found")
 
     private lazy var deleteButton = UIButton.dangerButton(title: "Delete Selected")
 
@@ -97,8 +100,22 @@ class DuplicateReviewViewController: BaseViewController {
             deleteButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
         ])
 
-        tableView.tableHeaderView = makeIntroHeader()
+        chrome.install(in: self, tableView: tableView)
+        if chrome.isRich {
+            chrome.hero.configure(title: "Duplicates Found", subtitle: introText, symbol: "doc.on.doc.fill", tint: RichStyle.Tint.orange)
+        } else {
+            tableView.tableHeaderView = makeIntroHeader()
+        }
         updateControls()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private var introText: String {
+        "While locating your imported places, \(rows.count) turned out to be place\(rows.count == 1 ? "" : "s") you already saved."
     }
 
     // MARK: - Header
@@ -109,7 +126,7 @@ class DuplicateReviewViewController: BaseViewController {
         label.numberOfLines = 0
         label.font = UIFont.systemFont(ofSize: 15)
         label.textColor = .secondaryLabel
-        label.text = "While locating your imported places, \(rows.count) turned out to be place\(rows.count == 1 ? "" : "s") you already saved."
+        label.text = introText
 
         let container = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 0))
         container.addSubview(label)
@@ -217,19 +234,22 @@ extension DuplicateReviewViewController: UITableViewDataSource, UITableViewDeleg
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "DuplicateCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let row = rows[indexPath.row]
-
-        var config = cell.defaultContentConfiguration()
-        config.text = row.duplicate.placeName
-        config.secondaryText = "Same place as your save in \(row.duplicate.keeperCircleName ?? "another circle")"
-        config.secondaryTextProperties.color = .secondaryLabel
-        config.secondaryTextProperties.numberOfLines = 1
-        cell.contentConfiguration = config
-
-        cell.accessoryType = row.selected ? .checkmark : .none
-        cell.selectionStyle = .default
+        var card = RichRowCard(title: row.duplicate.placeName)
+        card.leading = .symbol("doc.on.doc.fill", RichStyle.Tint.orange)
+        card.subtitle = "Same place as your save in \(row.duplicate.keeperCircleName ?? "another circle")"
+        // The save that stays, when it goes by another name
+        if row.duplicate.keeperName != row.duplicate.placeName {
+            card.chips = [RichChip("Keeps \(row.duplicate.keeperName)", symbol: "checkmark.seal.fill", tint: RichStyle.Tint.green)]
+        }
+        card.trailing = .check(row.selected)
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

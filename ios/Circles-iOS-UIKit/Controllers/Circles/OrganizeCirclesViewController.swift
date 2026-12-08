@@ -64,10 +64,15 @@ final class OrganizeCirclesViewController: BaseViewController {
     private var isFetching = false
 
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
+        table.separatorStyle = .none
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 84
+        table.contentInset.bottom = 24
         return table
     }()
+    private let chrome = RichListChrome(compactTitle: "Organize")
 
     override var enablesPullToRefresh: Bool { true }
     /// The base spinner sits under the table and says nothing; a model run
@@ -98,7 +103,7 @@ final class OrganizeCirclesViewController: BaseViewController {
         view.addSubview(tableView)
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "OrganizeCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         tableView.refreshControl = refreshControl
 
         NSLayoutConstraint.activate([
@@ -110,6 +115,21 @@ final class OrganizeCirclesViewController: BaseViewController {
         // Keep the base empty-state label (quota and "tidy" messages) above
         // the table rather than hidden behind it.
         view.sendSubviewToBack(tableView)
+        // After the table goes to the back, so the wash goes in under it
+        chrome.install(in: self, tableView: tableView)
+        configureHero()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private func configureHero() {
+        chrome.hero.configure(title: "Organize",
+                              subtitle: OrganizeCirclesCopy.summary(circles: circles.count, merges: pendingMerges.count),
+                              symbol: "wand.and.stars", tint: RichStyle.Tint.purple)
+        chrome.heroDidChange()
     }
 
     /// Shown in the table's background while the advisor reads the circles:
@@ -165,6 +185,7 @@ final class OrganizeCirclesViewController: BaseViewController {
                     self.merges = response.merges
                     self.resolvedMergeIndices.removeAll()
                     self.tableView.reloadData()
+                    self.configureHero()
 
                     if self.schemes.isEmpty && self.merges.isEmpty {
                         self.showEmptyState(message: self.emptyStateMessage)
@@ -315,6 +336,7 @@ final class OrganizeCirclesViewController: BaseViewController {
         }
 
         tableView.reloadData()
+        configureHero()
         // The profile already listens for this to reload its grid.
         NotificationCenter.default.post(name: .refreshCircles, object: nil)
 
@@ -353,13 +375,22 @@ extension OrganizeCirclesViewController: UITableViewDataSource, UITableViewDeleg
         isMergeSection(section) ? pendingMerges.count : schemeGroup(for: section).circles.count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         if isMergeSection(section) {
             let count = pendingMerges.count
-            return count == 1 ? "1 suggested merge" : "\(count) suggested merges"
+            return RichSectionHeader(title: count == 1 ? "1 suggested merge" : "\(count) suggested merges",
+                                     symbol: "arrow.triangle.merge", tint: RichStyle.Tint.purple)
         }
         let group = schemeGroup(for: section)
-        return Self.schemeTitles[group.scheme] ?? group.scheme.capitalized
+        return RichSectionHeader(title: Self.schemeTitles[group.scheme] ?? group.scheme.capitalized,
+                                 symbol: OrganizeCirclesCopy.symbol(forScheme: group.scheme),
+                                 tint: RichStyle.Tint.forKey(group.scheme))
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -367,26 +398,28 @@ extension OrganizeCirclesViewController: UITableViewDataSource, UITableViewDeleg
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "OrganizeCell", for: indexPath)
-        var config = cell.defaultContentConfiguration()
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
 
         if isMergeSection(indexPath.section) {
             let proposal = pendingMerges[indexPath.row].proposal
-            config.text = proposal.suggestedName
-            config.secondaryText = proposal.reason
-            config.secondaryTextProperties.numberOfLines = 0
-            config.image = UIImage(systemName: "arrow.triangle.merge")
-            cell.accessoryType = .disclosureIndicator
+            var card = RichRowCard(title: proposal.suggestedName)
+            card.subtitle = proposal.reason
+            card.leading = .symbol("arrow.triangle.merge", RichStyle.Tint.purple)
+            // The circles it would combine, the one that stays first
+            let ids = [proposal.keepCircleId] + proposal.circleIds.filter { $0 != proposal.keepCircleId }
+            card.chips = ids.compactMap { circle(withId: $0)?.name }.prefix(3).map {
+                RichChip($0, symbol: "circle.circle.fill", tint: RichStyle.Tint.forKey($0))
+            }
+            card.trailing = .chevron
+            cell.configure(card)
+            cell.selectionStyle = .default
         } else {
             let circle = schemeGroup(for: indexPath.section).circles[indexPath.row]
-            config.text = circle.name
-            let count = circle.placesCount ?? 0
-            config.secondaryText = count == 1 ? "1 place" : "\(count) places"
-            config.image = UIImage(systemName: "circle.grid.2x2")
-            cell.accessoryType = .none
+            var card = circle.richRowCard(trailing: .none)
+            card.subtitle = BrowseCopy.places(circle.placesCount ?? 0)
+            cell.configure(card)
+            cell.selectionStyle = .none
         }
-
-        cell.contentConfiguration = config
         return cell
     }
 

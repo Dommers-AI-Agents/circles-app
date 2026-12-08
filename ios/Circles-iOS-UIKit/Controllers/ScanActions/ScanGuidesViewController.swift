@@ -18,13 +18,17 @@ final class ScanGuidesViewController: BaseViewController, UITableViewDataSource,
     private struct Envelope: Decodable { let success: Bool; let data: GuideList }
 
     private var guides: [Guide] = []
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
+    private let chrome = RichListChrome(compactTitle: "Show Someone How")
 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Show Someone How"
-        view.backgroundColor = Constants.Colors.groupedBackground
-        tableView.backgroundColor = .clear
+        tableView.separatorStyle = .none
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 90
+        tableView.contentInset.bottom = 24
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         tableView.dataSource = self
         tableView.delegate = self
         tableView.translatesAutoresizingMaskIntoConstraints = false
@@ -35,6 +39,21 @@ final class ScanGuidesViewController: BaseViewController, UITableViewDataSource,
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        configureHero()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private func configureHero() {
+        let count = guides.count
+        chrome.hero.configure(title: "Show Someone How",
+                              subtitle: count == 0 ? nil : "\(count) \(count == 1 ? "guide" : "guides") to walk a friend through, in their own FavCircles",
+                              symbol: "qrcode", tint: RichStyle.Tint.blue)
+        chrome.heroDidChange()
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
@@ -47,6 +66,7 @@ final class ScanGuidesViewController: BaseViewController, UITableViewDataSource,
                     // Only guides this build can run
                     self.guides = envelope.data.guides.filter { ScreenGuideKind(rawValue: $0.appGuide)?.isScannable == true }
                     self.tableView.reloadData()
+                    self.configureHero()
                     if self.guides.isEmpty { self.showEmptyState() } else { self.hideEmptyState() }
                 case .failure(let error):
                     self.showErrorWithRetry(error) { [weak self] in self?.loadData() }
@@ -63,8 +83,17 @@ final class ScanGuidesViewController: BaseViewController, UITableViewDataSource,
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections()[section].count }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        sections()[section].first?.storeOwner == true ? "For store owners" : nil
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        sections()[section].first?.storeOwner == true
+            ? RichSectionHeader(title: "For store owners", symbol: "storefront.fill", tint: RichStyle.Tint.orange) : nil
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        sections()[section].first?.storeOwner == true ? RichSectionHeader.height : 4
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -73,20 +102,15 @@ final class ScanGuidesViewController: BaseViewController, UITableViewDataSource,
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let guide = sections()[indexPath.section][indexPath.row]
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
-        var config = UIListContentConfiguration.subtitleCell()
-        config.text = guide.title
-        config.secondaryText = guide.blurb
-        config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
-        config.image = UIImage(systemName: guide.storeOwner ? "storefront" : "hand.point.up.left")
-        config.imageProperties.tintColor = Constants.Colors.primary
-        cell.contentConfiguration = config
-        cell.backgroundColor = .secondarySystemGroupedBackground
-        let qr = UIButton.iconButton(systemName: "qrcode", pointSize: 20)
-        qr.accessibilityLabel = "Show the QR for \(guide.title)"
-        qr.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
-        qr.addAction(UIAction { [weak self] _ in self?.showQR(guide) }, for: .touchUpInside)
-        cell.accessoryView = qr
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+        var card = RichRowCard(title: guide.title)
+        card.subtitle = guide.blurb
+        card.leading = guide.storeOwner ? .symbol("storefront.fill", RichStyle.Tint.orange)
+            : .symbol("hand.point.up.left.fill", RichStyle.Tint.forKey(guide.id))
+        card.trailing = .button(title: "QR", style: .secondary)
+        cell.configure(card)
+        cell.onButton = { [weak self] in self?.showQR(guide) }
+        cell.setButtonAccessibilityLabel("Show the QR for \(guide.title)")
         return cell
     }
 

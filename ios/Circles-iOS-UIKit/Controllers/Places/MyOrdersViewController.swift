@@ -51,19 +51,22 @@ final class MyOrdersViewController: BaseViewController {
     }
 
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 72
+        table.estimatedRowHeight = 96
+        table.separatorStyle = .none
+        table.contentInset.bottom = 24
         return table
     }()
+    private lazy var chrome = RichListChrome(compactTitle: showsHidden ? "Hidden Orders" : "My Orders")
 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = showsHidden ? "Hidden Orders" : "My Orders"
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "order")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -71,11 +74,37 @@ final class MyOrdersViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        configureHero()
         NotificationCenter.default.addObserver(self, selector: #selector(ordersChanged), name: VenueOrdersViewController.ordersChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(hiddenOrdersChanged(_:)), name: .myOrdersHiddenChanged, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private func configureHero() {
+        chrome.hero.configure(title: showsHidden ? "Hidden Orders" : "My Orders",
+                              subtitle: OrderListCopy.summary(open: open.count, earlier: past.count, hidden: showsHidden),
+                              symbol: showsHidden ? "eye.slash.fill" : "bag.fill",
+                              tint: showsHidden ? RichStyle.Tint.gray : RichStyle.Tint.orange)
+        chrome.heroDidChange()
+    }
+
+    /// The status pill's color: under way, ready, done, or didn't happen
+    private static func statusTint(_ status: String) -> UIColor {
+        switch status {
+        case "placed": return RichStyle.Tint.orange
+        case "accepted": return RichStyle.Tint.blue
+        case "ready": return RichStyle.Tint.green
+        case "picked_up": return RichStyle.Tint.teal
+        default: return RichStyle.Tint.gray
+        }
+    }
 
     override func setupRefreshControl() {
         tableView.refreshControl = refreshControl
@@ -103,6 +132,7 @@ final class MyOrdersViewController: BaseViewController {
         past = orders.filter { !$0.isOpen }
         self.hiddenCount = hiddenCount
         tableView.reloadData()
+        configureHero()
         // All hidden is not "no orders": the way back stays on screen
         if orders.isEmpty && actionRows.isEmpty { showEmptyState() } else { hideEmptyState() }
     }
@@ -163,10 +193,25 @@ extension MyOrdersViewController: UITableViewDataSource, UITableViewDelegate {
         section == 2 ? actionRows.count : orders(in: section).count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    private func headerTitle(for section: Int) -> String? {
         guard section < 2, !orders(in: section).isEmpty else { return nil }
         if showsHidden { return section == 1 ? "Hidden" : "Open" }
         return section == 0 ? "Open" : "Earlier"
+    }
+
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard let title = headerTitle(for: section) else { return nil }
+        return section == 0
+            ? RichSectionHeader(title: title, symbol: "clock.fill", tint: RichStyle.Tint.orange)
+            : RichSectionHeader(title: title, symbol: showsHidden ? "eye.slash.fill" : "checkmark.circle.fill", tint: RichStyle.Tint.teal)
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        headerTitle(for: section) == nil ? 4 : RichSectionHeader.height
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -181,37 +226,40 @@ extension MyOrdersViewController: UITableViewDataSource, UITableViewDelegate {
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "order", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         if indexPath.section == 2 {
-            var config = UIListContentConfiguration.cell()
+            var card: RichRowCard
             switch actionRows[indexPath.row] {
             case .clearEarlier:
-                config.text = "Clear earlier orders"
-                config.image = UIImage(systemName: "eye.slash")
-                config.textProperties.color = Constants.Colors.primary
-                cell.accessoryType = .none
+                card = RichRowCard(title: "Clear earlier orders")
+                card.subtitle = "Hidden, not deleted: receipts and points stay"
+                card.leading = .symbol("eye.slash.fill", RichStyle.Tint.gray)
+                card.trailing = .none
             case .showHidden:
-                config.text = "Show hidden orders (\(hiddenCount))"
-                config.image = UIImage(systemName: "eye")
-                config.textProperties.color = Constants.Colors.primary
-                cell.accessoryType = .disclosureIndicator
+                card = RichRowCard(title: "Show hidden orders")
+                card.leading = .symbol("eye.fill", RichStyle.Tint.blue)
+                card.trailing = .value("\(hiddenCount)", Constants.Colors.secondaryLabel)
             }
-            config.imageProperties.tintColor = Constants.Colors.primary
-            cell.contentConfiguration = config
+            cell.configure(card)
             return cell
         }
         let o = orders(in: indexPath.section)[indexPath.row]
-        var config = UIListContentConfiguration.subtitleCell()
-        config.text = o.venueName
-        config.textProperties.font = .systemFont(ofSize: 17, weight: .semibold)
-        let when = OrderStatusViewController.timeText(o.createdAt) ?? ""
-        config.secondaryText = "\(o.statusLine(readyTime: OrderStatusViewController.timeText(o.readyAt)))\n\(o.summary)\(when.isEmpty ? "" : "\n\(when)")"
-        config.secondaryTextProperties.numberOfLines = 0
-        config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
-        config.image = UIImage(systemName: o.isOpen ? "bag.fill" : "bag")
-        config.imageProperties.tintColor = o.isOpen ? Constants.Colors.primary : .secondaryLabel
-        cell.contentConfiguration = config
-        cell.accessoryType = .disclosureIndicator
+        var card = RichRowCard(title: o.venueName)
+        let tint = Self.statusTint(o.status)
+        card.leading = .symbol(o.isOpen ? "bag.fill" : "bag", o.isOpen ? tint : RichStyle.Tint.forKey(o.venueName))
+        card.badge = (o.statusLabel.uppercased(), tint)
+        card.subtitle = o.summary
+        if o.test == true { card.chips.append(RichChip("Test", symbol: "hammer.fill", tint: RichStyle.Tint.purple)) }
+        if !o.pickup.asap, let at = OrderStatusViewController.timeText(o.pickup.at) {
+            card.chips.append(RichChip("Pickup \(at)", symbol: "clock", tint: RichStyle.Tint.blue))
+        }
+        card.footnote = OrderListCopy.footnote(status: o.status,
+                                               readyTime: OrderStatusViewController.timeText(o.readyAt),
+                                               placedTime: OrderStatusViewController.timeText(o.createdAt))
+        if let amount = OrderListCopy.amount(paidCents: o.payment?.total, estimate: o.estimate) {
+            card.trailing = .value(amount, Constants.Colors.label)
+        }
+        cell.configure(card)
         return cell
     }
 
