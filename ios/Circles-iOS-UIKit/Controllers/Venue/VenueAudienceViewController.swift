@@ -38,6 +38,7 @@ class VenueAudienceViewController: BaseViewController {
 
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .grouped)
+        table.separatorStyle = .none
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 96
@@ -142,6 +143,17 @@ class VenueAudienceViewController: BaseViewController {
         let faces = people.prefix(6).map(\.profilePicture)
         chrome.hero.configure(title: mode.title, subtitle: headerText,
                               symbol: faces.isEmpty ? heroSymbol : nil, tint: heroTint, faces: faces)
+        // The plain look (no header) keeps the count line over the list
+        if !chrome.isRich, let text = headerText {
+            let label = UILabel()
+            label.text = text
+            label.font = UIFont.systemFont(ofSize: 13)
+            label.textColor = .secondaryLabel
+            label.textAlignment = .center
+            label.numberOfLines = 0
+            label.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 44)
+            tableView.tableHeaderView = label
+        }
         tableView.reloadData()
         chrome.heroDidChange()
         if people.isEmpty {

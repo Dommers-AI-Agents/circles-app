@@ -16,10 +16,12 @@ final class VenueOrdersViewController: BaseViewController {
     private var poller: Timer?
     private var observer: NSObjectProtocol?
     private let chrome = RichListChrome(compactTitle: "Orders")
+    private var storeName: String?
 
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
+        table.separatorStyle = .none
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 110
         table.sectionFooterHeight = UITableView.automaticDimension
@@ -45,6 +47,7 @@ final class VenueOrdersViewController: BaseViewController {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        tableView.register(VenueDetailCardCell.self, forCellReuseIdentifier: VenueDetailCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -94,7 +97,9 @@ final class VenueOrdersViewController: BaseViewController {
 
     /// The store's name and what's open
     private func renderHero() {
-        chrome.hero.configure(title: orders.first?.venueName ?? "Orders",
+        // The name stays once seen, so the header doesn't flip when the list empties
+        if let name = orders.first?.venueName { storeName = name }
+        chrome.hero.configure(title: storeName ?? "Orders",
                               subtitle: VenueListCopy.ordersSummary(new: orders(in: 0).count, accepted: orders(in: 1).count,
                                                                     ready: orders(in: 2).count),
                               symbol: "bag.fill", tint: RichStyle.Tint.orange)
@@ -204,9 +209,9 @@ extension VenueOrdersViewController: UITableViewDataSource, UITableViewDelegate 
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let list = orders(in: indexPath.section)
         guard indexPath.row < list.count else {
+            let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
             var card = RichRowCard(title: "No new orders")
             card.subtitle = "New orders show here, with a push and an email to you and your managers."
             card.leading = .symbol("tray", RichStyle.Tint.gray)
@@ -216,29 +221,29 @@ extension VenueOrdersViewController: UITableViewDataSource, UITableViewDelegate 
             return cell
         }
         let o = list[indexPath.row]
-        var card = RichRowCard(title: o.customerName)
-        let symbol = Self.groupSymbols[indexPath.section]
-        card.leading = .symbol(symbol.symbol, symbol.tone.tint)
-        if let pill = VenueListCopy.orderPill(o.status) { card.badge = (pill.text, pill.tone.tint) }
-        card.subtitle = VenueListCopy.orderItems(o)
+        let cell = tableView.dequeueReusableCell(withIdentifier: VenueDetailCardCell.reuseId, for: indexPath) as! VenueDetailCardCell
+        let group = Self.groupSymbols[indexPath.section]
+        var card = VenueDetailCardCell.Model(title: o.customerName, leading: .symbol(group.symbol, group.tone.tint))
+        if let pill = VenueListCopy.orderPill(o.status) { card.pill = (pill.text, pill.tone.tint) }
         var chips: [RichChip] = []
         if o.test == true { chips.append(RichChip("TEST", symbol: "hammer.fill", tint: RichStyle.Tint.purple)) }
-        if o.isWeb { chips.append(RichChip("Web", symbol: "globe", tint: RichStyle.Tint.indigo)) }
+        else if o.isWeb { chips.append(RichChip("Web", symbol: "globe", tint: RichStyle.Tint.indigo)) }
         chips.append(o.pickup.asap
             ? RichChip("ASAP", symbol: "bolt.fill", tint: RichStyle.Tint.orange)
             : RichChip("Pickup \(OrderStatusViewController.timeText(o.pickup.at) ?? "")", symbol: "clock", tint: RichStyle.Tint.blue))
-        if o.status == "accepted", let ready = OrderStatusViewController.timeText(o.readyAt) {
-            chips.append(RichChip("Ready by \(ready)", symbol: "timer", tint: RichStyle.Tint.green))
-        }
         card.chips = chips
+        // Every item on its own line, with its note: what the counter makes
+        card.body = VenueListCopy.orderItems(o)
         var notes: [String] = []
+        if o.test == true && o.isWeb { notes.append("Web order") }
+        if o.status == "accepted", let ready = OrderStatusViewController.timeText(o.readyAt) { notes.append("Ready by \(ready)") }
         if let note = o.note { notes.append("Note: \(note)") }
         if let paid = OrderPaymentMath.teamLine(o.payment) { notes.append(paid) }
         else if let est = OrderCart.estimateText(total: o.estimate, partial: o.estimateIsPartial) { notes.append("\(est) at the counter") }
         // The card they added (checked for $0, not charged): match it at pickup
         if let cardLine = OrderCardCheckRules.cardLine(o.card) { notes.append(cardLine) }
-        card.footnote = notes.isEmpty ? nil : notes.joined(separator: " \u{00B7} ")
-        card.trailing = VenueListCopy.orderAmount(o).map { .value($0, Constants.Colors.label) } ?? .chevron
+        card.footnote = notes.isEmpty ? nil : notes.joined(separator: "\n")
+        card.value = VenueListCopy.orderAmount(o).map { ($0, Constants.Colors.label) }
         cell.configure(card)
         cell.selectionStyle = .default
         return cell

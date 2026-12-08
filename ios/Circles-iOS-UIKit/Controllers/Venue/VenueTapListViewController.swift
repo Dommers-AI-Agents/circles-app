@@ -21,6 +21,7 @@ final class VenueTapListViewController: BaseViewController {
 
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .grouped)
+        table.separatorStyle = .none
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 96
@@ -165,7 +166,14 @@ extension VenueTapListViewController: UITableViewDataSource, UITableViewDelegate
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { taps.count }
 
-    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
+    // The plain look (no header) keeps the count over the list
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        chrome.isRich || taps.isEmpty ? nil : TapListFormat.countLine(taps.count)
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        chrome.isRich ? 8 : UITableView.automaticDimension
+    }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         guard !taps.isEmpty else { return nil }
@@ -185,11 +193,11 @@ extension VenueTapListViewController: UITableViewDataSource, UITableViewDelegate
         var chips: [RichChip] = []
         if let style = beer.style, !style.isEmpty { chips.append(RichChip(style, tint: RichStyle.Tint.forKey(style))) }
         if let abv = beer.abv, abv > 0 { chips.append(RichChip(TapListFormat.abvText(abv), symbol: "drop.fill", tint: RichStyle.Tint.orange)) }
-        if let menu = beer.menu, !menu.isEmpty { chips.append(RichChip(menu, symbol: "list.bullet", tint: RichStyle.Tint.blue)) }
-        if beer.isLocal == true { chips.append(RichChip("Local", symbol: "mappin", tint: RichStyle.Tint.green)) }
         card.chips = chips
         let pours = beer.pours ?? []
-        card.footnote = TapListFormat.priceLine(pours)
+        // Its menu, local, then the pours and prices
+        card.footnote = [beer.menu?.isEmpty == false ? beer.menu : nil, beer.isLocal == true ? "Local" : nil,
+                         TapListFormat.priceLine(pours)].compactMap { $0 }.joined(separator: " \u{00B7} ")
         card.trailing = pours.compactMap(\.price).first.map { .value(TapListFormat.priceText($0), Constants.Colors.label) } ?? .chevron
         cell.configure(card)
         return cell

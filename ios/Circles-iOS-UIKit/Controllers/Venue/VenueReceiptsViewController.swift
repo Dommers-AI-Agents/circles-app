@@ -17,6 +17,7 @@ final class VenueReceiptsViewController: BaseViewController {
 
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .grouped)
+        table.separatorStyle = .none
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 96
@@ -203,8 +204,9 @@ extension VenueReceiptsViewController: UITableViewDataSource, UITableViewDelegat
         card.leading = .image(url: receipt.imageUrl, placeholder: "doc.text.image", tint: RichStyle.Tint.orange, round: false)
         let problems = VenueListCopy.receiptProblems(receipt)
         card.badge = problems.isEmpty ? ("CHECKS OUT", VenueListCopy.Tone.ready.tint) : ("CHECK IT", VenueListCopy.Tone.new.tint)
-        card.subtitle = VenueListCopy.receiptLine(receipt)
-        card.chips = problems.map { RichChip($0, symbol: "xmark", tint: RichStyle.Tint.red) }
+        // What the phone read, then what it couldn't (chips would run off the card)
+        let flags = problems.map { "\u{2717} \($0)" }.joined(separator: " \u{00B7} ")
+        card.subtitle = [VenueListCopy.receiptLine(receipt), flags.isEmpty ? nil : flags].compactMap { $0 }.joined(separator: "\n")
         card.footnote = VenueListCopy.when(receipt.createdAt).map { "Sent \($0)" }
         card.trailing = receipt.receipt?.total.map { .value($0, Constants.Colors.label) } ?? .chevron
         cell.configure(card)

@@ -45,11 +45,11 @@ enum VenueListCopy {
         }
     }
 
-    /// "2× Latte (oat milk) · 1× Muffin"
+    /// One item a line, with its note: "2× Latte (oat milk)\n1× Muffin"
     static func orderItems(_ order: StoreOrder) -> String {
         order.lines.map { line in
             "\(line.qty)\u{00D7} \(line.name)\(line.note.map { " (\($0))" } ?? "")"
-        }.joined(separator: " \u{00B7} ")
+        }.joined(separator: "\n")
     }
 
     /// The order's money on the right: the online total, or the estimate

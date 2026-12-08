@@ -17,9 +17,11 @@ final class VenueWaitlistViewController: BaseViewController {
     var onChanged: ((StoreWaitlist, Int) -> Void)?
 
     private let chrome = RichListChrome(compactTitle: "Waitlist")
+    private var storeName: String?
 
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .grouped)
+        table.separatorStyle = .none
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 76
@@ -68,7 +70,9 @@ final class VenueWaitlistViewController: BaseViewController {
 
     /// The store's name and how long the line is
     private func renderHero() {
-        chrome.hero.configure(title: line.first?.venueName ?? "Waitlist",
+        // The name stays once seen, so the header doesn't flip when the line empties
+        if let name = line.first?.venueName { storeName = name }
+        chrome.hero.configure(title: storeName ?? "Waitlist",
                               subtitle: VenueListCopy.waitlistSummary(enabled: settings.enabled, waiting: line.count,
                                                                       quoteMinutes: settings.quoteMinutes),
                               symbol: "person.3.fill", tint: RichStyle.Tint.purple)
@@ -246,12 +250,11 @@ extension VenueWaitlistViewController: UITableViewDataSource, UITableViewDelegat
             card.leading = .symbol(position <= 50 ? "\(position).circle.fill" : "person.fill",
                                    entry.isCalled ? RichStyle.Tint.blue : RichStyle.Tint.purple)
             card.badge = entry.isCalled ? ("CALLED", VenueListCopy.Tone.active.tint) : ("WAITING", VenueListCopy.Tone.new.tint)
-            var chips = [RichChip(WaitlistCopy.partyLine(entry.partySize), symbol: "person.2.fill", tint: RichStyle.Tint.purple)]
-            if entry.walkIn == true { chips.append(RichChip("Walk-in", symbol: "figure.walk", tint: RichStyle.Tint.teal)) }
+            card.subtitle = WaitlistCopy.partyLine(entry.partySize) + (entry.walkIn == true ? " \u{00B7} walk-in" : "")
+            // The one flag the host should see at a glance
             if entry.locationUnconfirmed == true {
-                chips.append(RichChip(WaitlistCopy.locationUnconfirmedTag, symbol: "location.slash", tint: RichStyle.Tint.orange))
+                card.chips = [RichChip(WaitlistCopy.locationUnconfirmedTag, symbol: "location.slash", tint: RichStyle.Tint.orange)]
             }
-            card.chips = chips
             card.footnote = VenueListCopy.waitlistFootnote(entry)
             card.trailing = VenueListCopy.waited(entry).map { .value($0, entry.isCalled ? RichStyle.Tint.blue : Constants.Colors.label) } ?? .chevron
         }

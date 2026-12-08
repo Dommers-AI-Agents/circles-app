@@ -17,6 +17,7 @@ final class VenueFeedbackViewController: BaseViewController {
 
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .grouped)
+        table.separatorStyle = .none
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 120
@@ -36,7 +37,7 @@ final class VenueFeedbackViewController: BaseViewController {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.allowsSelection = false
-        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
+        tableView.register(VenueDetailCardCell.self, forCellReuseIdentifier: VenueDetailCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -91,12 +92,13 @@ extension VenueFeedbackViewController: UITableViewDataSource, UITableViewDelegat
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
+        let cell = tableView.dequeueReusableCell(withIdentifier: VenueDetailCardCell.reuseId, for: indexPath) as! VenueDetailCardCell
         let entry = feedback[indexPath.row]
-        var card = RichPersonCard(name: entry.user?.displayName ?? "A customer", pictureURL: entry.user?.profilePicture)
+        var card = VenueDetailCardCell.Model(title: entry.user?.displayName ?? "A customer", leading: .face(entry.user?.profilePicture))
         // Low stars stand out red, high ones gold
         card.pill = (VenueListCopy.stars(entry.rating), entry.rating <= 2 ? RichStyle.Tint.red : RichStyle.Tint.yellow)
-        card.bio = entry.note?.isEmpty == false ? entry.note : nil
+        // The whole note: the screen can't be tapped to read more
+        card.body = entry.note?.isEmpty == false ? entry.note : nil
         card.footnote = VenueListCopy.when(entry.createdAt)
         cell.configure(card)
         return cell

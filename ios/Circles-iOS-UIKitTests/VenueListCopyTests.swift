@@ -30,7 +30,7 @@ struct VenueListCopyTests {
                                note: nil, pickup: .init(asap: true, at: nil), card: nil, payment: nil,
                                estimate: 12.4, estimateIsPartial: true, status: "placed", statusLabel: "New",
                                readyAt: nil, declineReason: nil, createdAt: "", updatedAt: nil)
-        #expect(VenueListCopy.orderItems(order) == "2× Latte (oat) · 1× Muffin")
+        #expect(VenueListCopy.orderItems(order) == "2× Latte (oat)\n1× Muffin")
         #expect(VenueListCopy.orderAmount(order) == "$12.40+")
     }
 

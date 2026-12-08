@@ -21,6 +21,7 @@ final class VenueCustomersViewController: BaseViewController {
 
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .grouped)
+        table.separatorStyle = .none
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 130
@@ -70,6 +71,7 @@ final class VenueCustomersViewController: BaseViewController {
                 case .success(let customers):
                     self.customers = customers
                     self.chrome.hero.configure(title: self.venueName, subtitle: VenueListCopy.customersSummary(customers),
+                                               symbol: customers.isEmpty ? "person.3.fill" : nil, tint: RichStyle.Tint.blue,
                                                faces: customers.prefix(6).map(\.user.profilePicture))
                     self.tableView.reloadData()
                     self.chrome.heroDidChange()
