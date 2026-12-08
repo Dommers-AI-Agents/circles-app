@@ -615,7 +615,9 @@ module wr_arms() {
   wr_pipe(WR_SH_L, WR_EL_L); translate(WR_EL_L) sphere(3.4, $fn = 40); wr_pipe(WR_EL_L, WR_HA_L, 2.1, 2.1);
   wr_pipe(WR_SH_R, WR_EL_R); translate(WR_EL_R) sphere(3.4, $fn = 40); wr_pipe(WR_EL_R, WR_HA_R, 2.1, 2.1);
   hull() { translate(WR_EL_R) sphere(3.4, $fn = 40); translate([wr_r(4) - 1.5, -1, WR_EL_R[2] - (WR_EL_R[0] - wr_r(4) + 1.5) - 4]) sphere(0.5, $fn = 12); }   // its bracket
-  for (h = [WR_HA_L, WR_HA_R]) translate(h) drop(3.2);       // the fists, round the shaft
+  // the fists, round the shaft: each tapers down ALONG the leaning shaft into it (a plain drop's tip, straight
+  // down, starts in mid-air beside the shaft: Bambu's "floating regions")
+  for (z = [18, 38]) hull() { translate(wr_shaft(z)) sphere(3.2, $fn = 32); translate(wr_shaft(z - 4)) sphere(1.5, $fn = 20); }
 }
 // a beer mug on the left and a coffee cup on the right (Wes, 2026-12-08: "add a beer mug on one side and a
 // coffee cup on the other"; then "get rid of the beer foam ... get rid of the rising coffee steam, put a heart in
@@ -648,7 +650,7 @@ module wr_cup() {
       translate([0, 0, 10.1]) cylinder(r = 4.7, h = 2, $fn = 64);                   // the coffee, 1.2 mm below the rim
       front_cut(0.9) { translate([0, 6.2]) k_icon("bean"); wr_cup_body(); }
     }
-    wr_handle([[4.6, 3.2], [8, 6.6], [8, 8.6], [6.6, 10], [4.6, 10]], [[4.6, 5.6], [6.5, 7.5], [6.5, 8.1], [5.9, 8.7], [4.6, 8.7]], 2.6);
+    wr_handle([[3.8, 2.6], [8, 7.1], [8, 8.6], [6.6, 10], [4.2, 10]], [[4.6, 5.9], [6.5, 7.9], [6.5, 8.1], [5.9, 8.7], [4.6, 8.7]], 2.6);   // starts inside the wall
     translate([0, 0, 10.09]) linear_extrude(0.8) scale(1.25) wr_latte_heart2d();               // latte art: a poured heart (paint it white)
   }
 }
