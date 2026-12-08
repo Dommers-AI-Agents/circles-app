@@ -49,8 +49,11 @@ const DEFAULT_PREFS = {
 const MAX_TIMES = 6;
 /** The tick runs hourly; a user's slot is "now" inside this window. */
 const RUN_WINDOW_MINUTES = 60;
-/** Don't repeat a quote until this many have gone by. */
-const RECENT_MEMORY = 60;
+/** Quotes remembered per person. Large enough to cover the whole catalog, so
+ *  nothing repeats until everything in their topics has gone out (Wes,
+ *  2026-12-08: "I'm seeing the same ones" — 60 meant repeats after ~15 days
+ *  at four a day). ~500 short ids is a few KB on the user doc. */
+const RECENT_MEMORY = 500;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const BATCH_SIZE = 25;
 
@@ -208,13 +211,16 @@ class QuotesService {
     };
   }
 
-  // Least-recently-sent wins, so a small catalog still feels varied and a
-  // freshly added quote goes out soon rather than waiting for a shuffle.
+  // Never-sent first (at random, so two people don't get the same order);
+  // once every quote in their topics has gone out, the one sent longest ago.
+  // A freshly added quote is "never sent", so it goes out soon.
   pickQuote(catalog, recentIds) {
     if (!catalog.length) return null;
-    const unseen = catalog.filter((q) => !recentIds.includes(q.id));
-    const pool = unseen.length ? unseen : catalog;
-    return pool[Math.floor(Math.random() * pool.length)];
+    const lastSent = new Map();
+    (recentIds || []).forEach((id, i) => lastSent.set(id, i));
+    const unseen = catalog.filter((q) => !lastSent.has(q.id));
+    if (unseen.length) return unseen[Math.floor(Math.random() * unseen.length)];
+    return catalog.reduce((oldest, q) => (lastSent.get(q.id) < lastSent.get(oldest.id) ? q : oldest));
   }
 
   // MARK: - Delivery
@@ -323,7 +329,7 @@ class QuotesService {
     await Promise.all([
       sendRef.update({ emailed }),
       this.users.doc(user.id).update({
-        quoteRecentIds: [...recent, quote.id].slice(-RECENT_MEMORY),
+        quoteRecentIds: [...recent.filter((id) => id !== quote.id), quote.id].slice(-RECENT_MEMORY),
         updatedAt: nowIso()
       })
     ]);

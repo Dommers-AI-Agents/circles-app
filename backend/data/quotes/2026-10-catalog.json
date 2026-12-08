@@ -1,0 +1,1461 @@
+[
+ {
+  "id": "adams-dont-panic",
+  "author": "Douglas Adams",
+  "context": "The words printed in large friendly letters on the cover of The Hitchhiker’s Guide to the Galaxy.",
+  "categories": [
+   "humor",
+   "calm"
+  ],
+  "text": "Don’t Panic.",
+  "enabled": true
+ },
+ {
+  "id": "aesop-kindness",
+  "author": "Aesop",
+  "categories": [
+   "love",
+   "gratitude"
+  ],
+  "text": "No act of kindness, no matter how small, is ever wasted.",
+  "enabled": true
+ },
+ {
+  "id": "ali-champion",
+  "author": "Muhammad Ali",
+  "context": "Ali was a three-time heavyweight champion who also gave up his title, and years of his prime, rather than be drafted. The line is honest about the part most motivation skips: he hated it, and did it anyway.",
+  "categories": [
+   "motivation",
+   "resilience"
+  ],
+  "text": "I hated every minute of training, but I said, ‘Don’t quit. Suffer now and live the rest of your life as a champion.’",
+  "enabled": true
+ },
+ {
+  "id": "allen-showing-up",
+  "author": "Woody Allen",
+  "categories": [
+   "humor",
+   "motivation"
+  ],
+  "text": "Eighty percent of success is showing up.",
+  "enabled": true
+ },
+ {
+  "id": "angelou-people-forget",
+  "author": "Maya Angelou",
+  "context": "Widely attributed to Angelou, who repeated it in interviews; its exact first source is hard to pin down.",
+  "categories": [
+   "love"
+  ],
+  "text": "People will forget what you said, people will forget what you did, but people will never forget how you made them feel.",
+  "enabled": true
+ },
+ {
+  "id": "angelou-rainbow",
+  "author": "Maya Angelou",
+  "categories": [
+   "love",
+   "gratitude"
+  ],
+  "text": "Try to be a rainbow in someone else’s cloud.",
+  "enabled": true,
+  "context": "Angelou wrote often about being on the receiving end of somebody else's kindness at a bad moment. The image is small on purpose: not fix the weather, just be a bit of colour in it."
+ },
+ {
+  "id": "aristotle-friend",
+  "author": "Aristotle",
+  "context": "Attributed to Aristotle by Diogenes Laërtius, in the Lives of the Philosophers.",
+  "categories": [
+   "love"
+  ],
+  "text": "A friend is a single soul dwelling in two bodies.",
+  "enabled": true
+ },
+ {
+  "id": "ashe-start",
+  "author": "Arthur Ashe",
+  "categories": [
+   "motivation",
+   "resilience"
+  ],
+  "text": "Start where you are. Use what you have. Do what you can.",
+  "enabled": true,
+  "context": "Ashe was the first Black man to win Wimbledon, and later spent years as an activist while seriously ill. The line reads less like a slogan when you know he meant it about circumstances nobody would choose."
+ },
+ {
+  "id": "aurelius-be-one",
+  "author": "Marcus Aurelius",
+  "categories": [
+   "motivation",
+   "wisdom"
+  ],
+  "text": "Waste no more time arguing about what a good man should be. Be one.",
+  "enabled": true
+ },
+ {
+  "id": "aurelius-impediment",
+  "author": "Marcus Aurelius",
+  "context": "Meditations, book 5. Private notes from an emperor spending his later years on campaign.",
+  "categories": [
+   "resilience",
+   "motivation"
+  ],
+  "text": "The impediment to action advances action. What stands in the way becomes the way.",
+  "enabled": true
+ },
+ {
+  "id": "aurelius-little-needed",
+  "author": "Marcus Aurelius",
+  "categories": [
+   "calm",
+   "gratitude"
+  ],
+  "text": "Very little is needed to make a happy life; it is all within yourself, in your way of thinking.",
+  "enabled": true
+ },
+ {
+  "id": "aurelius-power",
+  "author": "Marcus Aurelius",
+  "categories": [
+   "calm",
+   "resilience"
+  ],
+  "text": "You have power over your mind, not outside events. Realize this, and you will find strength.",
+  "enabled": true,
+  "context": "Aurelius was a Roman emperor writing privately to himself, not publishing. The Meditations are essentially a man talking himself down, which is why they still work."
+ },
+ {
+  "id": "austen-sense",
+  "author": "Jane Austen",
+  "context": "From Emma. Austen spent whole novels showing that charm and kindness are different things, and that the second is rarer.",
+  "categories": [
+   "love"
+  ],
+  "text": "There is no charm equal to tenderness of heart.",
+  "enabled": true
+ },
+ {
+  "id": "baldwin-love",
+  "author": "James Baldwin",
+  "context": "From The Fire Next Time, 1963.",
+  "categories": [
+   "love",
+   "wisdom"
+  ],
+  "text": "Love takes off the masks that we fear we cannot live without and know we cannot live within.",
+  "enabled": true
+ },
+ {
+  "id": "bannister-limit",
+  "author": "Roger Bannister",
+  "categories": [
+   "motivation",
+   "resilience"
+  ],
+  "text": "The man who can drive himself further once the effort gets painful is the man who will win.",
+  "enabled": true
+ },
+ {
+  "id": "beckett-fail-better",
+  "author": "Samuel Beckett",
+  "context": "From Worstward Ho, a late prose piece. In context it is bleaker than the poster version, which is part of why it works as encouragement.",
+  "categories": [
+   "motivation",
+   "resilience"
+  ],
+  "text": "Ever tried. Ever failed. No matter. Try again. Fail again. Fail better.",
+  "enabled": true
+ },
+ {
+  "id": "bombeck-regret",
+  "author": "Erma Bombeck",
+  "context": "The line is from her columns. It ends, “and could say, ‘I used everything you gave me.’”",
+  "categories": [
+   "humor",
+   "motivation"
+  ],
+  "text": "When I stand before God at the end of my life, I would hope that I would not have a single bit of talent left.",
+  "enabled": true
+ },
+ {
+  "id": "bronte-free",
+  "author": "Charlotte Brontë",
+  "context": "Jane Eyre, to Mr. Rochester.",
+  "categories": [
+   "love",
+   "resilience"
+  ],
+  "text": "I am no bird; and no net ensnares me: I am a free human being with an independent will.",
+  "enabled": true
+ },
+ {
+  "id": "brown-joy",
+  "author": "Brené Brown",
+  "categories": [
+   "gratitude",
+   "calm"
+  ],
+  "text": "Joy comes to us in ordinary moments. We risk missing out when we get too busy chasing the extraordinary.",
+  "enabled": true
+ },
+ {
+  "id": "brown-vulnerability",
+  "author": "Brené Brown",
+  "categories": [
+   "resilience",
+   "love"
+  ],
+  "text": "Vulnerability is not winning or losing; it’s having the courage to show up.",
+  "enabled": true,
+  "context": "Brown is a researcher who spent years interviewing people about shame and expected to find the opposite result. The finding surprised her before it reassured anyone else."
+ },
+ {
+  "id": "buddha-breath",
+  "author": "Thich Nhat Hanh",
+  "categories": [
+   "calm"
+  ],
+  "text": "Breathing in, I calm body and mind. Breathing out, I smile.",
+  "enabled": true
+ },
+ {
+  "id": "buscaglia-touch",
+  "author": "Leo Buscaglia",
+  "categories": [
+   "love",
+   "gratitude"
+  ],
+  "text": "Too often we underestimate the power of a touch, a smile, a kind word, a listening ear, an honest compliment, or the smallest act of caring.",
+  "enabled": true
+ },
+ {
+  "id": "carlin-lightly",
+  "author": "George Carlin",
+  "categories": [
+   "humor"
+  ],
+  "text": "Some people see the glass half full. Others see it half empty. I see a glass that’s twice as big as it needs to be.",
+  "enabled": true
+ },
+ {
+  "id": "chesterton-adventure",
+  "author": "G.K. Chesterton",
+  "categories": [
+   "humor",
+   "adventure"
+  ],
+  "text": "An inconvenience is only an adventure wrongly considered.",
+  "enabled": true,
+  "context": "Chesterton wrote detective stories and theology and treated both as the same puzzle. He liked reframing inconvenience as a failure of attention."
+ },
+ {
+  "id": "chesterton-grateful",
+  "author": "G.K. Chesterton",
+  "categories": [
+   "gratitude"
+  ],
+  "text": "Gratitude is happiness doubled by wonder.",
+  "enabled": true
+ },
+ {
+  "id": "chesterton-thanks",
+  "author": "G.K. Chesterton",
+  "categories": [
+   "gratitude",
+   "humor"
+  ],
+  "text": "When we were children we were grateful to those who filled our stockings at Christmas time. Why are we not grateful to God for filling our stockings with legs?",
+  "enabled": true
+ },
+ {
+  "id": "cicero-gratitude",
+  "author": "Cicero",
+  "categories": [
+   "gratitude"
+  ],
+  "text": "Gratitude is not only the greatest of virtues, but the parent of all others.",
+  "enabled": true,
+  "context": "Cicero was a Roman orator arguing about virtue in the middle of a collapsing republic. Calling gratitude the parent of the others is a structural claim, not a sentimental one."
+ },
+ {
+  "id": "dalai-kindness",
+  "author": "Dalai Lama",
+  "categories": [
+   "love",
+   "calm"
+  ],
+  "text": "My religion is very simple. My religion is kindness.",
+  "enabled": true
+ },
+ {
+  "id": "dhammapada-hatred",
+  "author": "The Dhammapada",
+  "context": "Verse 5.",
+  "categories": [
+   "love",
+   "wisdom"
+  ],
+  "text": "Hatred is never appeased by hatred in this world. By non-hatred alone is hatred appeased.",
+  "enabled": true
+ },
+ {
+  "id": "dhammapada-strive",
+  "author": "The Dhammapada",
+  "context": "Verse 276. One of the few lines credited to the Buddha online that is actually in the early texts.",
+  "categories": [
+   "motivation",
+   "wisdom"
+  ],
+  "text": "You yourself must strive. The Buddhas only point the way.",
+  "enabled": true
+ },
+ {
+  "id": "dickinson-bee",
+  "author": "Emily Dickinson",
+  "categories": [
+   "gratitude",
+   "calm"
+  ],
+  "text": "To make a prairie it takes a clover and one bee, and revery.",
+  "enabled": true
+ },
+ {
+  "id": "dickinson-hope",
+  "author": "Emily Dickinson",
+  "categories": [
+   "resilience",
+   "calm"
+  ],
+  "text": "Hope is the thing with feathers that perches in the soul.",
+  "enabled": true,
+  "context": "Dickinson published almost nothing while alive and rarely left her house. She describes hope as a small persistent animal rather than a feeling, which is the whole trick of the poem."
+ },
+ {
+  "id": "douglass-struggle",
+  "author": "Frederick Douglass",
+  "context": "From an 1857 speech on West India emancipation. Douglass had escaped slavery and was arguing that freedom is never simply granted.",
+  "categories": [
+   "motivation",
+   "resilience"
+  ],
+  "text": "If there is no struggle, there is no progress.",
+  "enabled": true
+ },
+ {
+  "id": "earhart-adventure",
+  "author": "Amelia Earhart",
+  "categories": [
+   "adventure"
+  ],
+  "text": "Adventure is worthwhile in itself.",
+  "enabled": true
+ },
+ {
+  "id": "earhart-decide",
+  "author": "Amelia Earhart",
+  "categories": [
+   "motivation",
+   "adventure"
+  ],
+  "text": "The most difficult thing is the decision to act, the rest is merely tenacity.",
+  "enabled": true
+ },
+ {
+  "id": "emerson-friend",
+  "author": "Ralph Waldo Emerson",
+  "context": "From the essay Friendship. Emerson meant it as a requirement, not a slogan.",
+  "categories": [
+   "love"
+  ],
+  "text": "The only way to have a friend is to be one.",
+  "enabled": true
+ },
+ {
+  "id": "emerson-friend-two",
+  "author": "Ralph Waldo Emerson",
+  "categories": [
+   "love"
+  ],
+  "text": "A friend may well be reckoned the masterpiece of nature.",
+  "enabled": true
+ },
+ {
+  "id": "emerson-what-lies",
+  "author": "Ralph Waldo Emerson",
+  "categories": [
+   "motivation",
+   "wisdom"
+  ],
+  "text": "What lies behind us and what lies before us are tiny matters compared to what lies within us.",
+  "enabled": true,
+  "context": "Emerson led the American transcendentalists, who argued that the individual conscience outranks institutions. The line is that argument compressed."
+ },
+ {
+  "id": "epictetus-few-wants",
+  "author": "Epictetus",
+  "context": "Epictetus was born enslaved and taught Stoicism after being freed. He had some standing to talk about wants.",
+  "categories": [
+   "gratitude",
+   "wisdom"
+  ],
+  "text": "Wealth consists not in having great possessions, but in having few wants.",
+  "enabled": true
+ },
+ {
+  "id": "epictetus-power",
+  "author": "Epictetus",
+  "categories": [
+   "calm",
+   "resilience"
+  ],
+  "text": "Make the best use of what is in your power, and take the rest as it happens.",
+  "enabled": true
+ },
+ {
+  "id": "eroosevelt-cannot-do",
+  "author": "Eleanor Roosevelt",
+  "context": "From You Learn by Living, written late in a life that included years of public work she had not expected to be capable of.",
+  "categories": [
+   "motivation"
+  ],
+  "text": "You must do the thing you think you cannot do.",
+  "enabled": true
+ },
+ {
+  "id": "eroosevelt-inferior",
+  "author": "Eleanor Roosevelt",
+  "categories": [
+   "resilience",
+   "wisdom"
+  ],
+  "text": "No one can make you feel inferior without your consent.",
+  "enabled": true
+ },
+ {
+  "id": "frank-improve",
+  "author": "Anne Frank",
+  "context": "Written in the diary in 1944, in hiding. The word 'wonderful' is doing a lot of work given where she was sitting.",
+  "categories": [
+   "motivation",
+   "gratitude"
+  ],
+  "text": "How wonderful it is that nobody need wait a single moment before starting to improve the world.",
+  "enabled": true
+ },
+ {
+  "id": "frankl-change",
+  "author": "Viktor Frankl",
+  "context": "From Man’s Search for Meaning, written by a psychiatrist who survived the camps and then wrote about what kept people going.",
+  "categories": [
+   "resilience",
+   "wisdom"
+  ],
+  "text": "When we are no longer able to change a situation, we are challenged to change ourselves.",
+  "enabled": true
+ },
+ {
+  "id": "frost-road",
+  "author": "Robert Frost",
+  "context": "From The Road Not Taken, a poem Frost wrote partly to tease a friend who could never pick a path on a walk.",
+  "categories": [
+   "adventure",
+   "wisdom"
+  ],
+  "text": "Two roads diverged in a wood, and I—I took the one less traveled by, and that has made all the difference.",
+  "enabled": true
+ },
+ {
+  "id": "frost-through",
+  "author": "Robert Frost",
+  "categories": [
+   "resilience"
+  ],
+  "text": "The best way out is always through.",
+  "enabled": true,
+  "context": "Frost's poems look gentle and rarely are. The thought here is endurance, not optimism: not around, not over."
+ },
+ {
+  "id": "gibran-love",
+  "author": "Kahlil Gibran",
+  "context": "From The Prophet, the passage on marriage.",
+  "categories": [
+   "love"
+  ],
+  "text": "Let there be spaces in your togetherness.",
+  "enabled": true
+ },
+ {
+  "id": "gibran-scars",
+  "author": "Kahlil Gibran",
+  "categories": [
+   "resilience"
+  ],
+  "text": "Out of suffering have emerged the strongest souls; the most massive characters are seared with scars.",
+  "enabled": true
+ },
+ {
+  "id": "goethe-begin",
+  "author": "Goethe",
+  "categories": [
+   "motivation",
+   "adventure"
+  ],
+  "text": "Whatever you can do, or dream you can, begin it.",
+  "enabled": true,
+  "context": "Goethe spent roughly sixty years writing Faust. Coming from him, 'begin it' is advice from someone who knew a project can outlast most of a life."
+ },
+ {
+  "id": "goldsmith-rising",
+  "author": "Oliver Goldsmith",
+  "context": "From The Vicar of Wakefield, 1766. It is often handed to Confucius online; Goldsmith is the one who wrote it down.",
+  "categories": [
+   "resilience"
+  ],
+  "text": "Our greatest glory consists not in never falling, but in rising every time we fall.",
+  "enabled": true
+ },
+ {
+  "id": "hamm-bar",
+  "author": "Mia Hamm",
+  "categories": [
+   "motivation"
+  ],
+  "text": "Celebrate what you’ve accomplished, but raise the bar a little higher each time you succeed.",
+  "enabled": true
+ },
+ {
+  "id": "hepburn-impossible",
+  "author": "Audrey Hepburn",
+  "categories": [
+   "motivation",
+   "humor"
+  ],
+  "text": "Nothing is impossible — the word itself says \"I’m possible\".",
+  "enabled": true,
+  "context": "Hepburn spent her last years as a UNICEF ambassador after a childhood in occupied Holland. The wordplay is light; the life behind it wasn't."
+ },
+ {
+  "id": "hillary-mountain",
+  "author": "Edmund Hillary",
+  "categories": [
+   "adventure",
+   "wisdom"
+  ],
+  "text": "It is not the mountain we conquer but ourselves.",
+  "enabled": true
+ },
+ {
+  "id": "hooks-love",
+  "author": "bell hooks",
+  "context": "From All About Love, where she argues love is something you do, not something that happens to you.",
+  "categories": [
+   "love"
+  ],
+  "text": "Love is an action, never simply a feeling.",
+  "enabled": true
+ },
+ {
+  "id": "hurston-roads",
+  "author": "Zora Neale Hurston",
+  "context": "From Their Eyes Were Watching God.",
+  "categories": [
+   "wisdom",
+   "adventure"
+  ],
+  "text": "There are years that ask questions and years that answer.",
+  "enabled": true
+ },
+ {
+  "id": "jordan-failed",
+  "author": "Michael Jordan",
+  "context": "From a 1990s Nike commercial, in which Jordan reads it to the camera.",
+  "categories": [
+   "resilience",
+   "motivation"
+  ],
+  "text": "I’ve missed more than 9,000 shots in my career. I’ve lost almost 300 games. And that is why I succeed.",
+  "enabled": true
+ },
+ {
+  "id": "kabat-zinn-there-you-are",
+  "author": "Jon Kabat-Zinn",
+  "context": "The title of one of Kabat-Zinn’s books on mindfulness.",
+  "categories": [
+   "calm",
+   "humor"
+  ],
+  "text": "Wherever you go, there you are.",
+  "enabled": true
+ },
+ {
+  "id": "kabat-zinn-waves",
+  "author": "Jon Kabat-Zinn",
+  "categories": [
+   "calm",
+   "resilience"
+  ],
+  "text": "You can’t stop the waves, but you can learn to surf.",
+  "enabled": true,
+  "context": "Kabat-Zinn brought mindfulness into mainstream medicine. The metaphor is practical instruction: the waves are not the problem to be solved."
+ },
+ {
+  "id": "keats-things",
+  "author": "John Keats",
+  "categories": [
+   "adventure",
+   "wisdom"
+  ],
+  "text": "Nothing ever becomes real till it is experienced.",
+  "enabled": true
+ },
+ {
+  "id": "keller-adventure",
+  "author": "Helen Keller",
+  "categories": [
+   "adventure",
+   "motivation"
+  ],
+  "text": "Life is either a daring adventure or nothing.",
+  "enabled": true
+ },
+ {
+  "id": "keller-overcoming",
+  "author": "Helen Keller",
+  "context": "From her 1903 essay Optimism, written at 23 while she was still at college.",
+  "categories": [
+   "resilience"
+  ],
+  "text": "Although the world is full of suffering, it is full also of the overcoming of it.",
+  "enabled": true
+ },
+ {
+  "id": "keller-together",
+  "author": "Helen Keller",
+  "categories": [
+   "love",
+   "gratitude"
+  ],
+  "text": "Alone we can do so little; together we can do so much.",
+  "enabled": true,
+  "context": "Keller was deaf and blind from before she could speak, and everything she achieved involved other people's hands. Few people have said this with more standing."
+ },
+ {
+  "id": "kerouac-mad",
+  "author": "Jack Kerouac",
+  "context": "From On the Road.",
+  "categories": [
+   "adventure"
+  ],
+  "text": "The only people for me are the mad ones, the ones who are mad to live.",
+  "enabled": true
+ },
+ {
+  "id": "kierkegaard-wealth",
+  "author": "Søren Kierkegaard",
+  "categories": [
+   "wisdom"
+  ],
+  "text": "Life can only be understood backwards; but it must be lived forwards.",
+  "enabled": true
+ },
+ {
+  "id": "kipchoge-discipline",
+  "author": "Eliud Kipchoge",
+  "categories": [
+   "motivation",
+   "wisdom"
+  ],
+  "text": "Only the disciplined ones in life are free.",
+  "enabled": true
+ },
+ {
+  "id": "lamott-laughter",
+  "author": "Anne Lamott",
+  "context": "From Traveling Mercies.",
+  "categories": [
+   "humor",
+   "gratitude"
+  ],
+  "text": "Laughter is carbonated holiness.",
+  "enabled": true
+ },
+ {
+  "id": "lamott-unplug",
+  "author": "Anne Lamott",
+  "context": "Lamott said it in a 2015 TED talk.",
+  "categories": [
+   "calm",
+   "humor"
+  ],
+  "text": "Almost everything will work again if you unplug it for a few minutes, including you.",
+  "enabled": true
+ },
+ {
+  "id": "lao-journey",
+  "author": "Lao Tzu",
+  "categories": [
+   "motivation",
+   "adventure"
+  ],
+  "text": "A journey of a thousand miles begins with a single step.",
+  "enabled": true,
+  "context": "One of the oldest lines here, from the Tao Te Ching. It's usually read as encouragement; it's just as much a statement of fact about how distance works."
+ },
+ {
+  "id": "laotzu-content",
+  "author": "Lao Tzu",
+  "context": "Tao Te Ching, chapter 44, in Stephen Mitchell’s rendering.",
+  "categories": [
+   "gratitude",
+   "calm"
+  ],
+  "text": "Be content with what you have; rejoice in the way things are. When you realize there is nothing lacking, the whole world belongs to you.",
+  "enabled": true
+ },
+ {
+  "id": "laotzu-knowing",
+  "author": "Lao Tzu",
+  "context": "Tao Te Ching, chapter 33.",
+  "categories": [
+   "wisdom"
+  ],
+  "text": "Knowing others is intelligence; knowing yourself is true wisdom.",
+  "enabled": true
+ },
+ {
+  "id": "laotzu-no-hurry",
+  "author": "Lao Tzu",
+  "context": "A paraphrase of the Tao Te Ching, in the spirit of chapter 37; the compact English form is how it is usually quoted.",
+  "categories": [
+   "calm",
+   "wisdom"
+  ],
+  "text": "Nature does not hurry, yet everything is accomplished.",
+  "enabled": true
+ },
+ {
+  "id": "lewis-friendship",
+  "author": "C.S. Lewis",
+  "context": "From The Four Loves. Lewis thought friendship, unlike romance, is two people looking at the same thing side by side.",
+  "categories": [
+   "love"
+  ],
+  "text": "Friendship is born at that moment when one person says to another: What! You too? I thought I was the only one.",
+  "enabled": true
+ },
+ {
+  "id": "lewis-love",
+  "author": "C.S. Lewis",
+  "context": "From The Four Loves.",
+  "categories": [
+   "love"
+  ],
+  "text": "To love at all is to be vulnerable.",
+  "enabled": true
+ },
+ {
+  "id": "lincoln-days",
+  "author": "Abraham Lincoln",
+  "categories": [
+   "wisdom",
+   "motivation"
+  ],
+  "text": "And in the end, it’s not the years in your life that count. It’s the life in your years.",
+  "enabled": true,
+  "context": "Lincoln wrote through the deadliest years in American history and periods of serious depression. Read against that, it is less a platitude than a method."
+ },
+ {
+  "id": "lombardi-getting-up",
+  "author": "Vince Lombardi",
+  "categories": [
+   "resilience",
+   "motivation"
+  ],
+  "text": "It’s not whether you get knocked down, it’s whether you get up.",
+  "enabled": true
+ },
+ {
+  "id": "lombardi-work",
+  "author": "Vince Lombardi",
+  "categories": [
+   "motivation",
+   "humor"
+  ],
+  "text": "The only place success comes before work is in the dictionary.",
+  "enabled": true
+ },
+ {
+  "id": "mallory-because",
+  "author": "George Mallory",
+  "context": "His reply when asked in 1923 why he wanted to climb Everest. He disappeared on the mountain the next year.",
+  "categories": [
+   "adventure"
+  ],
+  "text": "Because it’s there.",
+  "enabled": true
+ },
+ {
+  "id": "marley-rain",
+  "author": "Bob Marley",
+  "categories": [
+   "wisdom",
+   "humor"
+  ],
+  "text": "Some people feel the rain. Others just get wet.",
+  "enabled": true,
+  "context": "Marley grew up in Trenchtown and was shot two days before a concert he played anyway. The line divides people by how much weather they've had."
+ },
+ {
+  "id": "marx-humor",
+  "author": "Groucho Marx",
+  "categories": [
+   "humor"
+  ],
+  "text": "Outside of a dog, a book is man’s best friend. Inside of a dog, it’s too dark to read.",
+  "enabled": true
+ },
+ {
+  "id": "marx-say",
+  "author": "Groucho Marx",
+  "context": "The line from a telegram, often told as the best joke about self-esteem.",
+  "categories": [
+   "humor"
+  ],
+  "text": "Please accept my resignation. I don’t care to belong to any club that will have me as a member.",
+  "enabled": true
+ },
+ {
+  "id": "melody-beattie",
+  "author": "Melody Beattie",
+  "categories": [
+   "gratitude"
+  ],
+  "text": "Gratitude unlocks the fullness of life. It turns what we have into enough, and more.",
+  "enabled": true
+ },
+ {
+  "id": "milne-doing-nothing",
+  "author": "A.A. Milne",
+  "categories": [
+   "humor",
+   "calm"
+  ],
+  "text": "Doing nothing often leads to the very best kind of something.",
+  "enabled": true
+ },
+ {
+  "id": "milne-today",
+  "author": "A.A. Milne",
+  "categories": [
+   "humor",
+   "gratitude"
+  ],
+  "text": "“What day is it?” “It’s today,” squeaked Piglet. “My favorite day,” said Pooh.",
+  "enabled": true
+ },
+ {
+  "id": "mlk-love",
+  "author": "Martin Luther King Jr.",
+  "context": "From Strength to Love, 1963, a collection of his sermons.",
+  "categories": [
+   "love",
+   "resilience"
+  ],
+  "text": "Darkness cannot drive out darkness; only light can do that. Hate cannot drive out hate; only love can do that.",
+  "enabled": true
+ },
+ {
+  "id": "mother-teresa-small",
+  "author": "Mother Teresa",
+  "categories": [
+   "love"
+  ],
+  "text": "Not all of us can do great things. But we can do small things with great love.",
+  "enabled": true
+ },
+ {
+  "id": "muir-grateful",
+  "author": "John Muir",
+  "categories": [
+   "gratitude",
+   "adventure"
+  ],
+  "text": "Climb the mountains and get their good tidings.",
+  "enabled": true
+ },
+ {
+  "id": "muir-mountains",
+  "author": "John Muir",
+  "context": "From a letter Muir wrote in 1873. He walked a thousand miles to the Gulf of Mexico and later helped found the Sierra Club.",
+  "categories": [
+   "adventure"
+  ],
+  "text": "The mountains are calling and I must go.",
+  "enabled": true
+ },
+ {
+  "id": "muir-wilderness",
+  "author": "John Muir",
+  "categories": [
+   "adventure",
+   "calm"
+  ],
+  "text": "In every walk with nature one receives far more than he seeks.",
+  "enabled": true
+ },
+ {
+  "id": "murakami-storm",
+  "author": "Haruki Murakami",
+  "context": "From Kafka on the Shore. The storm in the novel is metaphorical and very much not optional.",
+  "categories": [
+   "resilience"
+  ],
+  "text": "When you come out of the storm, you won’t be the same person who walked in.",
+  "enabled": true
+ },
+ {
+  "id": "nietzsche-why",
+  "author": "Friedrich Nietzsche",
+  "context": "From Twilight of the Idols. Frankl quoted it often; it became the spine of his own book.",
+  "categories": [
+   "resilience",
+   "wisdom"
+  ],
+  "text": "He who has a why to live for can bear almost any how.",
+  "enabled": true
+ },
+ {
+  "id": "nin-bloom",
+  "author": "Anaïs Nin",
+  "categories": [
+   "motivation",
+   "resilience"
+  ],
+  "text": "And the day came when the risk to remain tight in a bud was more painful than the risk it took to blossom.",
+  "enabled": true,
+  "context": "Nin kept diaries for most of her life. The image is a cost-benefit calculation dressed as a flower: staying closed is also painful."
+ },
+ {
+  "id": "oliver-attention",
+  "author": "Mary Oliver",
+  "categories": [
+   "gratitude",
+   "calm"
+  ],
+  "text": "Attention is the beginning of devotion.",
+  "enabled": true
+ },
+ {
+  "id": "oliver-paying",
+  "author": "Mary Oliver",
+  "categories": [
+   "gratitude",
+   "wisdom"
+  ],
+  "text": "Pay attention. Be astonished. Tell about it.",
+  "enabled": true
+ },
+ {
+  "id": "proust-new-eyes",
+  "author": "Marcel Proust",
+  "categories": [
+   "adventure",
+   "wisdom"
+  ],
+  "text": "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes.",
+  "enabled": true,
+  "context": "Proust wrote seven volumes largely about revisiting the same handful of memories. Nobody has better credentials for the idea that the looking is the variable."
+ },
+ {
+  "id": "rilke-love",
+  "author": "Rainer Maria Rilke",
+  "categories": [
+   "love",
+   "wisdom"
+  ],
+  "text": "Love consists in this, that two solitudes protect and border and greet each other.",
+  "enabled": true
+ },
+ {
+  "id": "rilke-questions",
+  "author": "Rainer Maria Rilke",
+  "context": "From Letters to a Young Poet, advice to a 19-year-old officer cadet who had asked whether his poems were any good.",
+  "categories": [
+   "calm",
+   "wisdom"
+  ],
+  "text": "Be patient toward all that is unsolved in your heart and try to love the questions themselves.",
+  "enabled": true
+ },
+ {
+  "id": "rogers-helpers",
+  "author": "Fred Rogers",
+  "context": "Rogers told this story on his television program and in interviews, and it has been quoted after nearly every public tragedy since.",
+  "categories": [
+   "love",
+   "resilience"
+  ],
+  "text": "When I was a boy and I would see scary things in the news, my mother would say to me, “Look for the helpers.”",
+  "enabled": true
+ },
+ {
+  "id": "roosevelt-what-you-can",
+  "author": "Theodore Roosevelt",
+  "context": "Roosevelt credited the line to a Virginia neighbor, Squire Bill Widener, in his autobiography. He liked it enough to keep repeating it.",
+  "categories": [
+   "motivation",
+   "resilience"
+  ],
+  "text": "Do what you can, with what you have, where you are.",
+  "enabled": true
+ },
+ {
+  "id": "rumi-grateful",
+  "author": "Rumi",
+  "categories": [
+   "gratitude"
+  ],
+  "text": "Wear gratitude like a cloak, and it will feed every corner of your life.",
+  "enabled": true
+ },
+ {
+  "id": "rumi-guesthouse",
+  "author": "Rumi",
+  "context": "The opening of The Guest House, in Coleman Barks’s translation.",
+  "categories": [
+   "calm",
+   "gratitude"
+  ],
+  "text": "This being human is a guest house. Every morning a new arrival.",
+  "enabled": true
+ },
+ {
+  "id": "rumi-wound",
+  "author": "Rumi",
+  "categories": [
+   "resilience",
+   "wisdom"
+  ],
+  "text": "The wound is the place where the light enters you.",
+  "enabled": true,
+  "context": "Rumi was a 13th-century Persian poet whose work turns on loss. The claim isn't that the wound is good — it's that the opening is where something gets in."
+ },
+ {
+  "id": "ruth-never-quit",
+  "author": "Babe Ruth",
+  "categories": [
+   "motivation",
+   "resilience"
+  ],
+  "text": "Never let the fear of striking out keep you from playing the game.",
+  "enabled": true
+ },
+ {
+  "id": "saint-exupery-eyes",
+  "author": "Antoine de Saint-Exupéry",
+  "context": "The fox says it to the Little Prince, in the book of that name.",
+  "categories": [
+   "love",
+   "wisdom"
+  ],
+  "text": "It is only with the heart that one can see rightly; what is essential is invisible to the eye.",
+  "enabled": true
+ },
+ {
+  "id": "saint-exupery-tamed",
+  "author": "Antoine de Saint-Exupéry",
+  "context": "Also from The Little Prince, where taming means making a bond.",
+  "categories": [
+   "love"
+  ],
+  "text": "You become responsible, forever, for what you have tamed.",
+  "enabled": true
+ },
+ {
+  "id": "sendak-live",
+  "author": "Maurice Sendak",
+  "categories": [
+   "gratitude",
+   "wisdom"
+  ],
+  "text": "There must be more to life than having everything.",
+  "enabled": true,
+  "context": "Sendak wrote Where the Wild Things Are and was often accused of frightening children. He thought children already knew, and were relieved to see it in print."
+ },
+ {
+  "id": "seneca-dare",
+  "author": "Seneca",
+  "context": "From the Letters to Lucilius. Seneca wrote them in retirement, after decades at the center of Roman power.",
+  "categories": [
+   "motivation",
+   "wisdom"
+  ],
+  "text": "It is not because things are difficult that we do not dare; it is because we do not dare that things are difficult.",
+  "enabled": true
+ },
+ {
+  "id": "seneca-each-day",
+  "author": "Seneca",
+  "categories": [
+   "motivation",
+   "gratitude"
+  ],
+  "text": "Begin at once to live, and count each separate day as a separate life.",
+  "enabled": true
+ },
+ {
+  "id": "seneca-imagination",
+  "author": "Seneca",
+  "context": "Letters to Lucilius, letter 13, which is largely about not borrowing trouble from the future.",
+  "categories": [
+   "calm"
+  ],
+  "text": "We suffer more often in imagination than in reality.",
+  "enabled": true
+ },
+ {
+  "id": "seneca-waste",
+  "author": "Seneca",
+  "context": "The opening argument of On the Shortness of Life.",
+  "categories": [
+   "wisdom"
+  ],
+  "text": "It is not that we have a short time to live, but that we waste a lot of it.",
+  "enabled": true
+ },
+ {
+  "id": "serena-champion",
+  "author": "Serena Williams",
+  "categories": [
+   "resilience",
+   "motivation"
+  ],
+  "text": "A champion is defined not by their wins but by how they can recover when they fall.",
+  "enabled": true
+ },
+ {
+  "id": "seuss-today",
+  "author": "Dr. Seuss",
+  "categories": [
+   "humor",
+   "love"
+  ],
+  "text": "Today you are You, that is truer than true. There is no one alive who is Youer than You.",
+  "enabled": true
+ },
+ {
+  "id": "shakespeare-friends",
+  "author": "William Shakespeare",
+  "context": "Polonius advising his son in Hamlet. It is the one piece of his advice that holds up.",
+  "categories": [
+   "love"
+  ],
+  "text": "Those friends thou hast, and their adoption tried, grapple them to thy soul with hoops of steel.",
+  "enabled": true
+ },
+ {
+  "id": "stevenson-happy",
+  "author": "Robert Louis Stevenson",
+  "categories": [
+   "gratitude",
+   "adventure"
+  ],
+  "text": "The world is so full of a number of things, I’m sure we should all be as happy as kings.",
+  "enabled": true
+ },
+ {
+  "id": "stevenson-travel",
+  "author": "Robert Louis Stevenson",
+  "context": "From Travels with a Donkey in the Cevennes, an account of walking through France with a stubborn donkey named Modestine.",
+  "categories": [
+   "adventure"
+  ],
+  "text": "I travel not to go anywhere, but to go.",
+  "enabled": true
+ },
+ {
+  "id": "thich-breathing",
+  "author": "Thich Nhat Hanh",
+  "categories": [
+   "calm"
+  ],
+  "text": "Feelings come and go like clouds in a windy sky. Conscious breathing is my anchor.",
+  "enabled": true
+ },
+ {
+  "id": "thich-peace",
+  "author": "Thich Nhat Hanh",
+  "categories": [
+   "calm"
+  ],
+  "text": "Peace is every step.",
+  "enabled": true
+ },
+ {
+  "id": "thich-present",
+  "author": "Thich Nhat Hanh",
+  "categories": [
+   "calm"
+  ],
+  "text": "The present moment is the only moment available to us, and it is the door to all moments.",
+  "enabled": true,
+  "context": "Thich Nhat Hanh was a Vietnamese Zen monk who spent decades in exile after calling for peace. 'The present moment' was not a comfortable place for him either."
+ },
+ {
+  "id": "thoreau-dreams",
+  "author": "Henry David Thoreau",
+  "categories": [
+   "adventure",
+   "motivation"
+  ],
+  "text": "Go confidently in the direction of your dreams. Live the life you have imagined.",
+  "enabled": true
+ },
+ {
+  "id": "thoreau-sauntering",
+  "author": "Henry David Thoreau",
+  "context": "From his journal. Thoreau walked for hours a day and treated it as work.",
+  "categories": [
+   "calm",
+   "adventure"
+  ],
+  "text": "Methinks that the moment my legs begin to move, my thoughts begin to flow.",
+  "enabled": true
+ },
+ {
+  "id": "thoreau-simplify",
+  "author": "Henry David Thoreau",
+  "categories": [
+   "calm",
+   "wisdom"
+  ],
+  "text": "Our life is frittered away by detail. Simplify, simplify.",
+  "enabled": true,
+  "context": "From Walden, written during two years in a small cabin. 'Frittered away by detail' was about 1850s life, which is worth remembering before assuming the problem is your phone."
+ },
+ {
+  "id": "thoreau-woods",
+  "author": "Henry David Thoreau",
+  "context": "From Walden, in a chapter titled Where I Lived, and What I Lived For.",
+  "categories": [
+   "adventure",
+   "calm"
+  ],
+  "text": "I went to the woods because I wished to live deliberately.",
+  "enabled": true
+ },
+ {
+  "id": "thurber-wrong",
+  "author": "James Thurber",
+  "categories": [
+   "humor",
+   "wisdom"
+  ],
+  "text": "It is better to know some of the questions than all of the answers.",
+  "enabled": true
+ },
+ {
+  "id": "tolkien-road",
+  "author": "J.R.R. Tolkien",
+  "context": "The first line of a walking song in The Hobbit and The Lord of the Rings.",
+  "categories": [
+   "adventure"
+  ],
+  "text": "The road goes ever on and on.",
+  "enabled": true
+ },
+ {
+  "id": "tolkien-wander",
+  "author": "J.R.R. Tolkien",
+  "categories": [
+   "adventure"
+  ],
+  "text": "Not all those who wander are lost.",
+  "enabled": true,
+  "context": "From a poem in The Lord of the Rings, about a king nobody recognises. It's a line about being underestimated as much as about travel."
+ },
+ {
+  "id": "tutu-web",
+  "author": "Desmond Tutu",
+  "context": "Tutu’s gloss on ubuntu, the idea that who you are depends on who surrounds you.",
+  "categories": [
+   "love",
+   "wisdom"
+  ],
+  "text": "A person is a person through other persons.",
+  "enabled": true
+ },
+ {
+  "id": "twain-cheer-up",
+  "author": "Mark Twain",
+  "context": "From Following the Equator. It is one of the few Twain lines with a real source.",
+  "categories": [
+   "humor",
+   "love"
+  ],
+  "text": "The best way to cheer yourself up is to try to cheer somebody else up.",
+  "enabled": true
+ },
+ {
+  "id": "twain-clothes",
+  "author": "Mark Twain",
+  "categories": [
+   "humor"
+  ],
+  "text": "Clothes make the man. Naked people have little or no influence on society.",
+  "enabled": true
+ },
+ {
+  "id": "twain-kindness",
+  "author": "Mark Twain",
+  "categories": [
+   "love"
+  ],
+  "text": "Kindness is the language which the deaf can hear and the blind can see.",
+  "enabled": true
+ },
+ {
+  "id": "twain-thanks",
+  "author": "Mark Twain",
+  "categories": [
+   "gratitude",
+   "humor"
+  ],
+  "text": "I can live for two months on a good compliment.",
+  "enabled": true
+ },
+ {
+  "id": "twain-twenty",
+  "author": "Mark Twain",
+  "categories": [
+   "adventure",
+   "motivation"
+  ],
+  "text": "Twenty years from now you will be more disappointed by the things you didn’t do than by the ones you did.",
+  "enabled": true,
+  "context": "Twain's humour usually hides the sting. This one is a joke about regret that turns out not to be a joke."
+ },
+ {
+  "id": "vangogh-courage",
+  "author": "Vincent van Gogh",
+  "context": "From a letter to his brother Theo in 1881, before he had sold a painting.",
+  "categories": [
+   "motivation",
+   "adventure"
+  ],
+  "text": "What would life be if we had no courage to attempt anything?",
+  "enabled": true
+ },
+ {
+  "id": "washington-obstacles",
+  "author": "Booker T. Washington",
+  "context": "From Up from Slavery. Washington was born enslaved and founded Tuskegee; he was measuring by his own scale.",
+  "categories": [
+   "resilience",
+   "wisdom"
+  ],
+  "text": "Success is to be measured not so much by the position that one has reached in life as by the obstacles which he has overcome.",
+  "enabled": true
+ },
+ {
+  "id": "whitman-miracle",
+  "author": "Walt Whitman",
+  "categories": [
+   "gratitude",
+   "wisdom"
+  ],
+  "text": "To me every hour of the light and dark is a miracle.",
+  "enabled": true
+ },
+ {
+  "id": "whitman-open-road",
+  "author": "Walt Whitman",
+  "context": "The opening of Song of the Open Road.",
+  "categories": [
+   "adventure"
+  ],
+  "text": "Afoot and light-hearted I take to the open road, healthy, free, the world before me.",
+  "enabled": true
+ },
+ {
+  "id": "wilde-everything",
+  "author": "Oscar Wilde",
+  "categories": [
+   "humor"
+  ],
+  "text": "I can resist everything except temptation.",
+  "enabled": true
+ },
+ {
+  "id": "wilde-experience",
+  "author": "Oscar Wilde",
+  "categories": [
+   "humor",
+   "wisdom"
+  ],
+  "text": "Experience is merely the name men gave to their mistakes.",
+  "enabled": true
+ },
+ {
+  "id": "wilde-stars",
+  "author": "Oscar Wilde",
+  "categories": [
+   "humor",
+   "wisdom"
+  ],
+  "text": "We are all in the gutter, but some of us are looking at the stars.",
+  "enabled": true,
+  "context": "From Lady Windermere's Fan, said by a character at his lowest. Wilde tended to put his most sincere lines in the mouths of people who had ruined themselves."
+ },
+ {
+  "id": "wooden-ability",
+  "author": "John Wooden",
+  "categories": [
+   "wisdom",
+   "motivation"
+  ],
+  "text": "Ability may get you to the top, but it takes character to keep you there.",
+  "enabled": true
+ },
+ {
+  "id": "wooden-quick",
+  "author": "John Wooden",
+  "context": "Wooden said his father gave him this advice. He used it as a coaching principle at UCLA.",
+  "categories": [
+   "calm",
+   "wisdom"
+  ],
+  "text": "Be quick, but don’t hurry.",
+  "enabled": true
+ },
+ {
+  "id": "wooden-today",
+  "author": "John Wooden",
+  "categories": [
+   "motivation",
+   "gratitude"
+  ],
+  "text": "Make each day your masterpiece.",
+  "enabled": true
+ },
+ {
+  "id": "zatopek-run",
+  "author": "Emil Zátopek",
+  "categories": [
+   "motivation",
+   "adventure"
+  ],
+  "text": "If you want to run, run a mile. If you want to experience a different life, run a marathon.",
+  "enabled": true
+ },
+ {
+  "id": "zen-sit",
+  "author": "Zen proverb",
+  "categories": [
+   "calm"
+  ],
+  "text": "Sit quietly, doing nothing, spring comes, and the grass grows by itself.",
+  "enabled": true
+ }
+]

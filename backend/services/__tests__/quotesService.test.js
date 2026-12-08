@@ -256,3 +256,28 @@ describe('quote reel', () => {
     }
   }
 });
+
+describe('no repeats until the whole pool has gone out (Wes, 2026-12-08)', () => {
+  const svc = require('../quotesService');
+  const q = (id) => ({ id, text: id });
+  test('never-sent first, then the one sent longest ago', () => {
+    const catalog = [q('a'), q('b'), q('c')];
+    expect(svc.pickQuote(catalog, ['a', 'b']).id).toBe('c');
+    expect(svc.pickQuote(catalog, ['b', 'a', 'c']).id).toBe('b');
+    expect(svc.pickQuote(catalog, ['x', 'c', 'a', 'b']).id).toBe('c');
+    expect(svc.pickQuote([], ['a'])).toBeNull();
+  });
+  test('going through the pool by hand never repeats before it is used up', () => {
+    const catalog = Array.from({ length: 120 }, (_, i) => q(`q${i}`));
+    let recent = [];
+    const seen = new Set();
+    for (let i = 0; i < 120; i++) {
+      const pick = svc.pickQuote(catalog, recent);
+      expect(seen.has(pick.id)).toBe(false);
+      seen.add(pick.id);
+      recent = [...recent.filter((id) => id !== pick.id), pick.id];
+    }
+    expect(svc.pickQuote(catalog, recent).id).toBe(recent[0]);
+  });
+});
+
