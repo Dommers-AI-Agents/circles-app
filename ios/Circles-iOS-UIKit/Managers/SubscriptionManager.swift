@@ -155,6 +155,7 @@ class SubscriptionManager {
         case importFeature
         case eventVideo  // Events widget: longer and more videos (2026-10-10)
         case photoPlaces // Build my map from my photos: past the free 25 (2026-10-16)
+        case chatMedia   // Chat: more photos, and 15-second videos (2026-12-08)
         case generalUpgrade
 
         var title: String {
@@ -163,7 +164,7 @@ class SubscriptionManager {
                 return "Circle Limit Reached"
             case .placeLimit:
                 return "Place Limit Reached"
-            case .exportFeature, .exportData, .importFeature, .eventVideo:
+            case .exportFeature, .exportData, .importFeature, .eventVideo, .chatMedia:
                 return "Premium Feature"
             case .photoPlaces:
                 return "Your Whole Map"
@@ -188,6 +189,8 @@ class SubscriptionManager {
                 return "Add videos up to a minute long, and up to 20 per event, with Premium."
             case .photoPlaces:
                 return "Your first 25 places from your photos are free. Put every place you've photographed on your map with Premium."
+            case .chatMedia:
+                return "Send more photos and 15-second videos in your chats with Premium."
             case .generalUpgrade:
                 return "Unlock all features with FavCircles Premium!"
             }

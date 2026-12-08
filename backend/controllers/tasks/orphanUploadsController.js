@@ -12,6 +12,8 @@ exports.sweep = scheduledTask({
     const dryRun = req.query.dryRun === 'true';
     const cap = parseInt(req.query.maxPerRun, 10);
     const result = await sweepOrphanUploads({ dryRun, ...(Number.isFinite(cap) && cap > 0 ? { maxPerRun: Math.min(cap, 1000) } : {}) });
+    // Chat photos/videos uploaded but never sent (2026-12-08)
+    Object.assign(result, await require('../../services/chatMediaService').sweepAbandoned({ dryRun }));
     return { message: dryRun ? 'Orphan upload sweep dry run completed' : 'Orphan upload sweep completed', ...result };
   }
 });

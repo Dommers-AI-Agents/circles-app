@@ -19,7 +19,13 @@ const SUBSCRIPTION_LIMITS = {
     // free, nearest first, so a new map is their own neighborhood; the rest
     // with Premium. Its own allowance: the photo circle isn't held to
     // MAX_PLACES_PER_CIRCLE.
-    PHOTO_PLACES: 25
+    PHOTO_PLACES: 25,
+    // Photos and videos in chat (Wes, 2026-12-08): "Allow a user to send 15
+    // photos a month, no videos. More photos and videos (max 15 seconds)
+    // for premium users." Counted per calendar month (UTC).
+    CHAT_PHOTOS_PER_MONTH: 15,
+    CHAT_VIDEOS_PER_MONTH: 0,
+    CHAT_VIDEO_MAX_SECONDS: 15
   },
   
   // Trial tier (same as premium during trial period)
@@ -32,7 +38,10 @@ const SUBSCRIPTION_LIMITS = {
     CAN_SHARE_WITHOUT_WATERMARK: true,
     EVENT_VIDEO_MAX_SECONDS: 60,
     EVENT_VIDEOS_PER_EVENT: 20,
-    PHOTO_PLACES: Infinity
+    PHOTO_PLACES: Infinity,
+    CHAT_PHOTOS_PER_MONTH: 300,
+    CHAT_VIDEOS_PER_MONTH: 60,
+    CHAT_VIDEO_MAX_SECONDS: 15
   },
 
   // Premium tier (paid subscription)
@@ -45,7 +54,10 @@ const SUBSCRIPTION_LIMITS = {
     CAN_SHARE_WITHOUT_WATERMARK: true,
     EVENT_VIDEO_MAX_SECONDS: 60,
     EVENT_VIDEOS_PER_EVENT: 20,
-    PHOTO_PLACES: Infinity
+    PHOTO_PLACES: Infinity,
+    CHAT_PHOTOS_PER_MONTH: 300,
+    CHAT_VIDEOS_PER_MONTH: 60,
+    CHAT_VIDEO_MAX_SECONDS: 15
   }
 };
 

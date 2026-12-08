@@ -19,7 +19,9 @@ const {
   toggleNotifications,
   updateConversation,
   addParticipant,
-  removeParticipant
+  removeParticipant,
+  getMediaAllowance,
+  startMediaUpload
 } = require('../controllers/messagingController');
 
 // Apply authentication middleware to all routes
@@ -43,6 +45,10 @@ router.put('/conversations/:conversationId', updateConversation);
 router.route('/conversations/:conversationId/messages')
   .get(getMessages)
   .post(sendMessage);
+
+// Photos and videos in chat: the month's allowance, and starting an upload
+router.get('/media/allowance', getMediaAllowance);
+router.post('/conversations/:conversationId/media', startMediaUpload);
 
 // Mark messages as read in a conversation
 router.post('/conversations/:conversationId/read', markMessagesAsRead);

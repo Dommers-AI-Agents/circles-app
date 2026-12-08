@@ -167,10 +167,32 @@ struct Message: Codable, Identifiable {
     }
     var motivationLineId: String? { isMotivation ? metadata?["lineId"] as? String : nil }
 
+    // MARK: Photos and videos sent from the phone (2026-12-08)
+    // An image message with `metadata.kind` "photo" or "video". `mediaUrl`
+    // is the full photo (a video's poster); the bubble loads `thumbUrl`, the
+    // full file only on tap.
+    var isChatVideo: Bool { type == .image && (metadata?["kind"] as? String) == "video" }
+    var isChatPhoto: Bool { type == .image && (metadata?["kind"] as? String) == "photo" }
+    var chatVideoURL: String? { isChatVideo && !isDeleted ? metadata?["videoUrl"] as? String : nil }
+    var chatVideoSeconds: Double? {
+        guard isChatVideo else { return nil }
+        if let n = metadata?["durationSec"] as? Double { return n }
+        if let n = metadata?["durationSec"] as? Int { return Double(n) }
+        return nil
+    }
+
     /// The photo/postcard to show in the bubble, when the message has one.
+    /// A deleted photo shows nothing.
     var displayImageURL: String? {
-        guard type == .image, let mediaUrl, !mediaUrl.isEmpty else { return nil }
+        guard type == .image, !isDeleted, let mediaUrl, !mediaUrl.isEmpty else { return nil }
         return mediaUrl
+    }
+
+    /// What the bubble loads: the small thumbnail when there is one
+    var bubbleImageURL: String? {
+        guard let full = displayImageURL else { return nil }
+        if let thumb = metadata?["thumbUrl"] as? String, !thumb.isEmpty { return thumb }
+        return full
     }
     
     var displayContent: String {

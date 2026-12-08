@@ -254,6 +254,15 @@ async function deleteAccount(uid, { db = getFirestore(), auth = getAuth(), stora
     const bucketName = process.env.FIREBASE_STORAGE_BUCKET || `${process.env.FIREBASE_PROJECT_ID}.appspot.com`;
     await storage.bucket(bucketName).deleteFiles({ prefix: `videos/${uid}/` });
     await storage.bucket(bucketName).deleteFiles({ prefix: `dogs/${uid}/` });
+    // Photos and videos they sent in chat (chat/<conversation>/<uid>/...)
+    const sent = await db.collection('chatMedia').where('uploaderId', '==', uid).get();
+    for (const d of sent.docs) {
+      for (const path of Object.values(d.data().storagePaths || {})) {
+        await storage.bucket(bucketName).file(path).delete({ ignoreNotFound: true }).catch(() => {});
+      }
+      await d.ref.delete();
+    }
+    if (sent.size) counts.chatMedia = sent.size;
   } catch (e) {
     console.warn(`[account-delete] video files for ${uid}: ${e.message}`);
   }

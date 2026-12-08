@@ -353,8 +353,10 @@ class NotificationService {
       // say what it is, not "a photo".
       const place = message.metadata.placeName;
       notificationBody = place ? `📮 Sent you a postcard from ${place}` : '📮 Sent you a postcard';
+    } else if (message.metadata && message.metadata.kind === 'video') {
+      notificationBody = message.content ? `🎥 ${message.content}` : '🎥 Sent a video';
     } else if (message.mediaUrl) {
-      notificationBody = '📷 Sent a photo';
+      notificationBody = message.content ? `📷 ${message.content}` : '📷 Sent a photo';
     }
     
     // Truncate long messages for notification

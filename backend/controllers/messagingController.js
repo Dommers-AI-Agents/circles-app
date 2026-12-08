@@ -15,6 +15,7 @@ const {
 } = require('../models/FirestoreModels');
 const { normalizeUserId, isSameUser } = require('../services/idService');
 const sseService = require('../services/sseService');
+const chatMedia = require('../services/chatMediaService');
 const { sendServiceError } = require('../utils/serviceError');
 const { clean } = require('../utils/text');
 const { fetchUsersById, nameOf } = require('../services/userLookup');
@@ -561,12 +562,32 @@ const sendMessage = async (req, res) => {
       });
     }
 
+    // A photo or video sent from the phone (Wes, 2026-12-08): the server
+    // measures the upload and supplies the URLs; the client's own mediaUrl
+    // and metadata are ignored for these. Videos ride the image type so
+    // older apps show the poster.
+    let messageType = type;
+    let messageMediaUrl = mediaUrl;
+    let messageMetadata = metadata;
+    const attachmentId = metadata && typeof metadata === 'object' ? metadata.attachmentId : null;
+    if (attachmentId) {
+      const attached = await chatMedia.attach(conversationId, userId, attachmentId);
+      if (attached.alreadySentMessageId) {
+        // A retry of a send that already went through
+        const existing = await db.collection(COLLECTIONS.MESSAGES).doc(attached.alreadySentMessageId).get();
+        return res.status(201).json({ success: true, message: serializeDoc(existing) });
+      }
+      messageType = 'image';
+      messageMediaUrl = attached.mediaUrl;
+      messageMetadata = attached.metadata;
+    }
+
     // Create message
     const messageData = createMessage({
-      type,
+      type: messageType,
       content,
-      mediaUrl,
-      metadata
+      mediaUrl: messageMediaUrl,
+      metadata: messageMetadata
     }, conversationId, userId);
 
     // Validate message
@@ -604,7 +625,7 @@ const sendMessage = async (req, res) => {
     // Update conversation
     const now = new Date().toISOString();
     const conversationUpdate = {
-      lastMessage: content || `[${type}]`,
+      lastMessage: content || chatMedia.previewText(messageMetadata) || `[${messageType}]`,
       lastMessageTime: now,
       lastMessageSenderId: userId,
       lastMessageSenderName: senderDetails?.displayName || null,
@@ -626,6 +647,8 @@ const sendMessage = async (req, res) => {
 
     // Commit the batch
     await batch.commit();
+
+    if (attachmentId) await chatMedia.markSent(attachmentId, messageRef.id);
 
     // Get the created message
     const newMessageDoc = await messageRef.get();
@@ -654,8 +677,8 @@ const sendMessage = async (req, res) => {
           conversationId: conversationId,
           senderId: userId,
           senderName: message.senderDetails?.displayName || 'Someone',
-          content: content,
-          type: type
+          content: content || chatMedia.previewText(messageMetadata) || '',
+          type: messageType
         });
       } catch (notificationError) {
         console.error(`🔔 Failed to send notification to ${recipientId}:`, notificationError);
@@ -768,12 +791,16 @@ const deleteMessage = async (req, res) => {
       });
     }
 
-    // Soft delete - just mark as deleted
+    // Soft delete - just mark as deleted. A photo or video sent from the
+    // phone goes with it, for both people (its files are deleted too).
     const now = new Date().toISOString();
+    const hadAttachment = !!(message.metadata && message.metadata.attachmentId);
     await messageDoc.ref.update({
       deletedAt: now,
-      content: '[Message deleted]'
+      content: '[Message deleted]',
+      ...(hadAttachment ? { mediaUrl: null, metadata: { kind: message.metadata.kind, deleted: true } } : {})
     });
+    if (hadAttachment) await chatMedia.deleteForMessage(message);
 
     res.status(200).json({
       success: true,
@@ -1386,3 +1413,24 @@ module.exports = {
   addParticipant,
   removeParticipant
 };
+// Photos and videos in chat (2026-12-08)
+// @route GET /api/messages/media/allowance
+const getMediaAllowance = async (req, res) => {
+  try {
+    res.json({ success: true, data: await chatMedia.allowance(req.user.uid) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'Error reading chat media allowance' });
+  }
+};
+
+// @route POST /api/messages/conversations/:conversationId/media
+const startMediaUpload = async (req, res) => {
+  try {
+    res.status(201).json({ success: true, data: await chatMedia.start(req.params.conversationId, req.user.uid, req.body || {}) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'Error starting chat media upload' });
+  }
+};
+
+module.exports.getMediaAllowance = getMediaAllowance;
+module.exports.startMediaUpload = startMediaUpload;

@@ -1,12 +1,17 @@
 import UIKit
 import MapKit
 import CoreLocation
+import AVKit
+import PhotosUI
+import UniformTypeIdentifiers
 
 // MARK: - MessageCellDelegate
 protocol MessageCellDelegate: AnyObject {
     func didTapProfileImage(for userId: String)
     /// A photo/postcard bubble was tapped.
     func didTapMessageImage(urlString: String)
+    /// A video bubble was tapped: play it.
+    func didTapMessageVideo(urlString: String)
     /// A drink a friend sent was tapped: open its recipe.
     func didTapDrink(id: String)
     /// A Coach Mane card a friend sent was tapped: open Motivation on it.
@@ -96,6 +101,8 @@ class ChatViewController: BaseViewController {
     // MARK: - Properties
     var conversation: Conversation?
     private let messagingManager = MessagingManager.shared
+    /// What's left this month, read when the + menu opens
+    private var chatMediaAllowance: ChatMediaAllowance?
     private var messageUpdateTimer: Timer?
     private var messages: [Message] = []
     private var keyboardHeight: CGFloat = 0
@@ -704,7 +711,28 @@ class ChatViewController: BaseViewController {
     }
     
     @objc private func showAttachmentOptions() {
-        var actions: [(title: String, style: UIAlertAction.Style, handler: () -> Void)] = [
+        // Photos/videos first, with what's left this month as the sheet's
+        // title. The allowance is read fresh each time (it's one small doc).
+        Task { [weak self] in
+            let allowance = try? await ChatMediaService.shared.allowance()
+            await MainActor.run { self?.presentAttachmentSheet(allowance: allowance) }
+        }
+    }
+
+    private func presentAttachmentSheet(allowance: ChatMediaAllowance?) {
+        chatMediaAllowance = allowance
+        var actions: [(title: String, style: UIAlertAction.Style, handler: () -> Void)] = []
+        if ChatMediaPlan.photoGate(allowance) != .unavailable {
+            actions.append((title: "Photo", style: .default, handler: { [weak self] in self?.photoTapped(camera: false) }))
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                actions.append((title: "Take a Photo", style: .default, handler: { [weak self] in self?.photoTapped(camera: true) }))
+            }
+        }
+        if ChatMediaPlan.videoGate(allowance) != .unavailable {
+            let premiumOnly = ChatMediaPlan.videoGate(allowance) == .premiumRequired
+            actions.append((title: premiumOnly ? "Video (Premium)" : "Video", style: .default, handler: { [weak self] in self?.videoTapped() }))
+        }
+        actions += [
             (title: "Share Circle", style: .default, handler: { [weak self] in 
                 _ = self?.shareCircle()
             }),
@@ -727,11 +755,94 @@ class ChatViewController: BaseViewController {
         }
         
         AlertPresenter.showActionSheet(
+            title: ChatMediaPlan.allowanceLine(allowance),
             actions: actions,
             from: self,
             sourceView: attachButton,
             sourceRect: attachButton.bounds
         )
+    }
+
+    // MARK: - Photos and videos (2026-12-08)
+
+    private func photoTapped(camera: Bool) {
+        switch ChatMediaPlan.photoGate(chatMediaAllowance) {
+        case .allowed:
+            if camera {
+                let picker = UIImagePickerController()
+                picker.sourceType = .camera
+                picker.mediaTypes = [UTType.image.identifier]
+                picker.delegate = self
+                present(picker, animated: true)
+            } else {
+                var config = PHPickerConfiguration()
+                config.filter = .images
+                config.selectionLimit = 1
+                let picker = PHPickerViewController(configuration: config)
+                picker.delegate = self
+                present(picker, animated: true)
+            }
+        case .premiumRequired:
+            SubscriptionManager.shared.showPaywall(from: self, reason: .chatMedia)
+        case .usedUp:
+            showError("You've sent all your photos for this month. More on the 1st.")
+        case .unavailable:
+            showError("Sending photos is paused right now. Try again later.")
+        }
+    }
+
+    private func videoTapped() {
+        switch ChatMediaPlan.videoGate(chatMediaAllowance) {
+        case .allowed:
+            // The system picker makes you trim to the limit; nothing is cut silently
+            let picker = UIImagePickerController()
+            picker.sourceType = .photoLibrary
+            picker.mediaTypes = [UTType.movie.identifier]
+            picker.allowsEditing = true
+            picker.videoMaximumDuration = chatMediaAllowance?.videoMaxSeconds ?? 15
+            picker.videoQuality = .typeMedium
+            picker.delegate = self
+            present(picker, animated: true)
+        case .premiumRequired:
+            SubscriptionManager.shared.showPaywall(from: self, reason: .chatMedia)
+        case .usedUp:
+            showError("You've sent all your videos for this month. More on the 1st.")
+        case .unavailable:
+            showError("Sending videos is paused right now. Try again later.")
+        }
+    }
+
+    /// Uploads and sends; whatever is typed in the box goes with it as the caption
+    private func sendMedia(_ work: @escaping (_ caption: String?, _ conversationId: String) async throws -> Message) {
+        guard let conversationId = conversation?.id else { return }
+        let caption = messageTextView.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let loading = AlertPresenter.showLoading(message: "Sending...", from: self)
+        Task { [weak self] in
+            do {
+                _ = try await work(caption.isEmpty ? nil : caption, conversationId)
+                await MainActor.run {
+                    loading.dismiss(animated: true) {
+                        guard let self else { return }
+                        if !caption.isEmpty, self.messageTextView.text.trimmingCharacters(in: .whitespacesAndNewlines) == caption {
+                            self.messageTextView.text = ""
+                            self.textViewDidChange(self.messageTextView)
+                        }
+                        self.refreshFromManager()
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    loading.dismiss(animated: true) {
+                        guard let self else { return }
+                        if ChatMediaService.upgradeRequired(error) {
+                            SubscriptionManager.shared.showPaywall(from: self, reason: .chatMedia)
+                        } else {
+                            self.showError(error)
+                        }
+                    }
+                }
+            }
+        }
     }
     
     @objc private func showConversationInfo() {
@@ -1159,6 +1270,20 @@ class MessageCell: UITableViewCell {
     private var mediaWidthConstraint: NSLayoutConstraint!
     private var mediaTopConstraint: NSLayoutConstraint!
     private var currentImageURL: String?
+    private var currentVideoURL: String?
+    /// ▶︎ and the length over a video's poster
+    private let videoBadge: UILabel = {
+        let label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.font = .systemFont(ofSize: 13, weight: .semibold)
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        label.textAlignment = .center
+        label.layer.cornerRadius = 11
+        label.clipsToBounds = true
+        label.isHidden = true
+        return label
+    }()
     private var currentShareCard: MessageShareCard?
     private static let snapshotCache = NSCache<NSString, UIImage>()
     private var currentDrinkId: String?
@@ -1225,6 +1350,12 @@ class MessageCell: UITableViewCell {
         bubbleView.addSubview(messageLabel)
         bubbleView.addSubview(mediaImageView)
         bubbleView.addSubview(timeLabel)
+        mediaImageView.addSubview(videoBadge)
+        NSLayoutConstraint.activate([
+            videoBadge.leadingAnchor.constraint(equalTo: mediaImageView.leadingAnchor, constant: 8),
+            videoBadge.bottomAnchor.constraint(equalTo: mediaImageView.bottomAnchor, constant: -8),
+            videoBadge.heightAnchor.constraint(equalToConstant: 22)
+        ])
         
         // Add tap gesture to avatar
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(avatarTapped))
@@ -1449,10 +1580,17 @@ class MessageCell: UITableViewCell {
             configureShareCard(card)
             return
         }
-        guard let urlString = message.displayImageURL else {
+        currentVideoURL = message.chatVideoURL
+        videoBadge.isHidden = currentVideoURL == nil
+        if let seconds = message.chatVideoSeconds {
+            videoBadge.text = "  ▶︎ \(ChatMediaPlan.durationText(seconds))  "
+        }
+        guard let urlString = message.displayImageURL, let bubbleURL = message.bubbleImageURL else {
             mediaImageView.isHidden = true
             mediaImageView.image = nil
             currentImageURL = nil
+            currentVideoURL = nil
+            videoBadge.isHidden = true
             currentDrinkId = nil
             currentMotivationLineId = nil
             mediaHeightConstraint.constant = 0
@@ -1486,12 +1624,15 @@ class MessageCell: UITableViewCell {
                 caption = caption.isEmpty ? "📮 Postcard from \(place)" : "\(caption)\n📮 From \(place)"
             }
             messageLabel.text = caption.isEmpty ? "📮 Postcard" : caption
+        } else if message.isChatVideo {
+            messageLabel.text = (message.content ?? "").isEmpty ? "🎥 Video" : message.content
         } else {
             messageLabel.text = (message.content ?? "").isEmpty ? "📷 Photo" : message.content
         }
+        // The bubble loads the small thumbnail; the full photo only on tap
         currentImageURL = urlString
         mediaImageView.image = nil
-        ImageService.shared.loadImage(from: urlString) { [weak self] image in
+        ImageService.shared.loadImage(from: bubbleURL) { [weak self] image in
             DispatchQueue.main.async {
                 guard let self, self.currentImageURL == urlString else { return }
                 self.mediaImageView.image = image
@@ -1573,6 +1714,10 @@ class MessageCell: UITableViewCell {
         }
         if let currentMotivationLineId {
             delegate?.didTapMotivation(lineId: currentMotivationLineId)
+            return
+        }
+        if let currentVideoURL {
+            delegate?.didTapMessageVideo(urlString: currentVideoURL)
             return
         }
         guard let currentImageURL else { return }
@@ -1690,6 +1835,13 @@ extension ChatViewController: MessageCellDelegate {
         present(viewer, animated: true)
     }
 
+    func didTapMessageVideo(urlString: String) {
+        guard let url = URL(string: urlString) else { return }
+        let player = AVPlayerViewController()
+        player.player = AVPlayer(url: url)
+        present(player, animated: true) { player.player?.play() }
+    }
+
     func didTapProfileImage(for userId: String) {
         Logger.debug("🔍 Profile image tapped for userId: \(userId)")
         
@@ -1714,5 +1866,41 @@ extension ChatViewController: MessageCellDelegate {
         // Navigate to ProfileViewController just like in My Network tab
         let profileVC = ProfileViewController(user: user)
         navigationController?.pushViewController(profileVC, animated: true)
+    }
+}
+
+// MARK: - Picking a photo or video to send (2026-12-08)
+extension ChatViewController: PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else { return }
+        provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+            DispatchQueue.main.async {
+                guard let image = object as? UIImage else {
+                    self?.showError(ChatMediaService.MediaError.unreadablePhoto)
+                    return
+                }
+                self?.sendMedia { caption, conversationId in
+                    try await ChatMediaService.shared.sendPhoto(image, caption: caption, conversationId: conversationId)
+                }
+            }
+        }
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        if let videoURL = info[.mediaURL] as? URL {
+            sendMedia { caption, conversationId in
+                try await ChatMediaService.shared.sendVideo(at: videoURL, caption: caption, conversationId: conversationId)
+            }
+        } else if let image = (info[.editedImage] ?? info[.originalImage]) as? UIImage {
+            sendMedia { caption, conversationId in
+                try await ChatMediaService.shared.sendPhoto(image, caption: caption, conversationId: conversationId)
+            }
+        }
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
     }
 }
