@@ -17,7 +17,7 @@
 //                          circle. focus on coffee"). Front says COFFEE_NAME (default FRESH COFFEE).
 //   character="finders"    Finders' Coffee, South End: FIND THE GOOD cup + the finder's tool, a portafilter
 //   character="rhino"      Rhino Market & Deli: the rhino, head down over a deli sandwich
-//   character="woodenrobot" Wooden Robot Brewery: a barrel-bodied robot with a pitchfork and a pint
+//   character="woodenrobot" Wooden Robot Brewery: a barrel-bodied robot, can head, pitchfork across it (after their logo)
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -537,16 +537,17 @@ module rhino() {
 
 // ---------- Wooden Robot Brewery: a robot whose body is a wooden barrel ----------
 // Wes, 2026-12-08: "Can you create a 3d model totem for the wooden robot brewery?" (Urban Farmhouse
-// Brewery, South End + NoDa; their mark is a robot head on a barrel with a pitchfork). Here: a robot
-// built from an oak barrel (staves engraved, two raised hoops), a boxy head with round eyes and a
-// grille mouth, a hop cone on its antenna. Farmhouse: it stands holding a pitchfork, tines up, in its
-// right hand; the brewery: its left hand rests on a pint with a head of foam. Both hands rest on
-// things that stand on the base, so the arms print without support. A map pin on the barrel's front.
+// Brewery, South End + NoDa), then, with their logo: "Can you make the robot look more like the
+// picture?" So, after the logo: a can-shaped head (a screen round leaf eyes, three dots, a toothy
+// grille), an oak barrel body with hoops, metal pipe arms with ball elbows, and a pitchfork held across
+// the front of the barrel, tines up to the right beside the head.
+// Printable without support: the fork's shaft starts on the base and climbs at 32 degrees, its tines fan
+// out at 21-43 degrees with a solid web between them (the crossbar). The left elbow rests on the base;
+// the right one sits on a 45 degree bracket out of the barrel's side. Every forearm climbs to its fist on
+// the shaft at 45 degrees or steeper. The FavCircles pin is on the back of the barrel.
 WR_H = 36; WR_END = 13.5; WR_MID = 16.5;                     // barrel height, end and belly radius
 function wr_r(z) = WR_END + (WR_MID - WR_END) * sin(180 * max(0, min(WR_H, z)) / WR_H);
 function wr_prof(d = 0) = concat([[0, 0]], [for (i = [0:36]) [wr_r(i * WR_H / 36) + d, i * WR_H / 36]], [[0, WR_H]]);
-WR_FORK = [24.5, 1];                                         // where the pitchfork stands (x, y)
-WR_PINT = [-25, 1];                                          // where the pint stands
 WR_HOOPS = [[3.2, 5.6], [30.4, 32.8]];
 module wr_barrel_plain() { rotate_extrude($fn = 128) polygon(wr_prof()); }
 module wr_hoop(z1, z2) {                                     // raised 0.9 mm, its underside a 35 degree bevel
@@ -558,65 +559,65 @@ module wr_staves() {                                         // grooves between 
     for (a = [0:22.5:359]) rotate(a + 11.25) translate([0, -0.45, -1]) cube([30, 0.9, WR_H + 2]);
   }
 }
-module wr_pin2d() { translate([0, 17]) difference() { mini_pin2d(11); translate([0, 2.1]) circle(1.4, $fn = 32); } }
+module wr_pin2d() { translate([0, 18]) mini_pin2d(12); }
 module wr_barrel() {
-  difference() { wr_barrel_plain(); wr_staves(); front_cut(2 * K_CUT) { wr_pin2d(); wr_barrel_plain(); } }
+  difference() {
+    wr_barrel_plain(); wr_staves();
+    mirror([0, 1, 0]) front_cut(2 * K_CUT) { wr_pin2d(); wr_barrel_plain(); }   // the pin, on the back
+  }
   for (h = WR_HOOPS) wr_hoop(h[0], h[1]);
 }
-WR_HZ = 36;                                                  // head sits on the barrel's lid
+// the head: a can, sitting on a short neck, its underside widening at 45 degrees
+WR_HZ = 36; WR_HR = 10.5; WR_HT = 21;                         // neck at the barrel's lid, can radius, height
 module wr_head_solid() {
-  hull() {
-    translate([0, 0, WR_HZ]) cylinder(r = 11.5, h = 0.5, $fn = 64);   // the neck: the head's underside climbs out from it at 45
-    for (x = [-8.8, 8.8], y = [-6.4, 6.4]) {
-      translate([x, y, WR_HZ + 6.2]) sphere(3, $fn = 32);
-      translate([x, y, WR_HZ + 17]) sphere(3, $fn = 32);
-    }
-  }
-  // the antenna with a hop cone on it
-  translate([0, 0, WR_HZ + 19]) cylinder(r = 1.2, h = 5, $fn = 24);
-  translate([0, 0, WR_HZ + 26.6]) {
-    hull() { translate([0, 0, -0.4]) sphere(2.7, $fn = 32); translate([0, 0, 4.2]) sphere(0.5, $fn = 12); translate([0, 0, -3.6]) sphere(0.9, $fn = 12); }
+  rotate_extrude($fn = 96) hull() {
+    translate([0, WR_HZ]) square([6.5, 0.01]);
+    translate([0, WR_HZ + 4]) square([WR_HR, 0.01]);
+    translate([WR_HR - 2, WR_HZ + WR_HT - 2]) circle(2, $fn = 24);
+    translate([0, WR_HZ + WR_HT - 0.01]) square([1, 0.01]);
   }
 }
+module wr_leaf2d(w, h) { R = (w * w / 4 + h * h / 4) / h; intersection() { translate([0, h / 2 - R]) circle(R, $fn = 96); translate([0, R - h / 2]) circle(R, $fn = 96); } }   // a leaf (vesica), w wide, h tall
 module wr_face2d() {                                         // x across, y up (z)
-  for (s = [-1, 1]) translate([s * 4.8, WR_HZ + 13.2]) { difference() { circle(3.1, $fn = 40); circle(1.4, $fn = 24); } }   // round eyes, a pupil left standing
-  translate([0, WR_HZ + 7]) difference() { offset(r = 0.8) square([10, 1.6], center = true); for (x = [-3, 0, 3]) translate([x, 0]) square([0.9, 4], center = true); }   // grille
+  Z = WR_HZ;
+  translate([0.6, Z + 14.4]) difference() { offset(r = 1.2) square([14, 6.2], center = true); offset(r = 0.4) square([14, 6.2], center = true); }   // the screen
+  for (s = [-1, 1]) translate([s * 3.7 + 0.6, Z + 14.4]) rotate(s * -10) difference() { wr_leaf2d(6, 3.4); square([4.6, 0.6], center = true); }  // leaf eyes, a vein left standing
+  for (x = [-1.8, 0, 1.8]) translate([x, Z + 9.6]) circle(0.6, $fn = 16);       // three dots
+  translate([0, Z + 6.6]) difference() { offset(r = 1.1) square([8.6, 1.6], center = true); for (x = [-3.3, -1.1, 1.1, 3.3]) translate([x, 0]) square([0.7, 6], center = true); }   // the grille, teeth standing
 }
-module wr_hop_scales() {                                     // the hop's bracts, three rings of grooves
-  translate([0, 0, WR_HZ + 26.6]) for (z = [-1.2, 0.8, 2.6]) translate([0, 0, z]) rotate_extrude($fn = 48) translate([2.9 - max(0, z) * 0.55, 0]) circle(0.45, $fn = 12);
+module wr_head() {
+  difference() {
+    wr_head_solid();
+    front_cut(1.2) { wr_face2d(); wr_head_solid(); }
+    for (z = [WR_HZ + 4.6, WR_HZ + WR_HT - 3]) translate([0, 0, z]) rotate_extrude($fn = 96) translate([WR_HR + 0.15, 0]) circle(0.55, $fn = 12);   // the can's rims
+  }
 }
-module wr_head() { difference() { wr_head_solid(); front_cut(1.2) { wr_face2d(); wr_head_solid(); } wr_hop_scales(); } }
-// arms: shoulder to hand, each leaning no more than 40 degrees, ending on something that stands on the base
-module wr_arm(sh, hand) {
-  hull() { translate(sh) sphere(3.4, $fn = 40); translate(hand) sphere(2.6, $fn = 32); }
-  translate(sh) sphere(4, $fn = 40);                         // the shoulder joint
-  translate(hand) drop(3.4);                                 // the fist round the handle / against the glass
-}
+// the pitchfork, across the front
+WR_FA = 32;                                                  // shaft, degrees from upright, leaning right
+WR_F0 = [-16, -15.2];                                        // its foot on the base (x, y)
+WR_FL = 50;                                                  // height of the fork's neck
+function wr_shaft(z) = [WR_F0[0] + z * tan(WR_FA), WR_F0[1], z];
 module wr_fork() {
-  translate([WR_FORK[0], WR_FORK[1], 0]) {
-    cylinder(r1 = 3.4, r2 = 2, h = 1.4, $fn = 32);             // its foot
-    cylinder(r = 2, h = 60, $fn = 32);                         // the handle
-    for (x = [-4, 0, 4]) {                                     // the tines rise from a V-shaped head (39 degree sides)
-      hull() { translate([0, 0, 59]) sphere(1.6, $fn = 20); translate([x, 0, 64]) sphere(1.2, $fn = 20); }
-      hull() { translate([x, 0, 64]) sphere(1.2, $fn = 20); translate([x, 0, 74]) sphere(0.5, $fn = 12); }
-    }
-  }
+  T = wr_shaft(WR_FL);
+  hull() { translate(wr_shaft(0)) cylinder(r = 2.4, h = 0.6, $fn = 24); translate(T) sphere(1.7, $fn = 24); }
+  translate(wr_shaft(0)) cylinder(r1 = 3.4, r2 = 2.2, h = 1.4, $fn = 32);
+  for (a = [-11, 0, 11]) let(d = [sin(WR_FA + a), 0, cos(WR_FA + a)])
+    hull() { translate(T) sphere(1.2, $fn = 20); translate(T + 13 * d) sphere(0.55, $fn = 12); }
+  hull() for (a = [-11, 0, 11]) let(d = [sin(WR_FA + a), 0, cos(WR_FA + a)]) { translate(T) sphere(1.2, $fn = 20); translate(T + 4.2 * d) sphere(1.0, $fn = 20); }   // the web: the crossbar
+  translate(T) sphere(2.4, $fn = 24);                         // the ferrule
 }
-module wr_pint() {
-  translate([WR_PINT[0], WR_PINT[1], 0]) {
-    cylinder(r1 = 5.2, r2 = 6.6, h = 16, $fn = 64);
-    translate([0, 0, 15.9]) cylinder(r1 = 6.6, r2 = 7.1, h = 1.6, $fn = 64);      // the foam spills over a little (17 degrees)
-    translate([0, 0, 17.4]) scale([1, 1, 0.5]) intersection() { sphere(7.1, $fn = 64); translate([-8, -8, 0]) cube(16); }
-  }
+// arms: pipes and ball joints
+module wr_pipe(p, q, r1 = 2.3, r2 = 2.1) { hull() { translate(p) sphere(r1, $fn = 32); translate(q) sphere(r2, $fn = 32); } }
+WR_SH_L = [-13.6, -1, 30]; WR_EL_L = [-17, -13, 3.4]; WR_HA_L = wr_shaft(18);   // left: shoulder, elbow on the base, fist low on the shaft
+WR_SH_R = [13.6, -1, 30];  WR_EL_R = [22, -2, 14];    WR_HA_R = wr_shaft(38);   // right: elbow out to the side, fist up the shaft
+module wr_arms() {
+  for (s = [WR_SH_L, WR_SH_R]) translate(s) sphere(3.6, $fn = 40);
+  wr_pipe(WR_SH_L, WR_EL_L); translate(WR_EL_L) sphere(3.4, $fn = 40); wr_pipe(WR_EL_L, WR_HA_L, 2.1, 2.1);
+  wr_pipe(WR_SH_R, WR_EL_R); translate(WR_EL_R) sphere(3.4, $fn = 40); wr_pipe(WR_EL_R, WR_HA_R, 2.1, 2.1);
+  hull() { translate(WR_EL_R) sphere(3.4, $fn = 40); translate([wr_r(4) - 1.5, -1, WR_EL_R[2] - (WR_EL_R[0] - wr_r(4) + 1.5) - 4]) sphere(0.5, $fn = 12); }   // its bracket
+  for (h = [WR_HA_L, WR_HA_R]) translate(h) drop(3.2);       // the fists, round the shaft
 }
-module woodenrobot() {
-  wr_barrel();
-  wr_head();
-  wr_arm([13.4, 0, 30], [WR_FORK[0] - 1.2, WR_FORK[1], 17]);
-  wr_arm([-13.4, 0, 30], [WR_PINT[0] + 5.6, WR_PINT[1], 11]);
-  wr_fork();
-  wr_pint();
-}
+module woodenrobot() { wr_barrel(); wr_head(); wr_arms(); wr_fork(); }
 K_ICONS_WR = [["beer", "food", "music"], ["drink", "park", "shop"]];   // the taproom, food trucks, music; patio, merch
 
 
