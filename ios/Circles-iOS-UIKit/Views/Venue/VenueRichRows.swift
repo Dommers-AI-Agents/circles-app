@@ -20,6 +20,52 @@ enum VenueRichRows {
         cell.applyRichSettingsStyle(symbol: nil, tint: tint)
     }
 
+    /// The same, keeping the glyph the row already has: its image goes white
+    /// on a tile of its tint (the screen's primary when it set none), so a
+    /// grey "neutral" row stays grey and a red one stays red
+    static func styleKeepingImage(_ cell: UITableViewCell, _ config: inout UIListContentConfiguration,
+                                  tint: UIColor? = nil) {
+        guard RichScreensPreference.isOn else { return }
+        if let image = config.image {
+            let color = tint ?? config.imageProperties.tintColor ?? Constants.Colors.primary
+            config.image = tile(image, tint: color)
+            config.imageProperties.tintColor = nil
+            config.imageToTextPadding = 12
+        }
+        cell.applyRichSettingsStyle(symbol: nil, tint: tint ?? Constants.Colors.primary)
+    }
+
+    /// A rounded, softly lit square of `tint` with `glyph` in white on it
+    /// (RichStyle.iconTile's look, from an image rather than a symbol name)
+    static func tile(_ glyph: UIImage, tint: UIColor, size: CGFloat = 30) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+        let image = renderer.image { context in
+            let rect = CGRect(x: 0, y: 0, width: size, height: size)
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: size * 0.27)
+            let cg = context.cgContext
+            cg.saveGState()
+            path.addClip()
+            let colors = [tint.lighter(by: 0.12).cgColor, tint.cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size), options: [])
+            } else {
+                tint.setFill()
+                path.fill()
+            }
+            cg.restoreGState()
+            let white = glyph.applyingSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: size * 0.5, weight: .semibold)) ?? glyph
+            let tinted = white.withTintColor(.white, renderingMode: .alwaysOriginal)
+            let maxSide = size * 0.62
+            var g = tinted.size
+            if g.width > maxSide || g.height > maxSide {
+                let scale = maxSide / max(g.width, g.height)
+                g = CGSize(width: g.width * scale, height: g.height * scale)
+            }
+            tinted.draw(in: CGRect(x: (size - g.width) / 2, y: (size - g.height) / 2, width: g.width, height: g.height))
+        }
+        return image.withRenderingMode(.alwaysOriginal)
+    }
+
     /// The card surface alone, for custom cells (switches, steppers, pickers)
     static func card(_ cell: UITableViewCell) {
         cell.applyRichSettingsStyle(symbol: nil, tint: Constants.Colors.primary)

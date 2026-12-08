@@ -154,6 +154,11 @@ enum VenueAdminCopy {
         return line?.isEmpty == false ? line : nil
     }
 
+    /// A sticker-venues row's numbers, every counter (missing reads 0)
+    static func statsLine(_ stats: AdminVenueStats?) -> String {
+        "Scans \(stats?.scans ?? 0) · Signups \(stats?.signups ?? 0) · Saves \(stats?.saves ?? 0) · Visits \(stats?.visits ?? 0) · Redeemed \(stats?.redemptions ?? 0)"
+    }
+
     static func count(_ n: Int, _ noun: String) -> String {
         "\(n) \(noun)\(n == 1 ? "" : "s")"
     }

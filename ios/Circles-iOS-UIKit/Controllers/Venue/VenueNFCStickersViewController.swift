@@ -69,6 +69,25 @@ class VenueNFCStickersViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        updateHero()
+    }
+
+    /// The wash and a header with the stickers' count and taps (2026-12-08)
+    private let chrome = RichListChrome(compactTitle: "NFC Stickers")
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private func updateHero() {
+        let taps = stickers.reduce(0) { $0 + $1.taps }
+        chrome.hero.configure(title: "NFC Stickers",
+                              subtitle: NFCStickerLink.summary(stickers: stickers.count, taps: taps)
+                                ?? (genericJoin ? "A tap joins FavCircles" : "A tap opens \(venueName)'s card"),
+                              symbol: "wave.3.right", tint: RichStyle.Tint.mint)
+        chrome.heroDidChange()
     }
 
     override func setupRefreshControl() {
@@ -86,6 +105,7 @@ class VenueNFCStickersViewController: BaseViewController {
                     self.windowUrl = data.windowUrl
                     self.registerUrl = data.registerUrl
                     self.tableView.reloadData()
+                    self.updateHero()
                     self.stickers.isEmpty ? self.showEmptyState() : self.hideEmptyState()
                 case .failure(let error):
                     self.showError(error)
@@ -299,6 +319,10 @@ class VenueNFCStickersViewController: BaseViewController {
 // MARK: - Table
 extension VenueNFCStickersViewController: UITableViewDataSource, UITableViewDelegate {
 
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         stickers.count
     }
@@ -329,6 +353,10 @@ extension VenueNFCStickersViewController: UITableViewDataSource, UITableViewDele
         }
         config.image = UIImage(systemName: sticker.locked == true ? "lock.circle"
             : sticker.isRegister ? "dollarsign.circle" : "wave.3.right.circle")
+        // Rich: points gold, window mint, an old link red, locked grey
+        VenueRichRows.styleKeepingImage(cell, &config, tint: sticker.needsRewrite == true ? RichStyle.Tint.red
+            : sticker.locked == true ? RichStyle.Tint.gray
+            : sticker.isRegister ? RichStyle.Tint.yellow : RichStyle.Tint.mint)
         cell.contentConfiguration = config
         cell.accessoryType = .disclosureIndicator
         return cell

@@ -90,7 +90,7 @@ class VenueAdminViewController: BaseViewController {
 
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "VenueCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
 
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
@@ -99,7 +99,11 @@ class VenueAdminViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        // The wash and store cards; the search bar stays on top (2026-12-08)
+        chrome.install(in: self, tableView: tableView)
     }
+
+    private let chrome = RichListChrome(compactTitle: "Sticker Venues", showsHero: false)
 
     override func setupRefreshControl() {
         tableView.refreshControl = refreshControl
@@ -273,23 +277,31 @@ extension VenueAdminViewController: UITableViewDataSource, UITableViewDelegate {
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "VenueCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let venue = shown[indexPath.row]
-
-        var config = cell.defaultContentConfiguration()
-        config.text = venue.venueName
-
         let stats = venue.stats
-        var prefix = venue.isVirtual == true ? "Online store · " : ""
-        if venue.ownerUserId == nil { prefix += "No owner · " }
-        config.secondaryText = "\(prefix)Scans \(stats?.scans ?? 0) · Signups \(stats?.signups ?? 0) · Saves \(stats?.saves ?? 0) · Visits \(stats?.visits ?? 0) · Redeemed \(stats?.redemptions ?? 0)"
-        config.secondaryTextProperties.color = .secondaryLabel
-        config.secondaryTextProperties.font = UIFont.systemFont(ofSize: 12)
-        config.image = UIImage(systemName: venue.isVirtual == true ? "globe" : "storefront")
-        config.imageProperties.tintColor = Constants.Colors.primary
 
-        cell.contentConfiguration = config
-        cell.accessoryType = .disclosureIndicator
+        // A store card: its tile, Online / No owner pills, the address, the
+        // headline counts as chips and every counter on the last line
+        var card = RichRowCard(title: venue.venueName)
+        let isVirtual = venue.isVirtual == true
+        card.leading = .symbol(venue.genericJoin == true ? "person.badge.plus" : (isVirtual ? "globe" : "storefront.fill"),
+                               RichStyle.Tint.forKey(venue.venueName))
+        if isVirtual {
+            card.badge = ("ONLINE", RichStyle.Tint.indigo)
+        } else if venue.ownerUserId == nil {
+            card.badge = ("NO OWNER", RichStyle.Tint.orange)
+        }
+        card.subtitle = VenueAdminCopy.cleanAddress(venue.placeAddress)
+        if isVirtual, venue.ownerUserId == nil { card.subtitle = [card.subtitle, "No owner"].compactMap { $0 }.joined(separator: " · ") }
+        if let saves = stats?.saves, saves > 0 {
+            card.chips.append(RichChip(VenueAdminCopy.count(saves, "save"), symbol: "bookmark.fill", tint: RichStyle.Tint.pink))
+        }
+        if let visits = stats?.visits, visits > 0 {
+            card.chips.append(RichChip(VenueAdminCopy.count(visits, "visit"), symbol: "figure.walk", tint: RichStyle.Tint.green))
+        }
+        card.footnote = VenueAdminCopy.statsLine(stats)
+        cell.configure(card)
         return cell
     }
 

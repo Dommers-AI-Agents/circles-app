@@ -49,6 +49,7 @@ final class VenueHoursViewController: BaseViewController {
         navigationItem.rightBarButtonItem?.isEnabled = false
 
         tableView.dataSource = self
+        tableView.delegate = self
         tableView.register(DayHoursCell.self, forCellReuseIdentifier: DayHoursCell.reuseId)
         if scanVenueId != nil { installScanHeader() }
         view.addSubview(tableView)
@@ -59,6 +60,18 @@ final class VenueHoursViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        // The wash; a header only when the scan button isn't up there
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Opening Hours", subtitle: "Shown on your place page, in place of Google's",
+                              symbol: "clock.fill", tint: RichStyle.Tint.orange)
+    }
+
+    /// (2026-12-08)
+    private lazy var chrome = RichListChrome(compactTitle: "Opening Hours", showsHero: scanVenueId == nil)
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
@@ -145,7 +158,12 @@ extension VenueHoursViewController {
     }
 }
 
-extension VenueHoursViewController: UITableViewDataSource {
+extension VenueHoursViewController: UITableViewDataSource, UITableViewDelegate {
+
+    /// The small title comes in once the header scrolls away
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         draft.days.count
@@ -196,6 +214,7 @@ private final class DayHoursCell: UITableViewCell {
         return label
     }()
     private let openSwitch = UISwitch()
+    private let dayTile = UIImageView()
     private let openPicker = DayHoursCell.timePicker()
     private let closePicker = DayHoursCell.timePicker()
     private let timesRow = UIStackView()
@@ -221,6 +240,15 @@ private final class DayHoursCell: UITableViewCell {
         nameStack.spacing = 2
         let topRow = UIStackView(arrangedSubviews: [nameStack, openSwitch])
         topRow.alignment = .center
+        // Rich (2026-12-08): a sun tile on open days, a moon on closed ones
+        if RichScreensPreference.isOn {
+            dayTile.translatesAutoresizingMaskIntoConstraints = false
+            dayTile.widthAnchor.constraint(equalToConstant: 30).isActive = true
+            dayTile.heightAnchor.constraint(equalToConstant: 30).isActive = true
+            topRow.insertArrangedSubview(dayTile, at: 0)
+            topRow.spacing = 12
+            VenueRichRows.card(self)
+        }
 
         let dash = UILabel()
         dash.text = "to"
@@ -269,6 +297,10 @@ private final class DayHoursCell: UITableViewCell {
         let isOpen = openSwitch.isOn
         stateLabel.text = (isOpen ? "Open" : "Closed") + (isUnsure ? " \u{00B7} check this against the sign" : "")
         timesRow.isHidden = !isOpen
+        if dayTile.superview != nil {
+            dayTile.image = RichStyle.iconTile(symbol: isOpen ? "sun.max.fill" : "moon.zzz.fill",
+                                               tint: isUnsure ? RichStyle.Tint.orange : (isOpen ? RichStyle.Tint.yellow : RichStyle.Tint.gray))
+        }
         openSwitch.accessibilityLabel = "\(nameLabel.text ?? "") open"
     }
 

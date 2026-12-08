@@ -65,6 +65,45 @@ final class VenueDetailsViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Store details", subtitle: nil, symbol: "pencil.and.list.clipboard", tint: RichStyle.Tint.teal)
+    }
+
+    /// The wash, the store's photo and what this page is (2026-12-08)
+    private let chrome = RichListChrome(compactTitle: "Store details")
+    private var showingPhoto = false
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// The store's name under the title, and its photo across the top
+    private func updateHero() {
+        guard let place else { return }
+        if !showingPhoto, chrome.isRich, let photo = place.photos?.first, !photo.isEmpty {
+            showingPhoto = true
+            chrome.hero.topInset = 96
+            chrome.backdrop.showPhoto(from: photo)
+        }
+        chrome.hero.configure(title: "Store details", subtitle: "\(place.name) \u{00B7} what everyone who saved it sees",
+                              symbol: showingPhoto ? nil : "pencil.and.list.clipboard", tint: RichStyle.Tint.teal)
+        chrome.heroDidChange()
+    }
+
+    /// Each detail's tile color on the rich look
+    private func richTint(_ row: Row) -> UIColor {
+        switch row {
+        case .name: return RichStyle.Tint.blue
+        case .category: return RichStyle.Tint.purple
+        case .description: return RichStyle.Tint.teal
+        case .phone: return RichStyle.Tint.green
+        case .website: return RichStyle.Tint.indigo
+        case .address: return RichStyle.Tint.red
+        case .instagram: return RichStyle.Tint.pink
+        case .facebook: return RichStyle.Tint.blue
+        case .twitter: return RichStyle.Tint.gray
+        }
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
@@ -75,6 +114,7 @@ final class VenueDetailsViewController: BaseViewController {
                 case .success(let place):
                     self.place = place
                     self.tableView.reloadData()
+                    self.updateHero()
                 case .failure(let error):
                     if self.place == nil { self.showError(error) }
                 }
@@ -202,6 +242,10 @@ final class VenueDetailsViewController: BaseViewController {
 }
 
 extension VenueDetailsViewController: UITableViewDataSource, UITableViewDelegate {
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     func numberOfSections(in tableView: UITableView) -> Int { place == nil ? 0 : 1 }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { Row.allCases.count }
@@ -252,6 +296,7 @@ extension VenueDetailsViewController: UITableViewDataSource, UITableViewDelegate
             config.image = UIImage(systemName: "mappin.and.ellipse")
         }
         config.imageProperties.tintColor = Constants.Colors.primary
+        VenueRichRows.styleKeepingImage(cell, &config, tint: richTint(row))
         cell.contentConfiguration = config
         return cell
     }

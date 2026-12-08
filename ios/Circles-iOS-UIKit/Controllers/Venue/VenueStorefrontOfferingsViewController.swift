@@ -45,6 +45,17 @@ final class VenueStorefrontOfferingsViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: label, subtitle: "A link, photos of the printed \(label.lowercased()) and a few featured items with a picture and a price",
+                              symbol: "menucard.fill", tint: RichStyle.Tint.orange)
+    }
+
+    /// The wash and a header saying what this page is (2026-12-08)
+    private lazy var chrome = RichListChrome(compactTitle: label)
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     // MARK: - Save
@@ -263,8 +274,22 @@ extension VenueStorefrontOfferingsViewController: UITableViewDataSource, UITable
                 config.text = "Add a featured item"
             }
         }
+        VenueRichRows.styleKeepingImage(cell, &config, tint: richTint(indexPath))
         cell.contentConfiguration = config
         return cell
+    }
+
+    /// Rich tiles: the link indigo, menu pages orange, featured pink, Add blue
+    private func richTint(_ indexPath: IndexPath) -> UIColor {
+        switch Section(rawValue: indexPath.section)! {
+        case .link: return RichStyle.Tint.indigo
+        case .files: return indexPath.row < offerings.files.count ? RichStyle.Tint.orange : RichStyle.Tint.blue
+        case .featured: return indexPath.row < offerings.featured.count ? RichStyle.Tint.pink : RichStyle.Tint.blue
+        }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     private func loadThumb(_ url: String, into cell: UITableViewCell) {

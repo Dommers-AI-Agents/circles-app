@@ -90,8 +90,12 @@ class VenueAdminDetailViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
         updateHeader()
     }
+
+    /// The wash and the store's name in big type (2026-12-08)
+    private let chrome = RichListChrome(compactTitle: "Store")
 
     override func setupRefreshControl() {
         tableView.refreshControl = refreshControl
@@ -200,7 +204,42 @@ class VenueAdminDetailViewController: BaseViewController {
 
     // MARK: - Header
 
+    private var headerAddress: String? {
+        isVirtual
+            ? "Online store · no physical location"
+            : VenueAdminCopy.cleanAddress(detail?.venue.placeAddress ?? listVenue.placeAddress)
+    }
+
+    private var headerFacts: [String] {
+        var facts: [String] = []
+        if let category = detail?.venue.category, !category.isEmpty, !isVirtual {
+            facts.append(category.capitalized)
+        }
+        if let added = VenueAdminCopy.parseDate(detail?.venue.createdAt) {
+            facts.append("Added \(VenueAdminCopy.formatDate(added))")
+        }
+        if detail?.venue.active == false {
+            facts.append("Inactive")
+        }
+        return facts
+    }
+
+    /// Rich: the store's name, its address and facts under it, on the wash
+    private func updateHero() {
+        let facts = headerFacts
+        let lines = [headerAddress, facts.isEmpty ? nil : facts.joined(separator: " · ")].compactMap { $0 }
+        let symbol = detail?.venue.genericJoin == true ? "person.badge.plus" : (isVirtual ? "globe" : "storefront.fill")
+        chrome.hero.configure(title: venueName, subtitle: lines.joined(separator: "\n"),
+                              symbol: symbol,
+                              tint: detail?.venue.active == false ? RichStyle.Tint.gray : RichStyle.Tint.forKey(venueName))
+        chrome.heroDidChange()
+    }
+
     private func updateHeader() {
+        if chrome.isRich {
+            updateHero()
+            return
+        }
         let container = UIView()
         let stack = UIStackView()
         stack.axis = .vertical
@@ -214,9 +253,7 @@ class VenueAdminDetailViewController: BaseViewController {
         name.numberOfLines = 0
         stack.addArrangedSubview(name)
 
-        let address = isVirtual
-            ? "Online store · no physical location"
-            : VenueAdminCopy.cleanAddress(detail?.venue.placeAddress ?? listVenue.placeAddress)
+        let address = headerAddress
         if let address = address {
             let label = UILabel()
             label.text = address
@@ -226,16 +263,7 @@ class VenueAdminDetailViewController: BaseViewController {
             stack.addArrangedSubview(label)
         }
 
-        var facts: [String] = []
-        if let category = detail?.venue.category, !category.isEmpty, !isVirtual {
-            facts.append(category.capitalized)
-        }
-        if let added = VenueAdminCopy.parseDate(detail?.venue.createdAt) {
-            facts.append("Added \(VenueAdminCopy.formatDate(added))")
-        }
-        if detail?.venue.active == false {
-            facts.append("Inactive")
-        }
+        let facts = headerFacts
         if !facts.isEmpty {
             let label = UILabel()
             label.text = facts.joined(separator: " · ")
@@ -264,6 +292,10 @@ class VenueAdminDetailViewController: BaseViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if chrome.isRich {
+            chrome.layout()
+            return
+        }
         // Size the header to the real width once the table has one
         if let header = tableView.tableHeaderView, abs(header.frame.width - tableView.bounds.width) > 0.5 {
             updateHeader()
@@ -467,6 +499,10 @@ class VenueAdminDetailViewController: BaseViewController {
 
 extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDelegate {
 
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     func numberOfSections(in tableView: UITableView) -> Int {
         Section.allCases.count
     }
@@ -507,6 +543,7 @@ extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDele
             if let d = detail {
                 cell.configure(tiles: VenueAdminCopy.statTiles(d.stats, thisMonth: d.thisMonth))
             }
+            VenueRichRows.card(cell)
             return cell
 
         case .windowCode:
@@ -536,7 +573,9 @@ extension VenueAdminDetailViewController: UITableViewDataSource, UITableViewDele
         default:
             let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
             cell.accessoryView = nil   // only the demo row carries a switch; reused cells mustn't
-            cell.contentConfiguration = configuration(for: row, cell: cell)
+            var config = configuration(for: row, cell: cell)
+            VenueRichRows.styleKeepingImage(cell, &config)
+            cell.contentConfiguration = config
             cell.accessoryType = isTappable(row) ? .disclosureIndicator : .none
             cell.selectionStyle = isTappable(row) ? .default : .none
             return cell
@@ -779,10 +818,13 @@ private final class QRCodeCell: UITableViewCell {
         stack.spacing = 4
         stack.setCustomSpacing(8, after: explanationLabel)
         stack.translatesAutoresizingMaskIntoConstraints = false
+        // Rich (2026-12-08): the code's glyph on a colored tile, the row a card
+        let rich = RichScreensPreference.isOn
+        if rich { titleRow.spacing = 10; VenueRichRows.card(self) }
         contentView.addSubview(stack)
         NSLayoutConstraint.activate([
-            iconView.widthAnchor.constraint(equalToConstant: 22),
-            iconView.heightAnchor.constraint(equalToConstant: 22),
+            iconView.widthAnchor.constraint(equalToConstant: rich ? 28 : 22),
+            iconView.heightAnchor.constraint(equalToConstant: rich ? 28 : 22),
             stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
             stack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
@@ -796,6 +838,9 @@ private final class QRCodeCell: UITableViewCell {
 
     func configure(symbol: String, title: String, code: String, explanation: String, dimmed: Bool) {
         iconView.image = UIImage(systemName: symbol)
+        if RichScreensPreference.isOn {
+            iconView.image = RichStyle.iconTile(symbol: symbol, tint: dimmed ? RichStyle.Tint.gray : RichStyle.Tint.indigo, size: 28)
+        }
         titleLabel.text = title
         codeLabel.text = code
         codeLabel.textColor = dimmed ? Constants.Colors.secondaryLabel : Constants.Colors.label

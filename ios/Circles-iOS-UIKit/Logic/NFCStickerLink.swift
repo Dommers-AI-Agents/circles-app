@@ -47,6 +47,13 @@ enum NFCStickerLink {
         return parts.joined(separator: " \u{00B7} ")
     }
 
+    /// "3 stickers · 41 taps" under the page's title; nil with none
+    static func summary(stickers: Int, taps: Int) -> String? {
+        guard stickers > 0 else { return nil }
+        let count = stickers == 1 ? "1 sticker" : "\(stickers) stickers"
+        return taps > 0 ? "\(count) \u{00B7} \(taps == 1 ? "1 tap" : "\(taps) taps")" : count
+    }
+
     static func dayPhrase(_ date: Date, now: Date, calendar: Calendar) -> String {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
         switch days {

@@ -83,6 +83,12 @@ struct VenueAdminCopyTests {
         #expect(VenueAdminCopy.registerCardExplanation(earnRate: 1, loyaltyActive: false).hasSuffix("Paused until loyalty is live."))
     }
 
+    @Test func statsLineReadsMissingAsZero() {
+        let stats = AdminVenueStats(scans: 4, signups: nil, saves: 2, visits: 1, redemptions: 0, followers: nil)
+        #expect(VenueAdminCopy.statsLine(stats) == "Scans 4 · Signups 0 · Saves 2 · Visits 1 · Redeemed 0")
+        #expect(VenueAdminCopy.statsLine(nil) == "Scans 0 · Signups 0 · Saves 0 · Visits 0 · Redeemed 0")
+    }
+
     @Test func addressDropsDistanceSuffix() {
         #expect(VenueAdminCopy.cleanAddress("332, W Bland St, Charlotte, NC\n📍 0 mi from current location") == "332, W Bland St, Charlotte, NC")
         #expect(VenueAdminCopy.cleanAddress("  ") == nil)

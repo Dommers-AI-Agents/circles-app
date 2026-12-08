@@ -46,6 +46,8 @@ final class VenueStorefrontGalleryViewController: BaseViewController {
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        // The wash behind the grid (2026-12-08)
+        VenueRichRows.installBackdrop(in: view)
     }
 
     @objc private func saveTapped() {
@@ -177,10 +179,18 @@ extension VenueStorefrontGalleryViewController: UICollectionViewDataSource, UICo
                 captionLabel.heightAnchor.constraint(equalToConstant: 20),
                 plus.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
                 plus.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-                plus.widthAnchor.constraint(equalToConstant: 28),
-                plus.heightAnchor.constraint(equalToConstant: 28)
+                plus.widthAnchor.constraint(equalToConstant: rich ? 44 : 28),
+                plus.heightAnchor.constraint(equalToConstant: rich ? 44 : 28)
             ])
+            // Rich: rounder photos on the wash, Add as a blue tile on a card
+            if rich {
+                contentView.layer.cornerRadius = 14
+                contentView.layer.cornerCurve = .continuous
+                VenueRichRows.styleCard(contentView)
+                plus.image = RichStyle.iconTile(symbol: "plus", tint: RichStyle.Tint.blue, size: 44)
+            }
         }
+        private let rich = RichScreensPreference.isOn
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
         func configure(_ photo: StorefrontGalleryPhoto) {
             plus.isHidden = true

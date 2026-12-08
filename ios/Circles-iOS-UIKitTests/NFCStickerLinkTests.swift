@@ -7,6 +7,13 @@ struct NFCStickerLinkTests {
 
     private let window = "https://api.favcircles.com/s/WIN123"
 
+    @Test func summaryCountsStickersAndTaps() {
+        #expect(NFCStickerLink.summary(stickers: 0, taps: 0) == nil)
+        #expect(NFCStickerLink.summary(stickers: 1, taps: 0) == "1 sticker")
+        #expect(NFCStickerLink.summary(stickers: 3, taps: 1) == "3 stickers \u{00B7} 1 tap")
+        #expect(NFCStickerLink.summary(stickers: 2, taps: 41) == "2 stickers \u{00B7} 41 taps")
+    }
+
     private func match(_ link: String, tags: Set<String> = ["table-7"]) -> NFCStickerMatch {
         NFCStickerLink.match(link, windowUrl: window, knownTags: tags)
     }
