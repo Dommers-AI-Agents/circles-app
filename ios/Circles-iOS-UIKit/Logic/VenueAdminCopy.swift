@@ -159,6 +159,18 @@ enum VenueAdminCopy {
         "Scans \(stats?.scans ?? 0) · Signups \(stats?.signups ?? 0) · Saves \(stats?.saves ?? 0) · Visits \(stats?.visits ?? 0) · Redeemed \(stats?.redemptions ?? 0)"
     }
 
+    /// A store card's last line: the scans, signups and rewards redeemed that
+    /// happened ("30 scans · 2 redeemed"; saves and visits are chips above),
+    /// nil when none did, so a card isn't a row of zeros
+    static func activityLine(_ stats: AdminVenueStats?) -> String? {
+        let parts = [(stats?.scans, "scan"), (stats?.signups, "signup"), (stats?.redemptions, "redeemed")]
+            .compactMap { n, noun -> String? in
+                guard let n, n > 0 else { return nil }
+                return noun == "redeemed" ? "\(n) redeemed" : count(n, noun)
+            }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     static func count(_ n: Int, _ noun: String) -> String {
         "\(n) \(noun)\(n == 1 ? "" : "s")"
     }

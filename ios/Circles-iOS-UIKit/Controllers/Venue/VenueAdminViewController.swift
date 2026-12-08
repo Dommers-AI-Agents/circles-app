@@ -300,7 +300,7 @@ extension VenueAdminViewController: UITableViewDataSource, UITableViewDelegate {
         if let visits = stats?.visits, visits > 0 {
             card.chips.append(RichChip(VenueAdminCopy.count(visits, "visit"), symbol: "figure.walk", tint: RichStyle.Tint.green))
         }
-        card.footnote = VenueAdminCopy.statsLine(stats)
+        card.footnote = VenueAdminCopy.activityLine(stats)
         cell.configure(card)
         return cell
     }

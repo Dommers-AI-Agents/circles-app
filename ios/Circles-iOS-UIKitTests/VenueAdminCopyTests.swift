@@ -89,6 +89,14 @@ struct VenueAdminCopyTests {
         #expect(VenueAdminCopy.statsLine(nil) == "Scans 0 · Signups 0 · Saves 0 · Visits 0 · Redeemed 0")
     }
 
+    @Test func activityLineShowsOnlyWhatHappened() {
+        let stats = AdminVenueStats(scans: 30, signups: 1, saves: 5, visits: nil, redemptions: 2, followers: nil)
+        #expect(VenueAdminCopy.activityLine(stats) == "30 scans · 1 signup · 2 redeemed")
+        let nothing = AdminVenueStats(scans: 0, signups: 0, saves: 0, visits: 0, redemptions: 0, followers: nil)
+        #expect(VenueAdminCopy.activityLine(nothing) == nil)
+        #expect(VenueAdminCopy.activityLine(nil) == nil)
+    }
+
     @Test func addressDropsDistanceSuffix() {
         #expect(VenueAdminCopy.cleanAddress("332, W Bland St, Charlotte, NC\n📍 0 mi from current location") == "332, W Bland St, Charlotte, NC")
         #expect(VenueAdminCopy.cleanAddress("  ") == nil)
