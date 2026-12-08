@@ -414,12 +414,44 @@ class BaseTableViewController: UITableViewController {
     func showEmptyState(message: String? = nil) {
         emptyStateLabel.text = message ?? emptyStateMessage
         emptyStateLabel.isHidden = false
-        tableView.backgroundView = emptyStateView
+        isShowingEmptyState = true
+        applyBackground()
     }
     
     func hideEmptyState() {
         emptyStateLabel.isHidden = true
-        tableView.backgroundView = nil
+        isShowingEmptyState = false
+        applyBackground()
+    }
+
+    // MARK: - Rich backdrop
+
+    /// The brand wash behind the table (RichListChrome sets it), kept under
+    /// the empty message rather than replaced by it
+    var richBackdrop: UIView? {
+        didSet { applyBackground() }
+    }
+
+    private var isShowingEmptyState = false
+
+    private func applyBackground() {
+        guard let richBackdrop else {
+            tableView.backgroundView = isShowingEmptyState ? emptyStateView : nil
+            return
+        }
+        let container = UIView()
+        for layer in isShowingEmptyState ? [richBackdrop, emptyStateView] : [richBackdrop] {
+            layer.removeFromSuperview()
+            layer.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(layer)
+            NSLayoutConstraint.activate([
+                layer.topAnchor.constraint(equalTo: container.topAnchor),
+                layer.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+                layer.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                layer.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+            ])
+        }
+        tableView.backgroundView = container
     }
     
 }
