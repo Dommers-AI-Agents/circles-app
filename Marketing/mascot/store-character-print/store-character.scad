@@ -595,18 +595,20 @@ module wr_head() {
     front_cut(1.2) { wr_face2d(); wr_head_solid(); }
   }
 }
-// the pitchfork, across the front: its OWN piece, printed flat (piece="fork"), so its head can be the logo's
-// ladder (three tines, two crossbars, square openings: Wes, 2026-12-08: "make the top of the fork more square
-// like the image"). Fused to the figure, a crossbar square to a leaning shaft would start in mid-air.
-// It goes in foot first into a socket in the base, then swings back into a cradle in each fist.
+// the pitchfork, across the front, with the logo's ladder head (three tines, two crossbars, square openings:
+// Wes, 2026-12-08: "make the top of the fork more square like the image"), printed in one piece with the robot
+// (Wes: "can we not build the wooden robot and pitchfork as one piece?" ... "do 1."). The right hand holds the
+// fork right under its head: that fist is what carries the head's low right corner, so the crossbars climb
+// from it to the shaft at 58 degrees (steeper than the 45 used elsewhere; their undersides may print a little
+// rough). Nothing starts in mid-air.
 WR_FA = 32;                                                  // shaft, degrees from upright, leaning right
 WR_F0 = [-16, -19.5];                                        // its foot on the base (x, y); clear of the barrel's middle ring
 WR_FL = 58;                                                  // shaft length from the base to the first crossbar
 WR_ROD = 3;                                                  // the fork's bars: 3 x 3 mm, edges chamfered 0.5
-WR_HOLE = 2.0;                                               // radius of the rings and the socket (0.2 mm play)
-WR_SOCK = 4.5;                                               // how far the shaft goes into the base, along it
+WR_SOCK = 4.5;                                               // the shaft starts this far below the base top (cut off there)
 function wr_dir() = [sin(WR_FA), 0, cos(WR_FA)];
 function wr_shaft(z) = [WR_F0[0] + z * tan(WR_FA), WR_F0[1], z];
+function wr_fork_pt(x, y) = wr_shaft(0) + x * [cos(WR_FA), 0, -sin(WR_FA)] + y * wr_dir();   // a point of wr_fork2d, placed
 module wr_fork2d() {                                         // x across, y along the shaft (0 = top of the base)
   w = WR_ROD; t = 1.7; gap = 2.9;                            // tine width, square openings
   P = t + gap;                                               // tine pitch
@@ -616,39 +618,28 @@ module wr_fork2d() {                                         // x across, y alon
   for (x = [-P, 0, P]) translate([x, WR_FL]) polygon([[-t / 2, 0], [t / 2, 0], [t / 2, 13], [0, 15.5], [-t / 2, 13]]);   // tines, pointed
   translate([0, WR_FL - 1.6]) square([w + 1.2, 3.2], center = true);                             // the ferrule
 }
-module wr_fork_flat() {                                      // as printed: flat on the plate, edges chamfered
+module wr_fork_flat() {                                      // the fork lying flat, edges chamfered
   linear_extrude(0.5) offset(delta = -0.5) wr_fork2d();
   translate([0, 0, 0.49]) linear_extrude(WR_ROD - 0.98) wr_fork2d();
   translate([0, 0, WR_ROD - 0.5]) linear_extrude(0.5) offset(delta = -0.5) wr_fork2d();
 }
-module wr_fork_placed() {                                    // where it stands when assembled
+module wr_fork_placed() {                                    // standing across the robot
   translate(wr_shaft(0)) multmatrix([[cos(WR_FA), sin(WR_FA), 0, 0], [0, 0, -1, 0], [-sin(WR_FA), cos(WR_FA), 0, 0]]) translate([0, 0, -WR_ROD / 2]) wr_fork_flat();
 }
-// the way in: each fist is a seat behind the shaft with a groove the fork lies in (a ring round a leaning rod,
-// or a cradle's front jaws, starts its lowest layer in mid-air). The socket in the base is 4 mm longer toward
-// the front so the fork goes in foot first, tilted forward, then swings back onto the seats. A drop of glue
-// at each fist holds it.
-module wr_fork_way(front = 12) {
-  translate(wr_shaft(0) - (WR_SOCK + 1) * wr_dir()) rotate([0, WR_FA, 0]) {
-    cylinder(r = WR_HOLE, h = 80, $fn = 32);
-    if (front > 0) translate([-5, -front, 0]) cube([10, front + 0.4, 80]);   // everything in front of the shaft
-  }
-}
-module wr_socket() { hull() { wr_fork_way(0); translate([0, -4, 0]) wr_fork_way(0); } }
 module wr_collar() { translate(wr_shaft(0)) cylinder(r1 = 3.6, r2 = 2.9, h = 1.4, $fn = 40); }   // round the socket
 // arms: pipes and ball joints
 module wr_pipe(p, q, r1 = 2.3, r2 = 2.1) { hull() { translate(p) sphere(r1, $fn = 32); translate(q) sphere(r2, $fn = 32); } }
 WR_SH_L = [-13.6, -1, 30]; WR_EL_L = [-18, -11, 3.4]; WR_HA_L = wr_shaft(24);   // left: shoulder, elbow on the base, forearm across the barrel to a fist low on the shaft
-WR_SH_R = [13.6, -1, 30];  WR_EL_R = [21, -5, 14];    WR_HA_R = wr_shaft(38);   // right: elbow out to the side, fist up the shaft
-// a fist tapers down into its forearm; its ball sits 1.2 mm toward the forearm's side of the shaft, so no part
-// of it hangs past the groove on the other side (that edge would start in mid-air)
+WR_SH_R = [13.6, -1, 30];  WR_EL_R = [21, -5, 14];    WR_HA_R = wr_fork_pt(4.6, WR_FL - 2);   // right: elbow out to the side, fist under the fork head's right corner
+// a fist tapers down into its forearm; its ball sits 1.2 mm toward the forearm's side, so its lowest point is
+// inside the shaft or the forearm, never beside them in mid-air
 module wr_fist(h, el, side) { c = h + [side * 1.2, 1, 0]; u = (el - c) / norm(el - c); hull() { translate(c) sphere(3.4, $fn = 40); translate(c + 4 * u) sphere(1.8, $fn = 24); } }
 module wr_arms() {
   for (s = [WR_SH_L, WR_SH_R]) translate(s) sphere(3.6, $fn = 40);
   wr_pipe(WR_SH_L, WR_EL_L); translate(WR_EL_L) sphere(3.4, $fn = 40); wr_pipe(WR_EL_L, WR_HA_L, 2.1, 2.1);
   wr_pipe(WR_SH_R, WR_EL_R); translate(WR_EL_R) sphere(3.4, $fn = 40); wr_pipe(WR_EL_R, WR_HA_R, 2.1, 2.1);
   hull() { translate(WR_EL_R) sphere(3.4, $fn = 40); translate([wr_r(4) - 1.5, -1, WR_EL_R[2] - (WR_EL_R[0] - wr_r(4) + 1.5) - 4]) sphere(0.5, $fn = 12); }   // its bracket
-  wr_fist(WR_HA_L, WR_EL_L, -1); wr_fist(WR_HA_R, WR_EL_R, 1);
+  wr_fist(WR_HA_L, WR_EL_L, -1); wr_fist(WR_HA_R, WR_EL_R, 0);
 }
 // a beer mug on the left and a coffee cup on the right (Wes, 2026-12-08: "add a beer mug on one side and a
 // coffee cup on the other"; then "get rid of the beer foam ... get rid of the rising coffee steam, put a heart in
@@ -685,7 +676,7 @@ module wr_cup() {
     translate([0, 0, 10.09]) linear_extrude(0.8) scale(1.25) wr_latte_heart2d();               // latte art: a poured heart (paint it white)
   }
 }
-module woodenrobot() { difference() { union() { wr_barrel(); wr_head(); wr_arms(); wr_collar(); wr_mug(); wr_cup(); } wr_fork_way(); } }
+module woodenrobot() { wr_barrel(); wr_head(); wr_arms(); wr_fork_placed(); wr_collar(); wr_mug(); wr_cup(); }
 K_ICONS_WR = [["beer", "food", "music"], ["drink", "park", "shop"]];   // the taproom, food trucks, music; patio, merch
 
 
@@ -699,7 +690,7 @@ module figure(c) {
   }
 }
 function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); if (c == "woodenrobot") on_base() intersection() { wr_socket(); translate([-50, -50, -K_H]) cube([100, 100, K_H + 0.01]); } } }
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -710,12 +701,10 @@ if (character == "show") {
 }
 else if (character == "finders_show") { color("#2d3a2e") render() base("finders"); color("#efe6d6") render() figure("finders"); k_label(); }
 else if (character == "rhino_show") { color("#5c4a3c") render() base("rhino"); color("#bc5a3a") render() figure("rhino"); k_label(); }
-else if (character == "woodenrobot_show") { color("#2c3a37") render() base("woodenrobot"); color("#8a5a34") render() { figure("woodenrobot"); on_base() wr_fork_placed(); } k_label(); }
+else if (character == "woodenrobot_show") { color("#2c3a37") render() base("woodenrobot"); color("#8a5a34") render() figure("woodenrobot"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
 else if (piece == "cup") scale(MK_S) translate([-MK_CUP[0], -MK_CUP[1], MK_SOCKET]) mk_cup_piece();   // Fresh Monkee's smoothie, standing on the plate
 else if (piece == "cup_in_place") cup_in_place();
-else if (piece == "fork") wr_fork_flat();                 // Wooden Robot's pitchfork, flat on the plate
-else if (piece == "fork_in_place") on_base() wr_fork_placed();
 else whole(character);
