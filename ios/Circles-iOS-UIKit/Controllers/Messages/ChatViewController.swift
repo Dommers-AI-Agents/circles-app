@@ -431,7 +431,7 @@ class ChatViewController: BaseViewController {
             sendButton.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 30, weight: .medium), forImageIn: .normal)
             sendButton.tintColor = .systemGray3
         }
-        attachButton.accessibilityLabel = "Share a circle, place or location"
+        attachButton.accessibilityLabel = "Send a photo or video, or share a circle, place or location"
         sendButton.accessibilityLabel = "Send"
         
         NSLayoutConstraint.activate([

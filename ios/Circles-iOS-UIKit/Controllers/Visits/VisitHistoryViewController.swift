@@ -67,6 +67,8 @@ class VisitHistoryViewController: BaseViewController {
     private lazy var statusActionButton: UIButton = {
         let button = UIButton.smallActionButton(title: "Turn On", style: .primary)
         button.addTarget(self, action: #selector(statusActionTapped), for: .touchUpInside)
+        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
         button.isHidden = true
         return button
     }()

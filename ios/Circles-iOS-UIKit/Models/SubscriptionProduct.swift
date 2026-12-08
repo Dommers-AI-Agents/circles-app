@@ -194,6 +194,11 @@ struct PremiumFeatures {
             iconName: "wand.and.stars"
         ),
         Feature(
+            title: "Photos & Videos in Chat",
+            description: "300 photos and 60 short videos a month (free: 15 photos)",
+            iconName: "photo.on.rectangle.angled"
+        ),
+        Feature(
             title: "Longer Event Videos",
             description: "Up to a minute each and 20 per event (free: 15 seconds, 5)",
             iconName: "video.fill"
