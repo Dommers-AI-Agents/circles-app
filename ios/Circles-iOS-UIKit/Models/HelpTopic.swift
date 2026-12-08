@@ -1117,11 +1117,11 @@ class HelpContentProvider {
                 content: """
                 You earn FavCoins for the things that make FavCircles better — and small change for everyday engagement.
 
-                **Bigger earns (the piggy bank drop):**
+                **Bigger earns:**
                 • Adding places, creating circles, making connections
                 • Posting Moments, checking in, referring friends
 
-                **Small change (the dancing leprechaun):**
+                **Small change:**
                 • Liking places and moments, reacting to activity, following people
                 • These pay fractions of a coin — being generous with hearts is welcome, but it can't out-earn creating things
 

@@ -45,6 +45,12 @@ struct ClientConfig: Codable, Equatable {
         var actionBar: Bool?
     }
 
+    /// How earning FavCoins looks (2026-12-08): `slot` on = one gold coin
+    /// drops into a slot; off = the piggy bank and the leprechaun. Missing = on.
+    struct CoinDeposit: Codable, Equatable {
+        var slot: Bool?
+    }
+
     /// The chat screen's look (2026-11-23): `polished` off = the classic
     /// chat on every phone, no release. Missing = on.
     struct Chat: Codable, Equatable {
@@ -68,6 +74,7 @@ struct ClientConfig: Codable, Equatable {
     var activityFeed: ActivityFeed?
     var chat: Chat?
     var placePage: PlacePage? = nil
+    var coinDeposit: CoinDeposit? = nil
 
     /// Offline fallback only — the server is the source.
     static let builtIn = ClientConfig(
@@ -81,7 +88,8 @@ struct ClientConfig: Codable, Equatable {
         tips: nil,
         activityFeed: ActivityFeed(alive: true, groupPages: true),
         chat: Chat(polished: true),
-        placePage: PlacePage(actionBar: true))
+        placePage: PlacePage(actionBar: true),
+        coinDeposit: CoinDeposit(slot: true))
 }
 
 final class ClientConfigService {

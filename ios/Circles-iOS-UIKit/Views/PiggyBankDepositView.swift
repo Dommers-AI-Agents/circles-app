@@ -1,14 +1,18 @@
 import UIKit
 import AVFoundation
 
-/// The coin-into-the-piggy-bank deposit moment. A window-level celebration
-/// card, centered on screen (~3s, non-blocking, survives navigation): a
-/// FavCoin drops into the piggy bank, the piggy bounces, and "+N FavCoins"
-/// pops in. Deliberately playful and deliberately value-free — coins, not
-/// currency.
+/// The moment FavCoins are earned: a window-level card, centered on screen
+/// (~3s, non-blocking, survives navigation). `play(credit:)` is the one
+/// entry point for every earn.
+///
+/// Two looks. The current one is `CoinSlotDepositView`: one gold coin drops
+/// into a slot (Wes, 2026-12-08: the leprechaun read as tacky; coins should
+/// feel like real money). This class draws the earlier one, kept as the way
+/// back (`CoinDepositPreference` off): a coin into the piggy bank for whole
+/// coins, the dancing leprechaun for fractions.
 final class PiggyBankDepositView: UIView {
 
-    private static var activeView: PiggyBankDepositView?
+    private static var activeView: UIView?
 
     // Fractional ("nickel") deposits play the dancing-leprechaun clip
     // (HEVC-with-alpha, composited over the card) instead of the coin drop.
@@ -40,6 +44,22 @@ final class PiggyBankDepositView: UIView {
 
         // One at a time — a rapid second earn replaces the first.
         activeView?.removeFromSuperview()
+
+        if CoinDepositPreference.isOn {
+            let view = CoinSlotDepositView(coins: coins)
+            activeView = view
+            window.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.centerXAnchor.constraint(equalTo: window.centerXAnchor),
+                view.centerYAnchor.constraint(equalTo: window.centerYAnchor),
+                view.widthAnchor.constraint(equalToConstant: CoinSlotDepositView.width)
+            ])
+            view.play { [weak view] in
+                view?.removeFromSuperview()
+                if activeView === view { activeView = nil }
+            }
+            return
+        }
 
         let view = PiggyBankDepositView(coins: coins)
         activeView = view

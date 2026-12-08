@@ -69,6 +69,13 @@ function buildClientConfig() {
     chat: {
       polished: process.env.CHAT_POLISHED !== 'false'
     },
+    // How earning FavCoins looks (Wes, 2026-12-08: the dancing leprechaun
+    // read as tacky; coins should feel like real money). One gold coin drops
+    // into a slot, for every amount. COIN_DEPOSIT_SLOT=false puts every phone
+    // back on the piggy bank and the leprechaun at its next launch.
+    coinDeposit: {
+      slot: process.env.COIN_DEPOSIT_SLOT !== 'false'
+    },
     // "Did you know" lines the app shows while it waits (the circle
     // organizer's ~30 s run; Wes, 2026-11-04). Same list as the weekly email.
     tips: TIPS.map(({ emoji, text }) => ({ emoji, text }))

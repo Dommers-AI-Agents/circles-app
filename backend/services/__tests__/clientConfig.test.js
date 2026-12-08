@@ -28,6 +28,13 @@ test('the new chat look is on unless the env turns it off (2026-11-23)', () => {
   delete process.env.CHAT_POLISHED;
 });
 
+test('the coin-slot deposit is on unless the env turns it off (2026-12-08)', () => {
+  expect(buildClientConfig().coinDeposit).toEqual({ slot: true });
+  process.env.COIN_DEPOSIT_SLOT = 'false';
+  expect(buildClientConfig().coinDeposit).toEqual({ slot: false });
+  delete process.env.COIN_DEPOSIT_SLOT;
+});
+
 test('the lively Activity feed is on unless the env turns it off (2026-11-16)', () => {
   expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true });
   process.env.ACTIVITY_FEED_ALIVE = 'false';

@@ -73,6 +73,8 @@ class SettingsViewController: BaseTableViewController {
         case groupPages
         /// Order, the line, rewards and Check in as tiles under a place's photo (2026-12-04)
         case placeActionBar
+        /// One gold coin into a slot when FavCoins are earned (2026-12-08)
+        case coinDeposit
 
         var title: String {
             switch self {
@@ -85,6 +87,7 @@ class SettingsViewController: BaseTableViewController {
             case .chatLook: return ChatLookPreference.rowTitle
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
             case .placeActionBar: return PlaceActionBarPreference.rowTitle
+            case .coinDeposit: return CoinDepositPreference.rowTitle
             }
         }
     }
@@ -257,6 +260,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func placeActionBarToggled(_ toggle: UISwitch) {
         PlaceActionBarPreference.onThisPhone = toggle.isOn
+    }
+
+    @objc private func coinDepositToggled(_ toggle: UISwitch) {
+        CoinDepositPreference.onThisPhone = toggle.isOn
     }
 
     @objc private func chatLookToggled(_ toggle: UISwitch) {
@@ -889,6 +896,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .coinDeposit:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = CoinDepositPreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "centsign.circle.fill")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = CoinDepositPreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(coinDepositToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 }
             }
             
@@ -1124,7 +1147,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .placeActionBar:
+                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .coinDeposit:
                     break
                 }
             }
