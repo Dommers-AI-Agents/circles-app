@@ -131,6 +131,20 @@ async function waitlistAfterScan(req, venue, userId) {
   }
 }
 
+// What a scan tells a returning customer (Wes, 2026-12-08): how many paid
+// visits they've made here, and what the store is saying right now. The
+// special follows the store page's rule: only where rewards are live.
+const returningBlock = (venue, visitsByVenue, loyaltyLive) => {
+  const visits = (visitsByVenue && visitsByVenue[venue.venueId]) || 0;
+  const special = loyaltyLive ? rewardProgress.currentSpecial(rewardService.activeAnnouncements(venue)) : null;
+  return {
+    visits,
+    visitLine: rewardProgress.visitLine(visits),
+    special,
+    specialLine: rewardProgress.specialLine(special, venue.venueName)
+  };
+};
+
 exports.scan = async (req, res) => {
   try {
     const userId = req.user.uid;
@@ -237,7 +251,7 @@ exports.scan = async (req, res) => {
           .claim({ venue, couponId: String(couponCode), userId, via: clipSave ? 'clip_scan' : 'window_scan' })
           .catch((e) => { console.error('coupon claim failed', e.message); return null; });
       }
-      const { rewardPoints, venueBalances } = await rewardService.getBalance(userId, { withEvents: false });
+      const { rewardPoints, venueBalances, visitsByVenue } = await rewardService.getBalance(userId, { withEvents: false });
       const venueBalance = (venueBalances.find((v) => v.venueId === venue.venueId) || {}).points || 0;
       const offers = loyaltyLive ? activeOffers(venue) : [];
       const earnRate = loyaltyLive ? rewardService.effectiveEarnRate(venue) : null;
@@ -262,6 +276,7 @@ exports.scan = async (req, res) => {
           // The store's card is already in Apple Wallet: the clip offers to open it
           ...(loyaltyLive ? { inWallet: await require('../../services/wallet/walletPassService').isInWallet(userId, venue.venueId) } : {}),
           offers,
+          ...returningBlock(venue, visitsByVenue, loyaltyLive),
           ...waitlistBlock
         }
       });
@@ -272,11 +287,14 @@ exports.scan = async (req, res) => {
     // Loyalty pauses gracefully when the owner's business subscription lapses —
     // never a scary error at the register.
     // Both at once; the app offers to save the store when it isn't saved yet
-    const [{ earns, demo, status: loyalty }, savedBefore] = await Promise.all([
+    const [{ earns, demo, status: loyalty }, savedDoc] = await Promise.all([
       registerScanEarns(venue),
-      userHasSavedVenuePlace(userId, venue)
+      findOwnSaveOfStore({ userId, venue })
     ]);
-    let alreadySaved = savedBefore;
+    let alreadySaved = !!savedDoc;
+    // Their save of the store, so the app can ask "How was it?" after the
+    // points (it rates the save; the answer never carried it before 2026-12-08)
+    let savedPlace = savedDoc ? { placeId: savedDoc.id, circleId: (savedDoc.data && savedDoc.data().circleId) || null } : null;
     // From a points sticker the App Clip also saves the store as it signs
     // them in (save: true, like its window scan), so a newcomer leaves with
     // the store saved and their first points
@@ -286,6 +304,7 @@ exports.scan = async (req, res) => {
         .catch((e) => { console.error('points sticker clip save failed', e.message); return {}; });
       saved = outcome.saved === true;
       alreadySaved = saved || outcome.alreadySaved === true;
+      savedPlace = outcome.savedPlace || savedPlace;
     }
     if (!earns) {
       console.warn(`[loyalty-integrity] register scan paused venue=${venue.venueId} reason=${loyalty.reason}`);
@@ -305,6 +324,7 @@ exports.scan = async (req, res) => {
           saveBonusPoints: 0,
           ...(saved ? { saved: true } : {}),
           alreadySaved,
+          savedPlace,
           balance: rewardPoints,
           venueBalance: (venueBalances.find((v) => v.venueId === venue.venueId) || {}).points || 0,
           offers: []
@@ -365,7 +385,7 @@ exports.scan = async (req, res) => {
         .catch((e) => console.warn('⚠️ scan attempt not recorded:', e.message));
     }
 
-    const { rewardPoints, venueBalances } = await rewardService.getBalance(userId, { withEvents: false });
+    const { rewardPoints, venueBalances, visitsByVenue } = await rewardService.getBalance(userId, { withEvents: false });
     const venueBalance = (venueBalances.find((v) => v.venueId === venue.venueId) || {}).points || 0;
     const offers = activeOffers(venue);
     const earnRate = rewardService.effectiveEarnRate(venue);
@@ -381,7 +401,9 @@ exports.scan = async (req, res) => {
         kind: 'register',
         venue: publicVenueInfo(venue),
         awarded: visitResult.awarded
-          ? { type: 'venue_visit', points: visitResult.points }
+          // `bonus`: the part of `points` that is the store's win-back or
+          // birthday bonus; the app says so ("That includes your +N bonus")
+          ? { type: 'venue_visit', points: visitResult.points, ...(visitResult.bonus ? { bonus: visitResult.bonus } : {}) }
           : null,
         ...(couponTicket ? { coupon: { status: 'ticket', coupon: null, claim: couponTicket.claim, voucher: couponTicket.voucher } } : {}),
         alreadyEarnedToday: visitResult.reason === 'already_today',
@@ -391,6 +413,8 @@ exports.scan = async (req, res) => {
         ...(visitResult.reason === 'removed' ? { removedFromRewards: true } : {}),
         ...(saved ? { saved: true } : {}),
         alreadySaved,
+        savedPlace,
+        ...returningBlock(venue, visitsByVenue, true),
         balance: rewardPoints,
         venueBalance,
         loyaltyLive: true,

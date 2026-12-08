@@ -20,6 +20,7 @@ jest.mock('../../../services/rewardService', () => ({
   effectiveEarnRate: () => 25,
   effectiveSavePoints: () => 25,
   incrementVenueStats: () => {},
+  activeAnnouncements: () => [],
   stickerUrl: (code) => `https://api.favcircles.com/s/${code}`
 }));
 jest.mock('../../../services/ownerSubscriptionService', () => ({

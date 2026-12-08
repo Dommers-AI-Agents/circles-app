@@ -421,7 +421,12 @@ class RewardService {
     const balances = this.venueBalancesFrom(userData);
 
     let events = [];
-    if (!withEvents) return { rewardPoints, venueBalances: await this.withCurrentStoreNames(balances), events };
+    // Paid visits per store (counted on every award), for "Visit 12" on a scan
+    const visitsByVenue = {};
+    Object.entries(userData.rewardPointsByVenue || {}).forEach(([venueId, bucket]) => {
+      visitsByVenue[venueId] = (bucket && Number(bucket.purchases)) || 0;
+    });
+    if (!withEvents) return { rewardPoints, venueBalances: await this.withCurrentStoreNames(balances), events, visitsByVenue };
     try {
       const snapshot = await this.db
         .collection(STICKER_COLLECTIONS.REWARD_EVENTS)
@@ -439,7 +444,7 @@ class RewardService {
     // event's venueName is a copy from when the points were earned); one
     // read per distinct store covers both
     const named = await this.withCurrentStoreNames([...balances, ...events]);
-    return { rewardPoints, venueBalances: named.slice(0, balances.length), events: named.slice(balances.length) };
+    return { rewardPoints, venueBalances: named.slice(0, balances.length), events: named.slice(balances.length), visitsByVenue };
   }
 
   // ---------- Earning rules ----------

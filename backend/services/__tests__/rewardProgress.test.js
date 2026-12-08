@@ -33,3 +33,24 @@ test('articles read naturally', () => {
   expect(p.article('A slice')).toBe('A slice');
   expect(p.article('your choice of pastry')).toBe('your choice of pastry');
 });
+
+describe('currentSpecial', () => {
+  const { currentSpecial } = require('../rewardProgress');
+  test('the newest live announcement, clipped', () => {
+    const out = currentSpecial([{ title: ' Pumpkin latte is back ', message: 'x'.repeat(200) }, { title: 'Older' }]);
+    expect(out.title).toBe('Pumpkin latte is back');
+    expect(out.message.length).toBe(140);
+    expect(out.event).toBe(false);
+  });
+  test('nothing posted: null', () => {
+    expect(currentSpecial([])).toBeNull();
+    expect(currentSpecial(undefined)).toBeNull();
+  });
+});
+
+test('visitLine counts from the third visit', () => {
+  const { visitLine } = require('../rewardProgress');
+  expect(visitLine(1)).toBeNull();
+  expect(visitLine(2)).toBeNull();
+  expect(visitLine(3)).toBe('Visit 3');
+});

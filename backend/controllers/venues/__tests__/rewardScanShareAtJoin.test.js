@@ -11,7 +11,8 @@ jest.mock('../../../services/rewardService', () => ({
   getBalance: async () => ({ rewardPoints: 25, venueBalances: [{ venueId: 'v1', points: 25 }] }),
   effectiveEarnRate: () => 25,
   effectiveSavePoints: () => 25,
-  incrementVenueStats: () => {}
+  incrementVenueStats: () => {},
+  activeAnnouncements: () => []
 }));
 let mockLive = true;
 jest.mock('../../../services/ownerSubscriptionService', () => ({

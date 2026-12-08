@@ -55,4 +55,26 @@ const nextRewardLine = (reward) => {
 /** "100 points = Free coffee": the card's one-line promise. */
 const firstRewardLine = (reward) => (reward ? `${reward.pointsCost} points = ${reward.title}` : null);
 
-module.exports = { rewardLadder, firstReward, nextReward, nextRewardLine, firstRewardLine, article };
+/**
+ * What the store is saying right now, for the line a scan shows a returning
+ * customer (Wes, 2026-12-08: a regular should see the special, not only their
+ * points): the newest live announcement, as { title, message }. `announcements`
+ * is rewardService.activeAnnouncements' list (live, newest first).
+ */
+const currentSpecial = (announcements) => {
+  const first = (announcements || []).find((a) => a && String(a.title || '').trim());
+  if (!first) return null;
+  const cut = (text, max) => {
+    const t = String(text || '').trim().replace(/\s+/g, ' ');
+    return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}\u2026`;
+  };
+  return { title: cut(first.title, 60), message: cut(first.message, 140), event: !!first.event };
+};
+
+/** "Now at Port Coffee: Pumpkin latte is back": the scan's one line about it (app and clip show it as is). */
+const specialLine = (special, storeName) => (special ? `Now at ${storeName || 'this store'}: ${special.title}` : null);
+
+/** "Visit 12": said from the third paid visit on; a first or second visit is greeted, not counted. */
+const visitLine = (visits) => (Number(visits) >= 3 ? `Visit ${Number(visits)}` : null);
+
+module.exports = { rewardLadder, firstReward, nextReward, nextRewardLine, firstRewardLine, article, currentSpecial, specialLine, visitLine };
