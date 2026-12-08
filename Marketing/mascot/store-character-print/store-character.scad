@@ -17,6 +17,7 @@
 //                          circle. focus on coffee"). Front says COFFEE_NAME (default FRESH COFFEE).
 //   character="finders"    Finders' Coffee, South End: FIND THE GOOD cup + the finder's tool, a portafilter
 //   character="rhino"      Rhino Market & Deli: the rhino, head down over a deli sandwich
+//   character="woodenrobot" Wooden Robot Brewery: a barrel-bodied robot with a pitchfork and a pint
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -534,18 +535,102 @@ module rhino() {
   rh_sandwich();
 }
 
+// ---------- Wooden Robot Brewery: a robot whose body is a wooden barrel ----------
+// Wes, 2026-12-08: "Can you create a 3d model totem for the wooden robot brewery?" (Urban Farmhouse
+// Brewery, South End + NoDa; their mark is a robot head on a barrel with a pitchfork). Here: a robot
+// built from an oak barrel (staves engraved, two raised hoops), a boxy head with round eyes and a
+// grille mouth, a hop cone on its antenna. Farmhouse: it stands holding a pitchfork, tines up, in its
+// right hand; the brewery: its left hand rests on a pint with a head of foam. Both hands rest on
+// things that stand on the base, so the arms print without support. A map pin on the barrel's front.
+WR_H = 36; WR_END = 13.5; WR_MID = 16.5;                     // barrel height, end and belly radius
+function wr_r(z) = WR_END + (WR_MID - WR_END) * sin(180 * max(0, min(WR_H, z)) / WR_H);
+function wr_prof(d = 0) = concat([[0, 0]], [for (i = [0:36]) [wr_r(i * WR_H / 36) + d, i * WR_H / 36]], [[0, WR_H]]);
+WR_FORK = [24.5, 1];                                         // where the pitchfork stands (x, y)
+WR_PINT = [-25, 1];                                          // where the pint stands
+WR_HOOPS = [[3.2, 5.6], [30.4, 32.8]];
+module wr_barrel_plain() { rotate_extrude($fn = 128) polygon(wr_prof()); }
+module wr_hoop(z1, z2) {                                     // raised 0.9 mm, its underside a 35 degree bevel
+  rotate_extrude($fn = 128) polygon([[0, z1 - 1.6], [wr_r(z1 - 1.6), z1 - 1.6], [wr_r(z1) + 0.9, z1], [wr_r(z2) + 0.9, z2], [0, z2]]);
+}
+module wr_staves() {                                         // grooves between the staves, 0.7 mm deep
+  intersection() {
+    difference() { wr_barrel_plain(); rotate_extrude($fn = 128) polygon(wr_prof(-0.7)); }
+    for (a = [0:22.5:359]) rotate(a + 11.25) translate([0, -0.45, -1]) cube([30, 0.9, WR_H + 2]);
+  }
+}
+module wr_pin2d() { translate([0, 17]) difference() { mini_pin2d(11); translate([0, 2.1]) circle(1.4, $fn = 32); } }
+module wr_barrel() {
+  difference() { wr_barrel_plain(); wr_staves(); front_cut(2 * K_CUT) { wr_pin2d(); wr_barrel_plain(); } }
+  for (h = WR_HOOPS) wr_hoop(h[0], h[1]);
+}
+WR_HZ = 36;                                                  // head sits on the barrel's lid
+module wr_head_solid() {
+  hull() {
+    translate([0, 0, WR_HZ]) cylinder(r = 11.5, h = 0.5, $fn = 64);   // the neck: the head's underside climbs out from it at 45
+    for (x = [-8.8, 8.8], y = [-6.4, 6.4]) {
+      translate([x, y, WR_HZ + 6.2]) sphere(3, $fn = 32);
+      translate([x, y, WR_HZ + 17]) sphere(3, $fn = 32);
+    }
+  }
+  // the antenna with a hop cone on it
+  translate([0, 0, WR_HZ + 19]) cylinder(r = 1.2, h = 5, $fn = 24);
+  translate([0, 0, WR_HZ + 26.6]) {
+    hull() { translate([0, 0, -0.4]) sphere(2.7, $fn = 32); translate([0, 0, 4.2]) sphere(0.5, $fn = 12); translate([0, 0, -3.6]) sphere(0.9, $fn = 12); }
+  }
+}
+module wr_face2d() {                                         // x across, y up (z)
+  for (s = [-1, 1]) translate([s * 4.8, WR_HZ + 13.2]) { difference() { circle(3.1, $fn = 40); circle(1.4, $fn = 24); } }   // round eyes, a pupil left standing
+  translate([0, WR_HZ + 7]) difference() { offset(r = 0.8) square([10, 1.6], center = true); for (x = [-3, 0, 3]) translate([x, 0]) square([0.9, 4], center = true); }   // grille
+}
+module wr_hop_scales() {                                     // the hop's bracts, three rings of grooves
+  translate([0, 0, WR_HZ + 26.6]) for (z = [-1.2, 0.8, 2.6]) translate([0, 0, z]) rotate_extrude($fn = 48) translate([2.9 - max(0, z) * 0.55, 0]) circle(0.45, $fn = 12);
+}
+module wr_head() { difference() { wr_head_solid(); front_cut(1.2) { wr_face2d(); wr_head_solid(); } wr_hop_scales(); } }
+// arms: shoulder to hand, each leaning no more than 40 degrees, ending on something that stands on the base
+module wr_arm(sh, hand) {
+  hull() { translate(sh) sphere(3.4, $fn = 40); translate(hand) sphere(2.6, $fn = 32); }
+  translate(sh) sphere(4, $fn = 40);                         // the shoulder joint
+  translate(hand) drop(3.4);                                 // the fist round the handle / against the glass
+}
+module wr_fork() {
+  translate([WR_FORK[0], WR_FORK[1], 0]) {
+    cylinder(r1 = 3.4, r2 = 2, h = 1.4, $fn = 32);             // its foot
+    cylinder(r = 2, h = 60, $fn = 32);                         // the handle
+    for (x = [-4, 0, 4]) {                                     // the tines rise from a V-shaped head (39 degree sides)
+      hull() { translate([0, 0, 59]) sphere(1.6, $fn = 20); translate([x, 0, 64]) sphere(1.2, $fn = 20); }
+      hull() { translate([x, 0, 64]) sphere(1.2, $fn = 20); translate([x, 0, 74]) sphere(0.5, $fn = 12); }
+    }
+  }
+}
+module wr_pint() {
+  translate([WR_PINT[0], WR_PINT[1], 0]) {
+    cylinder(r1 = 5.2, r2 = 6.6, h = 16, $fn = 64);
+    translate([0, 0, 15.9]) cylinder(r1 = 6.6, r2 = 7.1, h = 1.6, $fn = 64);      // the foam spills over a little (17 degrees)
+    translate([0, 0, 17.4]) scale([1, 1, 0.5]) intersection() { sphere(7.1, $fn = 64); translate([-8, -8, 0]) cube(16); }
+  }
+}
+module woodenrobot() {
+  wr_barrel();
+  wr_head();
+  wr_arm([13.4, 0, 30], [WR_FORK[0] - 1.2, WR_FORK[1], 17]);
+  wr_arm([-13.4, 0, 30], [WR_PINT[0] + 5.6, WR_PINT[1], 11]);
+  wr_fork();
+  wr_pint();
+}
+K_ICONS_WR = [["beer", "food", "music"], ["drink", "park", "shop"]];   // the taproom, food trucks, music; patio, merch
+
 
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else port(); }
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -556,6 +641,7 @@ if (character == "show") {
 }
 else if (character == "finders_show") { color("#2d3a2e") render() base("finders"); color("#efe6d6") render() figure("finders"); k_label(); }
 else if (character == "rhino_show") { color("#5c4a3c") render() base("rhino"); color("#bc5a3a") render() figure("rhino"); k_label(); }
+else if (character == "woodenrobot_show") { color("#2c3a37") render() base("woodenrobot"); color("#8a5a34") render() figure("woodenrobot"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
