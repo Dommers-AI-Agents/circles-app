@@ -318,6 +318,9 @@ class VenueManageViewController: BaseViewController {
         ])
         chrome.install(in: self, tableView: tableView)
         if chrome.isRich {
+            // The hero shares the header with the Business banner, so the
+            // table lets go of it before it moves into the stack
+            tableView.tableHeaderView = nil
             headerStack.addArrangedSubview(chrome.hero)
             updateHero()
         }

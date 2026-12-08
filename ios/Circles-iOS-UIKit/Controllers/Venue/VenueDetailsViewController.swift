@@ -231,6 +231,7 @@ final class VenueDetailsViewController: BaseViewController {
                 if case .success(let updated) = result {
                     self.place = updated
                     self.tableView.reloadData()
+                    self.updateHero()
                     self.onSaved?(updated)
                 }
                 NotificationCenter.default.post(name: .storeDetailsChanged, object: nil,

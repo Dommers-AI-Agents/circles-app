@@ -20,8 +20,22 @@ enum VenueFormLayout {
 
         view.addSubview(scroll)
         scroll.addSubview(stack)
-        // The brand wash behind every store form (2026-12-08; off with the rich switch)
-        VenueRichRows.installBackdrop(in: view)
+        // The brand wash behind every store form, the fields on one card over
+        // it (2026-12-08; off with the rich switch)
+        if VenueRichRows.installBackdrop(in: view) != nil {
+            let card = UIView()
+            VenueRichRows.styleCard(card)
+            card.layer.cornerRadius = 20
+            card.isUserInteractionEnabled = false
+            card.translatesAutoresizingMaskIntoConstraints = false
+            scroll.insertSubview(card, belowSubview: stack)
+            NSLayoutConstraint.activate([
+                card.topAnchor.constraint(equalTo: stack.topAnchor, constant: -14),
+                card.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: -12),
+                card.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 12),
+                card.bottomAnchor.constraint(equalTo: stack.bottomAnchor, constant: 14)
+            ])
+        }
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
