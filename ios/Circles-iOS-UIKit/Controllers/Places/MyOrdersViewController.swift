@@ -72,7 +72,7 @@ final class MyOrdersViewController: BaseViewController {
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(ordersChanged), name: VenueOrdersViewController.ordersChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(hiddenOrdersChanged(_:)), name: Self.hiddenOrdersChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(hiddenOrdersChanged(_:)), name: .myOrdersHiddenChanged, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
@@ -123,7 +123,7 @@ final class MyOrdersViewController: BaseViewController {
                 case .success:
                     self.loadData()
                     // The other list is now out of date
-                    NotificationCenter.default.post(name: Self.hiddenOrdersChanged, object: self)
+                    NotificationCenter.default.post(name: .myOrdersHiddenChanged, object: self)
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -149,8 +149,6 @@ final class MyOrdersViewController: BaseViewController {
             }
         }
     }
-
-    static let hiddenOrdersChanged = Notification.Name("MyOrdersHiddenOrdersChanged")
 
     @objc private func hiddenOrdersChanged(_ note: Notification) {
         if (note.object as AnyObject?) !== self { loadData() }

@@ -169,4 +169,8 @@ extension Notification.Name {
     /// A widget was pinned to or unpinned from the app icon's menu (pin
     /// buttons on other pages refresh; store widgets, 2026-11-30).
     static let widgetIconPinsChanged = Notification.Name("widgetIconPinsChanged")
+
+    /// An order was hidden or shown in My Orders (another open copy of the
+    /// list reloads; 2026-12-08).
+    static let myOrdersHiddenChanged = Notification.Name("MyOrdersHiddenOrdersChanged")
 }
