@@ -618,7 +618,8 @@ module wr_arms() {
   for (h = [WR_HA_L, WR_HA_R]) translate(h) drop(3.2);       // the fists, round the shaft
 }
 // a beer mug on the left and a coffee cup on the right (Wes, 2026-12-08: "add a beer mug on one side and a
-// coffee cup on the other"). Handles face outward, their corners at 45 degrees; the steam leans 1 mm in 11.
+// coffee cup on the other"; then "get rid of the beer foam ... get rid of the rising coffee steam, put a heart in
+// the center of the cup that barista's do"). Handles face outward, their corners at 45 degrees.
 WR_MUG = [-28, 4]; WR_CUP = [28.5, 8];
 module wr_handle(o, i, w) { rotate([90, 0, 0]) linear_extrude(w, center = true) offset(r = 0.5) offset(delta = -0.5) difference() { polygon(o); polygon(i); } }
 module wr_mug_body() { cylinder(r = 5.6, h = 14, $fn = 64); }
@@ -628,29 +629,27 @@ module wr_mug() {
       union() {
         cylinder(r = 6, h = 1.6, $fn = 64);                                         // the thick glass foot
         wr_mug_body();
-        translate([0, 0, 13.9]) cylinder(r1 = 5.6, r2 = 6, h = 1, $fn = 64);       // foam spilling to the rim
-        translate([0, 0, 14.8]) scale([1, 1, 0.55]) intersection() { sphere(6, $fn = 64); translate([-7, -7, 0]) cube(14); }
       }
+      translate([0, 0, 13.2]) cylinder(r = 4.7, h = 2, $fn = 64);                   // the beer, just below the rim
       front_cut(0.9) { for (x = [-2.6, 0, 2.6], z = [4.2, 8.4]) translate([x, z + (x == 0 ? 2.1 : 0)]) scale([0.75, 1]) circle(1.35, $fn = 24); wr_mug_body(); }   // the dimples
     }
     mirror([1, 0, 0]) wr_handle([[5, 2.5], [9.6, 7.1], [9.6, 10.5], [7.6, 12.5], [5, 12.5]], [[5, 5.8], [7.6, 8.4], [7.6, 9.9], [6.6, 10.9], [5, 10.9]], 3);
   }
 }
 module wr_cup_body() { translate([0, 0, 1.3]) cylinder(r1 = 4, r2 = 5.4, h = 10, $fn = 64); }
-module wr_wisp(x, h, a, ph) {
-  for (i = [0:9]) let(t0 = i / 10, t1 = (i + 1) / 10)
-    hull() { translate([x + a * sin(360 * t0 + ph), 0, 10.6 + h * t0]) sphere(1.0 - 0.35 * t0, $fn = 16); translate([x + a * sin(360 * t1 + ph), 0, 10.6 + h * t1]) sphere(1.0 - 0.35 * t1, $fn = 16); }
+module wr_latte_heart2d() {        // the barista's heart: lobes away from the customer, its point toward them
+  translate([0, -0.2]) { translate([0, -0.55]) rotate(45) square(2.6, center = true); for (sx = [-1, 1]) translate([sx * 0.92, 0.4]) circle(1.32, $fn = 32); }
 }
 module wr_cup() {
   translate([WR_CUP[0], WR_CUP[1], 0]) {
     cylinder(r1 = 6, r2 = 6.8, h = 1.3, $fn = 64);                                 // the saucer
     difference() {
       wr_cup_body();
-      translate([0, 0, 10.6]) cylinder(r = 4.7, h = 2, $fn = 64);                   // the coffee, below the rim
+      translate([0, 0, 10.1]) cylinder(r = 4.7, h = 2, $fn = 64);                   // the coffee, 1.2 mm below the rim
       front_cut(0.9) { translate([0, 6.2]) k_icon("bean"); wr_cup_body(); }
     }
     wr_handle([[4.6, 3.2], [8, 6.6], [8, 8.6], [6.6, 10], [4.6, 10]], [[4.6, 5.6], [6.5, 7.5], [6.5, 8.1], [5.9, 8.7], [4.6, 8.7]], 2.6);
-    wr_wisp(-1.4, 10, 0.9, 0); wr_wisp(1.6, 8, 0.9, 180);
+    translate([0, 0, 10.09]) linear_extrude(0.8) scale(1.25) wr_latte_heart2d();               // latte art: a poured heart (paint it white)
   }
 }
 module woodenrobot() { wr_barrel(); wr_head(); wr_arms(); wr_fork(); wr_mug(); wr_cup(); }
