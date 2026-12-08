@@ -90,6 +90,8 @@ final class VenuePrintOptionsViewController: BaseViewController {
         stack.setCustomSpacing(24, after: summaryLabel)
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
+        // The wash behind the choices (2026-12-08)
+        VenueRichRows.installBackdrop(in: view)
 
         printButton.addTarget(self, action: #selector(printTapped), for: .touchUpInside)
         cancelButton.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)

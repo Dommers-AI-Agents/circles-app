@@ -52,6 +52,8 @@ final class VenueInsightsViewController: BaseViewController {
         title = "Insights"
         view.backgroundColor = .systemBackground
         view.addSubview(scrollView)
+        // The wash behind the cards (2026-12-08)
+        VenueRichRows.installBackdrop(in: view)
         scrollView.addSubview(contentStack)
         contentStack.addArrangedSubview(rangeControl)
         NSLayoutConstraint.activate([
@@ -222,7 +224,7 @@ final class VenueInsightsViewController: BaseViewController {
 
     private func card(_ rows: [UIView]) -> UIView {
         let card = UIView()
-        card.backgroundColor = Constants.Colors.secondaryBackground
+        VenueRichRows.styleCard(card)
         card.layer.cornerRadius = 12
         let stack = UIStackView(arrangedSubviews: rows)
         stack.axis = .vertical

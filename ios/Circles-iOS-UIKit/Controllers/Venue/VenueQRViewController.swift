@@ -96,6 +96,8 @@ class VenueQRViewController: BaseViewController {
         qrContainer.addSubview(qrImageView)
         view.addSubview(captionLabel)
         view.addSubview(shareButton)
+        // The wash around the code; the code itself stays on white (2026-12-08)
+        VenueRichRows.installBackdrop(in: view)
 
         shareButton.translatesAutoresizingMaskIntoConstraints = false
         shareButton.addTarget(self, action: #selector(shareTapped), for: .touchUpInside)

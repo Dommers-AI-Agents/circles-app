@@ -20,6 +20,8 @@ enum VenueFormLayout {
 
         view.addSubview(scroll)
         scroll.addSubview(stack)
+        // The brand wash behind every store form (2026-12-08; off with the rich switch)
+        VenueRichRows.installBackdrop(in: view)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),

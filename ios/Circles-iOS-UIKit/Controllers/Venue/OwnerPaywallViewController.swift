@@ -85,6 +85,8 @@ class OwnerPaywallViewController: BaseViewController {
         view.backgroundColor = Constants.Colors.background
 
         view.addSubview(scrollView)
+        // The wash behind the plan (2026-12-08)
+        VenueRichRows.installBackdrop(in: view)
         scrollView.addSubview(contentStack)
 
         contentStack.addArrangedSubview(headerLabel)
@@ -147,6 +149,10 @@ class OwnerPaywallViewController: BaseViewController {
 
         let icon = UIImageView(image: UIImage(systemName: feature.iconName))
         icon.tintColor = Constants.Colors.primary
+        // Rich: each feature on its own colored tile
+        if RichScreensPreference.isOn {
+            icon.image = RichStyle.iconTile(symbol: feature.iconName, tint: RichStyle.Tint.forKey(feature.title), size: 26)
+        }
         icon.contentMode = .scaleAspectFit
         icon.translatesAutoresizingMaskIntoConstraints = false
 

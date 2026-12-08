@@ -68,6 +68,8 @@ class VenueDashboardViewController: BaseViewController {
         view.backgroundColor = .systemBackground
 
         view.addSubview(scrollView)
+        // The wash behind the cards (2026-12-08)
+        VenueRichRows.installBackdrop(in: view)
         scrollView.addSubview(contentStack)
         contentStack.addArrangedSubview(makeHeaderLabel())
         contentStack.addArrangedSubview(statsGrid)
@@ -170,7 +172,7 @@ class VenueDashboardViewController: BaseViewController {
 
     private func makeStatCard(number: Int, title: String, drillDown: StatDrillDown) -> UIView {
         let card = UIView()
-        card.backgroundColor = Constants.Colors.secondaryBackground
+        VenueRichRows.styleCard(card)
         card.layer.cornerRadius = 12
 
         let stat = StatView()
@@ -241,7 +243,7 @@ class VenueDashboardViewController: BaseViewController {
         for key in detail.monthly.keys.sorted(by: >) {
             let month = detail.monthly[key]!
             let row = UIView()
-            row.backgroundColor = Constants.Colors.secondaryBackground
+            VenueRichRows.styleCard(row)
             row.layer.cornerRadius = 8
 
             let nameLabel = UILabel()
@@ -274,7 +276,7 @@ class VenueDashboardViewController: BaseViewController {
 
     private func renderLockedCard() {
         let card = UIView()
-        card.backgroundColor = Constants.Colors.secondaryBackground
+        VenueRichRows.styleCard(card)
         card.layer.cornerRadius = 12
 
         let lockImage = UIImageView(image: UIImage(systemName: "lock.fill"))
