@@ -84,7 +84,8 @@ final class StoreWidgetEditViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        tableView.tableHeaderView = headerView()
+        chrome.install(in: self, tableView: tableView)
+        updateHeader()
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
@@ -94,7 +95,7 @@ final class StoreWidgetEditViewController: BaseViewController {
                 switch result {
                 case .success(let settings):
                     self.settings = settings
-                    self.tableView.tableHeaderView = self.headerView()
+                    self.updateHeader()
                     self.tableView.reloadData()
                 case .failure(let error):
                     self.showErrorWithRetry(error) { self.loadData(completion: completion) }
@@ -104,17 +105,42 @@ final class StoreWidgetEditViewController: BaseViewController {
         }
     }
 
-    private func headerView() -> UIView {
-        let label = UILabel()
-        label.numberOfLines = 0
-        label.font = .preferredFont(forTextStyle: .subheadline)
-        label.textColor = .secondaryLabel
-        label.text = """
+    /// The wash and the widget's own icon and color over the page (2026-12-08)
+    private let chrome = RichListChrome(compactTitle: "Your Store Widget")
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private var headerText: String {
+        """
         Your store's app, inside FavCircles. Customers add your widget, pin it to the FavCircles icon, \
         and press and hold the icon to reach you in one tap: points, specials, where to find you.
 
         \(StoreWidgetEditorCopy.accessLine(settings?.access))
         """
+    }
+
+    /// Rich: the big title over the explanation, in the widget's icon and color
+    private func updateHeader() {
+        guard chrome.isRich else {
+            tableView.tableHeaderView = headerView()
+            return
+        }
+        let hex = config?.accentHex ?? ""
+        let tint = hex.isEmpty ? RichStyle.Tint.blue : UIColor(hex: hex)
+        chrome.hero.configure(title: "Your Store Widget", subtitle: headerText,
+                              symbol: config?.symbolName ?? "app.badge", tint: tint)
+        chrome.heroDidChange()
+    }
+
+    private func headerView() -> UIView {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.textColor = .secondaryLabel
+        label.text = headerText
         let container = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 10))
         label.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(label)
@@ -148,7 +174,7 @@ final class StoreWidgetEditViewController: BaseViewController {
                         access: updated.access ?? self.settings?.access,
                         circles: updated.circles ?? self.settings?.circles,
                         installUrl: updated.installUrl ?? self.settings?.installUrl)
-                    self.tableView.tableHeaderView = self.headerView()
+                    self.updateHeader()
                     self.tableView.reloadData()
                 case .failure(let error):
                     if case .httpError(let status, _) = error, status == 402 || status == 403 {
@@ -351,7 +377,61 @@ extension StoreWidgetEditViewController: UITableViewDataSource, UITableViewDeleg
         }
     }
 
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(indexPath)
+        richStyle(cell, at: indexPath)
+        return cell
+    }
+
+    /// Rich: a colored tile on every row and the card over the wash
+    private func richStyle(_ cell: UITableViewCell, at indexPath: IndexPath) {
+        guard chrome.isRich, let section = Section(rawValue: indexPath.section) else { return }
+        typealias T = RichStyle.Tint
+        let tile: (String, UIColor)
+        switch section {
+        case .widget:
+            switch WidgetRow(rawValue: indexPath.row) {
+            case .enabled: tile = ("power", isOn ? T.green : T.gray)
+            case .tagline: tile = ("text.quote", T.blue)
+            case .color: tile = ("paintpalette.fill", T.pink)
+            case .icon: tile = (config?.symbolName ?? "storefront.fill", T.purple)
+            default: tile = ("link", T.indigo)
+            }
+        case .shows:
+            switch ShowRow(rawValue: indexPath.row) {
+            case .points: tile = ("star.circle.fill", T.yellow)
+            case .specials: tile = ("megaphone.fill", T.orange)
+            case .events: tile = ("calendar", T.purple)
+            case .shop: tile = ("bag.fill", T.green)
+            case .redeem: tile = ("ticket.fill", T.pink)
+            case .alerts: tile = ("bell.fill", T.red)
+            case .garage: tile = ("wrench.and.screwdriver.fill", T.indigo)
+            default: tile = ("photo.stack.fill", T.teal)
+            }
+        case .findUs: tile = ("circle.grid.2x2.fill", T.teal)
+        case .shop: tile = indexPath.row < shopLinks.count ? ("bag.fill", T.green) : ("plus", T.blue)
+        case .share:
+            switch isOn ? ShareRow(rawValue: indexPath.row) : nil {
+            case .members: tile = ("person.2.fill", T.purple)
+            case .shareLink: tile = ("square.and.arrow.up", T.blue)
+            case .showQR: tile = ("qrcode", T.indigo)
+            case .preview: tile = ("eye.fill", T.teal)
+            case nil: tile = ("info.circle.fill", T.gray)
+            }
+        }
+        if var content = cell.contentConfiguration as? UIListContentConfiguration {
+            VenueRichRows.style(cell, &content, symbol: tile.0, tint: tile.1)
+            cell.contentConfiguration = content
+        } else {
+            cell.applyRichSettingsStyle(symbol: tile.0, tint: tile.1)
+        }
+    }
+
+    private func makeCell(_ indexPath: IndexPath) -> UITableViewCell {
         switch Section(rawValue: indexPath.section) {
         case .widget:
             let row = WidgetRow(rawValue: indexPath.row)

@@ -89,6 +89,39 @@ enum VenueRichRows {
         return backdrop
     }
 
+    /// A group of a form's fields as a card: a colored tile and a title over
+    /// the fields (the fields themselves are the screen's own, unchanged)
+    static func formCard(title: String, symbol: String, tint: UIColor, views: [UIView]) -> UIView {
+        let tile = UIImageView(image: RichStyle.iconTile(symbol: symbol, tint: tint))
+        tile.setContentHuggingPriority(.required, for: .horizontal)
+        tile.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let label = UILabel()
+        label.text = title
+        label.font = RichStyle.roundedFont(size: 17, weight: .bold)
+        label.textColor = Constants.Colors.label
+        label.numberOfLines = 0
+        let head = UIStackView(arrangedSubviews: [tile, label])
+        head.spacing = 10
+        head.alignment = .center
+
+        let stack = UIStackView(arrangedSubviews: [head] + views)
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        let card = UIView()
+        styleCard(card)
+        card.layer.cornerRadius = 20
+        card.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 16),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16)
+        ])
+        return card
+    }
+
     /// A card on a rich page: translucent and rounded over the wash; off, the
     /// look the screen had (`fallback`)
     static func styleCard(_ view: UIView, fallback: UIColor = Constants.Colors.secondaryBackground) {

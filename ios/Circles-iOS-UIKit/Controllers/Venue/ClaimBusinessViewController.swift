@@ -144,13 +144,30 @@ class ClaimBusinessViewController: BaseViewController {
         view.addSubview(scrollView)
         scrollView.addSubview(contentStack)
 
-        [introLabel, searchBar, resultsTableView, selectedPlaceLabel,
-         contactHeaderLabel, contactNameField, contactEmailField,
-         contactPhoneField, messageField, submitButton].forEach {
-            contentStack.addArrangedSubview($0)
+        if RichScreensPreference.isOn {
+            // Rich (2026-12-08): the wash behind, the search and the contact
+            // fields each a card with its tile
+            VenueRichRows.installBackdrop(in: view)
+            scrollView.backgroundColor = .clear
+            let contact = VenueRichRows.formCard(title: contactHeaderLabel.text ?? "Your contact info",
+                                                 symbol: "person.crop.circle.fill", tint: RichStyle.Tint.teal,
+                                                 views: [contactNameField, contactEmailField, contactPhoneField, messageField])
+            contactCard = contact
+            [introLabel,
+             VenueRichRows.formCard(title: "Find your business", symbol: "storefront.fill", tint: RichStyle.Tint.blue,
+                                    views: [searchBar, resultsTableView, selectedPlaceLabel]),
+             contact, submitButton].forEach { contentStack.addArrangedSubview($0) }
+            contentStack.spacing = 16
+            contentStack.layoutMargins = UIEdgeInsets(top: 16, left: 16, bottom: 30, right: 16)
+        } else {
+            [introLabel, searchBar, resultsTableView, selectedPlaceLabel,
+             contactHeaderLabel, contactNameField, contactEmailField,
+             contactPhoneField, messageField, submitButton].forEach {
+                contentStack.addArrangedSubview($0)
+            }
+            contentStack.setCustomSpacing(20, after: selectedPlaceLabel)
+            contentStack.setCustomSpacing(24, after: messageField)
         }
-        contentStack.setCustomSpacing(20, after: selectedPlaceLabel)
-        contentStack.setCustomSpacing(24, after: messageField)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -183,7 +200,11 @@ class ClaimBusinessViewController: BaseViewController {
          contactPhoneField, messageField, submitButton].forEach {
             $0.isHidden = !visible
         }
+        contactCard?.isHidden = !visible
     }
+
+    /// The contact fields' card on the rich look; shown with the fields
+    private var contactCard: UIView?
 
     // MARK: - Search
 

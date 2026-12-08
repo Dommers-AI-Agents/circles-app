@@ -55,7 +55,47 @@ final class VenueClipWelcomeViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        tableView.tableHeaderView = headerView()
+        chrome.install(in: self, tableView: tableView)
+        if chrome.isRich {
+            // The explanation becomes the line under the big title
+            chrome.hero.configure(title: "App Clip Screens", subtitle: Self.explanation, symbol: "appclip", tint: RichStyle.Tint.blue)
+        } else {
+            tableView.tableHeaderView = headerView()
+        }
+    }
+
+    /// The wash and a header with what these screens are (2026-12-08)
+    private let chrome = RichListChrome(compactTitle: "App Clip Screens")
+    private static let explanation = "When a customer scans your window code and taps Open, they see Welcome, then sign-in, then \u{201C}You\u{2019}re connected.\u{201D} Changes show at their next scan."
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// Each row's tile on the rich look
+    private static func tile(_ section: Section, row: Int, kind: String?) -> (String, UIColor) {
+        switch section {
+        case .words:
+            switch WordsRow(rawValue: row) {
+            case .shortName: return ("textformat", RichStyle.Tint.blue)
+            case .welcomeLine: return ("hand.wave.fill", RichStyle.Tint.orange)
+            default: return ("checkmark.seal.fill", RichStyle.Tint.green)
+            }
+        case .rows:
+            switch kind {
+            case "rewards": return ("gift.fill", RichStyle.Tint.pink)
+            case "menu": return ("menucard.fill", RichStyle.Tint.orange)
+            case "specials": return ("tag.fill", RichStyle.Tint.yellow)
+            case "events": return ("calendar", RichStyle.Tint.purple)
+            case "announcements": return ("megaphone.fill", RichStyle.Tint.orange)
+            default: return ("list.bullet", RichStyle.Tint.teal)
+            }
+        case .rewards:
+            return row == 0 ? ("star.circle.fill", RichStyle.Tint.yellow) : ("wallet.pass.fill", RichStyle.Tint.indigo)
+        case .photo:
+            return ("photo.fill", RichStyle.Tint.pink)
+        }
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
@@ -76,7 +116,7 @@ final class VenueClipWelcomeViewController: BaseViewController {
 
     private func headerView() -> UIView {
         let label = UILabel()
-        label.text = "When a customer scans your window code and taps Open, they see Welcome, then sign-in, then \u{201C}You\u{2019}re connected.\u{201D} Changes show at their next scan."
+        label.text = Self.explanation
         label.font = .preferredFont(forTextStyle: .subheadline)
         label.textColor = .secondaryLabel
         label.numberOfLines = 0
@@ -190,7 +230,7 @@ extension VenueClipWelcomeViewController: UITableViewDataSource, UITableViewDele
         }
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         guard let settings, let section = Section(rawValue: indexPath.section) else { return UITableViewCell() }
         switch section {
         case .words:
@@ -244,6 +284,29 @@ extension VenueClipWelcomeViewController: UITableViewDataSource, UITableViewDele
             cell.contentConfiguration = config
             cell.accessoryType = .disclosureIndicator
             return cell
+        }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        richStyle(cell, at: indexPath)
+        return cell
+    }
+
+    /// Rich: every row gets its colored tile and the card over the wash
+    private func richStyle(_ cell: UITableViewCell, at indexPath: IndexPath) {
+        guard chrome.isRich, let settings, let section = Section(rawValue: indexPath.section) else { return }
+        let kind = section == .rows && settings.rowKinds.indices.contains(indexPath.row) ? settings.rowKinds[indexPath.row] : nil
+        let (symbol, tint) = Self.tile(section, row: indexPath.row, kind: kind)
+        if var config = cell.contentConfiguration as? UIListContentConfiguration {
+            VenueRichRows.style(cell, &config, symbol: symbol, tint: tint)
+            cell.contentConfiguration = config
+        } else {
+            cell.applyRichSettingsStyle(symbol: symbol, tint: tint)
         }
     }
 

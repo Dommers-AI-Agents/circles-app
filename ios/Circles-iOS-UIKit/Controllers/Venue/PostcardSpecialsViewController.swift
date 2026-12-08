@@ -18,7 +18,9 @@ final class PostcardSpecialsViewController: BaseViewController, UITableViewDataS
         let minPriceCents: Int
     }
 
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    // Rich: cards over the wash, so the table itself isn't inset
+    private let tableView = UITableView(frame: .zero, style: RichScreensPreference.isOn ? .grouped : .insetGrouped)
+    private let chrome = RichListChrome(compactTitle: "Postcard Specials")
     private var specials: [Special] = []
     private var regularPriceCents = 399
     private var minPriceCents = 149
@@ -40,6 +42,64 @@ final class PostcardSpecialsViewController: BaseViewController, UITableViewDataS
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        chrome.install(in: self, tableView: tableView)
+        tableView.separatorStyle = chrome.isRich ? .none : tableView.separatorStyle
+        updateHero()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
+    /// How many are running and coming up, and the regular price
+    private func updateHero() {
+        let states = specials.map(Self.state)
+        chrome.hero.configure(title: "Postcard Specials",
+                              subtitle: PostcardSpecialsCopy.summary(running: states.filter { $0 == .running }.count,
+                                                                     upcoming: states.filter { $0 == .upcoming }.count,
+                                                                     regular: Self.dollars(regularPriceCents)),
+                              symbol: "envelope.fill", tint: RichStyle.Tint.orange)
+        chrome.heroDidChange()
+    }
+
+    private static func state(_ s: Special) -> PostcardSpecialsCopy.State {
+        PostcardSpecialsCopy.state(startsAt: date(s.startsAt), endsAt: date(s.endsAt))
+    }
+
+    /// A special as a card: the price big on the right, its state as a pill
+    private func richCell(_ tableView: UITableView, _ indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+        guard specials.indices.contains(indexPath.row) else {
+            var card = RichRowCard(title: "No specials yet")
+            card.leading = .symbol("envelope.fill", RichStyle.Tint.orange)
+            card.subtitle = "Tap + to run one, like $1.99 today only."
+            card.trailing = .none
+            cell.configure(card)
+            cell.selectionStyle = .none
+            return cell
+        }
+        let special = specials[indexPath.row]
+        let state = Self.state(special)
+        var card = RichRowCard(title: special.label)
+        let tint: UIColor
+        switch state {
+        case .running: tint = RichStyle.Tint.green; card.badge = ("LIVE", tint)
+        case .upcoming: tint = RichStyle.Tint.blue; card.badge = ("SOON", tint)
+        case .ended: tint = RichStyle.Tint.gray; card.badge = ("ENDED", tint)
+        }
+        card.leading = .symbol("envelope.fill", tint)
+        card.subtitle = Self.window(special)
+        card.trailing = .value(Self.dollars(special.priceCents), state == .ended ? Constants.Colors.secondaryLabel : tint)
+        card.muted = state == .ended
+        cell.configure(card)
+        cell.selectionStyle = state == .ended ? .none : .default
+        return cell
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
@@ -53,6 +113,7 @@ final class PostcardSpecialsViewController: BaseViewController, UITableViewDataS
                     self.regularPriceCents = list.regularPriceCents
                     self.minPriceCents = list.minPriceCents
                     self.tableView.reloadData()
+                    self.updateHero()
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -70,6 +131,7 @@ final class PostcardSpecialsViewController: BaseViewController, UITableViewDataS
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if chrome.isRich { return richCell(tableView, indexPath) }
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         guard !specials.isEmpty else {
             cell.textLabel?.text = "No specials yet"
@@ -178,15 +240,20 @@ final class AddPostcardSpecialViewController: BaseViewController {
         endPicker.date = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date().addingTimeInterval(86400)
         [startPicker, endPicker].forEach { $0.datePickerMode = .dateAndTime; $0.preferredDatePickerStyle = .compact; $0.minimumDate = Date().addingTimeInterval(-60) }
 
-        let stack = UIStackView(arrangedSubviews: [
+        let fields: [UIView] = [
             caption("Price (regular \(PostcardSpecialsViewController.dollars(regularPriceCents)), lowest \(PostcardSpecialsViewController.dollars(minPriceCents)))"),
             priceField,
             caption("Label"),
             labelField,
             row("Starts", startPicker),
-            row("Ends", endPicker),
-            saveButton
-        ])
+            row("Ends", endPicker)
+        ]
+        // Rich (2026-12-08): the wash behind, the fields on one card
+        let rich = RichScreensPreference.isOn
+        if rich { VenueRichRows.installBackdrop(in: view) }
+        let stack = UIStackView(arrangedSubviews: rich
+            ? [VenueRichRows.formCard(title: "Postcard special", symbol: "envelope.fill", tint: RichStyle.Tint.orange, views: fields), saveButton]
+            : fields + [saveButton])
         stack.axis = .vertical
         stack.spacing = 12
         stack.setCustomSpacing(24, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 2])

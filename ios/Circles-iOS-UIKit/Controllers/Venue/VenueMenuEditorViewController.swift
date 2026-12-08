@@ -75,9 +75,14 @@ final class VenueMenuEditorViewController: BaseViewController {
         ])
         scanButton.addTarget(self, action: #selector(scanTapped), for: .touchUpInside)
         addSectionButton.addTarget(self, action: #selector(addSectionTapped), for: .touchUpInside)
+        // The wash under the menu's own header (scan, add a section)
+        chrome.install(in: self, tableView: tableView)
         installHeader()
         render()
     }
+
+    /// (2026-12-08)
+    private lazy var chrome = RichListChrome(compactTitle: "Full \(label.lowercased())", showsHero: false)
 
     override func setEditing(_ editing: Bool, animated: Bool) {
         super.setEditing(editing, animated: animated)
@@ -299,11 +304,13 @@ extension VenueMenuEditorViewController: UITableViewDataSource, UITableViewDeleg
             }
             let price = UILabel()
             price.text = item.price
-            price.font = .systemFont(ofSize: 16, weight: .semibold)
+            price.font = chrome.isRich ? RichStyle.roundedFont(size: 17, weight: .heavy) : .systemFont(ofSize: 16, weight: .semibold)
             price.textColor = item.unsure ? .systemOrange : Constants.Colors.label
             price.sizeToFit()
             cell.accessoryView = item.price == nil ? nil : price
         }
+        // Rich: the row's card over the wash; Add and unsure keep their glyph on a tile
+        VenueRichRows.styleKeepingImage(cell, &config)
         cell.contentConfiguration = config
         return cell
     }

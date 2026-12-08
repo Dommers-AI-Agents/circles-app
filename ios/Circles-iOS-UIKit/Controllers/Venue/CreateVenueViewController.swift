@@ -135,14 +135,29 @@ class CreateVenueViewController: BaseViewController {
         sectionLabel.text = "Place"
         sectionLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
 
-        [sectionLabel, searchBar, resultsTableView, selectedPlaceLabel, categoryButton,
-         contactNameField, contactEmailField,
-         offersHeaderLabel, offersStack, addOfferButton, createButton].forEach {
-            contentStack.addArrangedSubview($0)
+        if RichScreensPreference.isOn {
+            // Rich (2026-12-08): the wash behind, each group of fields a card with its tile
+            VenueRichRows.installBackdrop(in: view)
+            scrollView.backgroundColor = .clear
+            [VenueRichRows.formCard(title: "Place", symbol: "mappin.and.ellipse", tint: RichStyle.Tint.red,
+                                    views: [searchBar, resultsTableView, selectedPlaceLabel, categoryButton]),
+             VenueRichRows.formCard(title: "Owner contact", symbol: "person.crop.circle.fill", tint: RichStyle.Tint.blue,
+                                    views: [contactNameField, contactEmailField]),
+             VenueRichRows.formCard(title: offersHeaderLabel.text ?? "Reward offers", symbol: "gift.fill", tint: RichStyle.Tint.pink,
+                                    views: [offersStack, addOfferButton]),
+             createButton].forEach { contentStack.addArrangedSubview($0) }
+            contentStack.spacing = 16
+            contentStack.layoutMargins = UIEdgeInsets(top: 16, left: 16, bottom: 30, right: 16)
+        } else {
+            [sectionLabel, searchBar, resultsTableView, selectedPlaceLabel, categoryButton,
+             contactNameField, contactEmailField,
+             offersHeaderLabel, offersStack, addOfferButton, createButton].forEach {
+                contentStack.addArrangedSubview($0)
+            }
+            contentStack.setCustomSpacing(20, after: selectedPlaceLabel)
+            contentStack.setCustomSpacing(24, after: categoryButton)
+            contentStack.setCustomSpacing(24, after: addOfferButton)
         }
-        contentStack.setCustomSpacing(20, after: selectedPlaceLabel)
-        contentStack.setCustomSpacing(24, after: categoryButton)
-        contentStack.setCustomSpacing(24, after: addOfferButton)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
