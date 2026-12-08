@@ -59,6 +59,19 @@ class VenueManageViewController: BaseViewController {
     private let isVirtual: Bool
     /// Summary line for the hours row, once the place has been read
     private var hoursSummary: String?
+    /// How many photos the place has, once it has been read
+    private var photoCount: Int?
+
+    /// The wash, the store's photo and its name over the tools (2026-12-08)
+    private lazy var chrome = RichListChrome(compactTitle: venueName)
+    /// The table header: the store's name (rich) over the Business banner
+    private let headerStack: UIStackView = {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        return stack
+    }()
+    private var bannerContainer: UIView?
+    private var showingStorePhoto = false
 
     private typealias Row = VenueManageLayout.Row
 
@@ -81,6 +94,47 @@ class VenueManageViewController: BaseViewController {
     private func reload() {
         rebuildLayout()
         tableView.reloadData()
+        updateHero()
+    }
+
+    // MARK: - Header (2026-12-08)
+
+    /// The store's name and what's going on there, over the wash
+    private func updateHero() {
+        guard chrome.isRich else { return }
+        chrome.hero.configure(
+            title: venueName,
+            subtitle: VenueManageCopy.heroSummary(premium: businessHeaderState, newOrders: newOrders,
+                                                  waiting: waitlist.enabled ? waitlistWaiting : 0,
+                                                  saves: stats?.saves, followers: stats?.followers),
+            symbol: showingStorePhoto ? nil : (isVirtual ? "bag.fill" : "storefront.fill"),
+            tint: RichStyle.Tint.forKey(venueName)
+        )
+        sizeTableHeader(force: true)
+    }
+
+    /// The store's photo across the top of the wash
+    private func showStorePhoto(_ url: String?) {
+        guard chrome.isRich, !showingStorePhoto, let url, !url.isEmpty else { return }
+        showingStorePhoto = true
+        chrome.hero.topInset = 96
+        chrome.backdrop.showPhoto(from: url)
+        updateHero()
+    }
+
+    /// The hero (rich) and the Business banner share the table header
+    private func sizeTableHeader(force: Bool = false) {
+        let width = tableView.bounds.width
+        guard width > 0, !headerStack.arrangedSubviews.isEmpty else { return }
+        let height = headerStack.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
+        let size = CGSize(width: width, height: height)
+        guard force || headerStack.frame.size != size || tableView.tableHeaderView !== headerStack else { return }
+        headerStack.frame = CGRect(origin: .zero, size: size)
+        tableView.tableHeaderView = headerStack
     }
 
     // MARK: - Storefront (menu, buttons, photos)
@@ -93,6 +147,8 @@ class VenueManageViewController: BaseViewController {
             DispatchQueue.main.async {
                 guard let self, case .success(let storefront) = result else { return }
                 self.storefront = storefront
+                // No place page (online-only): the store's own photos lead
+                if self.venuePlaceId == nil { self.showStorePhoto(storefront.gallery.first?.url) }
                 self.reload()
                 self.refreshNewOrders()
             }
@@ -260,6 +316,11 @@ class VenueManageViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        if chrome.isRich {
+            headerStack.addArrangedSubview(chrome.hero)
+            updateHero()
+        }
 
         refreshOwnerPremium()
         loadStorefront()
@@ -271,6 +332,11 @@ class VenueManageViewController: BaseViewController {
         waitlistObserver = NotificationCenter.default.addObserver(
             forName: .waitlistChanged, object: nil, queue: .main
         ) { [weak self] _ in self?.refreshWaitlistCount() }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        sizeTableHeader()
     }
 
     deinit {
@@ -385,21 +451,19 @@ class VenueManageViewController: BaseViewController {
             content.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
 
-        // tableHeaderView needs an explicit frame; size it for the current width
-        let width = tableView.bounds.width
-        let height = container.systemLayoutSizeFitting(
-            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-            withHorizontalFittingPriority: .required,
-            verticalFittingPriority: .fittingSizeLevel
-        ).height
-        container.frame = CGRect(x: 0, y: 0, width: width, height: height)
-        tableView.tableHeaderView = container
+        // Below the store's name (rich); sizeTableHeader gives it its frame
+        bannerContainer?.removeFromSuperview()
+        bannerContainer = container
+        headerStack.addArrangedSubview(container)
+        updateHero()
+        sizeTableHeader(force: true)
     }
 
     private func makeBusinessActiveBanner() -> UIView {
         let banner = UIView()
-        banner.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.12)
-        banner.layer.cornerRadius = 10
+        banner.backgroundColor = UIColor.systemGreen.withAlphaComponent(chrome.isRich ? 0.18 : 0.12)
+        banner.layer.cornerRadius = chrome.isRich ? 16 : 10
+        banner.layer.cornerCurve = .continuous
         banner.translatesAutoresizingMaskIntoConstraints = false
 
         let icon = UIImageView(image: UIImage(systemName: "checkmark.seal.fill"))
@@ -686,7 +750,10 @@ class VenueManageViewController: BaseViewController {
         GlobalPlaceService.shared.getGlobalPlace(id: placeId) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self, case .success(let response) = result else { return }
-                self.applyHoursSummary(response.globalPlace.googleData?.openingHours)
+                let place = response.globalPlace
+                self.photoCount = place.photos?.count
+                self.showStorePhoto(place.coverPhotoUrl ?? place.photos?.first?.url)
+                self.applyHoursSummary(place.googleData?.openingHours)
             }
         }
     }
@@ -835,6 +902,10 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         return rows.indices.contains(indexPath.row) ? rows[indexPath.row] : nil
     }
 
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     func numberOfSections(in tableView: UITableView) -> Int {
         layout.count
     }
@@ -855,6 +926,21 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         label.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         label.textColor = .secondaryLabel
         label.translatesAutoresizingMaskIntoConstraints = false
+        // Rich: the group's glyph in its color before the name
+        if chrome.isRich {
+            let (symbol, tint) = sectionSymbol(layout[section].section)
+            let text = NSMutableAttributedString()
+            if let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)) {
+                text.append(NSAttributedString(attachment: NSTextAttachment(image: image.withTintColor(tint, renderingMode: .alwaysOriginal))))
+                text.append(NSAttributedString(string: "  "))
+            }
+            text.append(NSAttributedString(string: info.title.uppercased(), attributes: [
+                .font: UIFont.systemFont(ofSize: 13, weight: .bold),
+                .foregroundColor: Constants.Colors.secondaryLabel,
+                .kern: 0.8
+            ]))
+            label.attributedText = text
+        }
 
         let infoButton = UIButton(type: .detailDisclosure)
         infoButton.tintColor = Constants.Colors.primary
@@ -896,6 +982,7 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
                 cell.configure(tiles: VenueManageCopy.statTiles(stats))
             }
             cell.selectionStyle = .none
+            VenueRichRows.card(cell)
             return cell
         }
 
@@ -903,7 +990,9 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         var config = cell.defaultContentConfiguration()
         config.imageProperties.tintColor = Constants.Colors.primary
         cell.accessoryType = .disclosureIndicator
-        describe(row, into: &config)
+        let symbol = describe(row, into: &config)
+        // Rich: every tool gets its colored tile (paused and expired go grey)
+        VenueRichRows.style(cell, &config, symbol: symbol, tint: tint(for: row))
 
         // Business-tier tools show a lock for free owners (loyalty setup opens
         // during a store widget's free 90 days)
@@ -921,12 +1010,15 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         return cell
     }
 
-    /// Title, detail and symbol for one row
-    private func describe(_ row: Row, into config: inout UIListContentConfiguration) {
+    /// Title, detail and symbol for one row; returns the symbol
+    @discardableResult
+    private func describe(_ row: Row, into config: inout UIListContentConfiguration) -> String? {
+        var symbolName: String?
         func set(_ text: String, _ detail: String?, _ symbol: String) {
             config.text = text
             config.secondaryText = detail
             config.image = UIImage(systemName: symbol)
+            symbolName = symbol
         }
         func addRow(_ text: String) {
             set(text, nil, "plus.circle.fill")
@@ -941,11 +1033,11 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         case .insights:
             set("Insights", "New vs. returning customers, busiest hours, your FavCircles score, reviews to answer", "chart.xyaxis.line")
         case .savers:
-            set("Who saved your place", "The people with you in their circles", "bookmark.fill")
+            set("Who saved your place", VenueManageCopy.saversLine(stats?.saves), "bookmark.fill")
         case .followers:
-            set("Followers", "People who get your announcements", "person.2.fill")
+            set("Followers", VenueManageCopy.followersLine(stats?.followers), "person.2.fill")
         case .activity:
-            set("Purchases & redemptions", "Every register scan and reward, newest first", "list.bullet.rectangle")
+            set("Purchases & redemptions", VenueManageCopy.activityLine(visits: stats?.visits, redemptions: stats?.redemptions), "list.bullet.rectangle")
 
         case .viewPage:
             set("View your place page", "Exactly what customers see", "eye")
@@ -954,7 +1046,7 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         case .hours:
             set("Opening hours", hoursSummary ?? "Set the hours shown on your page", "clock")
         case .photos:
-            set("Photos", "Arrange them, choose the cover, remove any — yours and customers'", "photo.on.rectangle.angled")
+            set("Photos", VenueManageCopy.photosLine(photoCount), "photo.on.rectangle.angled")
         case .storefrontButtons:
             let count = storefront?.actions?.buttons.count ?? 0
             set("Buttons",
@@ -1093,6 +1185,75 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
             set("Your store widget", "Your app inside FavCircles: customers pin it to their Home Screen", "app.badge")
         case .addBusiness:
             set("Add another location", "Claim another store you run", "plus.square.on.square")
+        }
+        return symbolName
+    }
+
+    /// Each tool's tile color: money green, people pink, codes indigo...
+    /// Paused offers and expired announcements go grey.
+    private func tint(for row: Row) -> UIColor {
+        typealias T = RichStyle.Tint
+        switch row {
+        case .statTiles, .fullStats: return T.blue
+        case .insights: return T.purple
+        case .savers: return T.pink
+        case .followers: return T.teal
+        case .activity: return T.indigo
+        case .viewPage: return T.blue
+        case .details: return T.teal
+        case .hours: return T.orange
+        case .photos, .gallery: return T.pink
+        case .storefrontButtons: return T.purple
+        case .fullMenu, .menu: return T.orange
+        case .tapList: return T.yellow
+        case .orders: return newOrders > 0 ? T.red : T.green
+        case .onlineOrdering: return T.green
+        case .payments: return T.green
+        case .waitlist: return T.mint
+        case .orderPage: return T.indigo
+        case .earnRate, .savePoints: return T.yellow
+        case .deliveryOrders: return T.orange
+        case .automations: return T.purple
+        case .referrals: return T.pink
+        case .coupons: return T.orange
+        case .offer(let index):
+            return offers.indices.contains(index) && offers[index].active != false ? T.pink : T.gray
+        case .addOffer, .addAnnouncement: return T.blue
+        case .showRegisterCard, .showWindowSticker: return T.indigo
+        case .replaceRegisterCard: return T.red
+        case .loyaltyCodes: return T.purple
+        case .rewardsUsed: return T.green
+        case .customers: return T.teal
+        case .feedback: return T.orange
+        case .announcement(let index):
+            return announcements.indices.contains(index) && !announcements[index].isExpired ? T.orange : T.gray
+        case .clipWelcome: return T.blue
+        case .nfcStickers: return T.mint
+        case .emailStickers: return T.teal
+        case .contactName, .contactEmail: return T.blue
+        case .managers: return T.purple
+        case .plan: return businessHeaderState == true ? T.green : T.yellow
+        case .ownerGuide: return T.red
+        case .brandStorefront: return T.indigo
+        case .storeWidget: return T.blue
+        case .addBusiness: return T.teal
+        }
+    }
+
+    /// Each group's glyph and color in its header
+    private func sectionSymbol(_ section: VenueManageLayout.Section) -> (String, UIColor) {
+        typealias T = RichStyle.Tint
+        switch section {
+        case .ordersNow: return ("bolt.fill", T.red)
+        case .glance: return ("chart.bar.fill", T.blue)
+        case .placePage: return ("storefront.fill", T.teal)
+        case .menuOrdering: return ("menucard.fill", T.orange)
+        case .loyalty: return ("gift.fill", T.pink)
+        case .customers: return ("person.2.fill", T.purple)
+        case .announcements: return ("megaphone.fill", T.orange)
+        case .codes: return ("qrcode", T.indigo)
+        case .team: return ("person.crop.circle.fill", T.blue)
+        case .more: return ("questionmark.circle.fill", T.gray)
         }
     }
 

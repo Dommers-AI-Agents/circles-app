@@ -95,6 +95,54 @@ enum VenueManageCopy {
         }
     }
 
+    // MARK: - Rich page lines (2026-12-08)
+
+    /// The line under the store's name: what's waiting, how big the store's
+    /// following is, then the plan. Nothing known = nil.
+    static func heroSummary(premium: Bool?, newOrders: Int, waiting: Int, saves: Int?, followers: Int?) -> String? {
+        var parts: [String] = []
+        if newOrders > 0 { parts.append(count(newOrders, "new order", "new orders")) }
+        if waiting > 0 { parts.append("\(waiting) in line") }
+        if let saves, saves > 0 { parts.append(count(saves, "save", "saves")) }
+        if let followers, followers > 0 { parts.append(count(followers, "follower", "followers")) }
+        switch premium {
+        case true?: parts.append("Business")
+        case false?: parts.append("Free plan")
+        case nil: break
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
+    }
+
+    /// Who saved the place, with the count when the payload had it
+    static func saversLine(_ saves: Int?) -> String {
+        guard let saves, saves > 0 else { return "The people with you in their circles" }
+        return "\(count(saves, "person has", "people have")) you in their circles"
+    }
+
+    static func followersLine(_ followers: Int?) -> String {
+        guard let followers, followers > 0 else { return "People who get your announcements" }
+        return "\(count(followers, "person gets", "people get")) your announcements"
+    }
+
+    static func activityLine(visits: Int?, redemptions: Int?) -> String {
+        var parts: [String] = []
+        if let visits, visits > 0 { parts.append(count(visits, "visit", "visits")) }
+        if let redemptions, redemptions > 0 { parts.append(count(redemptions, "reward", "rewards") + " redeemed") }
+        return parts.isEmpty
+            ? "Every register scan and reward, newest first"
+            : parts.joined(separator: " \u{00B7} ") + " \u{00B7} newest first"
+    }
+
+    /// The photo library row, once the place has been read
+    static func photosLine(_ photos: Int?) -> String {
+        guard let photos, photos > 0 else { return "Arrange them, choose the cover, remove any \u{2014} yours and customers'" }
+        return "\(count(photos, "photo", "photos")) \u{00B7} arrange them, choose the cover"
+    }
+
+    private static func count(_ n: Int, _ one: String, _ many: String) -> String {
+        "\(n) \(n == 1 ? one : many)"
+    }
+
     static func planLine(premium: Bool?) -> (title: String, detail: String) {
         switch premium {
         case true?:
