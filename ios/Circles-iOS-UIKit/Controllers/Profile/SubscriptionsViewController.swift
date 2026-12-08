@@ -43,10 +43,58 @@ final class SubscriptionsViewController: BaseTableViewController {
     init() { super.init(style: .insetGrouped) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// The wash, a header with what you pay for, color tiles on every row
+    /// (Wes, 2026-12-08: "all screen views are pretty and rich")
+    private let chrome = RichListChrome(compactTitle: "Subscriptions")
+
     override func viewDidLoad() {
         title = "Subscriptions"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
         super.viewDidLoad()
+        chrome.install(in: self, tableView: tableView)
+        updateHero(loaded: false)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
+    /// "2 subscriptions · 1 payment problem" once the list is in
+    private func updateHero(loaded: Bool) {
+        guard chrome.isRich else { return }
+        chrome.hero.configure(
+            title: "Subscriptions",
+            subtitle: SettingsScreenCopy.subscriptionsLine(
+                count: entries.count,
+                paymentIssues: entries.filter { $0.status == "payment_issue" }.count,
+                loaded: loaded
+            ),
+            symbol: "creditcard.fill", tint: RichStyle.Tint.green
+        )
+        chrome.heroDidChange()
+    }
+
+    /// Each row's tile: what it is, what it costs, when it ends, what to do
+    private func richIcon(_ entry: Entry?, row: Row) -> (symbol: String, tint: UIColor) {
+        guard let entry else { return ("creditcard", RichStyle.Tint.gray) }
+        switch row {
+        case .summary:
+            if entry.manage == "fridgemail" { return ("envelope.fill", RichStyle.Tint.pink) }
+            if entry.name.lowercased().contains("business") { return ("briefcase.fill", RichStyle.Tint.indigo) }
+            return ("crown.fill", RichStyle.Tint.yellow)
+        case .price:
+            return ("creditcard.fill", RichStyle.Tint.green)
+        case .status:
+            if entry.status == "payment_issue" { return ("exclamationmark.triangle.fill", RichStyle.Tint.red) }
+            return entry.willRenew == false ? ("calendar.badge.minus", RichStyle.Tint.orange) : ("calendar", RichStyle.Tint.blue)
+        case .action:
+            return actionTitle(entry).1 ? ("xmark.circle.fill", RichStyle.Tint.red) : ("arrow.clockwise.circle.fill", RichStyle.Tint.blue)
+        }
     }
 
     // MARK: - Loading
@@ -58,6 +106,7 @@ final class SubscriptionsViewController: BaseTableViewController {
                 switch result {
                 case .success(let response):
                     self.entries = response.subscriptions
+                    self.updateHero(loaded: true)
                     self.tableView.reloadData()
                     Task { await self.fillFromAppStore(); completion?() }
                 case .failure(let error):
@@ -103,6 +152,12 @@ final class SubscriptionsViewController: BaseTableViewController {
         cell.selectionStyle = .none
         cell.textLabel?.numberOfLines = 0
         cell.detailTextLabel?.numberOfLines = 0
+        if chrome.isRich {
+            let entry = entries.isEmpty ? nil : entries[indexPath.section]
+            let icon = richIcon(entry, row: rows[indexPath.row])
+            cell.imageView?.image = RichStyle.iconTile(symbol: icon.symbol, tint: icon.tint)
+            cell.backgroundColor = Constants.Colors.secondaryBackground.withAlphaComponent(0.88)
+        }
         guard !entries.isEmpty else {
             cell.textLabel?.text = "You don't have any subscriptions."
             cell.textLabel?.textColor = Constants.Colors.secondaryLabel

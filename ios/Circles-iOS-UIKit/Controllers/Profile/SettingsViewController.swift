@@ -192,6 +192,42 @@ class SettingsViewController: BaseTableViewController {
     /// Super users see an Admin section; everyone else never knows it exists.
     private var isAdmin = false
 
+    /// The wash, your face and name on top, rows on cards with color tiles
+    /// (Wes, 2026-12-08: "all screen views are pretty and rich")
+    private let chrome = RichListChrome(compactTitle: "Settings")
+
+    /// Rich: grouped cards over the wash. Off: the plain list, as before.
+    init() {
+        super.init(style: RichScreensPreference.isOn ? .insetGrouped : .plain)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
+    /// Your face, your name, and "Premium · 142 places · 8 circles"
+    private func configureHero() {
+        guard chrome.isRich else { return }
+        let plan = SubscriptionManager.shared.subscriptionStatus.displayName
+        if let user = AuthService.shared.currentUser {
+            chrome.hero.configure(
+                title: user.displayName.isEmpty ? "Settings" : user.displayName,
+                subtitle: SettingsScreenCopy.accountLine(plan: plan, places: user.placesCount, circles: user.circlesCount),
+                faces: [user.profilePicture]
+            )
+        } else {
+            chrome.hero.configure(title: "Settings", subtitle: plan, symbol: "gearshape.fill", tint: RichStyle.Tint.gray)
+        }
+        chrome.heroDidChange()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         setupUI()
@@ -241,6 +277,8 @@ class SettingsViewController: BaseTableViewController {
         }
         // Re-check permissions when returning from settings
         checkNotificationPermissions()
+        // Plan and counts can change on the screens this one pushes
+        configureHero()
         // Detail text on the privacy rows ("Custom", the Inner Circle count)
         // can change on the screens this one pushes.
         if isViewLoaded {
@@ -324,6 +362,8 @@ class SettingsViewController: BaseTableViewController {
         tableView.delegate = self
         tableView.dataSource = self
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Cell")
+        chrome.install(in: self, tableView: tableView)
+        configureHero()
     }
     
     private func checkNotificationPermissions() {
@@ -678,7 +718,12 @@ extension SettingsViewController {
     override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         guard let sectionType = Section(rawValue: section) else { return nil }
         if sectionType == .admin && !isAdmin { return nil }
-        
+
+        if chrome.isRich {
+            let style = richHeader(for: sectionType)
+            return RichSectionHeader(title: sectionType.title, symbol: style.symbol, tint: style.tint)
+        }
+
         let headerView = UIView()
         headerView.backgroundColor = Constants.Colors.background
         
@@ -700,7 +745,14 @@ extension SettingsViewController {
     
     override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
         if Section(rawValue: section) == .admin && !isAdmin { return .leastNonzeroMagnitude }
-        return 38
+        return chrome.isRich ? RichSectionHeader.height : 38
+    }
+
+    override func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
+        // Grouped cards leave a footer gap; the hidden Admin section gets none
+        guard chrome.isRich else { return UITableView.automaticDimension }
+        if Section(rawValue: section) == .admin && !isAdmin { return .leastNonzeroMagnitude }
+        return 8
     }
     
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -720,8 +772,10 @@ extension SettingsViewController {
         cell.detailTextLabel?.font = UIFont.systemFont(ofSize: 15)
         cell.accessoryType = .none
         cell.accessoryView = nil
-        
+        cell.imageView?.image = nil
+
         guard let section = Section(rawValue: indexPath.section) else { return cell }
+        defer { applyRichRow(cell, at: indexPath) }
         
         switch section {
         case .subscription:
@@ -833,11 +887,12 @@ extension SettingsViewController {
                             premiumBadge.trailingAnchor.constraint(equalTo: paddedBadge.trailingAnchor, constant: -6)
                         ])
                         
-                        stackView.addArrangedSubview(iconView)
+                        // Rich: the icon is the row's leading tile, so only the badge
+                        if !chrome.isRich { stackView.addArrangedSubview(iconView) }
                         stackView.addArrangedSubview(paddedBadge)
                         cell.accessoryView = stackView
                     } else {
-                        cell.accessoryView = iconView
+                        cell.accessoryView = chrome.isRich ? nil : iconView
                     }
                 case .livelyFeed:
                     var config = cell.defaultContentConfiguration()
@@ -1254,6 +1309,110 @@ extension SettingsViewController {
     private func showSubscriptionDetails() {
         let subscriptionVC = SubscriptionViewController()
         navigationController?.pushViewController(subscriptionVC, animated: true)
+    }
+}
+
+// MARK: - Rich look
+
+extension SettingsViewController {
+    /// The glyph and color over each group, by what it's about
+    private func richHeader(for section: Section) -> (symbol: String, tint: UIColor) {
+        switch section {
+        case .admin: return ("shield.lefthalf.filled", RichStyle.Tint.indigo)
+        case .subscription: return ("crown.fill", RichStyle.Tint.yellow)
+        case .data: return ("externaldrive.fill", RichStyle.Tint.teal)
+        case .account: return ("person.crop.circle.fill", RichStyle.Tint.gray)
+        case .privacy: return ("lock.fill", RichStyle.Tint.indigo)
+        case .notifications: return ("bell.fill", RichStyle.Tint.red)
+        case .about: return ("info.circle.fill", RichStyle.Tint.gray)
+        case .tutorial: return ("questionmark.circle.fill", RichStyle.Tint.green)
+        case .danger: return ("exclamationmark.triangle.fill", RichStyle.Tint.red)
+        }
+    }
+
+    /// Every row's color tile: notifications red/orange, privacy blue/indigo,
+    /// data teal, account gray, danger red
+    private func richIcon(at indexPath: IndexPath) -> (symbol: String, tint: UIColor)? {
+        guard let section = Section(rawValue: indexPath.section) else { return nil }
+        let row = indexPath.row
+        switch section {
+        case .admin:
+            switch AdminRow(rawValue: row) {
+            case .dashboard: return ("chart.bar.xaxis", RichStyle.Tint.indigo)
+            case .joinCode: return ("wave.3.right", RichStyle.Tint.teal)
+            case .sellSheet: return ("printer.fill", RichStyle.Tint.orange)
+            case .friendCoins: return ("seal.fill", RichStyle.Tint.yellow)
+            case nil: return nil
+            }
+        case .subscription:
+            switch SubscriptionRow(rawValue: row) {
+            case .status: return ("crown.fill", RichStyle.Tint.yellow)
+            case .manage: return ("creditcard.fill", RichStyle.Tint.green)
+            case nil: return nil
+            }
+        case .data:
+            switch DataRow(rawValue: row) {
+            case .myOrders: return ("bag.fill", RichStyle.Tint.orange)
+            case .birthday: return ("gift.fill", RichStyle.Tint.pink)
+            case .importPlaces: return ("square.and.arrow.down.on.square.fill", RichStyle.Tint.teal)
+            case .exportData: return ("square.and.arrow.up.fill", RichStyle.Tint.teal)
+            case .homeShortcuts: return ("square.grid.2x2.fill", RichStyle.Tint.mint)
+            case .livelyFeed: return ("sparkles", RichStyle.Tint.purple)
+            case .chatLook: return ("bubble.left.and.bubble.right.fill", RichStyle.Tint.blue)
+            case .groupPages: return ("rectangle.stack.fill", RichStyle.Tint.indigo)
+            case .placeActionBar: return ("square.grid.4x3.fill", RichStyle.Tint.teal)
+            case .coinDeposit: return ("centsign.circle.fill", RichStyle.Tint.yellow)
+            case .richScreens: return ("paintpalette.fill", RichStyle.Tint.pink)
+            case nil: return nil
+            }
+        case .account:
+            switch AccountRow(rawValue: row) {
+            case .email: return ("envelope.fill", RichStyle.Tint.gray)
+            case .changePassword: return ("key.fill", RichStyle.Tint.gray)
+            case .passkey: return ("faceid", RichStyle.Tint.gray)
+            case .manageAccounts: return ("person.2.fill", RichStyle.Tint.gray)
+            case .logout: return ("rectangle.portrait.and.arrow.right", RichStyle.Tint.red)
+            case nil: return nil
+            }
+        case .privacy:
+            switch PrivacyRow(rawValue: row) {
+            case .privateProfile: return ("lock.fill", RichStyle.Tint.indigo)
+            case .followRequests: return ("person.badge.plus", RichStyle.Tint.blue)
+            case .activityVisibility: return ("eye.fill", RichStyle.Tint.blue)
+            case .innerCircle: return (PrivacyTier.innerCircle.systemIconName, RichStyle.Tint.indigo)
+            case nil: return nil
+            }
+        case .notifications:
+            switch NotificationRow(rawValue: row) {
+            case .pushNotifications: return ("bell.badge.fill", RichStyle.Tint.red)
+            case .troubleshoot: return ("wrench.and.screwdriver.fill", RichStyle.Tint.orange)
+            case nil: return nil
+            }
+        case .about:
+            switch AboutRow(rawValue: row) {
+            case .version: return ("info.circle.fill", RichStyle.Tint.gray)
+            case .termsOfService: return ("doc.text.fill", RichStyle.Tint.gray)
+            case .privacyPolicy: return ("hand.raised.fill", RichStyle.Tint.blue)
+            case nil: return nil
+            }
+        case .tutorial:
+            switch TutorialRow(rawValue: row) {
+            case .helpCenter: return ("questionmark.circle.fill", RichStyle.Tint.green)
+            case .watchTutorial: return ("play.rectangle.fill", RichStyle.Tint.orange)
+            case .resetTutorial: return ("arrow.counterclockwise", RichStyle.Tint.purple)
+            case nil: return nil
+            }
+        case .danger:
+            return ("trash.fill", RichStyle.Tint.red)
+        }
+    }
+
+    /// The tile and the see-through card surface. Reads the chrome's on/off
+    /// (fixed when the screen opened), not the live switch, so flipping
+    /// "Colorful screens" here never leaves this screen half-styled.
+    private func applyRichRow(_ cell: UITableViewCell, at indexPath: IndexPath) {
+        let icon = richIcon(at: indexPath)
+        cell.applyRichTile(symbol: icon?.symbol, tint: icon?.tint ?? RichStyle.Tint.gray, isRich: chrome.isRich)
     }
 }
 

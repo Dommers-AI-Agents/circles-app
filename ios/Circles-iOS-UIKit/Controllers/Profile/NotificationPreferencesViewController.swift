@@ -138,10 +138,23 @@ class NotificationPreferencesViewController: BaseTableViewController {
         case endTime
     }
     
+    /// The wash, a bell header and color tiles (Wes, 2026-12-08: "all screen
+    /// views are pretty and rich")
+    private let chrome = RichListChrome(compactTitle: "Notification Preferences")
+
+    /// Rich: grouped cards over the wash. Off: the plain list, as before.
+    init() {
+        super.init(style: RichScreensPreference.isOn ? .insetGrouped : .plain)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
         setupUI()
+        chrome.install(in: self, tableView: tableView)
+        updateHero()
         loadPreferences()
         // Back from Settings (Location → Always, or taken away): redraw the switch
         NotificationCenter.default.addObserver(self, selector: #selector(appBecameActive),
@@ -155,6 +168,26 @@ class NotificationPreferencesViewController: BaseTableViewController {
         }
     }
     
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
+    /// "Notifications" and what you've chosen to get
+    private func updateHero() {
+        guard chrome.isRich else { return }
+        let picked = SendMeRow.allCases.first {
+            pickedCustom && scopeChoice != .storesOnly ? $0 == .custom : $0.choice == scopeChoice
+        }
+        chrome.hero.configure(title: "Notifications", subtitle: picked?.title,
+                              symbol: "bell.badge.fill", tint: RichStyle.Tint.red)
+        chrome.heroDidChange()
+    }
+
     // MARK: - BaseViewController Configuration
     override var loadsDataOnViewDidLoad: Bool { false }
     
@@ -199,6 +232,7 @@ class NotificationPreferencesViewController: BaseTableViewController {
                         NotificationScopeStore.shared.adopt(self.preferences)
                         ProximityNotificationScheduler.isEnabled = self.preferences.locationPrompts
                         self.updateTimePickerDate()
+                        self.updateHero()
                         self.tableView.reloadData()
                     case .failure(let error):
                         AlertPresenter.showError(error, from: self)
@@ -306,6 +340,7 @@ class NotificationPreferencesViewController: BaseTableViewController {
     private func markAsChanged() {
         hasChanges = true
         navigationItem.rightBarButtonItem?.isEnabled = !isLoading
+        updateHero()
     }
     
     private func formatTime(_ time: String) -> String {
@@ -348,6 +383,86 @@ extension NotificationPreferencesViewController {
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         return Section(rawValue: section)?.title
     }
+
+    /// Rich: a glyph and a title that read over the wash. Off: the stock title.
+    override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard chrome.isRich, let section = Section(rawValue: section) else { return nil }
+        let style = richHeader(for: section)
+        return RichSectionHeader(title: section.title, symbol: style.symbol, tint: style.tint)
+    }
+
+    override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        chrome.isRich ? RichSectionHeader.height : UITableView.automaticDimension
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        applyRichRow(cell, at: indexPath)
+        return cell
+    }
+
+    private func richHeader(for section: Section) -> (symbol: String, tint: UIColor) {
+        switch section {
+        case .sendMe: return ("bell.badge.fill", RichStyle.Tint.red)
+        case .dailySummary: return ("newspaper.fill", RichStyle.Tint.orange)
+        case .activityNotifications: return ("mappin.circle.fill", RichStyle.Tint.red)
+        case .socialNotifications: return ("person.2.fill", RichStyle.Tint.blue)
+        case .quietHours: return ("moon.fill", RichStyle.Tint.indigo)
+        }
+    }
+
+    /// Every row's color tile, by what the notification is about
+    private func richIcon(at indexPath: IndexPath) -> (symbol: String, tint: UIColor)? {
+        guard let section = Section(rawValue: indexPath.section) else { return nil }
+        switch section {
+        case .sendMe:
+            switch SendMeRow(rawValue: indexPath.row) {
+            case .all: return ("bell.fill", RichStyle.Tint.red)
+            case .storesOnly: return ("storefront.fill", RichStyle.Tint.orange)
+            case .custom: return ("slider.horizontal.3", RichStyle.Tint.purple)
+            case nil: return nil
+            }
+        case .dailySummary:
+            if showingTimePicker && indexPath.row == 2 { return nil }
+            switch DailySummaryRow(rawValue: indexPath.row) {
+            case .enabled: return ("newspaper.fill", RichStyle.Tint.orange)
+            case .time: return ("clock.fill", RichStyle.Tint.orange)
+            case nil: return nil
+            }
+        case .activityNotifications:
+            guard indexPath.row < ActivityRow.visible.count else { return nil }
+            switch ActivityRow.visible[indexPath.row] {
+            case .newPlaces: return ("mappin.and.ellipse", RichStyle.Tint.red)
+            case .circleInvites: return ("person.2.circle.fill", RichStyle.Tint.orange)
+            case .nearbyCheckIns: return ("location.fill", RichStyle.Tint.blue)
+            case .discoveryPrompts: return ("sparkle.magnifyingglass", RichStyle.Tint.purple)
+            case .weekendRecommendations: return ("sun.max.fill", RichStyle.Tint.yellow)
+            case .storeAlerts: return ("storefront.fill", RichStyle.Tint.orange)
+            }
+        case .socialNotifications:
+            switch SocialRow(rawValue: indexPath.row) {
+            case .newMessages: return ("message.fill", RichStyle.Tint.green)
+            case .connectionRequests: return ("person.badge.plus", RichStyle.Tint.blue)
+            case .newFollowers: return ("person.2.fill", RichStyle.Tint.indigo)
+            case .newSuggestions: return ("lightbulb.fill", RichStyle.Tint.yellow)
+            case nil: return nil
+            }
+        case .quietHours:
+            switch QuietHoursRow(rawValue: indexPath.row) {
+            case .enabled: return ("moon.fill", RichStyle.Tint.indigo)
+            case .startTime: return ("moon.zzz.fill", RichStyle.Tint.indigo)
+            case .endTime: return ("sunrise.fill", RichStyle.Tint.orange)
+            case nil: return nil
+            }
+        }
+    }
+
+    /// The tile and the see-through card surface (the switch cell is shared
+    /// with store screens, so it's styled here, not in the cell)
+    private func applyRichRow(_ cell: UITableViewCell, at indexPath: IndexPath) {
+        let icon = richIcon(at: indexPath)
+        cell.applyRichTile(symbol: icon?.symbol, tint: icon?.tint ?? RichStyle.Tint.gray, isRich: chrome.isRich)
+    }
     
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if Section(rawValue: section) == .sendMe, scopeChoice == .storesOnly {
@@ -356,7 +471,7 @@ extension NotificationPreferencesViewController {
         return Section(rawValue: section)?.footer
     }
     
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         guard let section = Section(rawValue: indexPath.section) else {
             return UITableViewCell()
         }

@@ -35,11 +35,43 @@ class VisitTrackingSettingsViewController: UITableViewController {
         case exportData
     }
     
+    /// The wash, a header and color tiles (Wes, 2026-12-08: "all screen
+    /// views are pretty and rich")
+    private let chrome = RichListChrome(compactTitle: "Visit Tracking Settings")
+
+    /// Rich: grouped cards over the wash. Off: the plain list, as before.
+    init() {
+        super.init(style: RichScreensPreference.isOn ? .insetGrouped : .plain)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
         setupView()
         loadSettings()
+        chrome.install(in: self, tableView: tableView)
+        updateHero()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
+    private func updateHero() {
+        guard chrome.isRich else { return }
+        chrome.hero.configure(
+            title: "Visit Tracking",
+            subtitle: SettingsScreenCopy.visitTrackingLine(enabled: isTrackingEnabled, minutes: minVisitDuration),
+            symbol: "figure.walk", tint: RichStyle.Tint.green
+        )
+        chrome.heroDidChange()
     }
     
     // MARK: - Setup
@@ -78,6 +110,7 @@ class VisitTrackingSettingsViewController: UITableViewController {
         
         // Reload table to show/hide preference rows
         tableView.reloadData()
+        updateHero()
     }
     
     private func updateTrackingPreferences() {
@@ -148,6 +181,7 @@ class VisitTrackingSettingsViewController: UITableViewController {
         // Update server preferences
         updateTrackingPreferences()
         
+        updateHero()
         // Reload the table to show new value
         tableView.reloadRows(
             at: [IndexPath(row: PreferencesRow.minDuration.rawValue, section: Section.preferences.rawValue)],
@@ -318,46 +352,80 @@ extension VisitTrackingSettingsViewController {
             cell.detailTextLabel?.text = "Automatically track places you visit"
             cell.switchControl.isOn = isTrackingEnabled
             cell.switchControl.addTarget(self, action: #selector(trackingSwitchChanged), for: .valueChanged)
+            cell.applyRichTile(symbol: "figure.walk", tint: RichStyle.Tint.green, isRich: chrome.isRich)
             return cell
-            
+
         case .preferences:
             let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-            
+            // A configuration, so the value and the line under the title show
+            // (the registered default-style cell has no detailTextLabel)
+
             switch PreferencesRow(rawValue: indexPath.row) {
             case .minDuration:
-                cell.textLabel?.text = "Minimum Visit Duration"
-                cell.detailTextLabel?.text = "\(minVisitDuration) minutes"
+                var config = UIListContentConfiguration.valueCell()
+                config.text = "Minimum Visit Duration"
+                config.secondaryText = "\(minVisitDuration) minutes"
+                cell.contentConfiguration = config
                 cell.accessoryType = .disclosureIndicator
-                
+                cell.applyRichTile(symbol: "timer", tint: RichStyle.Tint.orange, isRich: chrome.isRich)
+
             case .excludeHomeWork:
-                cell.textLabel?.text = "Exclude Home & Work"
-                cell.detailTextLabel?.text = "Don't track visits to these locations"
+                var config = UIListContentConfiguration.subtitleCell()
+                config.text = "Exclude Home & Work"
+                config.secondaryText = "Don't track visits to these locations"
+                config.secondaryTextProperties.color = .secondaryLabel
+                cell.contentConfiguration = config
                 cell.accessoryType = .disclosureIndicator
-                
+                cell.applyRichTile(symbol: "house.fill", tint: RichStyle.Tint.indigo, isRich: chrome.isRich)
+
             default:
                 break
             }
-            
+
             return cell
-            
+
         case .privacy:
             let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-            
+            var config = cell.defaultContentConfiguration()
+
             switch PrivacyRow(rawValue: indexPath.row) {
             case .clearHistory:
-                cell.textLabel?.text = "Clear Visit History"
-                cell.textLabel?.textColor = .systemRed
-                
+                config.text = "Clear Visit History"
+                config.textProperties.color = .systemRed
+                cell.contentConfiguration = config
+                cell.accessoryType = .none
+                cell.applyRichTile(symbol: "trash.fill", tint: RichStyle.Tint.red, isRich: chrome.isRich)
+
             case .exportData:
-                cell.textLabel?.text = "Export Visit Data"
+                config.text = "Export Visit Data"
+                cell.contentConfiguration = config
                 cell.accessoryType = .disclosureIndicator
-                
+                cell.applyRichTile(symbol: "square.and.arrow.up.fill", tint: RichStyle.Tint.teal, isRich: chrome.isRich)
+
             default:
                 break
             }
-            
+
             return cell
         }
+    }
+
+    /// Rich: a glyph and a title that read over the wash. Off: the stock title.
+    override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard chrome.isRich, let section = Section(rawValue: section), let title = section.title else { return nil }
+        if section == .preferences && !isTrackingEnabled { return nil }
+        switch section {
+        case .preferences: return RichSectionHeader(title: title, symbol: "slider.horizontal.3", tint: RichStyle.Tint.orange)
+        default: return RichSectionHeader(title: title, symbol: "hand.raised.fill", tint: RichStyle.Tint.blue)
+        }
+    }
+
+    override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        guard chrome.isRich else { return UITableView.automaticDimension }
+        guard let section = Section(rawValue: section), section.title != nil else { return 8 }
+        // No gap for the Preferences header while tracking is off
+        if section == .preferences && !isTrackingEnabled { return .leastNonzeroMagnitude }
+        return RichSectionHeader.height
     }
 }
 

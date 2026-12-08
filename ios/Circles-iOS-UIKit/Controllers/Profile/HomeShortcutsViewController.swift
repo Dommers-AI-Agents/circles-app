@@ -42,6 +42,27 @@ final class HomeShortcutsViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        updateHero()
+    }
+
+    /// The wash, a header saying how many are chosen, a color tile per
+    /// shortcut (Wes, 2026-12-08: "all screen views are pretty and rich")
+    private let chrome = RichListChrome(compactTitle: "Home Screen Shortcuts")
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private func updateHero() {
+        guard chrome.isRich else { return }
+        chrome.hero.configure(
+            title: "Home Screen Shortcuts",
+            subtitle: SettingsScreenCopy.shortcutsLine(chosen: selection.count, max: HomeShortcutCatalog.maxSelected),
+            symbol: "square.grid.2x2.fill", tint: RichStyle.Tint.mint
+        )
+        chrome.heroDidChange()
     }
 
     @objc private func infoTapped() {
@@ -51,6 +72,7 @@ final class HomeShortcutsViewController: BaseViewController {
     private func save() {
         HomeShortcutSettings.saveSelection(selection)
         QuickCheckInShortcuts.updateFromCache()
+        updateHero()
     }
 
     private var footerText: String {
@@ -78,8 +100,13 @@ extension HomeShortcutsViewController: UITableViewDataSource, UITableViewDelegat
         config.text = option.title
         config.secondaryText = option.subtitle
         config.secondaryTextProperties.color = .secondaryLabel
-        config.image = UIImage(systemName: option.symbolName)
-        config.imageProperties.tintColor = Constants.Colors.primary
+        if chrome.isRich {
+            config.image = RichStyle.iconTile(symbol: option.symbolName, tint: RichStyle.Tint.forKey(option.id))
+            cell.backgroundColor = Constants.Colors.secondaryBackground.withAlphaComponent(0.88)
+        } else {
+            config.image = UIImage(systemName: option.symbolName)
+            config.imageProperties.tintColor = Constants.Colors.primary
+        }
         cell.contentConfiguration = config
         let position = selection.firstIndex(of: option.id)
         cell.accessoryType = position != nil ? .checkmark : .none
@@ -89,6 +116,10 @@ extension HomeShortcutsViewController: UITableViewDataSource, UITableViewDelegat
         cell.selectionStyle = .default
         cell.alpha = full ? 0.45 : 1
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

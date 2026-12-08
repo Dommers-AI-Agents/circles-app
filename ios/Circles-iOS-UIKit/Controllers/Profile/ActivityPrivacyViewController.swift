@@ -25,6 +25,10 @@ final class ActivityPrivacyViewController: BaseTableViewController {
 
     private lazy var saveButton = UIBarButtonItem(barButtonSystemItem: .save, target: self, action: #selector(saveTapped))
 
+    /// The wash, an eye header and a color tile per activity (Wes,
+    /// 2026-12-08: "all screen views are pretty and rich")
+    private let chrome = RichListChrome(compactTitle: ActivityPrivacy.Copy.screenTitle)
+
     override var loadsDataOnViewDidLoad: Bool { false }
 
     init() {
@@ -46,6 +50,10 @@ final class ActivityPrivacyViewController: BaseTableViewController {
         tableView.register(ActivityPrivacyRowCell.self, forCellReuseIdentifier: Self.gridCell)
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: Self.linkCell)
         tableView.sectionHeaderTopPadding = 8
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: ActivityPrivacy.Copy.screenTitle, subtitle: nil,
+                              symbol: "eye.fill", tint: RichStyle.Tint.blue)
+        chrome.heroDidChange()
 
         NotificationCenter.default.addObserver(self, selector: #selector(innerCircleChanged),
                                                name: .innerCircleDidChange, object: nil)
@@ -60,6 +68,15 @@ final class ActivityPrivacyViewController: BaseTableViewController {
         guard !didStartLoading else { return }
         didStartLoading = true
         load()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
@@ -174,6 +191,8 @@ final class ActivityPrivacyViewController: BaseTableViewController {
         case .grid:
             let cell = tableView.dequeueReusableCell(withIdentifier: Self.gridCell, for: indexPath) as! ActivityPrivacyRowCell
             let category = ActivityPrivacyCategory.allCases[indexPath.row]
+            cell.showsTile = chrome.isRich
+            if chrome.isRich { cell.backgroundColor = Constants.Colors.secondaryBackground.withAlphaComponent(0.88) }
             cell.configure(category: category, privacy: privacy, innerCircleIsEmpty: innerCircleIsEmpty)
             cell.onToggle = { [weak self] audience in
                 guard let self = self else { return }
@@ -189,8 +208,13 @@ final class ActivityPrivacyViewController: BaseTableViewController {
         case .innerCircleEmpty:
             let cell = tableView.dequeueReusableCell(withIdentifier: Self.linkCell, for: indexPath)
             var config = cell.defaultContentConfiguration()
-            config.image = UIImage(systemName: PrivacyTier.innerCircle.systemIconName)
-            config.imageProperties.tintColor = Constants.Colors.primary
+            if chrome.isRich {
+                config.image = RichStyle.iconTile(symbol: PrivacyTier.innerCircle.systemIconName, tint: RichStyle.Tint.indigo)
+                cell.backgroundColor = Constants.Colors.secondaryBackground.withAlphaComponent(0.88)
+            } else {
+                config.image = UIImage(systemName: PrivacyTier.innerCircle.systemIconName)
+                config.imageProperties.tintColor = Constants.Colors.primary
+            }
             config.text = ActivityPrivacy.Copy.emptyInnerCircleTitle
             config.secondaryText = ActivityPrivacy.Copy.emptyInnerCircleDetail
             config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
@@ -321,6 +345,18 @@ final class ActivityPrivacyRowCell: UITableViewCell {
 
     var onToggle: ((ActivityAudience) -> Void)?
 
+    /// The activity's color tile beside its title (the rich look)
+    var showsTile = false
+
+    private let tileView: UIImageView = {
+        let view = UIImageView()
+        view.contentMode = .center
+        view.isHidden = true
+        view.setContentHuggingPriority(.required, for: .horizontal)
+        view.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return view
+    }()
+
     private let titleLabel: UILabel = {
         let label = UILabel()
         label.font = UIFont.preferredFont(forTextStyle: .body)
@@ -361,7 +397,11 @@ final class ActivityPrivacyRowCell: UITableViewCell {
     private func setup() {
         selectionStyle = .none
 
-        let textStack = UIStackView(arrangedSubviews: [titleLabel, summaryLabel])
+        let titleRow = UIStackView(arrangedSubviews: [tileView, titleLabel])
+        titleRow.axis = .horizontal
+        titleRow.alignment = .center
+        titleRow.spacing = 8
+        let textStack = UIStackView(arrangedSubviews: [titleRow, summaryLabel])
         textStack.axis = .vertical
         textStack.spacing = 2
         textStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -443,6 +483,10 @@ final class ActivityPrivacyRowCell: UITableViewCell {
     func configure(category: ActivityPrivacyCategory, privacy: ActivityPrivacy, innerCircleIsEmpty: Bool) {
         titleLabel.text = category.title
         summaryLabel.text = privacy.summary(for: category, innerCircleIsEmpty: innerCircleIsEmpty)
+        tileView.isHidden = !showsTile
+        tileView.image = showsTile
+            ? RichStyle.iconTile(symbol: category.systemIconName, tint: Self.tint(for: category), size: 24)
+            : nil
 
         for column in columns {
             let checked = privacy.allows(category, column.audience)
@@ -465,6 +509,17 @@ final class ActivityPrivacyRowCell: UITableViewCell {
             } else {
                 button.accessibilityHint = nil
             }
+        }
+    }
+
+    private static func tint(for category: ActivityPrivacyCategory) -> UIColor {
+        switch category {
+        case .checkIns: return RichStyle.Tint.red
+        case .photos: return RichStyle.Tint.orange
+        case .moments: return RichStyle.Tint.purple
+        case .savedPlaces: return RichStyle.Tint.teal
+        case .likesComments: return RichStyle.Tint.pink
+        case .circles: return RichStyle.Tint.indigo
         }
     }
 

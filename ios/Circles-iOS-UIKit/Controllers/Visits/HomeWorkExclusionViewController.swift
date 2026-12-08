@@ -37,11 +37,43 @@ class HomeWorkExclusionViewController: UITableViewController {
         case exclude
     }
     
+    /// The wash, a header and color tiles (Wes, 2026-12-08: "all screen
+    /// views are pretty and rich")
+    private let chrome = RichListChrome(compactTitle: "Home & Work Exclusion")
+
+    /// Rich: grouped cards over the wash. Off: the plain list, as before.
+    init() {
+        super.init(style: RichScreensPreference.isOn ? .insetGrouped : .plain)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
         setupView()
         loadSettings()
+        chrome.install(in: self, tableView: tableView)
+        updateHero()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
+    private func updateHero() {
+        guard chrome.isRich else { return }
+        chrome.hero.configure(
+            title: "Home & Work",
+            subtitle: SettingsScreenCopy.exclusionLine(excludeHome: excludeHome, excludeWork: excludeWork),
+            symbol: "house.fill", tint: RichStyle.Tint.indigo
+        )
+        chrome.heroDidChange()
     }
     
     // MARK: - Setup
@@ -102,10 +134,12 @@ class HomeWorkExclusionViewController: UITableViewController {
     
     @objc private func homeExclusionChanged(_ sender: UISwitch) {
         excludeHome = sender.isOn
+        updateHero()
     }
-    
+
     @objc private func workExclusionChanged(_ sender: UISwitch) {
         excludeWork = sender.isOn
+        updateHero()
     }
     
     private func showAddressPicker(for type: String) {
@@ -230,10 +264,8 @@ extension HomeWorkExclusionViewController {
             switch HomeRow(rawValue: indexPath.row) {
             case .address:
                 let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-                cell.textLabel?.text = "Home Address"
-                cell.detailTextLabel?.text = homeAddress ?? "Not set"
-                cell.detailTextLabel?.textColor = homeAddress == nil ? .systemRed : .secondaryLabel
-                cell.accessoryType = .disclosureIndicator
+                addressConfig(cell, title: "Home Address", address: homeAddress)
+                cell.applyRichTile(symbol: "house.fill", tint: RichStyle.Tint.indigo, isRich: chrome.isRich)
                 return cell
                 
             case .exclude:
@@ -243,6 +275,7 @@ extension HomeWorkExclusionViewController {
                 cell.switchControl.isOn = excludeHome
                 cell.switchControl.isEnabled = homeAddress != nil
                 cell.switchControl.addTarget(self, action: #selector(homeExclusionChanged), for: .valueChanged)
+                cell.applyRichTile(symbol: "house.slash.fill", tint: RichStyle.Tint.indigo, isRich: chrome.isRich)
                 return cell
                 
             default:
@@ -253,10 +286,8 @@ extension HomeWorkExclusionViewController {
             switch WorkRow(rawValue: indexPath.row) {
             case .address:
                 let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-                cell.textLabel?.text = "Work Address"
-                cell.detailTextLabel?.text = workAddress ?? "Not set"
-                cell.detailTextLabel?.textColor = workAddress == nil ? .systemRed : .secondaryLabel
-                cell.accessoryType = .disclosureIndicator
+                addressConfig(cell, title: "Work Address", address: workAddress)
+                cell.applyRichTile(symbol: "briefcase.fill", tint: RichStyle.Tint.orange, isRich: chrome.isRich)
                 return cell
                 
             case .exclude:
@@ -266,6 +297,7 @@ extension HomeWorkExclusionViewController {
                 cell.switchControl.isOn = excludeWork
                 cell.switchControl.isEnabled = workAddress != nil
                 cell.switchControl.addTarget(self, action: #selector(workExclusionChanged), for: .valueChanged)
+                cell.applyRichTile(symbol: "nosign", tint: RichStyle.Tint.orange, isRich: chrome.isRich)
                 return cell
                 
             default:
@@ -274,14 +306,44 @@ extension HomeWorkExclusionViewController {
             
         case .settings:
             let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-            cell.textLabel?.text = "About Exclusions"
-            cell.textLabel?.textColor = .secondaryLabel
-            cell.textLabel?.font = .systemFont(ofSize: 14)
-            cell.textLabel?.numberOfLines = 0
-            cell.textLabel?.text = "When enabled, visits to your home or work locations will not be automatically tracked. You can still manually add these places to your circles."
+            var config = cell.defaultContentConfiguration()
+            config.text = "When enabled, visits to your home or work locations will not be automatically tracked. You can still manually add these places to your circles."
+            config.textProperties.color = .secondaryLabel
+            config.textProperties.font = .systemFont(ofSize: 14)
+            config.textProperties.numberOfLines = 0
+            cell.contentConfiguration = config
+            cell.accessoryType = .none
             cell.selectionStyle = .none
+            cell.applyRichTile(symbol: "info.circle.fill", tint: RichStyle.Tint.gray, isRich: chrome.isRich)
             return cell
         }
+    }
+
+    /// The address under its title, or "Not set" in red (a configuration, so
+    /// it shows: the registered default-style cell has no detailTextLabel)
+    private func addressConfig(_ cell: UITableViewCell, title: String, address: String?) {
+        var config = UIListContentConfiguration.subtitleCell()
+        config.text = title
+        config.secondaryText = address ?? "Not set"
+        config.secondaryTextProperties.color = address == nil ? .systemRed : .secondaryLabel
+        config.secondaryTextProperties.numberOfLines = 0
+        cell.contentConfiguration = config
+        cell.accessoryType = .disclosureIndicator
+        cell.selectionStyle = .default
+    }
+
+    /// Rich: a glyph and a title that read over the wash. Off: the stock title.
+    override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard chrome.isRich, let section = Section(rawValue: section) else { return nil }
+        switch section {
+        case .home: return RichSectionHeader(title: section.title, symbol: "house.fill", tint: RichStyle.Tint.indigo)
+        case .work: return RichSectionHeader(title: section.title, symbol: "briefcase.fill", tint: RichStyle.Tint.orange)
+        case .settings: return RichSectionHeader(title: section.title, symbol: "info.circle.fill", tint: RichStyle.Tint.gray)
+        }
+    }
+
+    override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        chrome.isRich ? RichSectionHeader.height : UITableView.automaticDimension
     }
     
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
