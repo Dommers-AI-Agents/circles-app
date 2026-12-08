@@ -246,6 +246,11 @@ struct ScanResult: Decodable {
     let offers: [ClipOffer]?
     /// The flyer's coupon: claimed on this scan, or why not (2026-11-14)
     var coupon: ClipCouponResult? = nil
+    /// "Visit 12", from the third paid visit on (server-made, 2026-12-08)
+    var visitLine: String? = nil
+    /// "Now at Port Coffee: Pumpkin latte is back": the store's newest
+    /// announcement, where its rewards are live (server-made)
+    var specialLine: String? = nil
 
     struct SavedPlace: Decodable {
         let placeId: String?
@@ -253,6 +258,8 @@ struct ScanResult: Decodable {
     }
 
     var isOnTheirMap: Bool { saved == true || alreadySaved == true }
+    /// On their map before this scan: a return visit, not a first hello
+    var wasOnTheirMap: Bool { alreadySaved == true && saved != true }
 }
 
 /// A store's flyer coupon as the link names it

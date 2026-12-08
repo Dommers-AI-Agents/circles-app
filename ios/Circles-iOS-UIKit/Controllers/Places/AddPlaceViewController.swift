@@ -226,6 +226,9 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         searchBar.searchTextField.textColor = Constants.Colors.label
         searchBar.searchTextField.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         searchBar.tintColor = UIColor.systemBlue
+        // The cursor: white, since the field sits on the blue header, where a
+        // blue cursor couldn't be seen (Wes, 2026-12-08)
+        searchBar.searchTextField.tintColor = .white
         searchBar.translatesAutoresizingMaskIntoConstraints = false
         return searchBar
     }()

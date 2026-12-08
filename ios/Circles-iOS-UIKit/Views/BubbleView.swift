@@ -55,7 +55,9 @@ class BubbleView: UIView {
         let stack = UIStackView()
         stack.axis = .horizontal
         stack.spacing = 12
-        stack.distribution = .fillEqually
+        // Back and Skip share a width (setupView); the main button takes what
+        // its title needs, so "Keep exploring" is never cut to "Kee…oring"
+        stack.distribution = .fill
         stack.translatesAutoresizingMaskIntoConstraints = false
         return stack
     }()
@@ -125,8 +127,10 @@ class BubbleView: UIView {
 
     private let arrowView: UIView = {
         let view = UIView()
-        view.backgroundColor = Constants.Colors.primary
-        view.translatesAutoresizingMaskIntoConstraints = false
+        // Clear: only the triangle drawn in it shows. Filled, it was a solid
+        // box that covered words whenever it landed on the bubble
+        view.backgroundColor = .clear
+        // Positioned by frame (updateArrowPosition), like the bubble itself
         return view
     }()
     
@@ -176,6 +180,18 @@ class BubbleView: UIView {
         buttonStackView.addArrangedSubview(skipButton)
         buttonStackView.addArrangedSubview(nextButton)
         backButton.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        // Widths: the main button fits its title (with room around it) and is
+        // never narrower than the others; Back and Skip split what's left
+        nextButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
+        nextButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        skipButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        backButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // Equal widths, as before, until the main title needs more
+        let sameAsSkip = backButton.widthAnchor.constraint(equalTo: skipButton.widthAnchor)
+        sameAsSkip.priority = .defaultHigh
+        let nextLikeSkip = nextButton.widthAnchor.constraint(equalTo: skipButton.widthAnchor)
+        nextLikeSkip.priority = UILayoutPriority(740)
+        NSLayoutConstraint.activate([sameAsSkip, nextLikeSkip])
         linksStack.addArrangedSubview(learnMoreButton)
         linksStack.addArrangedSubview(videoButton)
         let filler = UIView()
@@ -342,11 +358,33 @@ class BubbleView: UIView {
             bottom: safeInsets.bottom + 8,
             right: max(16, safeInsets.right)
         ))
+        // No room on the asked side (a target low on the screen with the
+        // bubble under it): go to the other side of the target instead of
+        // sliding over it, where the pointer landed on the words (Wes,
+        // 2026-12-08: "some of the words are missing")
+        if arrowDirection == .top, bubbleY + bubbleSize.height > parentBounds.maxY,
+           targetFrame.minY - bubbleSize.height - arrowSize.height - 8 >= parentBounds.minY {
+            arrowDirection = .bottom
+            updateArrowShape()
+            bubbleY = targetFrame.minY - bubbleSize.height - arrowSize.height - 8
+            arrowY = targetFrame.minY - arrowSize.height - 4
+        } else if arrowDirection == .bottom, bubbleY < parentBounds.minY,
+                  targetFrame.maxY + arrowSize.height + 8 + bubbleSize.height <= parentBounds.maxY {
+            arrowDirection = .top
+            updateArrowShape()
+            bubbleY = targetFrame.maxY + arrowSize.height + 8
+            arrowY = targetFrame.maxY + 4
+        }
         bubbleX = max(parentBounds.minX, min(bubbleX, parentBounds.maxX - bubbleSize.width))
         bubbleY = max(parentBounds.minY, min(bubbleY, parentBounds.maxY - bubbleSize.height))
         
         // Position bubble
         frame = CGRect(origin: CGPoint(x: bubbleX, y: bubbleY), size: bubbleSize)
+
+        // Still pushed over its target (no room either side): no pointer,
+        // rather than one sitting on the text
+        let arrowFrame = CGRect(origin: CGPoint(x: arrowX, y: arrowY), size: arrowView.frame.size)
+        arrowView.isHidden = frame.intersects(arrowFrame.insetBy(dx: 2, dy: 2))
         
         // Position arrow relative to bubble
         let relativeArrowX = arrowX - bubbleX

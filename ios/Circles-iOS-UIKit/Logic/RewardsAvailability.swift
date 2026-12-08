@@ -128,6 +128,18 @@ enum RewardsAvailability: Equatable {
         return line
     }
 
+    /// After a register scan paid: "Welcome!" on a first visit, "Thanks for
+    /// coming back." after, with the count from the third visit on ("Visit
+    /// 12."). `visits` is the server's count of paid visits including this
+    /// one; an older server sends none, and a first visit is then guessed
+    /// from the balance being exactly what was just earned.
+    static func visitGreeting(visits: Int?, visitLine: String?, balance: Int, earned: Int) -> String {
+        let first = visits.map { $0 <= 1 } ?? (balance <= earned)
+        let hello = first ? "Welcome!" : "Thanks for coming back."
+        let count = first ? nil : visitLine.map { "\($0). " }
+        return "\(count ?? "")\(hello) You now have \(balance) \(balance == 1 ? "point" : "points") here."
+    }
+
     /// The rewards line under "Welcome back!" when a saved store's window QR
     /// is scanned: what's ready, how far the next reward is, or how to earn.
     /// nil when the store has nothing to offer yet.

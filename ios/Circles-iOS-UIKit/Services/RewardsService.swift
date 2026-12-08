@@ -1120,6 +1120,13 @@ struct RewardScanData: Codable {
     @LenientlyDecoded var waitlist: ScanWaitlist?
     /// Their open spot there, if they're already in line
     @LenientlyDecoded var myWaitlist: WaitlistEntry?
+    /// Paid visits here, this one included (2026-12-08); nil from older servers
+    var visits: Int? = nil
+    /// "Visit 12", from the third visit on; the server's words
+    var visitLine: String? = nil
+    /// "Now at Port Coffee: Pumpkin latte is back": the store's newest
+    /// announcement, where its rewards are live; the server's words
+    var specialLine: String? = nil
 
     /// The scan in the store's own terms: balance here, and the next reward
     var rewardDetails: RewardsAvailability.Details {

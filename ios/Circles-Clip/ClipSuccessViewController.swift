@@ -320,8 +320,16 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         } else if result.alreadyEarnedToday == true {
             hookLabel.attributedText = ClipTheme.hookText("Welcome back.", "See you next visit.", size: 46)
             detailLabel.text = "You've collected today's points here. You have \(balance) points at \(name)."
+        } else if result.saved == true {
+            // A points sticker where rewards aren't live: the scan saved the
+            // store, so say so (it used to say "One step left", 2026-12-08)
+            hookLabel.attributedText = ClipTheme.hookText("Saved.", "It's on your map.", size: 46)
+            detailLabel.text = "Get the app to see \(name) on your map and find more places like it."
+        } else if result.alreadySaved == true {
+            hookLabel.attributedText = ClipTheme.hookText("Welcome back.", "Already on your map.", size: 46)
+            detailLabel.text = "\(name) is saved in your FavCircles. Open the app to see it."
         } else {
-            // Window code, or a store whose rewards aren't live: nothing to pay out
+            // A store whose rewards aren't live, not saved here: the app saves it
             hookLabel.attributedText = ClipTheme.hookText(hello, "One step left.", size: 46)
             detailLabel.text = "Get the FavCircles app to save \(name) to your map. It opens right on \(name)'s page."
         }
@@ -331,7 +339,18 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         }
         offerWallet(result)
         offerWaitlist(result)
-        reveal(celebrate: result.awarded != nil)
+        addReturningLines(result)
+        reveal(celebrate: result.awarded != nil || result.saved == true)
+    }
+
+    /// For someone who has been here before (Wes, 2026-12-08): "Visit 12" and
+    /// what the store is saying now, under the result. Both are the server's
+    /// words; a first visit has neither count nor, usually, a need for more.
+    private func addReturningLines(_ result: ScanResult) {
+        guard result.notAtStore != true else { return }
+        let lines = [result.visitLine, result.specialLine].compactMap { $0 }.filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return }
+        detailLabel.text = ([detailLabel.text ?? ""] + lines).filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     /// The store's card in Apple Wallet wherever its rewards are live: the
@@ -472,6 +491,7 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
             rateStack.isHidden = false
         }
         offerWaitlist(result)
+        addReturningLines(result)
         // Confetti for the save itself, not for a repeat scan
         reveal(celebrate: result.awarded != nil || result.saved == true)
     }
@@ -481,13 +501,17 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
     /// rewards are live (and the owner shows them)
     private func showConnected(_ result: ScanResult, balance: Int, experience: ClipExperience) {
         let done = experience.done
-        if result.isOnTheirMap {
+        if result.wasOnTheirMap {
+            // A second visit: not the first-time "You're connected" again (2026-12-08)
+            hookLabel.attributedText = ClipTheme.hookText("Welcome back.", "Already on your map.", size: 42)
+        } else if result.isOnTheirMap {
             hookLabel.attributedText = ClipTheme.hookText(done.hook.first ?? "You're connected", done.hook.dropFirst().joined(separator: " "), size: 42)
         } else {
             hookLabel.attributedText = ClipTheme.hookText("You're in.", "Almost connected.", size: 42)
         }
         nameLabel.isHidden = true
-        var lines = [result.isOnTheirMap ? done.line
+        var lines = [result.wasOnTheirMap ? "\(experience.shortName) is saved in your FavCircles."
+                     : result.isOnTheirMap ? done.line
                      : "Open the FavCircles app and \(experience.shortName) goes on your map, with its alerts on."]
         if done.showRewards, let award = result.awarded {
             lines.insert("+\(award.points) points.", at: 0)
@@ -498,9 +522,12 @@ final class ClipSuccessViewController: UIViewController, SKOverlayDelegate {
         }
         if done.showWallet { offerWallet(result) }
         offerWaitlist(result)
-        if result.isOnTheirMap, let placeId = result.venue?.globalPlaceId {
+        // Only on the visit that saved it: a return visit must not turn a
+        // bell back on that they turned off
+        if result.isOnTheirMap, !result.wasOnTheirMap, let placeId = result.venue?.globalPlaceId {
             connect(globalPlaceId: placeId)
         }
+        addReturningLines(result)
         reveal(celebrate: result.awarded != nil || result.saved == true)
     }
 

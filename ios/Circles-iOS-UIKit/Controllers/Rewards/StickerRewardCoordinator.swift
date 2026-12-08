@@ -447,6 +447,7 @@ final class StickerRewardCoordinator: NSObject {
 
         var message = "\(name) is already in your circles."
         if let line { message += "\n\n\(line)" }
+        if let special = scan.specialLine { message += "\n\n\(special)" }
         // The flyer's coupon came along (2026-11-14)
         let couponLine = scan.coupon.flatMap { StoreCouponCopy.scanLine($0, storeName: name) }
         if let couponLine { message = couponLine + "\n\n" + message }
@@ -650,10 +651,9 @@ final class StickerRewardCoordinator: NSObject {
             // don't I see confetti when it gave me the points?")
             if awarded.points > 0 { Self.celebratePoints(over: presenter) }
             title = "+\(awarded.points) points at \(scan.venue.venueName)!"
-            // First visit here: the balance is exactly this visit's points
-            message = balanceHere <= awarded.points
-                ? "Welcome! You now have \(balanceHere) points here."
-                : "Thanks for coming back. You now have \(balanceHere) points here."
+            // "Welcome!" on a first visit, "Visit 12. Thanks for coming back." for a regular
+            message = RewardsAvailability.visitGreeting(visits: scan.visits, visitLine: scan.visitLine,
+                                                        balance: balanceHere, earned: awarded.points)
             // A win-back or birthday bonus the store promised, paid on this visit
             if let bonus = awarded.bonus, bonus > 0 {
                 message = "That includes your +\(bonus) bonus from \(scan.venue.venueName). " + message
@@ -669,6 +669,12 @@ final class StickerRewardCoordinator: NSObject {
             message = "You've collected today's points at \(scan.venue.venueName). You have \(balanceHere) points here."
         } else if balanceHere > 0 {
             message = "You have \(balanceHere) points here."
+        }
+
+        // What the store is saying now (Wes, 2026-12-08: a regular should see
+        // the special, not only their points)
+        if let special = scan.specialLine, scan.notAtStore != true, scan.removedFromRewards != true {
+            message += message.isEmpty ? special : "\n\n\(special)"
         }
 
         let affordableOffers = (scan.offers ?? []).filter { $0.pointsCost <= balanceHere }

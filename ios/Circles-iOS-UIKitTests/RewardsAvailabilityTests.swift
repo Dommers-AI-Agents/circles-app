@@ -130,4 +130,18 @@ struct RewardsAvailabilityTests {
         let the = RewardsAvailability.nextReward(details(balance: 0, offers: [("The weekend special", 50)]))!
         #expect(RewardsAvailability.nextRewardLine(the).contains("for The weekend special"))
     }
+
+    @Test func registerGreetingKnowsAFirstVisitFromARegular() {
+        #expect(RewardsAvailability.visitGreeting(visits: 1, visitLine: nil, balance: 75, earned: 25)
+                == "Welcome! You now have 75 points here.")
+        #expect(RewardsAvailability.visitGreeting(visits: 2, visitLine: nil, balance: 50, earned: 25)
+                == "Thanks for coming back. You now have 50 points here.")
+        #expect(RewardsAvailability.visitGreeting(visits: 12, visitLine: "Visit 12", balance: 300, earned: 25)
+                == "Visit 12. Thanks for coming back. You now have 300 points here.")
+    }
+
+    @Test func registerGreetingFromAnOlderServerGuessesFromTheBalance() {
+        #expect(RewardsAvailability.visitGreeting(visits: nil, visitLine: nil, balance: 25, earned: 25).hasPrefix("Welcome!"))
+        #expect(RewardsAvailability.visitGreeting(visits: nil, visitLine: nil, balance: 50, earned: 25).hasPrefix("Thanks for coming back."))
+    }
 }
