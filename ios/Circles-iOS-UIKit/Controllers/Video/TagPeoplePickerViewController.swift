@@ -3,7 +3,8 @@ import UIKit
 /// Multi-select "Tag people" picker for a Moment upload — accepted
 /// connections only (the backend re-validates; tagging is consent-scoped to
 /// people who already accepted you). Returns denormalized TaggedMomentUser
-/// values so the caller can show names immediately.
+/// values so the caller can show names immediately. Each person is a card
+/// with a check (Wes, 2026-12-08: "all screen views are pretty and rich").
 class TagPeoplePickerViewController: BaseViewController {
 
     static let maxTags = 10
@@ -32,7 +33,17 @@ class TagPeoplePickerViewController: BaseViewController {
         emptyStateOverride ?? "Connect with people to tag them in your Moments"
     }
 
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView: UITableView = {
+        let tableView = UITableView(frame: .zero, style: .grouped)
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 96
+        tableView.sectionHeaderHeight = 4
+        tableView.sectionFooterHeight = 4
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
+        return tableView
+    }()
+    /// Named once the caller's title is known (an Inner Circle list names it)
+    private var chrome: RichListChrome?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -56,6 +67,9 @@ class TagPeoplePickerViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        let chrome = RichListChrome(compactTitle: title, showsHero: false)
+        chrome.install(in: self, tableView: tableView)
+        self.chrome = chrome
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
@@ -105,28 +119,13 @@ extension TagPeoplePickerViewController: UITableViewDataSource, UITableViewDeleg
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { people.count }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "person")
-            ?? UITableViewCell(style: .default, reuseIdentifier: "person")
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
         let person = people[indexPath.row]
-        var content = cell.defaultContentConfiguration()
-        content.text = person.displayName
-        content.image = UIImage(systemName: "person.crop.circle.fill")
-        content.imageProperties.maximumSize = CGSize(width: 34, height: 34)
-        content.imageProperties.tintColor = Constants.Colors.primary.withAlphaComponent(0.4)
-        cell.contentConfiguration = content
-        cell.accessoryType = selectedIds.contains(person.id) ? .checkmark : .none
-        cell.tintColor = Constants.Colors.primary
-        if let urlString = person.profilePicture {
-            ImageService.shared.loadImage(from: urlString) { [weak tableView] image in
-                guard let image = image,
-                      let cell = tableView?.cellForRow(at: indexPath) else { return }
-                var updated = cell.defaultContentConfiguration()
-                updated.text = person.displayName
-                updated.image = image.rounded(to: CGSize(width: 34, height: 34))
-                updated.imageProperties.maximumSize = CGSize(width: 34, height: 34)
-                cell.contentConfiguration = updated
-            }
-        }
+        var card = RichPersonCard.picker(for: person)
+        card.check = selectedIds.contains(person.id)
+        cell.configure(card)
+        cell.accessibilityLabel = person.displayName
+        cell.accessibilityTraits = selectedIds.contains(person.id) ? [.button, .selected] : .button
         return cell
     }
 
@@ -144,14 +143,8 @@ extension TagPeoplePickerViewController: UITableViewDataSource, UITableViewDeleg
         }
         tableView.reloadRows(at: [indexPath], with: .none)
     }
-}
 
-private extension UIImage {
-    /// Small circular avatar for table rows.
-    func rounded(to size: CGSize) -> UIImage {
-        UIGraphicsImageRenderer(size: size).image { _ in
-            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
-            draw(in: CGRect(origin: .zero, size: size))
-        }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome?.didScroll(scrollView)
     }
 }

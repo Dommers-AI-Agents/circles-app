@@ -2,7 +2,9 @@ import UIKit
 
 /// The ⓘ in a one-on-one chat (2026-10-30; it was an empty stub): the other
 /// person (tap for their profile), muting the chat's notifications, and the
-/// places, circles and locations shared in it, newest first.
+/// places, circles and locations shared in it, newest first. Their face and
+/// name head the page over the wash, and every row is a card (Wes,
+/// 2026-12-08: "all screen views are pretty and rich").
 final class ConversationInfoViewController: BaseViewController {
 
     override var loadsDataOnViewDidLoad: Bool { false }
@@ -19,7 +21,8 @@ final class ConversationInfoViewController: BaseViewController {
 
     private enum Section: Int, CaseIterable { case person, notifications, shared }
 
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
+    private let chrome = RichListChrome(compactTitle: "Chat Info")
 
     init(conversation: Conversation, shared: [MessageShareCard]) {
         self.conversation = conversation
@@ -33,11 +36,13 @@ final class ConversationInfoViewController: BaseViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Chat Info"
-        view.backgroundColor = .systemGroupedBackground
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 76
+        tableView.contentInset.bottom = 24
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -45,25 +50,43 @@ final class ConversationInfoViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: conversation.displayName,
+                              subtitle: PeopleListCopy.metaLine(city: otherPerson?.location, placesCount: otherPerson?.placesCount),
+                              faces: [conversation.displayAvatar])
+        chrome.heroDidChange()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     private var otherPerson: User? { conversation.participantDetails?.first }
 
-    @objc private func notificationsSwitched(_ sender: UISwitch) {
-        let enabled = sender.isOn
-        sender.isEnabled = false
+    private var savingNotifications = false
+
+    private func notificationsSwitched(_ enabled: Bool) {
+        let row = IndexPath(row: 0, section: Section.notifications.rawValue)
+        // One change at a time; a flick mid-save snaps back to what's saved
+        guard !savingNotifications else {
+            tableView.reloadRows(at: [row], with: .none)
+            return
+        }
+        savingNotifications = true
         MessagingManager.shared.toggleNotifications(for: conversation.id, enabled: enabled) { [weak self] result in
             DispatchQueue.main.async {
-                sender.isEnabled = true
                 guard let self else { return }
+                self.savingNotifications = false
                 switch result {
                 case .success:
                     self.notificationsOn = enabled
                     self.onNotificationsChanged?(enabled)
                 case .failure(let error):
-                    sender.setOn(!enabled, animated: true)
                     self.showError(error)
                 }
+                // The switch shows what the server has
+                self.tableView.reloadRows(at: [row], with: .none)
             }
         }
     }
@@ -79,61 +102,70 @@ extension ConversationInfoViewController: UITableViewDataSource, UITableViewDele
         }
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        Section(rawValue: section) == .shared ? "Shared in this chat" : nil
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard Section(rawValue: section) == .shared else { return nil }
+        return RichSectionHeader(title: "Shared in this chat", symbol: "square.and.arrow.up.fill", tint: RichStyle.Tint.teal)
     }
 
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        Section(rawValue: section) == .shared ? RichSectionHeader.height : 4
+    }
+
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { 4 }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
-        cell.accessoryView = nil
-        cell.accessoryType = .none
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         cell.selectionStyle = .default
-        var config = UIListContentConfiguration.subtitleCell()
+        var card: RichRowCard
         switch Section(rawValue: indexPath.section)! {
         case .person:
-            config.text = conversation.displayName
-            config.secondaryText = "View profile"
-            config.textProperties.font = .systemFont(ofSize: 18, weight: .semibold)
-            config.image = AvatarPlaceholder.image(name: conversation.displayName, seed: otherPerson?.id ?? conversation.id, diameter: 44)
-            config.imageProperties.cornerRadius = 22
-            config.imageProperties.maximumSize = CGSize(width: 44, height: 44)
-            cell.accessoryType = otherPerson == nil ? .none : .disclosureIndicator
-            if let url = conversation.displayAvatar, !url.isEmpty {
-                ImageService.shared.loadImage(from: url) { [weak tableView] image in
-                    DispatchQueue.main.async {
-                        guard let image, let cell = tableView?.cellForRow(at: indexPath),
-                              var updated = cell.contentConfiguration as? UIListContentConfiguration else { return }
-                        updated.image = image
-                        cell.contentConfiguration = updated
-                    }
-                }
-            }
+            card = RichRowCard(title: otherPerson == nil ? conversation.displayName : "View profile")
+            card.leading = .image(url: conversation.displayAvatar, placeholder: "person.fill",
+                                  tint: RichStyle.Tint.blue, round: true)
+            card.subtitle = otherPerson == nil ? nil : conversation.displayName
+            card.trailing = otherPerson == nil ? .none : .chevron
         case .notifications:
-            config = UIListContentConfiguration.cell()
-            config.text = "Notifications"
-            config.image = UIImage(systemName: "bell")
-            let toggle = UISwitch()
-            toggle.isOn = notificationsOn
-            toggle.addTarget(self, action: #selector(notificationsSwitched(_:)), for: .valueChanged)
-            cell.accessoryView = toggle
+            card = RichRowCard(title: "Notifications")
+            card.leading = .symbol(notificationsOn ? "bell.fill" : "bell.slash.fill", RichStyle.Tint.orange)
+            card.subtitle = notificationsOn ? nil : "Muted"
+            card.trailing = .toggle(notificationsOn)
+            cell.onToggle = { [weak self] on in self?.notificationsSwitched(on) }
             cell.selectionStyle = .none
         case .shared:
             guard indexPath.row < shared.count else {
-                config = UIListContentConfiguration.cell()
-                config.text = "Places, circles and locations you share here show up in this list."
-                config.textProperties.color = .secondaryLabel
-                config.textProperties.font = .systemFont(ofSize: 14)
+                card = RichRowCard(title: "Places, circles and locations you share here show up in this list.")
+                card.leading = .symbol("tray.fill", RichStyle.Tint.gray)
+                card.trailing = .none
+                card.muted = true
                 cell.selectionStyle = .none
                 break
             }
-            let card = shared[indexPath.row]
-            config.text = "\(card.symbol) \(card.title)"
-            config.secondaryText = card.subtitle
-            config.secondaryTextProperties.color = .secondaryLabel
-            cell.accessoryType = .disclosureIndicator
+            let item = shared[indexPath.row]
+            card = RichRowCard(title: item.title)
+            card.subtitle = item.subtitle
+            card.leading = .image(url: item.imageURL, placeholder: Self.symbol(for: item.target),
+                                  tint: Self.tint(for: item.target), round: false)
+            card.trailing = .chevron
         }
-        cell.contentConfiguration = config
+        cell.configure(card)
         return cell
+    }
+
+    /// A tile for what was shared when it has no photo
+    private static func symbol(for target: MessageShareCard.Target) -> String {
+        switch target {
+        case .place: return "mappin.circle.fill"
+        case .circle: return "circle.circle.fill"
+        case .location: return "location.fill"
+        }
+    }
+
+    private static func tint(for target: MessageShareCard.Target) -> UIColor {
+        switch target {
+        case .place: return RichStyle.Tint.orange
+        case .circle: return RichStyle.Tint.blue
+        case .location: return RichStyle.Tint.teal
+        }
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -147,5 +179,9 @@ extension ConversationInfoViewController: UITableViewDataSource, UITableViewDele
             guard indexPath.row < shared.count else { return }
             onOpenShare?(shared[indexPath.row])
         }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 }

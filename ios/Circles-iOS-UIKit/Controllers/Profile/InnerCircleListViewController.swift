@@ -33,7 +33,18 @@ class InnerCircleListViewController: BaseViewController {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView: UITableView = {
+        let tableView = UITableView(frame: .zero, style: .grouped)
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 90
+        tableView.sectionFooterHeight = UITableView.automaticDimension
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
+        return tableView
+    }()
+    /// The list's name over its people's faces, each person a card (Wes,
+    /// 2026-12-08: "all screen views are pretty and rich")
+    private lazy var chrome = RichListChrome(compactTitle: listName)
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -50,6 +61,8 @@ class InnerCircleListViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        configureHero()
         // Only a named list can be renamed; the legacy single list has no id.
         if listId != nil {
             let rename = UIBarButtonItem(title: "Rename", style: .plain, target: self, action: #selector(renameTapped))
@@ -67,6 +80,28 @@ class InnerCircleListViewController: BaseViewController {
         }
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// The list's name, how many are on it and their faces
+    private func configureHero() {
+        let pictures = members.map(\.profilePicture)
+        chrome.hero.configure(title: listName,
+                              subtitle: InnerCircleEditing.summary(memberCount: members.count),
+                              symbol: pictures.isEmpty ? "person.2.fill" : nil,
+                              tint: RichStyle.Tint.forKey(listName),
+                              faces: pictures)
+        chrome.heroDidChange()
+    }
+
+    /// The table and the header after the people changed
+    private func reload() {
+        tableView.reloadData()
+        configureHero()
+    }
+
     @objc private func doneTapped() {
         navigationController?.popViewController(animated: true)
     }
@@ -79,7 +114,7 @@ class InnerCircleListViewController: BaseViewController {
                 case .success(let list):
                     self.members = self.members(in: list)
                     self.maxSize = list.maxSize
-                    self.tableView.reloadData()
+                    self.reload()
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -95,9 +130,13 @@ class InnerCircleListViewController: BaseViewController {
         InnerCircleEditing.promptRename(listId: listId, currentName: listName, from: self) { [weak self] list in
             guard let self else { return }
             self.listName = (list.lists ?? []).first { $0.id == listId }?.name ?? self.listName
-            self.title = self.listName
-            // Each row's menu says "Remove from <name>"
-            self.tableView.reloadData()
+            self.chrome.compactTitle = self.listName
+            if self.chrome.isRich {
+                self.chrome.didScroll(self.tableView)
+            } else {
+                self.title = self.listName
+            }
+            self.reload()
         }
     }
 
@@ -130,7 +169,7 @@ class InnerCircleListViewController: BaseViewController {
                     case .success(let list):
                         self.members = self.members(in: list)
                         self.maxSize = list.maxSize
-                        self.tableView.reloadData()
+                        self.reload()
                         // A new list is finished once its people are chosen
                         if self.isNew { self.doneTapped() }
                     case .failure(let error):
@@ -166,7 +205,7 @@ class InnerCircleListViewController: BaseViewController {
                 switch result {
                 case .success(let list):
                     self.members = self.members(in: list)
-                    self.tableView.reloadData()
+                    self.reload()
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -187,9 +226,15 @@ extension InnerCircleListViewController: UITableViewDataSource, UITableViewDeleg
         section == Section.members.rawValue ? members.count : 1
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    /// "3 OF 150" over the people
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         guard section == Section.members.rawValue, !members.isEmpty else { return nil }
-        return "\(members.count) of \(maxSize)"
+        return RichSectionHeader(title: "\(members.count) of \(maxSize)", symbol: "person.2.fill",
+                                 tint: RichStyle.Tint.forKey(listName))
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        section == Section.members.rawValue && !members.isEmpty ? RichSectionHeader.height : 4
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -204,62 +249,27 @@ extension InnerCircleListViewController: UITableViewDataSource, UITableViewDeleg
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if indexPath.section == Section.add.rawValue {
-            let cell = tableView.dequeueReusableCell(withIdentifier: "add")
-                ?? UITableViewCell(style: .default, reuseIdentifier: "add")
-            var content = cell.defaultContentConfiguration()
-            content.text = "Add people"
-            content.image = UIImage(systemName: "plus.circle.fill")
-            content.textProperties.color = Constants.Colors.primary
-            content.imageProperties.tintColor = Constants.Colors.primary
-            cell.contentConfiguration = content
-            cell.accessoryType = .disclosureIndicator
+            let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+            var card = RichRowCard(title: "Add people")
+            card.leading = .symbol("person.badge.plus", RichStyle.Tint.blue)
+            card.trailing = .chevron
+            cell.configure(card)
             return cell
         }
 
-        let cell = tableView.dequeueReusableCell(withIdentifier: "member")
-            ?? UITableViewCell(style: .default, reuseIdentifier: "member")
+        // A person: their city and places, bio, and Remove (it asks first)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
         let person = members[indexPath.row]
-        var content = cell.defaultContentConfiguration()
-        content.text = person.displayName
-        content.image = UIImage(systemName: "person.crop.circle.fill")
-        content.imageProperties.maximumSize = CGSize(width: 34, height: 34)
-        content.imageProperties.tintColor = Constants.Colors.primary.withAlphaComponent(0.4)
-        cell.contentConfiguration = content
-        cell.accessoryView = makeActionsButton(for: person)
-        if let urlString = person.profilePicture {
-            ImageService.shared.loadImage(from: urlString) { [weak tableView] image in
-                guard let image = image,
-                      let cell = tableView?.cellForRow(at: indexPath) else { return }
-                var updated = cell.defaultContentConfiguration()
-                updated.text = person.displayName
-                updated.image = image
-                updated.imageProperties.maximumSize = CGSize(width: 34, height: 34)
-                updated.imageProperties.cornerRadius = 17
-                cell.contentConfiguration = updated
-            }
-        }
+        var card = RichPersonCard.standard(for: person)
+        // Everyone here is a connection; the ring says so without a pill on every row
+        card.ring = .connected
+        card.badge = nil
+        card.meta = PeopleListCopy.metaLine(city: person.location, placesCount: person.placesCount)
+        card.action = .init(title: "Remove", style: .muted)
+        cell.configure(card)
+        cell.accessibilityLabel = person.displayName
+        cell.onAction = { [weak self] in self?.confirmRemove(person) }
         return cell
-    }
-
-    /// The ••• on a member's row. Built fresh per row (cells are reused) and
-    /// holding the person, not the row, since rows shift after a removal.
-    private func makeActionsButton(for person: User) -> UIButton {
-        let button = UIButton.iconButton(systemName: "ellipsis.circle", pointSize: 20)
-        button.tintColor = Constants.Colors.primary
-        // An accessory view is placed by frame, not Auto Layout
-        button.translatesAutoresizingMaskIntoConstraints = true
-        button.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
-        button.accessibilityLabel = "More for \(person.displayName)"
-        button.showsMenuAsPrimaryAction = true
-        let profile = UIAction(title: "View profile", image: UIImage(systemName: "person.crop.circle")) { [weak self] _ in
-            self?.viewProfile(person)
-        }
-        let remove = UIAction(title: "Remove from \(listName)", image: UIImage(systemName: "person.badge.minus"),
-                              attributes: .destructive) { [weak self] _ in
-            self?.confirmRemove(person)
-        }
-        button.menu = UIMenu(children: [profile, remove])
-        return button
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -269,6 +279,10 @@ extension InnerCircleListViewController: UITableViewDataSource, UITableViewDeleg
         } else {
             viewProfile(members[indexPath.row])
         }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath)

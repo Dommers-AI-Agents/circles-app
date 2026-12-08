@@ -27,7 +27,16 @@ final class InnerCircleListsViewController: BaseViewController {
 
     private var lists: [InnerCircleNamedList] = []
     private var maxLists: Int = 20
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView: UITableView = {
+        let tableView = UITableView(frame: .zero, style: .grouped)
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 84
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        return tableView
+    }()
+    /// The wash and cards (Wes, 2026-12-08: "all screen views are pretty and
+    /// rich"); no big header, the List | Circles switch is on top
+    private let chrome = RichListChrome(compactTitle: "Inner Circles", showsHero: false)
     private var changeObserver: NSObjectProtocol?
 
     private var mode: InnerCirclesViewMode = InnerCirclesViewPreference.cached ?? .standard
@@ -94,6 +103,7 @@ final class InnerCircleListsViewController: BaseViewController {
             switchBar.bottomAnchor.constraint(equalTo: modeControl.bottomAnchor, constant: 8)
         ])
         view.bringSubviewToFront(modeControl)
+        chrome.install(in: self, tableView: tableView)
         show(mode)
         InnerCirclesViewPreference.fetchAccount { [weak self] account in
             guard let self else { return }
@@ -218,8 +228,16 @@ extension InnerCircleListsViewController: UITableViewDataSource, UITableViewDele
         }
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 1 && !lists.isEmpty ? "YOUR LISTS" : nil
+    /// "3 LISTS · 12 PEOPLE" over the lists
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard section == 1, !lists.isEmpty else { return nil }
+        let people = Set(lists.flatMap(\.userIds)).count
+        let title = PeopleListCopy.listsSummary(lists: lists.count, people: people) ?? "Your lists"
+        return RichSectionHeader(title: title, symbol: "person.3.fill")
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        section == 1 && !lists.isEmpty ? RichSectionHeader.height : 4
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -234,26 +252,28 @@ extension InnerCircleListsViewController: UITableViewDataSource, UITableViewDele
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         if indexPath.section == 2 {
-            var content = cell.defaultContentConfiguration()
-            content.text = "New list"
-            content.image = UIImage(systemName: "plus.circle.fill")
-            content.textProperties.color = Constants.Colors.primary
-            content.imageProperties.tintColor = Constants.Colors.primary
-            cell.contentConfiguration = content
+            var card = RichRowCard(title: "New list")
+            card.leading = .symbol("plus", RichStyle.Tint.blue)
+            card.trailing = .none
+            cell.configure(card)
             return cell
         }
+        // Each list a card in its own steady color, with who is on it
         let list = lists[indexPath.row]
-        var content = cell.defaultContentConfiguration()
-        content.text = list.name
+        let tint = RichStyle.Tint.forKey(list.name)
         let count = list.userIds.count
-        content.secondaryText = InnerCircleEditing.summary(memberCount: count)
-        content.secondaryTextProperties.color = count == 0 ? Constants.Colors.danger : Constants.Colors.secondaryLabel
-        content.image = UIImage(systemName: "person.2.fill")
-        content.imageProperties.tintColor = Constants.Colors.primary
-        cell.contentConfiguration = content
-        cell.accessoryType = .disclosureIndicator
+        var card = RichRowCard(title: list.name)
+        card.leading = .symbol("person.2.fill", tint)
+        card.subtitle = InnerCircleEditing.summary(memberCount: count)
+        if count == 0 {
+            card.badge = ("EMPTY", RichStyle.Tint.red)
+        } else {
+            card.chips = PeopleListCopy.memberChips(list.users.map(\.displayName)).map { RichChip($0, tint: tint) }
+        }
+        card.trailing = .chevron
+        cell.configure(card)
         return cell
     }
 

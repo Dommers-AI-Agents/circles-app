@@ -4,12 +4,17 @@ protocol GroupConnectionSelectionViewControllerDelegate: AnyObject {
     func didSelectConnections(_ connections: [Connection], groupName: String?)
 }
 
+/// New Group Message: name it, tick two or more connections. Each person is
+/// a card with a check (Wes, 2026-12-08: "all screen views are pretty and
+/// rich"): their city, places and when you last talked.
 class GroupConnectionSelectionViewController: BaseViewController {
-    
+
     // MARK: - UI Elements
+    private let chrome = RichListChrome(compactTitle: "New Group Message", showsHero: false)
+
     private let groupNameContainer: UIView = {
         let view = UIView()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .clear
         view.translatesAutoresizingMaskIntoConstraints = false
         return view
     }()
@@ -35,8 +40,10 @@ class GroupConnectionSelectionViewController: BaseViewController {
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .plain)
         table.translatesAutoresizingMaskIntoConstraints = false
-        table.separatorStyle = .singleLine
+        table.separatorStyle = .none
         table.backgroundColor = .systemBackground
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 96
         return table
     }()
     
@@ -44,7 +51,7 @@ class GroupConnectionSelectionViewController: BaseViewController {
     
     private let bottomToolbar: UIView = {
         let view = UIView()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Constants.Colors.secondaryBackground.withAlphaComponent(0.92)
         view.layer.borderWidth = 0.5
         view.layer.borderColor = UIColor.separator.cgColor
         view.translatesAutoresizingMaskIntoConstraints = false
@@ -53,7 +60,7 @@ class GroupConnectionSelectionViewController: BaseViewController {
     
     private let selectedCountLabel: UILabel = {
         let label = UILabel()
-        label.text = "0 selected"
+        label.text = PeopleListCopy.groupSelection(0)
         label.font = .systemFont(ofSize: 16, weight: .medium)
         label.textColor = .label
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -67,8 +74,7 @@ class GroupConnectionSelectionViewController: BaseViewController {
     private var connections: [Connection] = []
     private var filteredConnections: [Connection] = []
     private var selectedConnections: Set<String> = [] // Store connection IDs
-    private let cellIdentifier = "GroupConnectionCell"
-    
+
     private var isSearching: Bool {
         return searchController.isActive && !(searchController.searchBar.text?.isEmpty ?? true)
     }
@@ -167,12 +173,17 @@ class GroupConnectionSelectionViewController: BaseViewController {
     }
     
     private func setupTableView() {
+        chrome.install(in: self, tableView: tableView)
         tableView.delegate = self
         tableView.dataSource = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: cellIdentifier)
-        tableView.allowsMultipleSelection = true
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
     }
-    
+
+    /// A row without the person's details (shouldn't happen): their name only
+    private func card(for connection: Connection) -> RichPersonCard {
+        RichPersonCard.picker(for: connection) ?? RichPersonCard(name: "Unknown User", pictureURL: nil)
+    }
+
     // MARK: - BaseViewController Implementation
     override func loadData(completion: (() -> Void)?) {
         // Get connections from NetworkManager
@@ -225,7 +236,7 @@ class GroupConnectionSelectionViewController: BaseViewController {
     
     private func updateCreateButtonState() {
         let selectedCount = selectedConnections.count
-        selectedCountLabel.text = "\(selectedCount) selected"
+        selectedCountLabel.text = PeopleListCopy.groupSelection(selectedCount)
         createButton.isEnabled = selectedCount >= 2
     }
 }
@@ -237,47 +248,32 @@ extension GroupConnectionSelectionViewController: UITableViewDataSource {
     }
     
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: cellIdentifier, for: indexPath)
-        
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
         let connection = isSearching ? filteredConnections[indexPath.row] : connections[indexPath.row]
-        let user = connection.connectedUser
-        
-        cell.textLabel?.text = user?.displayName ?? "Unknown User"
-        
-        // Configure selection state
-        if selectedConnections.contains(connection.id) {
-            cell.accessoryType = .checkmark
-            tableView.selectRow(at: indexPath, animated: false, scrollPosition: .none)
-        } else {
-            cell.accessoryType = .none
-        }
-        
+        var card = self.card(for: connection)
+        card.check = selectedConnections.contains(connection.id)
+        cell.configure(card)
         return cell
     }
 }
 
 // MARK: - UITableViewDelegate
 extension GroupConnectionSelectionViewController: UITableViewDelegate {
+    /// A tap ticks or unticks the person
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: false)
         let connection = isSearching ? filteredConnections[indexPath.row] : connections[indexPath.row]
-        selectedConnections.insert(connection.id)
-        
-        if let cell = tableView.cellForRow(at: indexPath) {
-            cell.accessoryType = .checkmark
+        if selectedConnections.contains(connection.id) {
+            selectedConnections.remove(connection.id)
+        } else {
+            selectedConnections.insert(connection.id)
         }
-        
+        tableView.reloadRows(at: [indexPath], with: .none)
         updateCreateButtonState()
     }
-    
-    func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
-        let connection = isSearching ? filteredConnections[indexPath.row] : connections[indexPath.row]
-        selectedConnections.remove(connection.id)
-        
-        if let cell = tableView.cellForRow(at: indexPath) {
-            cell.accessoryType = .none
-        }
-        
-        updateCreateButtonState()
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 }
 

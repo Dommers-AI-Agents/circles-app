@@ -1832,6 +1832,22 @@ struct PlaceLikesResponse: Decodable {
     let success: Bool
     let likes: [User]
     let count: Int
+    /// Same order as `likes`: each liker's city and place count (only those
+    /// two are filled; empty from an older server)
+    let stories: [PlaceSaverStory]
+    let place: PlaceSaversHeader?
+
+    private enum CodingKeys: String, CodingKey { case success, likes, count, place }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        success = try c.decode(Bool.self, forKey: .success)
+        likes = try c.decode([User].self, forKey: .likes)
+        count = try c.decode(Int.self, forKey: .count)
+        let decoded = (try? c.decode([PlaceSaverStory].self, forKey: .likes)) ?? []
+        stories = decoded.count == likes.count ? decoded : likes.map { _ in PlaceSaverStory() }
+        place = try? c.decodeIfPresent(PlaceSaversHeader.self, forKey: .place)
+    }
 }
 
 struct PlaceSaversResponse: Decodable {

@@ -1,20 +1,29 @@
 import UIKit
 
+/// Followers, Following and Connections from a profile. Each person is a
+/// card (Wes, 2026-12-08: "all screen views are pretty and rich"): their
+/// city and place count, CONNECTED or FOLLOWS YOU, their bio, and the
+/// Follow / Following / View button.
 class FollowersListViewController: BaseViewController {
-    
+
     // MARK: - Properties
     var userId: String?
     var listType: FollowListType = .followers
     private var users: [User] = []
     private var filteredUsers: [User] = []
     private var isSearching = false
-    
+
     // MARK: - UI Elements
+    private lazy var chrome = RichListChrome(compactTitle: listType.title, showsHero: false)
+
     private let tableView: UITableView = {
         let tableView = UITableView()
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.separatorStyle = .none
         tableView.backgroundColor = Constants.Colors.background
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 110
+        tableView.contentInset.bottom = 24
         return tableView
     }()
     
@@ -102,9 +111,10 @@ class FollowersListViewController: BaseViewController {
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         
+        chrome.install(in: self, tableView: tableView)
         tableView.delegate = self
         tableView.dataSource = self
-        tableView.register(FollowerUserCell.self, forCellReuseIdentifier: "FollowerUserCell")
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
     }
     
     private func setupSearchController() {
@@ -226,13 +236,53 @@ extension FollowersListViewController: UITableViewDataSource {
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         return isSearching ? filteredUsers.count : users.count
     }
-    
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "FollowerUserCell", for: indexPath) as! FollowerUserCell
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
         let user = isSearching ? filteredUsers[indexPath.row] : users[indexPath.row]
-        cell.configure(with: user, listType: listType)
-        cell.delegate = self
+        let action = followAction(for: user)
+        cell.configure(card(for: user, action: action))
+        cell.onAction = { [weak self] in
+            switch action {
+            case .follow: self?.toggleFollow(user, wasFollowing: false)
+            case .following: self?.toggleFollow(user, wasFollowing: true)
+            case .view: self?.openProfile(user)
+            case .none: break
+            }
+        }
         return cell
+    }
+
+    private func followAction(for user: User) -> FollowListAction {
+        FollowListAction.resolve(listType: listType,
+                                 isFollowing: user.isFollowing ?? (listType == .following),
+                                 isMe: AuthService.shared.isMe(user.id))
+    }
+
+    /// This person as a card: their city and place count, CONNECTED or
+    /// FOLLOWS YOU, their bio and the row's button
+    private func card(for user: User, action: FollowListAction) -> RichPersonCard {
+        var card = RichPersonCard.standard(for: user)
+        if AuthService.shared.isMe(user.id) {
+            card.name = "You"
+            card.ring = .you
+        }
+        card.meta = PeopleListCopy.metaLine(city: user.location, placesCount: user.placesCount)
+        // Every row on Connections is one, and everyone on your own Followers
+        // list follows you: the pill only says something elsewhere
+        let ownFollowers = listType == .followers && userId.map { AuthService.shared.isMe($0) } == true
+        if listType == .connections {
+            card.badge = nil
+        } else if card.badge == nil, user.followsYou == true, !ownFollowers {
+            card.badge = ("FOLLOWS YOU", RichStyle.Tint.teal)
+        }
+        switch action {
+        case .follow: card.action = .init(title: "Follow", style: .primary)
+        case .following: card.action = .init(title: "Following", style: .secondary)
+        case .view: card.action = .init(title: "View", style: .secondary)
+        case .none: break
+        }
+        return card
     }
 }
 
@@ -241,13 +291,11 @@ extension FollowersListViewController: UITableViewDelegate {
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let user = isSearching ? filteredUsers[indexPath.row] : users[indexPath.row]
-        
-        let profileVC = ProfileViewController(user: user)
-        navigationController?.pushViewController(profileVC, animated: true)
+        openProfile(user)
     }
-    
-    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return 70
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 }
 
@@ -315,22 +363,13 @@ extension FollowersListViewController: SSEServiceDelegate {
     }
 }
 
-// MARK: - FollowerUserCellDelegate
-extension FollowersListViewController: FollowerUserCellDelegate {
-    func didTapFollowButton(for user: User, isFollowing: Bool) {
+// MARK: - Follow / View
+extension FollowersListViewController {
+    /// Flips the button at once, then asks the server; a failure flips it back
+    func toggleFollow(_ user: User, wasFollowing isFollowing: Bool) {
         let endpoint = isFollowing ? "users/\(user.id)/unfollow" : "users/\(user.id)/follow"
-        
-        // Find the cell to revert state if API call fails
-        var cellToUpdate: FollowerUserCell?
-        for indexPath in tableView.indexPathsForVisibleRows ?? [] {
-            if let cell = tableView.cellForRow(at: indexPath) as? FollowerUserCell,
-               let cellUser = cell.user,
-               cellUser.id == user.id {
-                cellToUpdate = cell
-                break
-            }
-        }
-        
+        replace(user.copy(isFollowing: !isFollowing))
+
         APIService.shared.request(
             endpoint: endpoint,
             method: .post,
@@ -338,7 +377,7 @@ extension FollowersListViewController: FollowerUserCellDelegate {
         ) { [weak self] (result: Result<FollowResponse, APIError>) in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                
+
                 switch result {
                 case .success(let response):
                     AuthService.shared.recordFollowChange(userId: user.id, isFollowing: !isFollowing)
@@ -346,25 +385,27 @@ extension FollowersListViewController: FollowerUserCellDelegate {
                     if !isFollowing {
                         PiggyBankDepositView.play(credit: response.piggyBank)
                     }
-                    // Update will happen via SSE
-                    // Update the user in our local array
-                    if let index = self.users.firstIndex(where: { $0.id == user.id }) {
-                        self.users[index] = user.copy(isFollowing: !isFollowing)
-                    }
-                    if let index = self.filteredUsers.firstIndex(where: { $0.id == user.id }) {
-                        self.filteredUsers[index] = user.copy(isFollowing: !isFollowing)
-                    }
+                    // Further updates arrive via SSE
                 case .failure(let error):
-                    // Revert the cell state on failure
-                    cellToUpdate?.setFollowingState(!isFollowing)
+                    // Put the button back
+                    self.replace(user.copy(isFollowing: isFollowing))
                     self.showError(FriendlyError.message(for: error))
                 }
             }
         }
     }
-    
-    func didTapViewButton(for user: User) {
-        // Navigate to user profile
+
+    /// Swaps this person into both lists and redraws their row
+    private func replace(_ user: User) {
+        if let index = users.firstIndex(where: { $0.id == user.id }) { users[index] = user }
+        if let index = filteredUsers.firstIndex(where: { $0.id == user.id }) { filteredUsers[index] = user }
+        let shown = isSearching ? filteredUsers : users
+        if let row = shown.firstIndex(where: { $0.id == user.id }), row < tableView.numberOfRows(inSection: 0) {
+            tableView.reloadRows(at: [IndexPath(row: row, section: 0)], with: .none)
+        }
+    }
+
+    func openProfile(_ user: User) {
         let profileVC = ProfileViewController(user: user)
         navigationController?.pushViewController(profileVC, animated: true)
     }
@@ -388,220 +429,3 @@ struct FollowingResponse: Codable {
     let following: [User]
 }
 
-
-// MARK: - Follower User Cell
-protocol FollowerUserCellDelegate: AnyObject {
-    func didTapFollowButton(for user: User, isFollowing: Bool)
-    func didTapViewButton(for user: User)
-}
-
-class FollowerUserCell: UITableViewCell {
-    
-    // MARK: - Properties
-    weak var delegate: FollowerUserCellDelegate?
-    private(set) var user: User?
-    private var isFollowing = false
-    private var currentListType: FollowListType?
-    
-    // MARK: - UI Elements
-    private let containerView: UIView = {
-        let view = UIView()
-        view.translatesAutoresizingMaskIntoConstraints = false
-        return view
-    }()
-    
-    private let profileImageView: UIImageView = {
-        let imageView = UIImageView()
-        imageView.contentMode = .scaleAspectFill
-        imageView.clipsToBounds = true
-        imageView.backgroundColor = Constants.Colors.tertiaryBackground
-        imageView.layer.cornerRadius = 25
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        return imageView
-    }()
-    
-    private let nameLabel: UILabel = {
-        let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        label.textColor = Constants.Colors.label
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }()
-    
-    private let usernameLabel: UILabel = {
-        let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 14)
-        label.textColor = Constants.Colors.secondaryLabel
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }()
-    
-    private lazy var followButton = UIButton.smallActionButton(title: "Follow", style: .secondary)
-    
-    // MARK: - Init
-    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-        super.init(style: style, reuseIdentifier: reuseIdentifier)
-        setupUI()
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    // MARK: - Setup
-    private func setupUI() {
-        backgroundColor = Constants.Colors.background
-        selectionStyle = .default
-        
-        contentView.addSubview(containerView)
-        containerView.addSubview(profileImageView)
-        containerView.addSubview(nameLabel)
-        containerView.addSubview(usernameLabel)
-        containerView.addSubview(followButton)
-        
-        NSLayoutConstraint.activate([
-            containerView.topAnchor.constraint(equalTo: contentView.topAnchor),
-            containerView.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor),
-            containerView.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor),
-            containerView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            
-            profileImageView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 16),
-            profileImageView.centerYAnchor.constraint(equalTo: containerView.centerYAnchor),
-            profileImageView.widthAnchor.constraint(equalToConstant: 50),
-            profileImageView.heightAnchor.constraint(equalToConstant: 50),
-            
-            nameLabel.topAnchor.constraint(equalTo: profileImageView.topAnchor, constant: 5),
-            nameLabel.leadingAnchor.constraint(equalTo: profileImageView.trailingAnchor, constant: 12),
-            nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: followButton.leadingAnchor, constant: -12),
-            
-            usernameLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2),
-            usernameLabel.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor),
-            usernameLabel.trailingAnchor.constraint(lessThanOrEqualTo: followButton.leadingAnchor, constant: -12),
-            
-            followButton.centerYAnchor.constraint(equalTo: containerView.centerYAnchor),
-            followButton.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -16),
-            followButton.widthAnchor.constraint(equalToConstant: 100),
-            followButton.heightAnchor.constraint(equalToConstant: 32)
-        ])
-        
-        // Initial setup - will be updated in configure method based on follow status
-        followButton.addTarget(self, action: #selector(followButtonTapped), for: .touchUpInside)
-    }
-    
-    // MARK: - Configuration
-    func configure(with user: User, listType: FollowListType) {
-        self.user = user
-        self.currentListType = listType
-        
-        // Set user info - only use displayName for privacy
-        nameLabel.text = user.displayName
-        usernameLabel.text = "@\(user.displayName)"
-        
-        // Load profile image
-        if let profilePicture = user.profilePicture {
-            ImageService.shared.loadImage(from: profilePicture) { [weak self] image in
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    self.profileImageView.image = image ?? UIImage(systemName: "person.circle.fill")
-                }
-            }
-        } else {
-            profileImageView.image = UIImage(systemName: "person.circle.fill")
-            profileImageView.tintColor = Constants.Colors.primary
-        }
-        
-        // Check follow status - for following list, always show as following
-        if listType == .following {
-            isFollowing = true
-        } else {
-            isFollowing = user.isFollowing ?? false
-        }
-        updateFollowButton(listType: listType)
-        
-        // Hide follow button for current user
-        if AuthService.shared.isMe(user.id) {
-            followButton.isHidden = true
-        } else {
-            followButton.isHidden = false
-        }
-    }
-    
-    private func checkFollowStatus() {
-        // Use the isFollowing field from the user model
-        isFollowing = user?.isFollowing ?? false
-        updateFollowButton()
-    }
-    
-    private func updateFollowButton(listType: FollowListType? = nil) {
-        if listType == .connections {
-            // Connections aren't a follow relationship — the row's action is
-            // simply opening the person's profile.
-            followButton.setTitle("View", for: .normal)
-            followButton.setStyle(.secondary)
-            followButton.removeTarget(self, action: #selector(followButtonTapped), for: .touchUpInside)
-            followButton.addTarget(self, action: #selector(viewButtonTapped), for: .touchUpInside)
-            return
-        }
-
-        if isFollowing {
-            if listType == .following {
-                // In following list, show "Following" button that can unfollow
-                followButton.setTitle("Following", for: .normal)
-                followButton.setStyle(.primary)
-                followButton.removeTarget(self, action: #selector(viewButtonTapped), for: .touchUpInside)
-                followButton.addTarget(self, action: #selector(followButtonTapped), for: .touchUpInside)
-            } else {
-                // In followers list, show "View" button to view profile
-                followButton.setTitle("View", for: .normal)
-                followButton.setStyle(.secondary)
-                followButton.removeTarget(self, action: #selector(followButtonTapped), for: .touchUpInside)
-                followButton.addTarget(self, action: #selector(viewButtonTapped), for: .touchUpInside)
-            }
-        } else {
-            // Not following - show "Follow" button
-            followButton.setTitle("Follow", for: .normal)
-            followButton.setStyle(.secondary)
-            followButton.removeTarget(self, action: #selector(viewButtonTapped), for: .touchUpInside)
-            followButton.addTarget(self, action: #selector(followButtonTapped), for: .touchUpInside)
-        }
-    }
-    
-    // Public method to set following state (used for reverting on API failure)
-    func setFollowingState(_ following: Bool) {
-        isFollowing = following
-        updateFollowButton(listType: currentListType)
-    }
-    
-    // MARK: - Actions
-    @objc private func followButtonTapped() {
-        guard let user = user else { return }
-        
-        // Toggle the state immediately for better UX
-        isFollowing.toggle()
-        updateFollowButton(listType: currentListType)
-        
-        // Notify delegate with the previous state (before toggle)
-        delegate?.didTapFollowButton(for: user, isFollowing: !isFollowing)
-    }
-    
-    @objc private func viewButtonTapped() {
-        guard let user = user else { return }
-        delegate?.didTapViewButton(for: user)
-    }
-    
-    // MARK: - Reuse
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        profileImageView.image = nil
-        nameLabel.text = nil
-        usernameLabel.text = nil
-        user = nil
-        isFollowing = false
-        followButton.isHidden = false
-        // Reset button to default state
-        followButton.removeTarget(nil, action: nil, for: .allEvents)
-        followButton.addTarget(self, action: #selector(followButtonTapped), for: .touchUpInside)
-        followButton.setTitle("Follow", for: .normal)
-        followButton.setStyle(.secondary)
-    }
-}

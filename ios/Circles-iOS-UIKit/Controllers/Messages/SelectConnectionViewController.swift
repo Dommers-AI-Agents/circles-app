@@ -4,25 +4,31 @@ protocol SelectConnectionViewControllerDelegate: AnyObject {
     func didSelectConnection(_ connection: Connection)
 }
 
+/// New Message: pick a connection. Each one is a card over the wash (Wes,
+/// 2026-12-08: "all screen views are pretty and rich"): their city, places
+/// and when you last talked.
 class SelectConnectionViewController: BaseViewController {
-    
+
     // MARK: - UI Elements
     private let tableView: UITableView = {
         let table = UITableView(frame: .zero, style: .plain)
         table.translatesAutoresizingMaskIntoConstraints = false
-        table.separatorStyle = .singleLine
+        table.separatorStyle = .none
         table.backgroundColor = .systemBackground
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 96
+        table.contentInset.bottom = 24
         return table
     }()
-    
+    private let chrome = RichListChrome(compactTitle: "New Message", showsHero: false)
+
     private let searchController = UISearchController(searchResultsController: nil)
     
     // MARK: - Properties
     weak var delegate: SelectConnectionViewControllerDelegate?
     private var connections: [Connection] = []
     private var filteredConnections: [Connection] = []
-    private let cellIdentifier = "ConnectionCell"
-    
+
     private var isSearching: Bool {
         return searchController.isActive && !(searchController.searchBar.text?.isEmpty ?? true)
     }
@@ -79,11 +85,17 @@ class SelectConnectionViewController: BaseViewController {
     }
     
     private func setupTableView() {
+        chrome.install(in: self, tableView: tableView)
         tableView.delegate = self
         tableView.dataSource = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: cellIdentifier)
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
     }
-    
+
+    /// A row without the person's details (shouldn't happen): their name only
+    private func card(for connection: Connection) -> RichPersonCard {
+        RichPersonCard.picker(for: connection) ?? RichPersonCard(name: "Unknown User", pictureURL: nil)
+    }
+
     // MARK: - BaseViewController Implementation
     override func loadData(completion: (() -> Void)?) {
         // Get connections from NetworkManager
@@ -125,18 +137,9 @@ extension SelectConnectionViewController: UITableViewDataSource {
     }
     
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: cellIdentifier, for: indexPath)
-        
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
         let connection = isSearching ? filteredConnections[indexPath.row] : connections[indexPath.row]
-        
-        var configuration = cell.defaultContentConfiguration()
-        configuration.text = connection.connectedUser?.displayName ?? "Unknown User"
-        configuration.secondaryText = connection.connectedUser?.email ?? ""
-        configuration.image = UIImage(systemName: "person.circle.fill")
-        configuration.imageProperties.tintColor = Constants.Colors.primary
-        
-        cell.contentConfiguration = configuration
-        
+        cell.configure(card(for: connection))
         return cell
     }
 }
@@ -152,6 +155,10 @@ extension SelectConnectionViewController: UITableViewDelegate {
         dismissSheet { [weak self] in
             self?.delegate?.didSelectConnection(connection)
         }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 }
 
