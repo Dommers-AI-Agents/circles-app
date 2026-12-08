@@ -19,6 +19,8 @@ const { sendServiceError } = require('../../utils/serviceError');
 const { canViewCircle } = require('../../services/visibility');
 const { makeViewerContext } = require('../../services/viewerContext');
 const { getInnerCircleGrantorLists } = require('../../utils/networkAccess');
+const { showsInPeopleList, HIDDEN_ACCOUNT_FIELDS } = require('../../services/hiddenAccounts');
+const { getDocsById } = require('../../utils/batchGet');
 const db = getFirestore();
 
 // @desc    Like a place
@@ -189,7 +191,7 @@ exports.getPlaceLikes = async (req, res, next) => {
       }
       
       const userDoc = await db.collection(COLLECTIONS.USERS).doc(actualUserId).get();
-      if (userDoc.exists) {
+      if (userDoc.exists && showsInPeopleList(userDoc.id, userDoc.data(), userId)) {
         const userData = serializeDoc(userDoc);
         return {
           _id: userData.id,
@@ -214,6 +216,47 @@ exports.getPlaceLikes = async (req, res, next) => {
     console.error('Error fetching place likes:', error);
     next(error);
   }
+};
+
+const isoOf = (value) => {
+  if (!value) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value.toDate === 'function') return value.toDate().toISOString();
+  if (value instanceof Date) return value.toISOString();
+  return null;
+};
+
+/**
+ * What one saver's visible saves of a venue say: the circles they put it in,
+ * when they first saved it, their latest 0–10 rating, and a photo they took.
+ * @param {object[]} saves  that saver's saves the requester may see
+ * @param {Map<string, object>} circlesById
+ */
+const saverStory = (saves, circlesById) => {
+  const circles = [];
+  const seen = new Set();
+  let savedAt = null;
+  let rating = null;
+  let ratedAt = '';
+  let photoUrl = null;
+  for (const save of saves) {
+    const circle = save.circleId && circlesById.get(save.circleId);
+    if (circle && circle.name && !seen.has(save.circleId)) {
+      seen.add(save.circleId);
+      circles.push({ id: save.circleId, name: circle.name });
+    }
+    const created = isoOf(save.createdAt);
+    if (created && (!savedAt || created < savedAt)) savedAt = created;
+    if (Number.isInteger(save.userRating)) {
+      const at = isoOf(save.userRatedAt) || created || '';
+      if (rating === null || at > ratedAt) { rating = save.userRating; ratedAt = at; }
+    }
+    if (!photoUrl && typeof save.ownPhotoUrl === 'string' && save.ownPhotoUrl
+        && !save.ownPhotoUrl.includes('maps.googleapis.com')) {
+      photoUrl = save.ownPhotoUrl;
+    }
+  }
+  return { circles, savedAt, rating, photoUrl };
 };
 
 // @desc    Get users who saved this place (across all circles containing it)
@@ -277,6 +320,17 @@ exports.getPlaceSavers = async (req, res, next) => {
       }
     }
 
+    // Test and App Review accounts aren't savers anyone should see or count
+    // (Wes, 2026-12-08: "why is this tester showing up")
+    const saverDocs = await getDocsById(COLLECTIONS.USERS, [...circleIdsBySaver.keys()], { fields: HIDDEN_ACCOUNT_FIELDS });
+    for (const saverId of [...circleIdsBySaver.keys()]) {
+      const doc = saverDocs.get(saverId);
+      if (!showsInPeopleList(saverId, doc && doc.exists ? doc.data() : undefined, userId)) {
+        circleIdsBySaver.delete(saverId);
+        savesBySaver.delete(saverId);
+      }
+    }
+
     const totalCount = circleIdsBySaver.size;
     if (totalCount === 0) {
       return res.status(200).json({
@@ -332,10 +386,14 @@ exports.getPlaceSavers = async (req, res, next) => {
     const { canSeePlace } = require('../../services/visibility');
     // A saver shows when any one of their saves of this venue is one the
     // requester may see (the place's privacy, else its circle's)
-    const visibleSaverIds = [...savesBySaver.entries()]
-      .filter(([, saves]) =>
-        saves.some(save => canSeePlace(save, circlesById.get(save.circleId), userId, saverViewerCtx)))
-      .map(([saverId]) => saverId);
+    // Only the saves the requester may see: they decide whether the saver
+    // shows at all, and they're all the richer card ever describes
+    const visibleSavesBySaver = new Map();
+    for (const [saverId, saves] of savesBySaver.entries()) {
+      const visible = saves.filter(save => canSeePlace(save, circlesById.get(save.circleId), userId, saverViewerCtx));
+      if (visible.length) visibleSavesBySaver.set(saverId, visible);
+    }
+    const visibleSaverIds = [...visibleSavesBySaver.keys()];
 
     if (visibleSaverIds.length === 0) {
       return res.status(200).json({
@@ -351,7 +409,11 @@ exports.getPlaceSavers = async (req, res, next) => {
     const userFollowing = new Set((currentUserDoc.data() || {}).following || []);
 
     const userRefs = visibleSaverIds.map(id => db.collection(COLLECTIONS.USERS).doc(id));
-    const userDocs = await db.getAll(...userRefs);
+    const [userDocs, placeCounts, placePhoto] = await Promise.all([
+      db.getAll(...userRefs),
+      require('../../services/userStatsCache').getPlaceCountMap(),
+      require('../../services/placePhoto').resolvePlacePhoto({ save: place })
+    ]);
     const savers = userDocs
       .filter(doc => doc.exists)
       .map(doc => {
@@ -364,15 +426,36 @@ exports.getPlaceSavers = async (req, res, next) => {
           connectionStatus: userData.id === userId
             ? 'self'
             : (connectionStatusById.get(userData.id) || 'none'),
-          isFollowing: userFollowing.has(userData.id)
+          isFollowing: userFollowing.has(userData.id),
+          // The richer card (Wes, 2026-12-08: "make it pretty? Richer?").
+          // Everything here comes from saves the requester may already see.
+          ...saverStory(visibleSavesBySaver.get(userData.id) || [], circlesById),
+          placesCount: (placeCounts.get(userData.id) || {}).placesCount || 0,
+          // Card enrichment reads these, then they're dropped below
+          location: userData.location || null,
+          assumedLocation: userData.assumedLocation || null,
+          preferences: userData.preferences || null
         };
       });
+    // City line: the profile's, else the one assumed from their saves;
+    // nothing when they turned "show my city" off
+    await require('../../services/userCardEnrichment').decorateUserCards(savers, { activityReason: false });
+    for (const saver of savers) {
+      saver.city = typeof saver.location === 'string' && saver.location ? saver.location : null;
+      delete saver.location;
+      delete saver.assumedLocation;
+      delete saver.preferences;
+    }
+    // You first, then your network, then the most recent saves
+    const rank = (s) => (s.connectionStatus === 'self' ? 0 : s.connectionStatus === 'accepted' ? 1 : 2);
+    savers.sort((a, b) => rank(a) - rank(b) || String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
 
     res.status(200).json({
       success: true,
       savers,
       count: savers.length,
-      totalCount
+      totalCount,
+      place: { name: place.name || null, photoUrl: placePhoto || null }
     });
 
   } catch (error) {

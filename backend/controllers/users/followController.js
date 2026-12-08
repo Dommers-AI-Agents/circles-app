@@ -7,6 +7,7 @@ const { COLLECTIONS, serializeDoc } = require('../../models/FirestoreModels');
 const { normalizeUserId, isSameUser } = require('../../services/idService');
 const { getPlaceCountMap } = require('../../services/userStatsCache');
 const { getDocsById } = require('../../utils/batchGet');
+const { showsInPeopleList, HIDDEN_ACCOUNT_FIELDS } = require('../../services/hiddenAccounts');
 const { buildConnectionMap } = require('../../services/connectionMap');
 
 const db = getFirestore();
@@ -700,6 +701,8 @@ exports.getUserFollowers = async (req, res, next) => {
           .get();
         
         followersSnapshot.forEach(doc => {
+          // Test and App Review accounts stay out of people lists (2026-12-08)
+          if (!showsInPeopleList(doc.id, doc.data(), currentUserId)) return;
           const follower = serializeDoc(doc);
           // Check if current user is following this follower
           const normalizedFollowerId = normalizeUserId(follower.id);
@@ -743,7 +746,7 @@ exports.getUserFollowers = async (req, res, next) => {
 // @access  Private
 // What a following-list card reads from each person's user doc
 const FOLLOW_CARD_FIELDS = ['email', 'displayName', 'profilePicture', 'bio', 'location', 'firstName', 'lastName',
-  'assumedLocation', 'preferences'];
+  'assumedLocation', 'preferences', ...HIDDEN_ACCOUNT_FIELDS.filter(f => f !== 'email')];
 
 exports.getUserFollowing = async (req, res, next) => {
   try {
@@ -817,6 +820,8 @@ exports.getUserFollowing = async (req, res, next) => {
         const docs = chunk.map(id => byId.get(id)).filter(doc => doc && doc.exists);
 
         docs.forEach(doc => {
+          // Test and App Review accounts stay out of people lists (2026-12-08)
+          if (!showsInPeopleList(doc.id, doc.data(), currentUserId)) return;
           const followingUser = serializeDoc(doc);
           // Check if current user is following this user
           const normalizedFollowingUserId = normalizeUserId(followingUser.id);

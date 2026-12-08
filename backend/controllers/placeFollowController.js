@@ -5,6 +5,7 @@
 const { getFirestore } = require('../config/firebase');
 const { COLLECTIONS } = require('../models/FirestoreModels');
 const { setAlerts, PlaceAlertError } = require('../services/placeAlerts');
+const { showsInPeopleList } = require('../services/hiddenAccounts');
 const {
   findOrCreateFollowCircle,
   resolveFollowTarget,
@@ -89,8 +90,9 @@ exports.getPlaceFollowers = async (req, res, next) => {
     const userDocs = await db.getAll(
       ...followerIds.map(id => db.collection(COLLECTIONS.USERS).doc(id))
     );
-    const followers = userDocs
-      .filter(doc => doc.exists)
+    // Test and App Review accounts are neither listed nor counted (2026-12-08)
+    const shown = userDocs.filter(doc => doc.exists && showsInPeopleList(doc.id, doc.data(), req.user && req.user.uid));
+    const followers = shown
       .map(doc => {
         const data = doc.data();
         return {
@@ -101,7 +103,7 @@ exports.getPlaceFollowers = async (req, res, next) => {
         };
       });
 
-    res.status(200).json({ success: true, followers, followersCount: followerIds.length });
+    res.status(200).json({ success: true, followers, followersCount: followers.length });
   } catch (error) {
     console.error('Error fetching place followers:', error);
     next(error);

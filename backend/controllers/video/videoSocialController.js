@@ -12,6 +12,7 @@ const db = getFirestore();
 // Like a reel
 const sseService = require('../../services/sseService');
 const { trackVideoLiked, logActivity } = require('../../services/activityService');
+const { showsInPeopleList } = require('../../services/hiddenAccounts');
 
 exports.likeReel = async (req, res) => {
   try {
@@ -465,8 +466,11 @@ exports.getVideoLikes = async (req, res) => {
       usersMap[user.id] = user;
     });
     
-    // Combine likes with user details
-    const likes = likesQuery.docs.map(doc => {
+    // Combine likes with user details. Test and App Review accounts, and
+    // likers whose account is gone, stay out of the list (2026-12-08).
+    const likes = likesQuery.docs
+      .filter(doc => showsInPeopleList(doc.data().userId, usersMap[doc.data().userId], req.user && req.user.uid))
+      .map(doc => {
       const likeData = doc.data();
       const user = usersMap[likeData.userId] || {};
       

@@ -24,6 +24,8 @@ const { getInnerCircleGrantorLists } = require('../../utils/networkAccess');
 const placePhotos = require('../../services/placePhotoService');
 const { venueActivityFeed } = require('../../services/scanAttempts');
 const venueInsights = require('../../services/venueInsights');
+const { showsInPeopleList, HIDDEN_ACCOUNT_FIELDS } = require('../../services/hiddenAccounts');
+const { getDocsById } = require('../../utils/batchGet');
 
 // ---------- Venue owner endpoints (self-service offer/earn-rate management) ----------
 
@@ -233,7 +235,9 @@ exports.getVenueInsights = async (req, res) => {
 
 // Batch-load user docs in getAll-sized chunks and project the public card
 // fields. Never leaks email; these lists render inside the owner dashboard.
-const loadUserCards = async (userIds) => {
+// `viewerId` drops test and App Review accounts (a people list, not the
+// ledger, which keeps every row's person).
+const loadUserCards = async (userIds, { viewerId } = {}) => {
   const cards = new Map();
   const ids = [...new Set(userIds)].filter(Boolean);
   for (let i = 0; i < ids.length; i += 100) {
@@ -242,6 +246,7 @@ const loadUserCards = async (userIds) => {
     docs.forEach((doc) => {
       if (!doc.exists) return;
       const u = doc.data();
+      if (viewerId && !showsInPeopleList(doc.id, u, viewerId)) return;
       cards.set(doc.id, {
         id: doc.id,
         displayName: u.displayName || 'FavCircles user',
@@ -266,12 +271,14 @@ exports.getVenueFollowers = async (req, res) => {
       const gpDoc = await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(globalPlaceId).get();
       followerIds = (gpDoc.exists && gpDoc.data().followers) || [];
     }
-    const cards = await loadUserCards(followerIds);
+    // Test and App Review accounts are neither listed nor counted (2026-12-08)
+    const cards = await loadUserCards(followerIds, { viewerId: req.user.uid });
+    const followers = followerIds.map((id) => cards.get(id)).filter(Boolean);
     res.json({
       success: true,
       data: {
-        count: followerIds.length,
-        followers: followerIds.map((id) => cards.get(id)).filter(Boolean)
+        count: followers.length,
+        followers
       }
     });
   } catch (error) {
@@ -317,6 +324,13 @@ exports.getVenueSavers = async (req, res) => {
       if (data.createdAt && (!entry.savedAt || data.createdAt < entry.savedAt)) entry.savedAt = data.createdAt;
       bySaver.set(saverId, entry);
     });
+
+    // Test and App Review accounts are neither listed nor counted (2026-12-08)
+    const saverDocs = await getDocsById(COLLECTIONS.USERS, [...bySaver.keys()], { fields: HIDDEN_ACCOUNT_FIELDS });
+    for (const saverId of [...bySaver.keys()]) {
+      const doc = saverDocs.get(saverId);
+      if (!showsInPeopleList(saverId, doc ? doc.data() : undefined, ownerId)) bySaver.delete(saverId);
+    }
 
     const totalCount = bySaver.size;
     if (totalCount === 0) {

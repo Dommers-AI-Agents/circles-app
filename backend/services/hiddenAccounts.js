@@ -35,4 +35,16 @@ const isHiddenAccount = (user) => {
   return isTestEmail(user.email);
 };
 
-module.exports = { isHiddenAccount, isTestEmail, TEST_ACCOUNT_EMAILS, HIDDEN_ACCOUNT_FIELDS };
+/**
+ * Whether a person belongs in a people list someone is looking at: who saved,
+ * liked or follows something, a profile's followers (Wes, 2026-12-08: a
+ * "Tester" sign-up showed under a place's Saved by). A hidden account shows
+ * only to itself, so a tester still sees their own save.
+ * @param {string} id        the listed person's uid
+ * @param {object} user      their user doc's data (HIDDEN_ACCOUNT_FIELDS at least)
+ * @param {string} viewerId  who is looking
+ */
+const showsInPeopleList = (id, user, viewerId) =>
+  !isHiddenAccount(user) || (Boolean(viewerId) && id === viewerId);
+
+module.exports = { isHiddenAccount, isTestEmail, showsInPeopleList, TEST_ACCOUNT_EMAILS, HIDDEN_ACCOUNT_FIELDS };

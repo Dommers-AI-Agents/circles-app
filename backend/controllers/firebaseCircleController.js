@@ -47,6 +47,7 @@ const circleNotFound = (res) => res.status(404).json({ success: false, message: 
 
 // A user embedded in someone else's response (liker, commenter, editor) —
 // these used to ship the WHOLE user doc: email, phone, device tokens.
+const { showsInPeopleList } = require('../services/hiddenAccounts');
 const userCard = (userDoc) => projectPublicUser(serializeDoc(userDoc));
 
 // @desc    Get all circles for current user
@@ -1148,7 +1149,8 @@ exports.getCircleLikes = async (req, res, next) => {
     const users = [];
     for (const likeUserId of likeUserIds) {
       const userDoc = await db.collection(COLLECTIONS.USERS).doc(likeUserId).get();
-      if (userDoc.exists) {
+      // Test and App Review accounts stay out of people lists (2026-12-08)
+      if (userDoc.exists && showsInPeopleList(userDoc.id, userDoc.data(), userId)) {
         users.push(userCard(userDoc));
       }
     }

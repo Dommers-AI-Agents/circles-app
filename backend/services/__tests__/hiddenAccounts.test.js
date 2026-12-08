@@ -35,3 +35,14 @@ test('tester and cliptest favcircles.com addresses are test accounts', () => {
   expect(isTestEmail('wesley@favcircles.com')).toBe(false);
   expect(isTestEmail('tester@gmail.com')).toBe(false);
 });
+
+// People lists: savers, likers, followers (2026-12-08)
+const { showsInPeopleList } = require('../hiddenAccounts');
+test('a test account is left out of people lists except its own view', () => {
+  const tester = { email: 'tester160@favcircles.com', isTestAccount: true };
+  expect(showsInPeopleList('t1', tester, 'wes')).toBe(false);
+  expect(showsInPeopleList('t1', tester, 't1')).toBe(true);
+  expect(showsInPeopleList('t1', tester, undefined)).toBe(false);
+  expect(showsInPeopleList('sal', { email: 'sal@gmail.com' }, 'wes')).toBe(true);
+  expect(showsInPeopleList('gone', undefined, 'wes')).toBe(false);
+});

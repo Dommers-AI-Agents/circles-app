@@ -63,3 +63,12 @@ test('an unknown place is a 404', async () => {
   expect(res.statusCode).toBe(404);
   expect(res.body).toEqual({ success: false, message: 'Place not found' });
 });
+
+test('followers: test accounts are neither listed nor counted (2026-12-08)', async () => {
+  await put('users', 'other', { displayName: 'Other' });
+  await put('users', 'tester', { displayName: 'Tester', email: 'tester160@favcircles.com', isTestAccount: true });
+  await put('globalPlaces', 'g1', { name: 'KnightATV', followers: ['other', 'tester'], photos: [] });
+  const res = await call(ctl.getPlaceFollowers, 'g1');
+  expect(res.body.followers.map((f) => f.id)).toEqual(['other']);
+  expect(res.body.followersCount).toBe(1);
+});
