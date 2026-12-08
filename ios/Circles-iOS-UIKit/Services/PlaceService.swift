@@ -1839,6 +1839,23 @@ struct PlaceSaversResponse: Decodable {
     let savers: [User]
     let count: Int
     let totalCount: Int
+    /// Same order as `savers`: what each one's visible saves say (empty
+    /// stories from an older server)
+    let stories: [PlaceSaverStory]
+    let place: PlaceSaversHeader?
+
+    private enum CodingKeys: String, CodingKey { case success, savers, count, totalCount, place }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        success = try c.decode(Bool.self, forKey: .success)
+        savers = try c.decode([User].self, forKey: .savers)
+        count = try c.decode(Int.self, forKey: .count)
+        totalCount = try c.decode(Int.self, forKey: .totalCount)
+        let decoded = (try? c.decode([PlaceSaverStory].self, forKey: .savers)) ?? []
+        stories = decoded.count == savers.count ? decoded : savers.map { _ in PlaceSaverStory() }
+        place = try? c.decodeIfPresent(PlaceSaversHeader.self, forKey: .place)
+    }
 }
 
 struct PlaceAlertsResponse: Decodable {
