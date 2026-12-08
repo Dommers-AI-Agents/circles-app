@@ -123,7 +123,11 @@ const decorateUserCards = async (users, { activityReason = true } = {}) => {
       return;
     }
     if (u.location) return;
-    const assumed = await getAssumedLocation(u.id, u);
+    // API cards carry `_id`, internal ones `id`; without one there's no
+    // one to look up (it used to query for undefined and log a warning)
+    const userId = u.id || u._id;
+    if (!userId) return;
+    const assumed = await getAssumedLocation(userId, u);
     if (assumed && assumed.city) u.location = assumed.city;
   }));
 };
