@@ -170,53 +170,112 @@ exports.getPlaceLikes = async (req, res, next) => {
     
     // Likes live on the canonical venue record
     const { likes } = await getGlobalSocial(placeDoc);
+    // The place at the top of Liked by (read alongside the people)
+    const placePhoto = require('../../services/placePhoto').resolvePlacePhoto({ save: place }).catch(() => null);
+    const header = async () => ({ name: place.name || null, photoUrl: (await placePhoto) || null });
 
     if (likes.length === 0) {
       return res.status(200).json({
         success: true,
         likes: [],
-        count: 0
+        count: 0,
+        place: await header()
       });
     }
-    
-    // Fetch user details for each user who liked the place
-    const userPromises = likes.map(async (likeUserId) => {
-      // Handle complex ID format if needed
-      let actualUserId = likeUserId;
-      if (likeUserId && likeUserId.includes('.')) {
-        const parts = likeUserId.split('.');
-        if (parts.length >= 2) {
-          actualUserId = parts[1]; // Use the middle part as Firebase UID
-        }
-      }
-      
-      const userDoc = await db.collection(COLLECTIONS.USERS).doc(actualUserId).get();
-      if (userDoc.exists && showsInPeopleList(userDoc.id, userDoc.data(), userId)) {
-        const userData = serializeDoc(userDoc);
-        return {
-          _id: userData.id,
-          displayName: userData.displayName,
-          profilePicture: userData.profilePicture,
-          bio: userData.bio
-        };
-      }
-      return null;
-    });
-    
-    const users = await Promise.all(userPromises);
-    const validUsers = users.filter(user => user !== null);
-    
+
+    // Each liker once (a complex "x.uid.y" id names its middle part)
+    const likerIds = [...new Set(likes.map(normalizeUserId).filter(Boolean))];
+    const [userDocs, people] = await Promise.all([
+      getDocsById(COLLECTIONS.USERS, likerIds),
+      peopleContext(userId)
+    ]);
+    // The same card Saved by gives (Wes, 2026-12-08: "all screen views are
+    // pretty and rich"): their tie to you, place count and city
+    const validUsers = likerIds
+      .map(id => userDocs.get(id))
+      .filter(doc => doc && doc.exists && showsInPeopleList(doc.id, doc.data(), userId))
+      .map(doc => personCard(serializeDoc(doc), userId, people));
+    await addCityLines(validUsers);
+    // You first, then your network, then everyone else (in the order they liked it)
+    validUsers.sort((a, b) => peopleRank(a) - peopleRank(b));
+
     res.status(200).json({
       success: true,
       likes: validUsers,
-      count: validUsers.length
+      count: validUsers.length,
+      place: await header()
     });
-    
+
   } catch (error) {
     console.error('Error fetching place likes:', error);
     next(error);
   }
 };
+
+// The requester's tie to everyone, for the people cards on Saved by and
+// Liked by. Connections are stored per direction, so both are read; outgoing
+// statuses are kept so a request they sent reads 'pending'.
+const peopleContext = async (userId) => {
+  const [outgoing, incomingAccepted, currentUserDoc, placeCounts] = await Promise.all([
+    db.collection(COLLECTIONS.CONNECTIONS)
+      .where('userId', '==', userId)
+      .get(),
+    db.collection(COLLECTIONS.CONNECTIONS)
+      .where('connectedUserId', '==', userId)
+      .where('status', '==', 'accepted')
+      .get(),
+    db.collection(COLLECTIONS.USERS).doc(userId).get(),
+    require('../../services/userStatsCache').getPlaceCountMap()
+  ]);
+  const statusById = new Map();
+  outgoing.forEach(doc => {
+    const conn = doc.data();
+    statusById.set(normalizeUserId(conn.connectedUserId), conn.status);
+  });
+  incomingAccepted.forEach(doc => {
+    statusById.set(normalizeUserId(doc.data().userId), 'accepted');
+  });
+  const connectedIds = new Set(
+    [...statusById.entries()]
+      .filter(([, status]) => status === 'accepted')
+      .map(([id]) => id)
+  );
+  // Follow state, to render Follow/Connect buttons
+  const following = new Set((currentUserDoc.data() || {}).following || []);
+  return { statusById, connectedIds, following, placeCounts };
+};
+
+// One person as a card. The location fields ride along only until
+// addCityLines has read them.
+const personCard = (userData, userId, { statusById, following, placeCounts }) => ({
+  _id: userData.id,
+  displayName: userData.displayName,
+  profilePicture: userData.profilePicture,
+  bio: userData.bio,
+  connectionStatus: userData.id === userId
+    ? 'self'
+    : (statusById.get(userData.id) || 'none'),
+  isFollowing: following.has(userData.id),
+  placesCount: (placeCounts.get(userData.id) || {}).placesCount || 0,
+  location: userData.location || null,
+  assumedLocation: userData.assumedLocation || null,
+  preferences: userData.preferences || null
+});
+
+// City line: the profile's, else the one assumed from their saves;
+// nothing when they turned "show my city" off
+const addCityLines = async (cards) => {
+  await require('../../services/userCardEnrichment').decorateUserCards(cards, { activityReason: false });
+  for (const card of cards) {
+    card.city = typeof card.location === 'string' && card.location ? card.location : null;
+    delete card.location;
+    delete card.assumedLocation;
+    delete card.preferences;
+  }
+};
+
+// You first, then your network, then everyone else
+const peopleRank = (card) => (card.connectionStatus === 'self' ? 0 : card.connectionStatus === 'accepted' ? 1 : 2);
 
 const isoOf = (value) => {
   if (!value) return null;
@@ -350,30 +409,8 @@ exports.getPlaceSavers = async (req, res, next) => {
       if (doc.exists) circlesById.set(doc.id, serializeDoc(doc));
     });
 
-    // Requester's connections (stored per-direction, so check both).
-    // Keep outgoing statuses so pending requests render as 'pending'.
-    const [outgoing, incomingAccepted] = await Promise.all([
-      db.collection(COLLECTIONS.CONNECTIONS)
-        .where('userId', '==', userId)
-        .get(),
-      db.collection(COLLECTIONS.CONNECTIONS)
-        .where('connectedUserId', '==', userId)
-        .where('status', '==', 'accepted')
-        .get()
-    ]);
-    const connectionStatusById = new Map();
-    outgoing.forEach(doc => {
-      const conn = doc.data();
-      connectionStatusById.set(normalizeUserId(conn.connectedUserId), conn.status);
-    });
-    incomingAccepted.forEach(doc => {
-      connectionStatusById.set(normalizeUserId(doc.data().userId), 'accepted');
-    });
-    const connectedIds = new Set(
-      [...connectionStatusById.entries()]
-        .filter(([, status]) => status === 'accepted')
-        .map(([id]) => id)
-    );
+    const people = await peopleContext(userId);
+    const connectedIds = people.connectedIds;
 
     // A saver is visible if at least one circle holding their save is visible
     // to the requester
@@ -404,14 +441,9 @@ exports.getPlaceSavers = async (req, res, next) => {
       });
     }
 
-    // Follow state for the requester, to render Follow/Connect buttons
-    const currentUserDoc = await db.collection(COLLECTIONS.USERS).doc(userId).get();
-    const userFollowing = new Set((currentUserDoc.data() || {}).following || []);
-
     const userRefs = visibleSaverIds.map(id => db.collection(COLLECTIONS.USERS).doc(id));
-    const [userDocs, placeCounts, placePhoto] = await Promise.all([
+    const [userDocs, placePhoto] = await Promise.all([
       db.getAll(...userRefs),
-      require('../../services/userStatsCache').getPlaceCountMap(),
       require('../../services/placePhoto').resolvePlacePhoto({ save: place })
     ]);
     const savers = userDocs
@@ -419,36 +451,15 @@ exports.getPlaceSavers = async (req, res, next) => {
       .map(doc => {
         const userData = serializeDoc(doc);
         return {
-          _id: userData.id,
-          displayName: userData.displayName,
-          profilePicture: userData.profilePicture,
-          bio: userData.bio,
-          connectionStatus: userData.id === userId
-            ? 'self'
-            : (connectionStatusById.get(userData.id) || 'none'),
-          isFollowing: userFollowing.has(userData.id),
+          ...personCard(userData, userId, people),
           // The richer card (Wes, 2026-12-08: "make it pretty? Richer?").
           // Everything here comes from saves the requester may already see.
-          ...saverStory(visibleSavesBySaver.get(userData.id) || [], circlesById),
-          placesCount: (placeCounts.get(userData.id) || {}).placesCount || 0,
-          // Card enrichment reads these, then they're dropped below
-          location: userData.location || null,
-          assumedLocation: userData.assumedLocation || null,
-          preferences: userData.preferences || null
+          ...saverStory(visibleSavesBySaver.get(userData.id) || [], circlesById)
         };
       });
-    // City line: the profile's, else the one assumed from their saves;
-    // nothing when they turned "show my city" off
-    await require('../../services/userCardEnrichment').decorateUserCards(savers, { activityReason: false });
-    for (const saver of savers) {
-      saver.city = typeof saver.location === 'string' && saver.location ? saver.location : null;
-      delete saver.location;
-      delete saver.assumedLocation;
-      delete saver.preferences;
-    }
+    await addCityLines(savers);
     // You first, then your network, then the most recent saves
-    const rank = (s) => (s.connectionStatus === 'self' ? 0 : s.connectionStatus === 'accepted' ? 1 : 2);
-    savers.sort((a, b) => rank(a) - rank(b) || String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
+    savers.sort((a, b) => peopleRank(a) - peopleRank(b) || String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
 
     res.status(200).json({
       success: true,

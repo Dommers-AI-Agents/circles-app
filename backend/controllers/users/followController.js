@@ -639,6 +639,23 @@ exports.unfollowUser = async (req, res, next) => {
   }
 };
 
+// What a follow-list card reads from each person's user doc
+const FOLLOW_CARD_FIELDS = ['email', 'displayName', 'profilePicture', 'bio', 'location', 'firstName', 'lastName',
+  'assumedLocation', 'preferences', ...HIDDEN_ACCOUNT_FIELDS.filter(f => f !== 'email')];
+
+// A follow list's cards, finished: a missing city filled from their places
+// (none when they turned "show my city" off), then the fields that decided it
+// dropped. Their preferences and the coordinates their saves cluster around
+// are theirs, not the viewer's.
+const cardsReady = async (cards) => {
+  const { decorateUserCards } = require('../../services/userCardEnrichment');
+  await decorateUserCards(cards, { activityReason: false });
+  for (const card of cards) {
+    delete card.assumedLocation;
+    delete card.preferences;
+  }
+};
+
 // @desc    Get user's followers (owner only)
 // @route   GET /api/users/:id/followers
 // @access  Private
@@ -671,56 +688,79 @@ exports.getUserFollowers = async (req, res, next) => {
     const user = serializeDoc(userDoc);
     const followerIds = user.followers || [];
     
-    // Get current user's following list to determine isFollowing status
+    // Get current user's following list to determine isFollowing status,
+    // plus what a person card says (Wes, 2026-12-08: "all screen views are
+    // pretty and rich"): whether they follow the caller back, the caller's
+    // connection with them, their place count and city
     let currentUserFollowing = [];
+    let callerFollowers = new Set();
+    const [connectionMap, placeCounts] = await Promise.all([
+      buildConnectionMap(currentUserId),
+      getPlaceCountMap()
+    ]);
     if (currentUserId !== userId) {
       const currentUserDoc = await db.collection(COLLECTIONS.USERS).doc(currentUserId).get();
       if (currentUserDoc.exists) {
         const currentUserData = serializeDoc(currentUserDoc);
         currentUserFollowing = (currentUserData.following || []).map(id => normalizeUserId(id));
+        callerFollowers = new Set((currentUserData.followers || []).map(id => normalizeUserId(id)));
       }
     } else {
       // If viewing own followers, use the profile owner's following list
       currentUserFollowing = (user.following || []).map(id => normalizeUserId(id));
+      callerFollowers = new Set(followerIds.map(id => normalizeUserId(id)));
     }
-    
+
     // Get follower details with batch fetching for performance
     const followers = [];
-    
+
     if (followerIds.length > 0) {
       // Normalize all follower IDs
       const normalizedFollowerIds = followerIds.map(id => normalizeUserId(id));
-      
-      // Batch fetch all followers in chunks of 10 (Firestore limit for 'in' queries)
+
+      // One batched read of just the card fields, in the order the old
+      // 'in' queries gave: groups of 10 in list order, by id within a group
+      const byId = await getDocsById(COLLECTIONS.USERS, normalizedFollowerIds, { fields: FOLLOW_CARD_FIELDS });
       const chunkSize = 10;
       for (let i = 0; i < normalizedFollowerIds.length; i += chunkSize) {
-        const chunk = normalizedFollowerIds.slice(i, i + chunkSize);
-        
-        const followersSnapshot = await db.collection(COLLECTIONS.USERS)
-          .where('__name__', 'in', chunk)
-          .get();
-        
-        followersSnapshot.forEach(doc => {
+        const chunk = [...new Set(normalizedFollowerIds.slice(i, i + chunkSize))].sort();
+        const docs = chunk.map(id => byId.get(id)).filter(doc => doc && doc.exists);
+
+        docs.forEach(doc => {
           // Test and App Review accounts stay out of people lists (2026-12-08)
           if (!showsInPeopleList(doc.id, doc.data(), currentUserId)) return;
           const follower = serializeDoc(doc);
           // Check if current user is following this follower
           const normalizedFollowerId = normalizeUserId(follower.id);
           const isFollowing = currentUserFollowing.includes(normalizedFollowerId);
-          
+          const conn = connectionMap.get(normalizedFollowerId) || {};
+          const counts = placeCounts.get(normalizedFollowerId) || { placesCount: 0, circlesCount: 0 };
+
           followers.push({
-            id: normalizeUserId(follower.id), // Always return normalized ID
+            id: normalizedFollowerId, // Always return normalized ID
             email: follower.email || '', // Include email field for iOS decoding
             displayName: follower.displayName,
             profilePicture: follower.profilePicture || null,
             bio: follower.bio || null,
+            location: follower.location || null,
             firstName: follower.firstName || null,
             lastName: follower.lastName || null,
-            isFollowing: isFollowing
+            isFollowing: isFollowing,
+            followsYou: callerFollowers.has(normalizedFollowerId),
+            connectionStatus: conn.status || 'none',
+            connectionDirection: conn.direction || null,
+            connectionId: conn.connectionId || null,
+            placesCount: counts.placesCount,
+            circlesCount: counts.circlesCount,
+            // Read by decorateUserCards, then dropped (cardsReady)
+            assumedLocation: follower.assumedLocation || null,
+            preferences: follower.preferences || null
           });
         });
       }
-      
+
+      await cardsReady(followers);
+
       // Log any missing followers
       const foundIds = followers.map(f => f.id);
       const missingIds = normalizedFollowerIds.filter(id => !foundIds.includes(id));
@@ -728,7 +768,7 @@ exports.getUserFollowers = async (req, res, next) => {
         console.warn('⚠️ Followers not found:', missingIds);
       }
     }
-    
+
     res.status(200).json({
       success: true,
       count: followers.length,
@@ -744,10 +784,6 @@ exports.getUserFollowers = async (req, res, next) => {
 // @desc    Get user's following (owner only)
 // @route   GET /api/users/:id/following
 // @access  Private
-// What a following-list card reads from each person's user doc
-const FOLLOW_CARD_FIELDS = ['email', 'displayName', 'profilePicture', 'bio', 'location', 'firstName', 'lastName',
-  'assumedLocation', 'preferences', ...HIDDEN_ACCOUNT_FIELDS.filter(f => f !== 'email')];
-
 exports.getUserFollowing = async (req, res, next) => {
   try {
     const userId = normalizeUserId(req.params.id);
@@ -857,9 +893,7 @@ exports.getUserFollowing = async (req, res, next) => {
         });
       }
 
-      // Fill a missing location with the city assumed from their places
-      const { decorateUserCards } = require('../../services/userCardEnrichment');
-      await decorateUserCards(following, { activityReason: false });
+      await cardsReady(following);
       
       // Log any missing following users
       const foundIds = following.map(f => f.id);
