@@ -92,8 +92,9 @@ function copyFor(venue, kind, { live = true } = {}) {
   // The line beside Apple's Open button says what to do (Wes, 2026-12-08:
   // "The card already says save it to your map. The smaller message next to
   // the open button should say something like tap open to continue"; from
-  // the mock-ups he picked "the it's free one").
-  const subtitle = 'Tap Open to keep us on your map. It\u2019s free.';
+  // the mock-ups he picked "the it's free one", then: "Actually I don't like
+  // the it's free. It should say, tap open to connect with us.").
+  const subtitle = 'Tap Open to connect with us.';
   // A store's own card leads with its name, big, in the picture (Wes,
   // 2026-12-08: Apple's title under the picture is small and can't be made
   // larger; "I love the big name followed by Love it here, Save us on your
