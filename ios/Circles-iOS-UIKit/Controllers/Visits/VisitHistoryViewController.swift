@@ -46,6 +46,8 @@ class VisitHistoryViewController: BaseViewController {
         
         stackView.addArrangedSubview(titleLabel)
         stackView.addArrangedSubview(statusLabel)
+        stackView.addArrangedSubview(statusActionButton)
+        stackView.setCustomSpacing(8, after: statusLabel)
         
         view.addSubview(stackView)
         
@@ -60,6 +62,15 @@ class VisitHistoryViewController: BaseViewController {
     }()
     
     private let statusLabel = UILabel()
+    /// The card's one way forward: Turn On, or Open Settings when only iOS
+    /// can change it (`VisitTrackingStatusPlan`)
+    private lazy var statusActionButton: UIButton = {
+        let button = UIButton.smallActionButton(title: "Turn On", style: .primary)
+        button.addTarget(self, action: #selector(statusActionTapped), for: .touchUpInside)
+        button.isHidden = true
+        return button
+    }()
+    private var statusAction: VisitTrackingStatusPlan.Action?
     
     private lazy var filterSegmentedControl: UISegmentedControl = {
         let control = UISegmentedControl(items: ["Today", "Unreviewed", "All"])
@@ -139,6 +150,8 @@ class VisitHistoryViewController: BaseViewController {
         super.viewDidLoad()
         setupView()
         checkTrackingStatus()
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
         
         // Listen for history cleared notification
         NotificationCenter.default.addObserver(
@@ -449,73 +462,49 @@ class VisitHistoryViewController: BaseViewController {
     
     // MARK: - Tracking Status
     private func updateTrackingStatus() {
-        let locationManager = CLLocationManager()
-        let authStatus = locationManager.authorizationStatus
-        let trackingEnabled = VisitDetectionService.shared.isTrackingEnabled
-        
-        var statusText = ""
-        var statusColor = UIColor.secondaryLabel
-        
-        switch authStatus {
-        case .authorizedAlways:
-            // iOS may report this even during provisional authorization
-            // The actual permission in Settings may still show "While Using App"
-            if trackingEnabled {
-                statusText = "✅ Tracking enabled - Check Settings if not working"
-                statusColor = .systemGreen
-            } else {
-                statusText = "⏸️ Tracking disabled - Enable in settings"
-                statusColor = .systemOrange
-            }
-        case .authorizedWhenInUse:
-            // This is the actual state when iOS grants provisional "Always" authorization
-            if trackingEnabled {
-                statusText = "⚠️ Limited tracking - iOS pending 'Always Allow' upgrade"
-                statusColor = .systemOrange
-            } else {
-                statusText = "⚠️ Limited - Enable tracking & grant 'Always Allow'"
-                statusColor = .systemOrange
-            }
-        case .denied, .restricted:
-            statusText = "❌ Location access denied - Enable in Settings app"
-            statusColor = .systemRed
-        case .notDetermined:
-            statusText = "📍 Location permission not requested"
-            statusColor = .systemGray
-        @unknown default:
-            statusText = "Unknown location status"
-        }
-        
-        statusLabel.text = statusText
-        statusLabel.textColor = statusColor
-        
-        // Update background color based on status
-        if authStatus == .authorizedAlways && trackingEnabled {
+        let plan = VisitTrackingStatusPlan.make(authorization: CLLocationManager().authorizationStatus,
+                                                trackingEnabled: VisitDetectionService.shared.isTrackingEnabled)
+        statusLabel.text = plan.text
+        switch plan.tone {
+        case .good:
+            statusLabel.textColor = .systemGreen
             statusView.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.1)
-        } else {
+        case .warning:
+            statusLabel.textColor = .systemOrange
+            statusView.backgroundColor = UIColor.systemGray6
+        case .blocked:
+            statusLabel.textColor = .systemRed
+            statusView.backgroundColor = UIColor.systemGray6
+        case .neutral:
+            statusLabel.textColor = .secondaryLabel
             statusView.backgroundColor = UIColor.systemGray6
         }
-        
-        // Add tap gesture to open Settings if permission needs adjustment
-        if authStatus == .authorizedWhenInUse || authStatus == .denied || authStatus == .restricted {
-            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(openLocationSettings))
-            statusView.isUserInteractionEnabled = true
-            statusView.addGestureRecognizer(tapGesture)
-            
-            // Add hint text
-            let hintLabel = UILabel()
-            hintLabel.text = "Tap to open Settings"
-            hintLabel.font = .systemFont(ofSize: 10)
-            hintLabel.textColor = .systemBlue
-            statusView.addSubview(hintLabel)
-            hintLabel.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                hintLabel.trailingAnchor.constraint(equalTo: statusView.trailingAnchor, constant: -12),
-                hintLabel.bottomAnchor.constraint(equalTo: statusView.bottomAnchor, constant: -4)
-            ])
+        statusAction = plan.action
+        statusActionButton.setTitle(plan.actionTitle, for: .normal)
+        statusActionButton.isHidden = plan.action == nil
+    }
+
+    @objc private func statusActionTapped() {
+        switch statusAction {
+        case .turnOn:
+            VisitDetectionService.shared.setTrackingEnabled(true)
+            // Asks iOS the first time; otherwise answers at once
+            VisitDetectionService.shared.requestLocationPermissions { [weak self] _ in
+                DispatchQueue.main.async { self?.updateTrackingStatus() }
+            }
+            updateTrackingStatus()
+        case .openSettings:
+            openLocationSettings()
+        case nil:
+            break
         }
     }
-    
+
+    /// Back from iOS Settings: show what changed there
+    @objc private func appDidBecomeActive() {
+        updateTrackingStatus()
+    }
+
     @objc private func openLocationSettings() {
         if let settingsUrl = URL(string: UIApplication.openSettingsURLString) {
             UIApplication.shared.open(settingsUrl)
@@ -639,21 +628,17 @@ class VisitHistoryViewController: BaseViewController {
     
     private func checkTrackingStatus() {
         guard !VisitDetectionService.shared.isTrackingEnabled else { return }
-        
-        let alert = UIAlertController(
+        showConfirmation(
             title: "Enable Visit Tracking?",
             message: "Circles can automatically track places you visit so you can review and save them later.",
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "Enable", style: .default) { _ in
-            VisitDetectionService.shared.setTrackingEnabled(true)
-        })
-        
-        alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
-        
-        present(alert, animated: true)
+            confirmTitle: "Enable",
+            cancelTitle: "Not Now"
+        ) { [weak self] in
+            self?.statusAction = .turnOn
+            self?.statusActionTapped()
+        }
     }
+
 }
 
 // MARK: - UITableViewDataSource
