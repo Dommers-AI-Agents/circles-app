@@ -27,11 +27,14 @@ final class VenueTapListAddViewController: BaseViewController {
         return bar
     }()
 
+    /// A search screen: the wash and the cards, no big header
+    private let chrome = RichListChrome(compactTitle: "Add a Beer", showsHero: false)
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 56
+        table.estimatedRowHeight = 76
         table.keyboardDismissMode = .onDrag
         return table
     }()
@@ -47,12 +50,10 @@ final class VenueTapListAddViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Add a Beer"
-        view.backgroundColor = .systemGroupedBackground
         searchBar.delegate = self
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "BeerCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(searchBar)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
@@ -64,6 +65,7 @@ final class VenueTapListAddViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -124,6 +126,10 @@ final class VenueTapListAddViewController: BaseViewController {
         }
     }
 
+    private func add(_ beer: CatalogBeerRow) {
+        run { TapListService.shared.addCatalogBeer(venueId: venueId, beerId: beer.id, completion: $0) }
+    }
+
     private func run(_ call: (@escaping (Result<TapListData, Error>) -> Void) -> Void) {
         let loading = AlertPresenter.showLoading(message: "Adding...", from: self)
         call { [weak self] result in
@@ -157,8 +163,12 @@ extension VenueTapListAddViewController: UITableViewDataSource, UITableViewDeleg
         section == 0 ? 1 : results.count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 1 && !results.isEmpty ? "In Brew Journal" : nil
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        section == 1 && !results.isEmpty ? RichSectionHeader(title: "In Brew Journal", symbol: "book.fill", tint: RichStyle.Tint.yellow) : nil
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        section == 1 && !results.isEmpty ? RichSectionHeader.height : 8
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -167,28 +177,36 @@ extension VenueTapListAddViewController: UITableViewDataSource, UITableViewDeleg
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "BeerCell", for: indexPath)
-        var config = UIListContentConfiguration.subtitleCell()
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+        var card: RichRowCard
         if indexPath.section == 0 {
-            config.text = "Type it in"
-            config.secondaryText = "Name, brewery, style and ABV"
-            config.image = UIImage(systemName: "square.and.pencil")
+            card = RichRowCard(title: "Type it in")
+            card.subtitle = "Name, brewery, style and ABV"
+            card.leading = .symbol("square.and.pencil", RichStyle.Tint.blue)
+            card.trailing = .chevron
         } else {
             let beer = results[indexPath.row]
-            config.text = beer.name
-            config.secondaryText = [beer.brewery, TapListFormat.detail(style: beer.style, abv: beer.abv)]
-                .compactMap { $0 }.joined(separator: " \u{00B7} ")
-            config.image = UIImage(systemName: "mug")
+            card = RichRowCard(title: beer.name)
+            card.subtitle = beer.brewery
+            card.leading = .symbol("mug.fill", RichStyle.Tint.forKey(beer.style ?? beer.name))
+            var chips: [RichChip] = []
+            if let style = beer.style, !style.isEmpty { chips.append(RichChip(style, tint: RichStyle.Tint.forKey(style))) }
+            if let abv = beer.abv, abv > 0 { chips.append(RichChip(TapListFormat.abvText(abv), symbol: "drop.fill", tint: RichStyle.Tint.orange)) }
+            card.chips = chips
+            card.trailing = .button(title: "Add", style: .secondary)
+            cell.onButton = { [weak self] in self?.add(beer) }
         }
-        config.secondaryTextProperties.color = .secondaryLabel
-        cell.contentConfiguration = config
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         if indexPath.section == 0 { return typeItIn() }
-        let beer = results[indexPath.row]
-        run { TapListService.shared.addCatalogBeer(venueId: venueId, beerId: beer.id, completion: $0) }
+        add(results[indexPath.row])
     }
 }

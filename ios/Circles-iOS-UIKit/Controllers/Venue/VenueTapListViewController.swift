@@ -17,11 +17,14 @@ final class VenueTapListViewController: BaseViewController {
         "Nothing on tap yet.\nTap + to add the beers you're pouring. They show on your place page."
     }
 
+    private let chrome = RichListChrome(compactTitle: "Tap List")
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 60
+        table.estimatedRowHeight = 96
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -37,15 +40,13 @@ final class VenueTapListViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Tap List"
-        view.backgroundColor = .systemGroupedBackground
         let add = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(addTapped))
         add.accessibilityLabel = "Add a beer"
         navigationItem.rightBarButtonItem = add
 
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "TapCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -53,6 +54,13 @@ final class VenueTapListViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: venueName, subtitle: nil, symbol: "mug.fill", tint: RichStyle.Tint.yellow)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func setupRefreshControl() {
@@ -76,6 +84,9 @@ final class VenueTapListViewController: BaseViewController {
         taps = data.taps
         source = data.source
         tableView.reloadData()
+        chrome.hero.configure(title: venueName, subtitle: taps.isEmpty ? nil : TapListFormat.countLine(taps.count),
+                              symbol: "mug.fill", tint: RichStyle.Tint.yellow)
+        chrome.heroDidChange()
         taps.isEmpty ? showEmptyState() : hideEmptyState()
     }
 
@@ -154,9 +165,7 @@ extension VenueTapListViewController: UITableViewDataSource, UITableViewDelegate
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { taps.count }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        taps.isEmpty ? nil : TapListFormat.countLine(taps.count)
-    }
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         guard !taps.isEmpty else { return nil }
@@ -167,18 +176,27 @@ extension VenueTapListViewController: UITableViewDataSource, UITableViewDelegate
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "TapCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let beer = taps[indexPath.row]
-        var config = UIListContentConfiguration.subtitleCell()
-        config.text = beer.name
-        config.textProperties.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        config.secondaryText = [TapListFormat.subtitle(beer), TapListFormat.priceLine(beer.pours ?? [])]
-            .compactMap { $0 }.joined(separator: "\n")
-        config.secondaryTextProperties.color = .secondaryLabel
-        config.secondaryTextProperties.numberOfLines = 0
-        cell.contentConfiguration = config
-        cell.accessoryType = .disclosureIndicator
+        var card = RichRowCard(title: beer.name)
+        // One color per style, so the IPAs read together down the list
+        card.leading = .symbol("mug.fill", RichStyle.Tint.forKey(beer.style ?? beer.name))
+        card.subtitle = [beer.brewery, beer.breweryCity].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " \u{00B7} ")
+        var chips: [RichChip] = []
+        if let style = beer.style, !style.isEmpty { chips.append(RichChip(style, tint: RichStyle.Tint.forKey(style))) }
+        if let abv = beer.abv, abv > 0 { chips.append(RichChip(TapListFormat.abvText(abv), symbol: "drop.fill", tint: RichStyle.Tint.orange)) }
+        if let menu = beer.menu, !menu.isEmpty { chips.append(RichChip(menu, symbol: "list.bullet", tint: RichStyle.Tint.blue)) }
+        if beer.isLocal == true { chips.append(RichChip("Local", symbol: "mappin", tint: RichStyle.Tint.green)) }
+        card.chips = chips
+        let pours = beer.pours ?? []
+        card.footnote = TapListFormat.priceLine(pours)
+        card.trailing = pours.compactMap(\.price).first.map { .value(TapListFormat.priceText($0), Constants.Colors.label) } ?? .chevron
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

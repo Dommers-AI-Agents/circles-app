@@ -15,11 +15,14 @@ class VenueCodesViewController: BaseViewController {
         "No codes yet.\nMint a batch and pack one into every order — customers scan or type the code and earn loyalty points."
     }
 
+    private let chrome = RichListChrome(compactTitle: "Loyalty Codes")
+
     private let tableView: UITableView = {
-        let table = UITableView()
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 56
+        table.estimatedRowHeight = 84
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -35,15 +38,13 @@ class VenueCodesViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Loyalty Codes"
-        view.backgroundColor = .systemBackground
 
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .add, target: self, action: #selector(newBatchTapped))
 
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "CodeCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
 
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
@@ -52,6 +53,13 @@ class VenueCodesViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: venueName, subtitle: nil, symbol: "number.square.fill", tint: RichStyle.Tint.indigo)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func setupRefreshControl() {
@@ -67,7 +75,11 @@ class VenueCodesViewController: BaseViewController {
                 case .success(let data):
                     self.codes = data.codes
                     self.summary = data.summary
+                    self.chrome.hero.configure(title: self.venueName,
+                                               subtitle: data.summary.flatMap { VenueListCopy.codesSummary(total: $0.total, redeemed: $0.redeemed) },
+                                               symbol: "number.square.fill", tint: RichStyle.Tint.indigo)
                     self.tableView.reloadData()
+                    self.chrome.heroDidChange()
                     self.codes.isEmpty ? self.showEmptyState() : self.hideEmptyState()
                 case .failure(let error):
                     self.showError(error)
@@ -144,24 +156,25 @@ extension VenueCodesViewController: UITableViewDataSource, UITableViewDelegate {
         return codes.count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        guard let summary = summary, summary.total > 0 else { return nil }
-        return "\(summary.redeemed) of \(summary.total) redeemed"
-    }
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "CodeCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let code = codes[indexPath.row]
-        var config = cell.defaultContentConfiguration()
-        config.text = code.code
-        config.textProperties.font = UIFont.monospacedSystemFont(ofSize: 16, weight: .semibold)
-        var detail = "\(code.points) pts"
-        if let label = code.label, !label.isEmpty { detail += " · \(label)" }
-        detail += code.active ? " · unredeemed" : " · redeemed"
-        config.secondaryText = detail
-        config.secondaryTextProperties.color = code.active ? .secondaryLabel : Constants.Colors.success
-        cell.contentConfiguration = config
+        let status = VenueListCopy.codeStatus(code)
+        var card = RichRowCard(title: code.code)
+        card.leading = .symbol(code.active ? "number.square.fill" : "checkmark.seal.fill", status.tone.tint)
+        card.badge = (status.text, status.tone.tint)
+        card.subtitle = code.label?.isEmpty == false ? code.label : nil
+        card.footnote = VenueListCopy.codeFootnote(code)
+        card.trailing = .value("\(code.points) pts", code.active ? Constants.Colors.label : Constants.Colors.secondaryLabel)
+        card.muted = status.tone != .active
+        cell.configure(card)
         cell.selectionStyle = .none
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 }

@@ -15,12 +15,15 @@ final class VenueOrdersViewController: BaseViewController {
     private var orders: [StoreOrder] = []
     private var poller: Timer?
     private var observer: NSObjectProtocol?
+    private let chrome = RichListChrome(compactTitle: "Orders")
 
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 80
+        table.estimatedRowHeight = 110
+        table.sectionFooterHeight = UITableView.automaticDimension
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -35,14 +38,13 @@ final class VenueOrdersViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Orders"
         if navigationController?.viewControllers.first === self {
             navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         }
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "History", primaryAction: UIAction { [weak self] _ in self?.showHistory() })
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "order")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -51,9 +53,16 @@ final class VenueOrdersViewController: BaseViewController {
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         tableView.refreshControl = refreshControl
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Orders", subtitle: nil, symbol: "bag.fill", tint: RichStyle.Tint.orange)
         observer = NotificationCenter.default.addObserver(forName: Self.ordersChanged, object: nil, queue: .main) { [weak self] _ in
             self?.loadData()
         }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -69,6 +78,7 @@ final class VenueOrdersViewController: BaseViewController {
                 switch result {
                 case .success(let orders):
                     self.orders = orders
+                    self.renderHero()
                     self.tableView.reloadData()
                 case .failure(let error):
                     self.showError(error.serverMessage ?? "Couldn\u{2019}t load orders.")
@@ -82,8 +92,18 @@ final class VenueOrdersViewController: BaseViewController {
         }
     }
 
+    /// The store's name and what's open
+    private func renderHero() {
+        chrome.hero.configure(title: orders.first?.venueName ?? "Orders",
+                              subtitle: VenueListCopy.ordersSummary(new: orders(in: 0).count, accepted: orders(in: 1).count,
+                                                                    ready: orders(in: 2).count),
+                              symbol: "bag.fill", tint: RichStyle.Tint.orange)
+        chrome.heroDidChange()
+    }
+
     // New · Accepted · Ready
     private static let groups: [(status: String, title: String)] = [("placed", "New"), ("accepted", "Accepted"), ("ready", "Ready for pickup")]
+    private static let groupSymbols: [(symbol: String, tone: VenueListCopy.Tone)] = [("bell.badge.fill", .new), ("flame.fill", .active), ("checkmark.seal.fill", .ready)]
     private func orders(in section: Int) -> [StoreOrder] { orders.filter { $0.status == Self.groups[section].status } }
 
     // MARK: - Actions
@@ -164,47 +184,68 @@ extension VenueOrdersViewController: UITableViewDataSource, UITableViewDelegate 
         max(section == 0 ? 1 : 0, orders(in: section).count)
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         let count = orders(in: section).count
-        return section == 0 || count > 0 ? "\(Self.groups[section].title)\(count > 0 ? " (\(count))" : "")" : nil
+        guard section == 0 || count > 0 else { return nil }
+        return RichSectionHeader(title: "\(Self.groups[section].title)\(count > 0 ? " (\(count))" : "")",
+                                 symbol: Self.groupSymbols[section].symbol, tint: Self.groupSymbols[section].tone.tint)
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        section == 0 || !orders(in: section).isEmpty ? RichSectionHeader.height : .leastNonzeroMagnitude
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         section == 0 && orders(in: 0).isEmpty == false ? "Answer within 30 minutes or the order expires and the customer is told." : nil
     }
 
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
+        section == 0 && !orders(in: 0).isEmpty ? UITableView.automaticDimension : .leastNonzeroMagnitude
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "order", for: indexPath)
-        var config = UIListContentConfiguration.subtitleCell()
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let list = orders(in: indexPath.section)
         guard indexPath.row < list.count else {
-            config.text = "No new orders"
-            config.secondaryText = "New orders show here, with a push and an email to you and your managers."
-            config.textProperties.color = Constants.Colors.secondaryLabel
-            config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
-            cell.contentConfiguration = config
+            var card = RichRowCard(title: "No new orders")
+            card.subtitle = "New orders show here, with a push and an email to you and your managers."
+            card.leading = .symbol("tray", RichStyle.Tint.gray)
+            card.trailing = .none
+            cell.configure(card)
             cell.selectionStyle = .none
-            cell.accessoryType = .none
             return cell
         }
         let o = list[indexPath.row]
-        let pickup = o.pickup.asap ? "ASAP" : "pickup \(OrderStatusViewController.timeText(o.pickup.at) ?? "")"
-        let ready = o.status == "accepted" ? OrderStatusViewController.timeText(o.readyAt).map { " \u{00B7} ready by \($0)" } ?? "" : ""
-        config.text = "\(o.test == true ? "TEST \u{00B7} " : "")\(o.isWeb ? "Web \u{00B7} " : "")\(o.customerName) \u{00B7} \(pickup)\(ready)"
-        config.textProperties.font = .systemFont(ofSize: 17, weight: .semibold)
-        var detail = o.lines.map { line in "\(line.qty)\u{00D7} \(line.name)\(line.note.map { " (\($0))" } ?? "")" }.joined(separator: "\n")
-        if let note = o.note { detail += "\nNote: \(note)" }
-        if let paid = OrderPaymentMath.teamLine(o.payment) { detail += "\n\(paid)" }
-        else if let est = OrderCart.estimateText(total: o.estimate, partial: o.estimateIsPartial) { detail += "\n\(est) at the counter" }
+        var card = RichRowCard(title: o.customerName)
+        let symbol = Self.groupSymbols[indexPath.section]
+        card.leading = .symbol(symbol.symbol, symbol.tone.tint)
+        if let pill = VenueListCopy.orderPill(o.status) { card.badge = (pill.text, pill.tone.tint) }
+        card.subtitle = VenueListCopy.orderItems(o)
+        var chips: [RichChip] = []
+        if o.test == true { chips.append(RichChip("TEST", symbol: "hammer.fill", tint: RichStyle.Tint.purple)) }
+        if o.isWeb { chips.append(RichChip("Web", symbol: "globe", tint: RichStyle.Tint.indigo)) }
+        chips.append(o.pickup.asap
+            ? RichChip("ASAP", symbol: "bolt.fill", tint: RichStyle.Tint.orange)
+            : RichChip("Pickup \(OrderStatusViewController.timeText(o.pickup.at) ?? "")", symbol: "clock", tint: RichStyle.Tint.blue))
+        if o.status == "accepted", let ready = OrderStatusViewController.timeText(o.readyAt) {
+            chips.append(RichChip("Ready by \(ready)", symbol: "timer", tint: RichStyle.Tint.green))
+        }
+        card.chips = chips
+        var notes: [String] = []
+        if let note = o.note { notes.append("Note: \(note)") }
+        if let paid = OrderPaymentMath.teamLine(o.payment) { notes.append(paid) }
+        else if let est = OrderCart.estimateText(total: o.estimate, partial: o.estimateIsPartial) { notes.append("\(est) at the counter") }
         // The card they added (checked for $0, not charged): match it at pickup
-        if let card = OrderCardCheckRules.cardLine(o.card) { detail += "\n\(card)" }
-        config.secondaryText = detail
-        config.secondaryTextProperties.numberOfLines = 0
-        config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
-        cell.contentConfiguration = config
+        if let cardLine = OrderCardCheckRules.cardLine(o.card) { notes.append(cardLine) }
+        card.footnote = notes.isEmpty ? nil : notes.joined(separator: " \u{00B7} ")
+        card.trailing = VenueListCopy.orderAmount(o).map { .value($0, Constants.Colors.label) } ?? .chevron
+        cell.configure(card)
         cell.selectionStyle = .default
-        cell.accessoryType = .disclosureIndicator
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

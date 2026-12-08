@@ -17,11 +17,14 @@ class OwnerVenuesViewController: BaseViewController {
 
     // MARK: - UI Elements
 
+    private let chrome = RichListChrome(compactTitle: "My Venues")
+
     private let tableView: UITableView = {
-        let table = UITableView()
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 64
+        table.estimatedRowHeight = 110
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -33,8 +36,6 @@ class OwnerVenuesViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "My Venues"
-        view.backgroundColor = .systemBackground
 
         // Brand tools: the profile storefront card, and a virtual "online
         // store" venue for businesses with no physical location (never
@@ -59,7 +60,7 @@ class OwnerVenuesViewController: BaseViewController {
 
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "OwnerVenueCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
 
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
@@ -68,6 +69,8 @@ class OwnerVenuesViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "My Venues", subtitle: nil, symbol: "storefront.fill", tint: RichStyle.Tint.teal)
 
         emptyClaimButton.isHidden = true
         emptyClaimButton.addTarget(self, action: #selector(claimBusinessTapped), for: .touchUpInside)
@@ -78,6 +81,11 @@ class OwnerVenuesViewController: BaseViewController {
             emptyClaimButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 40),
             emptyClaimButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -40)
         ])
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func setupRefreshControl() {
@@ -94,7 +102,12 @@ class OwnerVenuesViewController: BaseViewController {
                 switch result {
                 case .success(let venues):
                     self.venues = venues
+                    self.chrome.hero.configure(title: "My Venues",
+                                               subtitle: VenueListCopy.venuesSummary(stores: venues.count,
+                                                                                     business: venues.filter { $0.ownerPremium == true }.count),
+                                               symbol: "storefront.fill", tint: RichStyle.Tint.teal)
                     self.tableView.reloadData()
+                    self.chrome.heroDidChange()
                     if venues.isEmpty {
                         self.showEmptyState()
                         self.emptyClaimButton.isHidden = false
@@ -187,26 +200,34 @@ extension OwnerVenuesViewController: UITableViewDataSource, UITableViewDelegate 
         return venues.count
     }
 
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "OwnerVenueCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let venue = venues[indexPath.row]
-
-        var config = cell.defaultContentConfiguration()
-        config.text = venue.venueName
-
+        let isVirtual = venue.isVirtual == true
+        var card = RichRowCard(title: venue.venueName)
+        card.leading = .symbol(isVirtual ? "globe" : "storefront.fill", RichStyle.Tint.forKey(venue.venueName))
+        // Subscriptions are per-store: say which tier each venue is on
+        card.badge = venue.ownerPremium == true ? ("BUSINESS", RichStyle.Tint.green) : ("FREE", RichStyle.Tint.gray)
+        card.subtitle = isVirtual ? "Online store" : venue.placeAddress
         let stats = venue.stats
-        // Subscriptions are per-store — say which tier each venue is on
-        let tier = (venue.ownerPremium == true) ? "Business ✓" : "Free plan"
-        let kind = venue.isVirtual == true ? " · Online store" : ""
-        config.secondaryText = "\(tier)\(kind) · Visits \(stats?.visits ?? 0) · Redeemed \(stats?.redemptions ?? 0) · Saves \(stats?.saves ?? 0) · Followers \(stats?.followers ?? 0)"
-        config.secondaryTextProperties.color = .secondaryLabel
-        config.secondaryTextProperties.font = UIFont.systemFont(ofSize: 12)
-        config.image = UIImage(systemName: venue.isVirtual == true ? "globe" : "storefront")
-        config.imageProperties.tintColor = Constants.Colors.primary
-
-        cell.contentConfiguration = config
-        cell.accessoryType = .disclosureIndicator
+        card.chips = [
+            RichChip(VenueListCopy.count(stats?.visits ?? 0, "visit"), symbol: "qrcode.viewfinder", tint: RichStyle.Tint.green),
+            RichChip(VenueListCopy.count(stats?.saves ?? 0, "save"), symbol: "bookmark.fill", tint: RichStyle.Tint.yellow)
+        ]
+        card.footnote = "\(VenueListCopy.count(stats?.followers ?? 0, "follower")) \u{00B7} \(stats?.redemptions ?? 0) redeemed"
+        if let waiting = venue.newOrders, waiting > 0 {
+            card.trailing = .value("\(waiting) new", VenueListCopy.Tone.new.tint)
+        } else {
+            card.trailing = .chevron
+        }
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

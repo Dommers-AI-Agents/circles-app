@@ -13,11 +13,14 @@ final class VenueReceiptsViewController: BaseViewController {
 
     override var enablesPullToRefresh: Bool { true }
 
+    private let chrome = RichListChrome(compactTitle: "Delivery Orders")
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 72
+        table.estimatedRowHeight = 96
+        table.contentInset.bottom = 24
         return table
     }()
     private lazy var modeControl: UISegmentedControl = {
@@ -35,12 +38,10 @@ final class VenueReceiptsViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Delivery Orders"
-        view.backgroundColor = .systemGroupedBackground
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "ReceiptCell")
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "ModeCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        tableView.register(ReceiptModeCardCell.self, forCellReuseIdentifier: "ModeCell")
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -49,12 +50,27 @@ final class VenueReceiptsViewController: BaseViewController {
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         modeControl.selectedSegmentIndex = DeliveryReceiptMode.allCases.firstIndex(of: mode) ?? 0
+        chrome.install(in: self, tableView: tableView)
+        renderHero()
         if navigationController?.viewControllers.first === self {
             navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeTapped))
         }
     }
 
     @objc private func closeTapped() { dismiss(animated: true) }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// How many wait, and the setting
+    private func renderHero() {
+        chrome.hero.configure(title: "Delivery Orders",
+                              subtitle: VenueListCopy.receiptsSummary(waiting: receipts.count, mode: mode.title),
+                              symbol: "takeoutbag.and.cup.and.straw.fill", tint: RichStyle.Tint.orange)
+        chrome.heroDidChange()
+    }
 
     override func setupRefreshControl() {
         tableView.refreshControl = refreshControl
@@ -71,6 +87,7 @@ final class VenueReceiptsViewController: BaseViewController {
                     self.mode = DeliveryReceiptMode(rawValue: list.mode) ?? .off
                     self.modeControl.selectedSegmentIndex = DeliveryReceiptMode.allCases.firstIndex(of: self.mode) ?? 0
                     self.tableView.reloadData()
+                    self.renderHero()
                     self.onChanged?(self.mode, self.receipts.count)
                 case .failure(let error):
                     // A failed refresh keeps what's showing
@@ -90,6 +107,7 @@ final class VenueReceiptsViewController: BaseViewController {
                 case .success:
                     self.mode = picked
                     self.tableView.reloadData()
+                    self.renderHero()
                     self.onChanged?(picked, self.receipts.count)
                 case .failure(let error):
                     self.modeControl.selectedSegmentIndex = DeliveryReceiptMode.allCases.firstIndex(of: previous) ?? 0
@@ -119,6 +137,7 @@ final class VenueReceiptsViewController: BaseViewController {
                 case .success(let message):
                     self.receipts.removeAll { $0.claimId == receipt.claimId }
                     self.tableView.reloadData()
+                    self.renderHero()
                     self.onChanged?(self.mode, self.receipts.count)
                     self.showSuccess(message)
                 case .failure(let error):
@@ -150,9 +169,13 @@ extension VenueReceiptsViewController: UITableViewDataSource, UITableViewDelegat
         section == 0 ? 1 : max(receipts.count, 1)
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 0 ? "Delivery orders earn points" : "Waiting for you"
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        section == 0
+            ? RichSectionHeader(title: "Delivery orders earn points", symbol: "star.circle.fill", tint: RichStyle.Tint.yellow)
+            : RichSectionHeader(title: "Waiting for you", symbol: "tray.full.fill", tint: RichStyle.Tint.orange)
     }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         section == 0 ? VenueReceiptCopy.modeFooter(mode) : nil
@@ -160,37 +183,37 @@ extension VenueReceiptsViewController: UITableViewDataSource, UITableViewDelegat
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if indexPath.section == 0 {
-            let cell = tableView.dequeueReusableCell(withIdentifier: "ModeCell", for: indexPath)
+            let cell = tableView.dequeueReusableCell(withIdentifier: "ModeCell", for: indexPath) as! ReceiptModeCardCell
             cell.selectionStyle = .none
-            cell.contentView.subviews.forEach { $0.removeFromSuperview() }
-            modeControl.translatesAutoresizingMaskIntoConstraints = false
-            cell.contentView.addSubview(modeControl)
-            NSLayoutConstraint.activate([
-                modeControl.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 10),
-                modeControl.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -10),
-                modeControl.leadingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.leadingAnchor),
-                modeControl.trailingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.trailingAnchor)
-            ])
+            cell.hold(modeControl)
             return cell
         }
-        let cell = tableView.dequeueReusableCell(withIdentifier: "ReceiptCell", for: indexPath)
-        var config = cell.defaultContentConfiguration()
-        if receipts.isEmpty {
-            config.text = "No receipts waiting"
-            config.textProperties.color = .secondaryLabel
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+        guard !receipts.isEmpty else {
+            var card = RichRowCard(title: "No receipts waiting")
+            card.leading = .symbol("checkmark.circle", RichStyle.Tint.gray)
+            card.trailing = .none
+            cell.configure(card)
             cell.selectionStyle = .none
-            cell.accessoryType = .none
-        } else {
-            let receipt = receipts[indexPath.row]
-            config.text = VenueReceiptCopy.headline(receipt)
-            config.secondaryText = VenueReceiptCopy.detail(receipt)
-            config.secondaryTextProperties.numberOfLines = 0
-            config.secondaryTextProperties.color = .secondaryLabel
-            cell.selectionStyle = .default
-            cell.accessoryType = .disclosureIndicator
+            return cell
         }
-        cell.contentConfiguration = config
+        let receipt = receipts[indexPath.row]
+        var card = RichRowCard(title: receipt.user?.displayName ?? "A customer")
+        // The receipt's own photo, so the team sees it before opening it
+        card.leading = .image(url: receipt.imageUrl, placeholder: "doc.text.image", tint: RichStyle.Tint.orange, round: false)
+        let problems = VenueListCopy.receiptProblems(receipt)
+        card.badge = problems.isEmpty ? ("CHECKS OUT", VenueListCopy.Tone.ready.tint) : ("CHECK IT", VenueListCopy.Tone.new.tint)
+        card.subtitle = VenueListCopy.receiptLine(receipt)
+        card.chips = problems.map { RichChip($0, symbol: "xmark", tint: RichStyle.Tint.red) }
+        card.footnote = VenueListCopy.when(receipt.createdAt).map { "Sent \($0)" }
+        card.trailing = receipt.receipt?.total.map { .value($0, Constants.Colors.label) } ?? .chevron
+        cell.configure(card)
+        cell.selectionStyle = .default
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -198,6 +221,15 @@ extension VenueReceiptsViewController: UITableViewDataSource, UITableViewDelegat
         guard indexPath.section == 1, receipts.indices.contains(indexPath.row),
               let cell = tableView.cellForRow(at: indexPath) else { return }
         act(on: receipts[indexPath.row], sourceView: cell)
+    }
+}
+
+/// The Off / I approve / Automatic switch, on a card like the rows below it
+private final class ReceiptModeCardCell: RichCardCell {
+    func hold(_ control: UISegmentedControl) {
+        guard control.superview !== card else { return }
+        control.removeFromSuperview()
+        embed(control, padding: 12)
     }
 }
 

@@ -13,11 +13,14 @@ final class VenueRewardTicketsViewController: BaseViewController {
         "No rewards used yet.\nWhen a customer redeems an offer, it shows here, and turns green once staff tap Given on their phone."
     }
 
+    private let chrome = RichListChrome(compactTitle: "Rewards Used")
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 60
+        table.estimatedRowHeight = 84
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -30,10 +33,9 @@ final class VenueRewardTicketsViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Rewards Used"
-        view.backgroundColor = .systemGroupedBackground
         tableView.dataSource = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "TicketCell")
+        tableView.delegate = self
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -41,6 +43,13 @@ final class VenueRewardTicketsViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Rewards Used", subtitle: nil, symbol: "gift.fill", tint: RichStyle.Tint.pink)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func setupRefreshControl() {
@@ -55,7 +64,10 @@ final class VenueRewardTicketsViewController: BaseViewController {
                 switch result {
                 case .success(let tickets):
                     self.tickets = tickets
+                    self.chrome.hero.configure(title: "Rewards Used", subtitle: VenueListCopy.ticketsSummary(tickets),
+                                               symbol: "gift.fill", tint: RichStyle.Tint.pink)
                     self.tableView.reloadData()
+                    self.chrome.heroDidChange()
                     tickets.isEmpty ? self.showEmptyState() : self.hideEmptyState()
                 case .failure(let error):
                     self.showError(error)
@@ -65,7 +77,7 @@ final class VenueRewardTicketsViewController: BaseViewController {
     }
 }
 
-extension VenueRewardTicketsViewController: UITableViewDataSource {
+extension VenueRewardTicketsViewController: UITableViewDataSource, UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { tickets.count }
 
@@ -73,19 +85,27 @@ extension VenueRewardTicketsViewController: UITableViewDataSource {
         tickets.isEmpty ? nil : "Given = staff tapped Given on the customer\u{2019}s phone. A reward not given within 15 minutes expires and the customer gets the points back."
     }
 
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "TicketCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let ticket = tickets[indexPath.row]
         let line = VenueRewardTicketCopy.line(ticket)
-        var config = cell.defaultContentConfiguration()
-        config.text = "\(ticket.customerName) \u{00B7} \(ticket.offerTitle)"
-        config.secondaryText = line.detail
-        config.secondaryTextProperties.color = .secondaryLabel
-        config.image = UIImage(systemName: line.symbol)
-        config.imageProperties.tintColor = line.status == "given" ? .systemGreen : (line.status == "issued" ? .systemBlue : .systemOrange)
-        cell.contentConfiguration = config
+        let pill = VenueListCopy.ticketPill(ticket.status)
+        var card = RichRowCard(title: ticket.offerTitle)
+        card.leading = .symbol(line.symbol, pill.tone.tint)
+        card.badge = (pill.text, pill.tone.tint)
+        card.subtitle = ticket.customerName
+        card.footnote = VenueListCopy.ticketFootnote(ticket)
+        card.trailing = .value("\(ticket.pointsCost) pts", Constants.Colors.label)
+        card.muted = ticket.status == "expired"
+        cell.configure(card)
         cell.selectionStyle = .none
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 }
 

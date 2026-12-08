@@ -13,11 +13,14 @@ final class VenueFeedbackViewController: BaseViewController {
         "No private feedback yet.\nAfter a customer gets a reward, they can rate your store and leave a note only your team sees."
     }
 
+    private let chrome = RichListChrome(compactTitle: "Private Feedback")
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 72
+        table.estimatedRowHeight = 120
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -30,11 +33,10 @@ final class VenueFeedbackViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Private Feedback"
-        view.backgroundColor = .systemGroupedBackground
         tableView.dataSource = self
+        tableView.delegate = self
         tableView.allowsSelection = false
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "FeedbackCell")
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -42,12 +44,19 @@ final class VenueFeedbackViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Private Feedback", subtitle: nil, symbol: "star.bubble.fill", tint: RichStyle.Tint.yellow)
         if navigationController?.viewControllers.first === self {
             navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeTapped))
         }
     }
 
     @objc private func closeTapped() { dismiss(animated: true) }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
 
     override func setupRefreshControl() {
         tableView.refreshControl = refreshControl
@@ -61,7 +70,10 @@ final class VenueFeedbackViewController: BaseViewController {
                 switch result {
                 case .success(let feedback):
                     self.feedback = feedback
+                    self.chrome.hero.configure(title: "Private Feedback", subtitle: VenueListCopy.feedbackSummary(feedback),
+                                               symbol: "star.bubble.fill", tint: RichStyle.Tint.yellow)
                     self.tableView.reloadData()
+                    self.chrome.heroDidChange()
                     feedback.isEmpty ? self.showEmptyState() : self.hideEmptyState()
                 case .failure(let error):
                     // A failed refresh keeps what's showing
@@ -72,20 +84,26 @@ final class VenueFeedbackViewController: BaseViewController {
     }
 }
 
-extension VenueFeedbackViewController: UITableViewDataSource {
+extension VenueFeedbackViewController: UITableViewDataSource, UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { feedback.count }
 
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "FeedbackCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
         let entry = feedback[indexPath.row]
-        var config = cell.defaultContentConfiguration()
-        config.text = StoreFeedbackCopy.headline(entry)
-        config.secondaryText = StoreFeedbackCopy.detail(entry)
-        config.secondaryTextProperties.numberOfLines = 0
-        config.secondaryTextProperties.color = .secondaryLabel
-        cell.contentConfiguration = config
+        var card = RichPersonCard(name: entry.user?.displayName ?? "A customer", pictureURL: entry.user?.profilePicture)
+        // Low stars stand out red, high ones gold
+        card.pill = (VenueListCopy.stars(entry.rating), entry.rating <= 2 ? RichStyle.Tint.red : RichStyle.Tint.yellow)
+        card.bio = entry.note?.isEmpty == false ? entry.note : nil
+        card.footnote = VenueListCopy.when(entry.createdAt)
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 }
 

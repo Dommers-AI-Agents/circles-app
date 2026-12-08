@@ -34,11 +34,14 @@ class VenueAudienceViewController: BaseViewController {
 
     // MARK: - UI
 
+    private lazy var chrome = RichListChrome(compactTitle: mode.title)
+
     private let tableView: UITableView = {
-        let table = UITableView()
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
-        table.rowHeight = 64
-        table.tableFooterView = UIView()
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 96
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -58,12 +61,10 @@ class VenueAudienceViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = mode.title
-        view.backgroundColor = .systemBackground
 
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(VenueAudienceCell.self, forCellReuseIdentifier: VenueAudienceCell.reuseId)
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -71,7 +72,17 @@ class VenueAudienceViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: mode.title, subtitle: nil, symbol: heroSymbol, tint: heroTint)
     }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    private var heroSymbol: String { mode == .followers ? "bell.fill" : "bookmark.fill" }
+    private var heroTint: UIColor { mode == .followers ? RichStyle.Tint.blue : RichStyle.Tint.yellow }
 
     override func setupRefreshControl() {
         tableView.refreshControl = refreshControl
@@ -127,17 +138,12 @@ class VenueAudienceViewController: BaseViewController {
     }
 
     private func reload() {
-        if let text = headerText {
-            let label = UILabel()
-            label.text = text
-            label.font = UIFont.systemFont(ofSize: 13)
-            label.textColor = .secondaryLabel
-            label.textAlignment = .center
-            label.numberOfLines = 0
-            label.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 44)
-            tableView.tableHeaderView = label
-        }
+        // Their faces over the count (and how many kept their save private)
+        let faces = people.prefix(6).map(\.profilePicture)
+        chrome.hero.configure(title: mode.title, subtitle: headerText,
+                              symbol: faces.isEmpty ? heroSymbol : nil, tint: heroTint, faces: faces)
         tableView.reloadData()
+        chrome.heroDidChange()
         if people.isEmpty {
             showEmptyState()
         } else {
@@ -153,102 +159,33 @@ extension VenueAudienceViewController: UITableViewDataSource, UITableViewDelegat
         people.count
     }
 
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: VenueAudienceCell.reuseId, for: indexPath) as! VenueAudienceCell
-        cell.configure(with: people[indexPath.row], mode: mode)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
+        let person = people[indexPath.row]
+        // Read-only on purpose: no message or connect buttons on an owner's list
+        var card = RichPersonCard(name: person.displayName, pictureURL: person.profilePicture)
+        card.meta = person.username.map { "@\($0)" }
+        if mode == .savers, let savedAt = person.savedAt {
+            card.footnote = "Saved \(Self.savedFormatter.string(from: savedAt))"
+        }
+        cell.configure(card)
+        cell.selectionStyle = .none
         return cell
+    }
+
+    private static let savedFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        return formatter
+    }()
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-    }
-}
-
-// MARK: - Cell
-
-class VenueAudienceCell: UITableViewCell {
-    static let reuseId = "VenueAudienceCell"
-
-    private let avatarView: UIImageView = {
-        let iv = UIImageView()
-        iv.translatesAutoresizingMaskIntoConstraints = false
-        iv.layer.cornerRadius = 20
-        iv.clipsToBounds = true
-        iv.contentMode = .scaleAspectFill
-        iv.backgroundColor = Constants.Colors.secondaryBackground
-        return iv
-    }()
-
-    private let nameLabel: UILabel = {
-        let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        label.textColor = Constants.Colors.label
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }()
-
-    private let subtitleLabel: UILabel = {
-        let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 13)
-        label.textColor = .secondaryLabel
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }()
-
-    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-        super.init(style: style, reuseIdentifier: reuseIdentifier)
-        selectionStyle = .none
-        contentView.addSubview(avatarView)
-        contentView.addSubview(nameLabel)
-        contentView.addSubview(subtitleLabel)
-        NSLayoutConstraint.activate([
-            avatarView.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            avatarView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-            avatarView.widthAnchor.constraint(equalToConstant: 40),
-            avatarView.heightAnchor.constraint(equalToConstant: 40),
-
-            nameLabel.leadingAnchor.constraint(equalTo: avatarView.trailingAnchor, constant: 12),
-            nameLabel.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            nameLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
-
-            subtitleLabel.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(equalTo: nameLabel.trailingAnchor),
-            subtitleLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2)
-        ])
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        avatarView.image = nil
-    }
-
-    func configure(with person: VenueUserCard, mode: VenueAudienceViewController.Mode) {
-        nameLabel.text = person.displayName
-        switch mode {
-        case .followers:
-            subtitleLabel.text = person.username.map { "@\($0)" }
-        case .savers:
-            if let savedAt = person.savedAt {
-                let formatter = DateFormatter()
-                formatter.dateStyle = .medium
-                subtitleLabel.text = "Saved \(formatter.string(from: savedAt))"
-            } else {
-                subtitleLabel.text = person.username.map { "@\($0)" }
-            }
-        }
-
-        avatarView.image = UIImage(systemName: "person.circle.fill")
-        avatarView.tintColor = Constants.Colors.secondaryLabel
-        if let urlString = person.profilePicture, !urlString.isEmpty {
-            ImageService.shared.loadProfileImage(for: person.id, from: urlString) { [weak self] image in
-                DispatchQueue.main.async {
-                    if let image = image { self?.avatarView.image = image }
-                }
-            }
-        }
     }
 }

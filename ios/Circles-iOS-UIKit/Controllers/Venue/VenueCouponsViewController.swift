@@ -12,9 +12,14 @@ final class VenueCouponsViewController: BaseViewController {
     override var enablesPullToRefresh: Bool { true }
     override var emptyStateMessage: String? { coupons.isEmpty ? StoreCouponCopy.empty : nil }
 
+    private let chrome = RichListChrome(compactTitle: StoreCouponCopy.rowTitle)
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 110
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -27,12 +32,10 @@ final class VenueCouponsViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = StoreCouponCopy.rowTitle
-        view.backgroundColor = .systemGroupedBackground
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(addTapped))
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Cell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -40,6 +43,32 @@ final class VenueCouponsViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: venueName, subtitle: nil, symbol: "ticket.fill", tint: RichStyle.Tint.pink)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// The list changed: the header's numbers, the cards, the empty message
+    private func reload() {
+        chrome.hero.configure(title: venueName, subtitle: coupons.isEmpty ? nil : StoreCouponCopy.summary(coupons),
+                              symbol: "ticket.fill", tint: RichStyle.Tint.pink)
+        tableView.reloadData()
+        chrome.heroDidChange()
+        coupons.isEmpty ? showEmptyState() : hideEmptyState()
+    }
+
+    /// Live green, paused orange, all claimed purple, ended grey
+    private func stateLook(_ coupon: VenueCoupon) -> (pill: String, tint: UIColor) {
+        switch coupon.state {
+        case "paused": return ("PAUSED", RichStyle.Tint.orange)
+        case "full": return ("ALL CLAIMED", RichStyle.Tint.purple)
+        case "ended": return ("ENDED", RichStyle.Tint.gray)
+        default: return ("LIVE", RichStyle.Tint.green)
+        }
     }
 
     override func setupRefreshControl() { tableView.refreshControl = refreshControl }
@@ -52,7 +81,7 @@ final class VenueCouponsViewController: BaseViewController {
                 switch result {
                 case .success(let coupons):
                     self.coupons = coupons
-                    self.tableView.reloadData()
+                    self.reload()
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -69,7 +98,7 @@ final class VenueCouponsViewController: BaseViewController {
         form.onSaved = { [weak self] coupons, created in
             guard let self else { return }
             self.coupons = coupons
-            self.tableView.reloadData()
+            self.reload()
             // A new coupon: straight to its QR, the thing they came for
             if let created { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { self.showQR(created) } }
         }
@@ -114,7 +143,7 @@ final class VenueCouponsViewController: BaseViewController {
                 switch result {
                 case .success(let saved):
                     self.coupons = saved.coupons
-                    self.tableView.reloadData()
+                    self.reload()
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -133,7 +162,7 @@ final class VenueCouponsViewController: BaseViewController {
                     switch result {
                     case .success(let coupons):
                         self.coupons = coupons
-                        self.tableView.reloadData()
+                        self.reload()
                     case .failure(let error):
                         self.showError(error)
                     }
@@ -146,23 +175,41 @@ final class VenueCouponsViewController: BaseViewController {
 extension VenueCouponsViewController: UITableViewDataSource, UITableViewDelegate {
     func numberOfSections(in tableView: UITableView) -> Int { 1 }
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { coupons.count }
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { coupons.isEmpty ? nil : "Your coupons" }
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        coupons.isEmpty ? nil : RichSectionHeader(title: "Your coupons", symbol: "ticket.fill", tint: RichStyle.Tint.pink)
+    }
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        coupons.isEmpty ? 8 : RichSectionHeader.height
+    }
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { StoreCouponCopy.explanation }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let coupon = coupons[indexPath.row]
-        var config = cell.defaultContentConfiguration()
-        config.text = coupon.title
-        config.secondaryText = StoreCouponCopy.ownerLine(coupon)
-        config.secondaryTextProperties.color = .secondaryLabel
-        config.secondaryTextProperties.numberOfLines = 0
-        config.image = UIImage(systemName: coupon.state == "live" ? "ticket.fill" : "ticket")
-        config.imageProperties.tintColor = coupon.state == "live" ? Constants.Colors.primary : .systemGray3
-        config.textProperties.color = coupon.state == "live" ? .label : .secondaryLabel
-        cell.contentConfiguration = config
-        cell.accessoryType = .disclosureIndicator
+        let look = stateLook(coupon)
+        var card = RichRowCard(title: coupon.title)
+        card.leading = .symbol(coupon.state == "live" ? "ticket.fill" : "ticket", look.tint)
+        card.badge = (look.pill, look.tint)
+        card.subtitle = coupon.detail
+        if let counts = coupon.counts {
+            card.chips = [
+                RichChip((coupon.maxClaims.map { "\(counts.claims)/\($0)" } ?? "\(counts.claims)") + " claimed",
+                         symbol: "hand.raised.fill", tint: RichStyle.Tint.purple),
+                RichChip("\(counts.redemptions) used", symbol: "checkmark", tint: RichStyle.Tint.green)
+            ]
+        }
+        // When it ends, the campaign it's for and how often its QR was scanned
+        card.footnote = [StoreCouponCopy.endsLine(coupon.expiresAt), coupon.campaign?.isEmpty == false ? coupon.campaign : nil,
+                         coupon.counts.map { VenueListCopy.count($0.scans, "scan") }]
+            .compactMap { $0 }.joined(separator: " \u{00B7} ")
+        card.trailing = .chevron
+        card.muted = coupon.state == "ended"
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

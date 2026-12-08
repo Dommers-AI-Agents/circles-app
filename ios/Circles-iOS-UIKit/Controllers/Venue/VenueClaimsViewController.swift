@@ -14,11 +14,14 @@ class VenueClaimsViewController: BaseViewController {
 
     // MARK: - UI Elements
 
+    private let chrome = RichListChrome(compactTitle: "Ownership Claims")
+
     private let tableView: UITableView = {
-        let table = UITableView()
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 64
+        table.estimatedRowHeight = 96
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -26,12 +29,10 @@ class VenueClaimsViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Ownership Claims"
-        view.backgroundColor = .systemBackground
 
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "ClaimCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
 
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
@@ -40,6 +41,13 @@ class VenueClaimsViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Ownership Claims", subtitle: nil, symbol: "checkmark.shield.fill", tint: RichStyle.Tint.teal)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func setupRefreshControl() {
@@ -55,7 +63,10 @@ class VenueClaimsViewController: BaseViewController {
                 switch result {
                 case .success(let claims):
                     self?.claims = claims
+                    self?.chrome.hero.configure(title: "Ownership Claims", subtitle: VenueListCopy.claimsSummary(claims),
+                                                symbol: "checkmark.shield.fill", tint: RichStyle.Tint.teal)
                     self?.tableView.reloadData()
+                    self?.chrome.heroDidChange()
                     if claims.isEmpty {
                         self?.showEmptyState()
                     } else {
@@ -161,29 +172,28 @@ extension VenueClaimsViewController: UITableViewDataSource, UITableViewDelegate 
         return claims.count
     }
 
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "ClaimCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let claim = claims[indexPath.row]
-
-        var config = cell.defaultContentConfiguration()
         let businessName = claim.venueName ?? claim.placeName ?? claim.venueId ?? "Unknown business"
-        config.text = claim.venueId == nil ? "\(businessName) (not enrolled)" : businessName
-
-        var details: [String] = []
-        details.append(claim.contactName ?? claim.userDisplayName ?? claim.userEmail ?? claim.userId)
-        if let contactEmail = claim.contactEmail { details.append(contactEmail) }
-        if let contactPhone = claim.contactPhone { details.append(contactPhone) }
-        if let message = claim.message, !message.isEmpty { details.append("\"\(message)\"") }
-        if let createdAt = claim.createdAt { details.append(String(createdAt.prefix(10))) }
-        config.secondaryText = details.joined(separator: " · ")
-
-        config.image = UIImage(systemName: "person.crop.circle.badge.questionmark")
-        config.imageProperties.tintColor = Constants.Colors.primary
-        config.secondaryTextProperties.color = .secondaryLabel
-        config.secondaryTextProperties.font = UIFont.systemFont(ofSize: 12)
-        cell.contentConfiguration = config
-        cell.accessoryType = .disclosureIndicator
+        var card = RichRowCard(title: businessName)
+        card.leading = .symbol("storefront.fill", RichStyle.Tint.forKey(businessName))
+        if claim.venueId == nil { card.badge = ("NOT ENROLLED", VenueListCopy.Tone.new.tint) }
+        card.subtitle = [claim.placeAddress, VenueListCopy.claimContact(claim)]
+            .compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
+        // What they wrote, then when they filed it
+        card.footnote = [claim.message.flatMap { $0.isEmpty ? nil : "\u{201C}\($0)\u{201D}" },
+                         VenueListCopy.when(claim.createdAt).map { "Filed \($0)" }]
+            .compactMap { $0 }.joined(separator: " \u{00B7} ")
+        card.trailing = .chevron
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

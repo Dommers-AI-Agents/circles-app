@@ -14,11 +14,14 @@ final class VenueAutomationsViewController: BaseViewController {
 
     override var enablesPullToRefresh: Bool { true }
 
+    private let chrome = RichListChrome(compactTitle: "Bring them back")
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 56
+        table.estimatedRowHeight = 72
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -35,11 +38,9 @@ final class VenueAutomationsViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Bring them back"
-        view.backgroundColor = .systemGroupedBackground
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Cell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -47,6 +48,26 @@ final class VenueAutomationsViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        renderHero()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// Which nudges are on, and how many came back
+    private func renderHero() {
+        var subtitle = StoreAutomationsCopy.summary(settings)
+        if let stats {
+            let sent = stats.winBack.sent + stats.birthday.sent + stats.almostThere.sent
+            let back = stats.winBack.cameBack + stats.birthday.cameBack + stats.almostThere.cameBack
+            if sent > 0 { subtitle += "\n" + StoreAutomationsCopy.statsLine(sent: sent, cameBack: back) }
+        }
+        chrome.hero.configure(title: "Bring them back", subtitle: subtitle,
+                              symbol: "arrow.uturn.backward.circle.fill", tint: RichStyle.Tint.pink)
+        chrome.heroDidChange()
     }
 
     override func setupRefreshControl() {
@@ -63,6 +84,7 @@ final class VenueAutomationsViewController: BaseViewController {
                     self.settings = data.settings
                     self.stats = data.stats
                     self.tableView.reloadData()
+                    self.renderHero()
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -100,6 +122,7 @@ final class VenueAutomationsViewController: BaseViewController {
                 case .success(let saved):
                     self.settings = saved
                     self.tableView.reloadData()
+                    self.renderHero()
                     self.onChanged?(saved)
                 case .failure(let error):
                     self.settings = previous
@@ -110,14 +133,23 @@ final class VenueAutomationsViewController: BaseViewController {
         }
     }
 
-    @objc private func toggled(_ sender: UISwitch) {
+    private func toggled(_ kind: StoreAutomationsCopy.Kind, isOn: Bool) {
         var next = settings
-        switch StoreAutomationsCopy.Kind.allCases[sender.tag] {
-        case .winBack: next.winBack.enabled = sender.isOn
-        case .birthday: next.birthday.enabled = sender.isOn
-        case .almostThere: next.almostThere.enabled = sender.isOn
+        switch kind {
+        case .winBack: next.winBack.enabled = isOn
+        case .birthday: next.birthday.enabled = isOn
+        case .almostThere: next.almostThere.enabled = isOn
         }
         save(next)
+    }
+
+    /// Each nudge's tile in the header and on its rows
+    private func style(for kind: StoreAutomationsCopy.Kind) -> (symbol: String, tint: UIColor) {
+        switch kind {
+        case .winBack: return ("heart.fill", RichStyle.Tint.pink)
+        case .birthday: return ("gift.fill", RichStyle.Tint.purple)
+        case .almostThere: return ("flag.checkered", RichStyle.Tint.green)
+        }
     }
 
     private func pickDays(from sourceView: UIView) {
@@ -181,9 +213,13 @@ extension VenueAutomationsViewController: UITableViewDataSource, UITableViewDele
         rows(for: StoreAutomationsCopy.Kind.allCases[section]).count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        StoreAutomationsCopy.Kind.allCases[section].title
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let kind = StoreAutomationsCopy.Kind.allCases[section]
+        let look = style(for: kind)
+        return RichSectionHeader(title: kind.title, symbol: look.symbol, tint: look.tint)
     }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         let kind = StoreAutomationsCopy.Kind.allCases[section]
@@ -195,41 +231,44 @@ extension VenueAutomationsViewController: UITableViewDataSource, UITableViewDele
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let kind = StoreAutomationsCopy.Kind.allCases[indexPath.section]
         let row = rows(for: kind)[indexPath.row]
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-        var config = cell.defaultContentConfiguration()
-        cell.accessoryView = nil
-        cell.accessoryType = .none
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         cell.selectionStyle = .default
+        var card: RichRowCard
         switch row {
         case .toggle:
-            config.text = "On"
-            let toggle = UISwitch()
-            toggle.isOn = isOn(kind)
-            toggle.tag = indexPath.section
-            toggle.addTarget(self, action: #selector(toggled(_:)), for: .valueChanged)
-            cell.accessoryView = toggle
+            card = RichRowCard(title: "On")
+            let look = style(for: kind)
+            card.leading = .symbol(look.symbol, isOn(kind) ? look.tint : RichStyle.Tint.gray)
+            card.trailing = .toggle(isOn(kind))
             cell.selectionStyle = .none
         case .days:
-            config.text = "When"
-            config.secondaryText = StoreAutomationsCopy.winBackDetail(days: settings.winBack.days)
-            cell.accessoryType = .disclosureIndicator
+            card = RichRowCard(title: "When")
+            card.subtitle = StoreAutomationsCopy.winBackDetail(days: settings.winBack.days)
+            card.leading = .symbol("calendar", RichStyle.Tint.blue)
         case .bonus:
-            config.text = "Bonus"
-            config.secondaryText = StoreAutomationsCopy.bonusLine(kind == .winBack ? settings.winBack.bonusPoints : settings.birthday.bonusPoints)
-            cell.accessoryType = .disclosureIndicator
+            let points = kind == .winBack ? settings.winBack.bonusPoints : settings.birthday.bonusPoints
+            card = RichRowCard(title: "Bonus")
+            card.subtitle = StoreAutomationsCopy.bonusLine(points)
+            card.leading = .symbol("star.fill", RichStyle.Tint.yellow)
         case .coupon:
-            config.text = StoreAutomationsCopy.couponRowTitle
-            config.secondaryText = StoreAutomationsCopy.couponLine(settings.winBack.couponId.map { VenueCouponPicker.title(for: $0, in: coupons) })
-            cell.accessoryType = .disclosureIndicator
+            card = RichRowCard(title: StoreAutomationsCopy.couponRowTitle)
+            card.subtitle = StoreAutomationsCopy.couponLine(settings.winBack.couponId.map { VenueCouponPicker.title(for: $0, in: coupons) })
+            card.leading = .symbol("ticket.fill", RichStyle.Tint.orange)
         case .stats:
             let stat = self.stat(for: kind)
-            config.text = StoreAutomationsCopy.statsLine(sent: stat?.sent ?? 0, cameBack: stat?.cameBack ?? 0)
-            config.textProperties.color = .secondaryLabel
+            card = RichRowCard(title: StoreAutomationsCopy.statsLine(sent: stat?.sent ?? 0, cameBack: stat?.cameBack ?? 0))
+            card.leading = .symbol("chart.bar.fill", RichStyle.Tint.indigo)
+            card.trailing = .none
             cell.selectionStyle = .none
         }
-        config.secondaryTextProperties.color = .secondaryLabel
-        cell.contentConfiguration = config
+        if row == .days || row == .bonus || row == .coupon { card.trailing = .chevron }
+        cell.configure(card)
+        cell.onToggle = { [weak self] isOn in self?.toggled(kind, isOn: isOn) }
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

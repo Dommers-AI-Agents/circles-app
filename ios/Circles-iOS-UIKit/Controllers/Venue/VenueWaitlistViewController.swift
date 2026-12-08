@@ -16,17 +16,15 @@ final class VenueWaitlistViewController: BaseViewController {
     /// The setting and how many wait, for Manage Store's row
     var onChanged: ((StoreWaitlist, Int) -> Void)?
 
+    private let chrome = RichListChrome(compactTitle: "Waitlist")
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 60
+        table.estimatedRowHeight = 76
+        table.contentInset.bottom = 24
         return table
-    }()
-    private lazy var enabledSwitch: UISwitch = {
-        let toggle = UISwitch()
-        toggle.addTarget(self, action: #selector(enabledChanged), for: .valueChanged)
-        return toggle
     }()
 
     init(venueId: String, settings: StoreWaitlist?) {
@@ -40,8 +38,6 @@ final class VenueWaitlistViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Waitlist"
-        view.backgroundColor = .systemGroupedBackground
         if navigationController?.viewControllers.first === self {
             navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         }
@@ -51,7 +47,7 @@ final class VenueWaitlistViewController: BaseViewController {
         navigationItem.rightBarButtonItem?.accessibilityLabel = WaitlistCopy.walkInTitle
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Cell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -60,7 +56,23 @@ final class VenueWaitlistViewController: BaseViewController {
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         tableView.refreshControl = refreshControl
+        chrome.install(in: self, tableView: tableView)
+        renderHero()
         observer = NotificationCenter.default.addObserver(forName: .waitlistChanged, object: nil, queue: .main) { [weak self] _ in self?.loadData() }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// The store's name and how long the line is
+    private func renderHero() {
+        chrome.hero.configure(title: line.first?.venueName ?? "Waitlist",
+                              subtitle: VenueListCopy.waitlistSummary(enabled: settings.enabled, waiting: line.count,
+                                                                      quoteMinutes: settings.quoteMinutes),
+                              symbol: "person.3.fill", tint: RichStyle.Tint.purple)
+        chrome.heroDidChange()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -77,8 +89,8 @@ final class VenueWaitlistViewController: BaseViewController {
                 case .success(let data):
                     self.settings = data.settings
                     self.line = data.line
-                    self.enabledSwitch.isOn = data.settings.enabled
                     self.tableView.reloadData()
+                    self.renderHero()
                     self.onChanged?(self.settings, self.line.count)
                 case .failure(let error):
                     self.showError(error.serverMessage ?? "Couldn\u{2019}t load the waitlist.")
@@ -104,12 +116,11 @@ final class VenueWaitlistViewController: BaseViewController {
                 switch result {
                 case .success(let saved):
                     self.settings = saved
-                    self.enabledSwitch.isOn = saved.enabled
                     self.tableView.reloadData()
+                    self.renderHero()
                     self.onChanged?(saved, self.line.count)
                 case .failure(let error):
                     self.settings = previous
-                    self.enabledSwitch.isOn = previous.enabled
                     self.tableView.reloadData()
                     self.showError(error.serverMessage ?? "Couldn\u{2019}t save.")
                 }
@@ -142,9 +153,9 @@ final class VenueWaitlistViewController: BaseViewController {
         }
     }
 
-    @objc private func enabledChanged() {
+    private func setEnabled(_ isOn: Bool) {
         var next = settings
-        next.enabled = enabledSwitch.isOn
+        next.enabled = isOn
         save(next)
     }
 
@@ -195,44 +206,62 @@ extension VenueWaitlistViewController: UITableViewDataSource, UITableViewDelegat
         section == 0 ? 2 : max(line.count, 1)
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 0 ? "Waitlist" : WaitlistCopy.lineHeader(count: line.count)
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        section == 0
+            ? RichSectionHeader(title: "Waitlist", symbol: "gearshape.fill", tint: RichStyle.Tint.gray)
+            : RichSectionHeader(title: WaitlistCopy.lineHeader(count: line.count), symbol: "person.3.fill", tint: RichStyle.Tint.purple)
     }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         section == 0 ? WaitlistCopy.settingsFooter(enabled: settings.enabled, quoteMinutes: settings.quoteMinutes) : nil
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-        var config = cell.defaultContentConfiguration()
-        cell.accessoryView = nil
-        cell.accessoryType = .none
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         cell.selectionStyle = .default
+        var card: RichRowCard
         if indexPath.section == 0 {
             if indexPath.row == 0 {
-                config.text = "Taking a waitlist"
-                enabledSwitch.isOn = settings.enabled
-                cell.accessoryView = enabledSwitch
+                card = RichRowCard(title: "Taking a waitlist")
+                card.leading = .symbol("power", settings.enabled ? RichStyle.Tint.green : RichStyle.Tint.gray)
+                card.trailing = .toggle(settings.enabled)
                 cell.selectionStyle = .none
             } else {
-                config.text = "Quoted wait"
-                config.secondaryText = "\(settings.quoteMinutes) minutes per party ahead"
-                config.secondaryTextProperties.color = .secondaryLabel
-                cell.accessoryType = .disclosureIndicator
+                card = RichRowCard(title: "Quoted wait")
+                card.subtitle = "\(settings.quoteMinutes) minutes per party ahead"
+                card.leading = .symbol("timer", RichStyle.Tint.teal)
+                card.trailing = .chevron
             }
         } else if line.isEmpty {
-            config.text = settings.enabled ? "The line is empty" : "Turn the waitlist on to take parties"
-            config.textProperties.color = .secondaryLabel
+            card = RichRowCard(title: settings.enabled ? "The line is empty" : "Turn the waitlist on to take parties")
+            card.leading = .symbol(settings.enabled ? "checkmark.circle" : "moon.zzz.fill", RichStyle.Tint.gray)
+            card.trailing = .none
             cell.selectionStyle = .none
         } else {
             let entry = line[indexPath.row]
-            config.text = "#\(entry.position ?? indexPath.row + 1)  \(WaitlistCopy.hostRow(entry))"
-            config.textProperties.color = entry.isCalled ? Constants.Colors.primary : Constants.Colors.label
-            cell.accessoryType = .disclosureIndicator
+            let position = entry.position ?? indexPath.row + 1
+            card = RichRowCard(title: entry.name ?? "Guest")
+            card.leading = .symbol(position <= 50 ? "\(position).circle.fill" : "person.fill",
+                                   entry.isCalled ? RichStyle.Tint.blue : RichStyle.Tint.purple)
+            card.badge = entry.isCalled ? ("CALLED", VenueListCopy.Tone.active.tint) : ("WAITING", VenueListCopy.Tone.new.tint)
+            var chips = [RichChip(WaitlistCopy.partyLine(entry.partySize), symbol: "person.2.fill", tint: RichStyle.Tint.purple)]
+            if entry.walkIn == true { chips.append(RichChip("Walk-in", symbol: "figure.walk", tint: RichStyle.Tint.teal)) }
+            if entry.locationUnconfirmed == true {
+                chips.append(RichChip(WaitlistCopy.locationUnconfirmedTag, symbol: "location.slash", tint: RichStyle.Tint.orange))
+            }
+            card.chips = chips
+            card.footnote = VenueListCopy.waitlistFootnote(entry)
+            card.trailing = VenueListCopy.waited(entry).map { .value($0, entry.isCalled ? RichStyle.Tint.blue : Constants.Colors.label) } ?? .chevron
         }
-        cell.contentConfiguration = config
+        cell.configure(card)
+        cell.onToggle = { [weak self] isOn in self?.setEnabled(isOn) }
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

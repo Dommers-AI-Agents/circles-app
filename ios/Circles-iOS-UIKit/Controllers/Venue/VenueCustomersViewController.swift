@@ -17,11 +17,14 @@ final class VenueCustomersViewController: BaseViewController {
         "No customers yet.\nPeople who scan your register code after buying something show up here."
     }
 
+    private let chrome = RichListChrome(compactTitle: "Customers")
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 64
+        table.estimatedRowHeight = 130
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -35,11 +38,9 @@ final class VenueCustomersViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Customers"
-        view.backgroundColor = .systemGroupedBackground
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "CustomerCell")
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -47,6 +48,13 @@ final class VenueCustomersViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: venueName, subtitle: nil, symbol: "person.3.fill", tint: RichStyle.Tint.blue)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func setupRefreshControl() {
@@ -61,7 +69,10 @@ final class VenueCustomersViewController: BaseViewController {
                 switch result {
                 case .success(let customers):
                     self.customers = customers
+                    self.chrome.hero.configure(title: self.venueName, subtitle: VenueListCopy.customersSummary(customers),
+                                               faces: customers.prefix(6).map(\.user.profilePicture))
                     self.tableView.reloadData()
+                    self.chrome.heroDidChange()
                     customers.isEmpty ? self.showEmptyState() : self.hideEmptyState()
                 case .failure(let error):
                     // A failed refresh keeps what's showing
@@ -126,18 +137,34 @@ extension VenueCustomersViewController: UITableViewDataSource, UITableViewDelega
         customers.isEmpty ? nil : "Customers share their name, photo and email with you when they claim their first reward here. Tap someone to email them or take them off your rewards."
     }
 
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 8 }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "CustomerCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
         let customer = customers[indexPath.row]
-        var config = cell.defaultContentConfiguration()
-        config.text = customer.user.displayName
-        config.secondaryText = VenueCustomerCopy.detail(customer)
-        config.secondaryTextProperties.color = customer.removed ? .systemRed : .secondaryLabel
-        config.image = UIImage(systemName: customer.removed ? "person.crop.circle.badge.xmark" : "person.crop.circle")
-        config.imageProperties.tintColor = customer.removed ? .systemRed : Constants.Colors.primary
-        cell.contentConfiguration = config
-        cell.accessoryType = .disclosureIndicator
+        var card = RichPersonCard(name: customer.user.displayName, pictureURL: customer.user.profilePicture)
+        // Their email once they shared it, else their handle
+        card.meta = customer.email ?? customer.user.username.map { "@\($0)" }
+        if customer.removed {
+            card.badge = ("REMOVED", RichStyle.Tint.red)
+            card.ring = .custom(RichStyle.Tint.red)
+            card.footnote = VenueCustomerCopy.detail(customer)
+        } else {
+            card.pill = ("\(customer.points) pts", RichStyle.Tint.yellow)
+            card.chips = [
+                RichChip(VenueCustomerCopy.count(customer.purchases, "purchase"), symbol: "bag.fill", tint: RichStyle.Tint.blue),
+                RichChip(VenueCustomerCopy.count(customer.rewardsClaimed, "reward"), symbol: "gift.fill", tint: RichStyle.Tint.pink)
+            ]
+            card.footnote = VenueListCopy.lastVisit(customer)
+        }
+        cell.configure(card)
+        // Taken off the rewards: still listed, faded
+        cell.card.alpha = customer.removed ? 0.6 : 1
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

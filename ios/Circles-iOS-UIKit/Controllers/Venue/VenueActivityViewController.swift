@@ -18,19 +18,17 @@ class VenueActivityViewController: BaseViewController {
 
     // MARK: - UI
 
-    private let tableView: UITableView = {
-        let table = UITableView()
-        table.translatesAutoresizingMaskIntoConstraints = false
-        table.rowHeight = 56
-        table.tableFooterView = UIView()
-        return table
-    }()
+    private let chrome = RichListChrome(compactTitle: "Visits & Scans")
+    /// Busiest hours and days, drawn from the events (nil = nothing to chart)
+    private var charts: (byHour: [Int], byWeekday: [Int])?
 
-    private let headerStack: UIStackView = {
-        let stack = UIStackView()
-        stack.axis = .vertical
-        stack.spacing = Constants.Spacing.medium
-        return stack
+    private let tableView: UITableView = {
+        let table = UITableView(frame: .zero, style: .grouped)
+        table.translatesAutoresizingMaskIntoConstraints = false
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 76
+        table.contentInset.bottom = 24
+        return table
     }()
 
     // MARK: - Init
@@ -48,11 +46,11 @@ class VenueActivityViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Visits & Scans"
-        view.backgroundColor = .systemBackground
 
         tableView.dataSource = self
-        tableView.register(VenueActivityCell.self, forCellReuseIdentifier: VenueActivityCell.reuseId)
+        tableView.delegate = self
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        tableView.register(VenueHistogramsCell.self, forCellReuseIdentifier: VenueHistogramsCell.reuseId)
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -60,6 +58,13 @@ class VenueActivityViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Visits & Scans", subtitle: nil, symbol: "qrcode.viewfinder", tint: RichStyle.Tint.green)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
     }
 
     override func setupRefreshControl() {
@@ -89,11 +94,13 @@ class VenueActivityViewController: BaseViewController {
     // MARK: - Histograms
 
     private func renderHeader() {
-        headerStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         // Scans that earned nothing are listed but not counted as busy times
         let dates = events.filter { !VenueActivityCopy.attemptTypes.contains($0.type) }.compactMap { $0.createdAt }
+        chrome.hero.configure(title: "Visits & Scans", subtitle: VenueListCopy.activitySummary(dates),
+                              symbol: "qrcode.viewfinder", tint: RichStyle.Tint.green)
+        chrome.heroDidChange()
         guard !dates.isEmpty else {
-            tableView.tableHeaderView = nil
+            charts = nil
             return
         }
 
@@ -105,110 +112,102 @@ class VenueActivityViewController: BaseViewController {
             byHour[calendar.component(.hour, from: date)] += 1
             byWeekday[calendar.component(.weekday, from: date) - 1] += 1
         }
-
-        headerStack.addArrangedSubview(HistogramCardView.make(title: "Busiest hours", values: byHour, labels: HistogramCardView.hourLabels))
-        headerStack.addArrangedSubview(HistogramCardView.make(title: "Busiest days", values: byWeekday, labels: HistogramCardView.dayLabels))
-
-        let recentHeader = UILabel()
-        recentHeader.text = "Recent activity"
-        recentHeader.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        recentHeader.textColor = Constants.Colors.label
-        headerStack.addArrangedSubview(recentHeader)
-
-        let width = tableView.bounds.width
-        let container = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 0))
-        headerStack.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(headerStack)
-        NSLayoutConstraint.activate([
-            headerStack.topAnchor.constraint(equalTo: container.topAnchor, constant: Constants.Spacing.medium),
-            headerStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Constants.Spacing.medium),
-            headerStack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Constants.Spacing.medium),
-            headerStack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Constants.Spacing.small)
-        ])
-        let height = container.systemLayoutSizeFitting(
-            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
-        ).height
-        container.frame = CGRect(x: 0, y: 0, width: width, height: height)
-        tableView.tableHeaderView = container
+        charts = (byHour, byWeekday)
     }
 
+    /// A row's tile: purchases green, rewards pink, joins blue, scans that
+    /// earned nothing orange
+    fileprivate static func tint(for type: String) -> UIColor {
+        if VenueActivityCopy.attemptTypes.contains(type) { return RichStyle.Tint.orange }
+        switch type {
+        case "venue_visit": return RichStyle.Tint.green
+        case "redemption", "code_redemption": return RichStyle.Tint.pink
+        case "redemption_refund": return RichStyle.Tint.gray
+        case "sticker_save": return RichStyle.Tint.yellow
+        case "share_conversion": return RichStyle.Tint.purple
+        default: return RichStyle.Tint.blue
+        }
+    }
 }
 
 // MARK: - UITableViewDataSource
 
-extension VenueActivityViewController: UITableViewDataSource {
+extension VenueActivityViewController: UITableViewDataSource, UITableViewDelegate {
+    // 0: busiest hours and days; 1: every event
+    func numberOfSections(in tableView: UITableView) -> Int { 2 }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        events.count
+        section == 0 ? (charts == nil ? 0 : 1) : events.count
     }
 
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        section == 1 && !events.isEmpty ? RichSectionHeader(title: "Recent activity", symbol: "clock.fill", tint: RichStyle.Tint.blue) : nil
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        section == 1 && !events.isEmpty ? RichSectionHeader.height : 8
+    }
+
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { .leastNonzeroMagnitude }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: VenueActivityCell.reuseId, for: indexPath) as! VenueActivityCell
-        cell.configure(with: events[indexPath.row])
+        if indexPath.section == 0 {
+            let cell = tableView.dequeueReusableCell(withIdentifier: VenueHistogramsCell.reuseId, for: indexPath) as! VenueHistogramsCell
+            if let charts { cell.show(byHour: charts.byHour, byWeekday: charts.byWeekday) }
+            return cell
+        }
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+        let event = events[indexPath.row]
+        let (verb, icon) = VenueActivityCopy.verb(type: event.type, location: event.location, offerTitle: event.offerTitle)
+        var card = RichRowCard(title: event.user?.displayName ?? "A customer")
+        card.leading = .symbol(icon, Self.tint(for: event.type))
+        card.subtitle = verb
+        card.footnote = event.createdAt.map { VenueActivityCopy.time($0) }
+        card.trailing = event.points > 0
+            ? .value("+\(TapListFormat.numberText(event.points))", RichStyle.Tint.green)
+            : .none
+        // A scan that earned nothing stays listed, faded
+        card.muted = VenueActivityCopy.attemptTypes.contains(event.type)
+        cell.configure(card)
+        cell.selectionStyle = .none
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 }
 
-// MARK: - Cell
-
-class VenueActivityCell: UITableViewCell {
-    static let reuseId = "VenueActivityCell"
-
-    private let iconView: UIImageView = {
-        let iv = UIImageView()
-        iv.translatesAutoresizingMaskIntoConstraints = false
-        iv.contentMode = .scaleAspectFit
-        iv.tintColor = Constants.Colors.primary
-        return iv
-    }()
-
-    private let titleLabel: UILabel = {
-        let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 15, weight: .medium)
-        label.textColor = Constants.Colors.label
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }()
-
-    private let subtitleLabel: UILabel = {
-        let label = UILabel()
-        label.font = UIFont.systemFont(ofSize: 12)
-        label.textColor = .secondaryLabel
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }()
+/// Busiest hours over busiest days, on the wash like the rows below
+private final class VenueHistogramsCell: UITableViewCell {
+    static let reuseId = "VenueHistogramsCell"
+    private let stack = UIStackView()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
         selectionStyle = .none
-        contentView.addSubview(iconView)
-        contentView.addSubview(titleLabel)
-        contentView.addSubview(subtitleLabel)
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(stack)
         NSLayoutConstraint.activate([
-            iconView.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            iconView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 24),
-            iconView.heightAnchor.constraint(equalToConstant: 24),
-
-            titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 12),
-            titleLabel.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            titleLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 9),
-
-            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1)
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16)
         ])
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(with event: VenueActivityEvent) {
-        let who = event.user?.displayName ?? "A customer"
-        let (verb, icon) = VenueActivityCopy.verb(type: event.type, location: event.location, offerTitle: event.offerTitle)
-        titleLabel.text = "\(who) \(verb)"
-        iconView.image = UIImage(systemName: icon)
-
-        subtitleLabel.text = event.createdAt.map { VenueActivityCopy.time($0) }
+    func show(byHour: [Int], byWeekday: [Int]) {
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for chart in [HistogramCardView.make(title: "Busiest hours", values: byHour, labels: HistogramCardView.hourLabels),
+                      HistogramCardView.make(title: "Busiest days", values: byWeekday, labels: HistogramCardView.dayLabels)] {
+            RichStyle.styleCard(chart)
+            stack.addArrangedSubview(chart)
+        }
     }
 }

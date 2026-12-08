@@ -19,11 +19,14 @@ class VenueManagersViewController: BaseViewController {
 
     override var enablesPullToRefresh: Bool { true }
 
+    private let chrome = RichListChrome(compactTitle: "Managers")
+
     private let tableView: UITableView = {
-        let table = UITableView(frame: .zero, style: .insetGrouped)
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.rowHeight = UITableView.automaticDimension
-        table.estimatedRowHeight = 56
+        table.estimatedRowHeight = 96
+        table.contentInset.bottom = 24
         return table
     }()
 
@@ -39,12 +42,11 @@ class VenueManagersViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Managers"
-        view.backgroundColor = .systemBackground
 
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "ManagerCell")
+        tableView.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
 
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
@@ -53,6 +55,22 @@ class VenueManagersViewController: BaseViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: venueName, subtitle: nil, symbol: "person.2.badge.gearshape.fill", tint: RichStyle.Tint.indigo)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    /// The store's name, its team's faces and how many there are
+    private func renderHero() {
+        let faces = ([owner].compactMap { $0 } + managers).map(\.profilePicture)
+        chrome.hero.configure(title: venueName,
+                              subtitle: VenueListCopy.teamSummary(hasOwner: owner != nil, managers: managers.count, max: maxManagers),
+                              faces: faces)
+        chrome.heroDidChange()
     }
 
     override func setupRefreshControl() {
@@ -75,6 +93,7 @@ class VenueManagersViewController: BaseViewController {
                         ? UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(self.addManagerTapped))
                         : nil
                     self.tableView.reloadData()
+                    self.renderHero()
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -142,6 +161,7 @@ class VenueManagersViewController: BaseViewController {
         self.managers = managers
         onManagersChanged?(managers.count)
         tableView.reloadData()
+        renderHero()
     }
 
     private func canRemove(_ manager: VenueManager) -> Bool {
@@ -155,9 +175,13 @@ extension VenueManagersViewController: UITableViewDataSource, UITableViewDelegat
 
     func numberOfSections(in tableView: UITableView) -> Int { 2 }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 0 ? "Owner" : "Managers"
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        section == 0
+            ? RichSectionHeader(title: "Owner", symbol: "crown.fill", tint: RichStyle.Tint.orange)
+            : RichSectionHeader(title: "Managers", symbol: "person.2.fill", tint: RichStyle.Tint.indigo)
     }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { RichSectionHeader.height }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         guard section == 1 else { return nil }
@@ -172,31 +196,35 @@ extension VenueManagersViewController: UITableViewDataSource, UITableViewDelegat
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "ManagerCell", for: indexPath)
-        var config = cell.defaultContentConfiguration()
-        cell.selectionStyle = .none
-
-        if indexPath.section == 0 {
-            config.text = owner?.displayName ?? owner?.email ?? "Store owner"
-            config.secondaryText = owner?.email
-            config.image = UIImage(systemName: "crown.fill")
-            config.imageProperties.tintColor = .systemOrange
-        } else if managers.isEmpty {
-            config.text = canManage ? "No managers yet" : "No other managers"
-            config.secondaryText = canManage ? "Tap + to invite someone you trust" : nil
-            config.textProperties.color = .secondaryLabel
-        } else {
-            let manager = managers[indexPath.row]
-            config.text = manager.displayName ?? manager.email ?? manager.userId
-            config.secondaryText = manager.displayName != nil ? manager.email : nil
-            config.image = UIImage(systemName: "person.crop.circle")
-            config.imageProperties.tintColor = Constants.Colors.primary
+        if indexPath.section == 1, managers.isEmpty {
+            let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+            var card = RichRowCard(title: canManage ? "No managers yet" : "No other managers")
+            card.subtitle = canManage ? "Tap + to invite someone you trust" : nil
+            card.leading = .symbol("person.badge.plus", RichStyle.Tint.gray)
+            card.trailing = .none
+            cell.configure(card)
+            cell.selectionStyle = .none
+            return cell
         }
-
-        config.secondaryTextProperties.color = .secondaryLabel
-        config.secondaryTextProperties.font = UIFont.systemFont(ofSize: 12)
-        cell.contentConfiguration = config
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
+        cell.selectionStyle = .none
+        let person = indexPath.section == 0 ? owner : managers[indexPath.row]
+        let name = person?.displayName ?? person?.email ?? (indexPath.section == 0 ? "Store owner" : person?.userId ?? "")
+        var card = RichPersonCard(name: name, pictureURL: person?.profilePicture)
+        // The email under a name; alone, it is the name
+        card.meta = person?.displayName != nil ? person?.email : nil
+        if indexPath.section == 0 {
+            card.ring = .custom(RichStyle.Tint.orange)
+            card.badge = ("OWNER", RichStyle.Tint.orange)
+        } else {
+            card.badge = AuthService.shared.isMe(person?.userId ?? "") ? ("YOU", RichStyle.Tint.teal) : ("MANAGER", RichStyle.Tint.indigo)
+        }
+        cell.configure(card)
         return cell
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
