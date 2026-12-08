@@ -13,6 +13,7 @@ jest.mock('../../config/firebase', () => ({ getFirestore: () => mockDb, FieldVal
 jest.mock('../ownerSubscriptionService', () => ({ isVenueBusinessLive: async () => true }));
 jest.mock('../notifyQuiet', () => ({ sendInBackground: () => {} }));
 jest.mock('../emailService', () => ({ sendEmail: async () => ({}) }));
+jest.mock('../adminAlerts', () => ({ alertAdmin: async () => true }));
 
 maybe('Stripe sandbox, through the order flow', () => {
   jest.setTimeout(90000);

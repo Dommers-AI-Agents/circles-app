@@ -2,6 +2,8 @@
 const { FakeFirestore } = require('../../__fixtures__/fakeFirestore');
 const mockDb = new FakeFirestore({ namespaced: true });
 jest.mock('../../config/firebase', () => ({ getFirestore: () => mockDb }));
+const mockAlerts = [];
+jest.mock('../adminAlerts', () => ({ alertAdmin: async (a) => { mockAlerts.push(a); return true; } }));
 
 process.env.POS_TOKEN_KEY = Buffer.alloc(32, 3).toString('base64');
 process.env.SQUARE_APP_ID = 'sandbox-sq0idb-app';
@@ -135,6 +137,9 @@ describe('the callback', () => {
     await expect(pos.finishConnect('square', { code: null, state: stateFor('wes'), error: 'access_denied' })).rejects.toMatchObject({ code: 'connect_cancelled' });
     const done = await pos.finishConnect('square', { code: 'c', state: stateFor('wes') });
     expect(done).toMatchObject({ venueId: 'v1', connection: { provider: 'square', merchantName: 'Rhino', status: 'connected' } });
+    // Wes is told a store connected
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockAlerts.map((a) => a.title)).toContain('Rhino connected Square');
     spy.mockRestore();
   });
 });

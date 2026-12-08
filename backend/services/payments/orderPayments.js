@@ -130,6 +130,7 @@ async function refreshTokens({ db = getFirestore(), now = Date.now() } = {}) {
       await connections.update(doc.id, { status: 'needs_reconnect', lastError: String(e.message || e).slice(0, 200) }, { db });
       await db.collection('stickerVenues').doc(doc.id).update({ 'ordering.payment.mode': 'counter', 'ordering.payment.client': null }).catch(() => {});
       console.error(`Payment connection for ${doc.id} needs reconnecting:`, e.message);
+      await require('./paymentAlerts').notify('needs_reconnect', { venueId: doc.id, provider: c.provider, merchantName: c.merchantName || null, reason: String(e.message || e).slice(0, 200) }, { db });
     }
   }
   return { refreshed, failed, fine };

@@ -11,6 +11,7 @@ jest.mock('../../config/firebase', () => ({ getFirestore: () => mockDb, FieldVal
 jest.mock('../ownerSubscriptionService', () => ({ isVenueBusinessLive: async () => true }));
 jest.mock('../notifyQuiet', () => ({ sendInBackground: () => {} }));
 jest.mock('../emailService', () => ({ sendEmail: async () => ({}) }));
+jest.mock('../adminAlerts', () => ({ alertAdmin: async () => true }));
 
 maybe('Square sandbox, through the order flow', () => {
   jest.setTimeout(60000);

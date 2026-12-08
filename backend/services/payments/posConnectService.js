@@ -71,6 +71,8 @@ async function finishConnect(provider, { code, state, error }) {
   const a = providers.adapter(provider);
   const got = await a.finishConnect({ code, redirectUri: redirectUriFor(provider) });
   const saved = await connections.save(venueId, { provider, userId, ...got });
+  // Wes hears about every store that connects (services/payments/paymentAlerts)
+  require('./paymentAlerts').notify('connected', { venueId, userId, provider, merchantName: got.merchantName || null }).catch(() => {});
   // Stripe: Apple Pay / Google Pay on our ordering pages need each web domain
   // registered on the store's own account
   if (typeof a.registerDomains === 'function') {
@@ -100,7 +102,7 @@ async function assertStillAllowed(venueId, userId, { db = require('../../config/
  * with tips on/off and the sales tax rate added to the total. The public
  * values the card form needs ride on the venue so ordering stays pure.
  */
-async function savePaymentSettings(venue, input, { isPrimaryOwner = false, isSuperUser = false, db = require('../../config/firebase').getFirestore() } = {}) {
+async function savePaymentSettings(venue, input, { userId = null, isPrimaryOwner = false, isSuperUser = false, db = require('../../config/firebase').getFirestore() } = {}) {
   if (!isPrimaryOwner && !isSuperUser) throw new ServiceError(403, 'pos_connect_not_allowed', 'Only the store’s owner can change how it takes payment.');
   const existing = (venue.ordering && venue.ordering.payment) || {};
   const value = require('./paymentRules').normalizePayment(input, existing);
@@ -120,6 +122,12 @@ async function savePaymentSettings(venue, input, { isPrimaryOwner = false, isSup
   }
   value.updatedAt = new Date().toISOString();
   await db.collection('stickerVenues').doc(venue.venueId).update({ 'ordering.payment': value });
+  // On, off, or a change while on: Wes hears about each
+  const wasOn = existing.mode === 'pos';
+  const isOn = value.mode === 'pos';
+  const changed = wasOn && isOn && ['captureOn', 'tips', 'taxRateBps', 'provider'].some((k) => existing[k] !== value[k]);
+  const event = !wasOn && isOn ? 'turned_on' : wasOn && !isOn ? 'turned_off' : changed ? 'changed' : null;
+  if (event) require('./paymentAlerts').notify(event, { venueId: venue.venueId, userId, provider: value.provider || existing.provider, settings: value }).catch(() => {});
   return value;
 }
 
@@ -135,7 +143,11 @@ async function disconnect(venue, { userId, isPrimaryOwner = false, isSuperUser =
   if (venue.ordering && venue.ordering.payment) {
     await db.collection('stickerVenues').doc(venue.venueId).update({ 'ordering.payment.mode': 'counter', 'ordering.payment.client': null });
   }
+  const before = await connections.get(venue.venueId);
   await connections.disconnect(venue.venueId, { userId });
+  if (before && before.status === 'connected') {
+    require('./paymentAlerts').notify('disconnected', { venueId: venue.venueId, userId, provider: before.provider, merchantName: before.merchantName || null }).catch(() => {});
+  }
   return { connection: connections.publicView(await connections.get(venue.venueId)) };
 }
 

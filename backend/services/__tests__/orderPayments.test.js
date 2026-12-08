@@ -7,6 +7,8 @@ jest.mock('../ownerSubscriptionService', () => ({ isVenueBusinessLive: async () 
 const mockPushes = [];
 jest.mock('../notifyQuiet', () => ({ sendInBackground: (uid, n) => mockPushes.push({ uid, ...n }) }));
 jest.mock('../emailService', () => ({ sendEmail: async () => ({}) }));
+const mockAlerts = [];
+jest.mock('../adminAlerts', () => ({ alertAdmin: async (a) => { mockAlerts.push(a); return true; } }));
 
 // A fake provider that records what happened to each payment
 const mockLedger = new Map();
@@ -45,6 +47,21 @@ const turnOn = async (input = {}) => {
   const venue = { venueId: 'v1', ...(await mockDb.collection('stickerVenues').doc('v1').get()).data() };
   return pos.savePaymentSettings(venue, { mode: 'pos', taxRate: '7.25', ...input }, { isSuperUser: true });
 };
+
+test('Wes is alerted when a store turns paying online on, changes it, turns it off and disconnects', async () => {
+  mockAlerts.length = 0;
+  const flush = () => new Promise((r) => setTimeout(r, 20));
+  await turnOn(); await flush();
+  await turnOn({ captureOn: 'pickup' }); await flush();
+  const venue = () => mockDb.collection('stickerVenues').doc('v1').get().then((d) => ({ venueId: 'v1', ...d.data() }));
+  await pos.savePaymentSettings(await venue(), { mode: 'counter' }, { isSuperUser: true }); await flush();
+  await pos.disconnect(await venue(), { userId: 'owner', isPrimaryOwner: true }); await flush();
+  expect(mockAlerts.map((a) => a.title)).toEqual([
+    'Rhino now takes payment online (Square)', 'Rhino changed its online payment settings',
+    'Rhino stopped taking payment online', 'Rhino disconnected Square'
+  ]);
+  expect(mockAlerts.every((a) => a.minIntervalMs === 0)).toBe(true);
+});
 
 test('turning it on needs the current terms agreed', async () => {
   await expect(pos.savePaymentSettings({ venueId: 'v1', ordering: {} }, { mode: 'pos' }, { isSuperUser: true })).rejects.toMatchObject({ code: 'terms_required' });
