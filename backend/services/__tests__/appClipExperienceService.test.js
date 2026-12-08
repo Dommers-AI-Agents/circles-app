@@ -19,7 +19,10 @@ describe('appClipExperienceService copy', () => {
     const register = svc.copyFor({ venueName: 'Test Bakery', earnRate: 25 }, 'register');
     expect(register.hook).toEqual(['Earn 25 points', 'every visit.']);
     const window = svc.copyFor({ venueName: 'Test Bakery' }, 'window');
-    expect(window.hook).toEqual(['Love it here?', 'Save us!']);
+    expect(window.hook).toEqual(['Love it here?', 'Save us on your map!']);
+    // The window card leads with the store's name in the picture (Wes, 2026-12-08)
+    expect(window.name).toBe('Test Bakery');
+    expect(register.name).toBeUndefined();
     for (const copy of [register, window]) {
       expect(copy.title).toBe('Test Bakery');
       expect(copy.subtitle).toBe('Stay connected. Catch every moment.');
@@ -76,7 +79,7 @@ describe('appClipExperienceService copy', () => {
     const notLive = svc.copyFor({ venueName: 'Pasta & Provisions', earnRate: 25 }, 'register', { live: false });
     expect(notLive.title).toBe('Pasta & Provisions');
     expect(notLive.subtitle).not.toMatch(/points|earn/i);
-    expect(notLive.hook).toEqual(['Love it here?', 'Save us!']);
+    expect(notLive.hook).toEqual(['Love it here?', 'Save us on your map!']);
     // The night loyalty goes live the fingerprint moves, so the card republishes with the points
     const base = { venueName: 'Pasta & Provisions', earnRate: 25 };
     expect(svc.fingerprintFor(base, 'register', 'C1', null, { live: false }))
@@ -131,10 +134,17 @@ describe('points card', () => {
   test('words for a store whose points are live; the window words before then', () => {
     const live = svc.copyFor({ venueName: 'Rhino Market & Deli', earnRate: 25 }, 'points');
     expect(live).toEqual({ title: 'Rhino Market & Deli', subtitle: 'Save us on your map and earn points every visit.',
-      hook: ['Love it here?', 'Save us. Earn points!'], lead: null });
+      name: 'Rhino Market & Deli', hook: ['Love it here?', 'Save us. Earn points!'], lead: null });
     expect(live.subtitle.length).toBeLessThanOrEqual(svc.SUBTITLE_MAX);
     const notLive = svc.copyFor({ venueName: 'Rhino Market & Deli' }, 'points', { live: false });
-    expect(notLive.hook).toEqual(['Love it here?', 'Save us!']);
+    expect(notLive.hook).toEqual(['Love it here?', 'Save us on your map!']);
+  });
+
+  test('the name in the picture: one big line, or two when it is long', () => {
+    expect(svc.nameLines('Port Coffee')).toEqual({ lines: ['Port Coffee'], size: 200 });
+    const long = svc.nameLines('Charlotte Beer Garden & Kitchen');
+    expect(long.lines.length).toBe(2);
+    expect(long.size).toBeGreaterThanOrEqual(110);
   });
 
   test('a long headline shrinks to fit; the usual ones keep their size', () => {

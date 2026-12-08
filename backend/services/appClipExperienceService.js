@@ -90,7 +90,11 @@ function copyFor(venue, kind, { live = true } = {}) {
   // itself only in Apple's "Powered by" row. `hook` is the picture's two
   // serif lines, `lead` an optional line under them.
   const subtitle = 'Stay connected. Catch every moment.';
-  const saveUs = ['Love it here?', 'Save us!'];   // Wes, 2026-11-21: same as the JOINUS card
+  // A store's own card leads with its name, big, in the picture (Wes,
+  // 2026-12-08: Apple's title under the picture is small and can't be made
+  // larger; "I love the big name followed by Love it here, Save us on your
+  // map"). `name` in the copy is that line; the JOINUS card has none.
+  const saveUs = ['Love it here?', 'Save us on your map!'];
   // Scan Action QRs (/q/<code>, 2026-11-11): a friend holds up their phone
   // and the scanner saves the place (or the list) they're showing
   if (venue.scanActions) {
@@ -143,10 +147,10 @@ function copyFor(venue, kind, { live = true } = {}) {
   // the store's points are live, it's the window card's words.
   if (kind === 'points' && live) {
     return { title, subtitle: 'Save us on your map and earn points every visit.',
-      hook: ['Love it here?', 'Save us. Earn points!'], lead: null };
+      name: title, hook: ['Love it here?', 'Save us. Earn points!'], lead: null };
   }
   // The window sticker, and the register code before loyalty is live
-  return { title, subtitle, hook: saveUs, lead: null };
+  return { title, subtitle, name: title, hook: saveUs, lead: null };
 }
 
 // --- the header image ---------------------------------------------------
@@ -210,7 +214,31 @@ const mapPin = (x, y, scale, color) => `<g transform="translate(${x},${y}) scale
 /** Pure: the hook's font size for its longest line (150 unless it would run past ~1610 px) */
 const hookFontSize = (longest) => (longest * 79 > 1480 ? Math.floor((150 * 1480) / (longest * 79)) : 150);
 
+/** Pure: the store's name as the picture's big line: one line up to 200 px, or two when it's long. */
+function nameLines(name) {
+  const fit = (longest, max) => Math.min(max, Math.floor(1500 / (Math.max(1, longest) * 0.56)));
+  const one = fit(String(name).length, 200);
+  if (one >= 120) return { lines: [String(name)], size: one };
+  const lines = wrapName(name, 150, 1500 * (0.6 / 0.56), 2);
+  return { lines, size: fit(Math.max(...lines.map((l) => l.length)), 170) };
+}
+
 function hookSVG(copy) {
+  // A store's card: its name in white, big; the ask and answer in gold under it
+  if (copy.name) {
+    const { lines, size } = nameLines(copy.name);
+    const [ask, answer] = copy.hook;
+    const small = Math.min(112, hookFontSize(Math.max(ask.length, answer.length)));
+    const gap = Math.round(size * 1.08);
+    const height = lines.length * gap + 40 + small * 2.25;
+    let y = Math.round((H - height) / 2 + size * 0.8);
+    const out = lines.map((line, i) =>
+      `<text x="130" y="${y + i * gap}" font-family="${SERIF}" font-weight="bold" font-size="${size}" fill="#ffffff">${esc(line)}</text>`);
+    y += (lines.length - 1) * gap + 40 + Math.round(small * 1.15);
+    out.push(`<text x="130" y="${y}" font-family="${SERIF}" font-weight="bold" font-size="${small}" fill="#F6C945">${esc(ask)}</text>`);
+    out.push(`<text x="130" y="${y + Math.round(small * 1.25)}" font-family="${SERIF}" font-weight="bold" font-size="${small}" fill="#F6C945">${esc(answer)}</text>`);
+    return out.join('\n  ');
+  }
   // Three lines (the generic card): two white, the last in gold, smaller
   if (copy.hook.length === 3) {
     const [one, two, gold] = copy.hook;
@@ -242,8 +270,8 @@ const charcoalSVG = `<defs>
 /// spots on the right (clear of Apple's close button in the corner). A
 /// store's card: its cover photo filling the card, bright, lightly shaded on
 /// the left with a soft shadow under the hook (Wes, 2026-10-31), or the
-/// charcoal map when it has no photo. The store's name is the card's title,
-/// so it isn't in the picture.
+/// charcoal map when it has no photo. A store's window and points cards
+/// lead with its name (2026-12-08); the register card's picture is its points.
 async function headerImagePNG(venue, kind, coverUrl, { live = true } = {}) {
   const copy = copyFor(venue, kind, { live });
   const route = `<path d="M1080,1010 C1200,900 1150,760 1290,690 S1460,520 1560,430" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="4" stroke-dasharray="16 14" stroke-linecap="round"/>
@@ -436,7 +464,7 @@ function fingerprintFor(venue, kind, code, coverUrl, { live = true } = {}) {
   // A store's title is its name (already below); the generic and scan cards
   // have a written title, so a reworded one must republish too (2026-11-16)
   const fixedTitle = venue.genericJoin ? [copy.title] : [];
-  const words = [copy.subtitle, ...copy.hook, copy.lead || '', ...fixedTitle].join('/');
+  const words = [copy.subtitle, ...copy.hook, copy.lead || '', ...fixedTitle, ...(copy.name ? ['name-first'] : [])].join('/');
   return crypto.createHash('md5').update([venue.venueName, points, reward, words, coverUrl || '', kind, code, `v${HEADER_VERSION}`].join('|')).digest('hex');
 }
 
@@ -571,4 +599,4 @@ module.exports = {
   // For one-link cards built elsewhere (friendCoinClipCard.js)
   uploadHeaderImage, createExperience, findExperienceByLink, updateExperienceWords, updateExperienceImage,
   charcoalSVG, mapPin, streetGridSVG, SERIF, SANS, W, H, esc, clip,
-  hookFontSize, publishFriendInviteExperience, FRIEND_INVITE_LINK, publishScanActionExperience, SCAN_ACTION_LINK, KINDS, HEADER_VERSION, copyFor, cardPreviewJPEG, businessCategoryFor, wrapName, headerImagePNG, fingerprintFor, syncVenue, syncVenueQuiet, publishNewVenueQuiet, removeExperience, TITLE_MAX, SUBTITLE_MAX };
+  hookFontSize, nameLines, publishFriendInviteExperience, FRIEND_INVITE_LINK, publishScanActionExperience, SCAN_ACTION_LINK, KINDS, HEADER_VERSION, copyFor, cardPreviewJPEG, businessCategoryFor, wrapName, headerImagePNG, fingerprintFor, syncVenue, syncVenueQuiet, publishNewVenueQuiet, removeExperience, TITLE_MAX, SUBTITLE_MAX };
