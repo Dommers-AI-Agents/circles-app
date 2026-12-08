@@ -21,7 +21,11 @@ final class RichListChrome {
     private weak var controller: UIViewController?
     private weak var tableView: UITableView?
     private let showsHero: Bool
+    /// The plain look when the switch is off (RichScreensPreference)
+    let isRich = RichScreensPreference.isOn
 
+    /// - Parameter showsHero: false for screens with a search bar or large
+    ///   title on top; they still get the wash and the cards
     init(compactTitle: String?, showsHero: Bool = true) {
         self.compactTitle = compactTitle
         self.showsHero = showsHero
@@ -34,6 +38,12 @@ final class RichListChrome {
         self.controller = controller
         self.tableView = tableView
         controller.view.backgroundColor = Constants.Colors.background
+        guard isRich else {
+            // Switched off: the plain list with its title, as before
+            controller.title = compactTitle
+            controller.navigationItem.backButtonTitle = compactTitle
+            return
+        }
         tableView.backgroundColor = .clear
         if tableView.style == .plain { tableView.separatorStyle = .none }
 
@@ -66,7 +76,7 @@ final class RichListChrome {
     /// Sizes the header to its content; call from viewDidLayoutSubviews
     /// and after `hero.configure`
     func layout() {
-        guard showsHero, let tableView, tableView.tableHeaderView === hero else { return }
+        guard isRich, showsHero, let tableView, tableView.tableHeaderView === hero else { return }
         let width = tableView.bounds.width
         guard width > 0 else { return }
         let size = hero.systemLayoutSizeFitting(
@@ -90,6 +100,7 @@ final class RichListChrome {
     /// The photo drifts and fades; the small title comes in once the big one
     /// has scrolled under the nav bar
     func didScroll(_ scrollView: UIScrollView) {
+        guard isRich else { return }
         let offset = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
         backdrop.follow(scrollOffset: offset)
         guard showsHero, let controller else { return }

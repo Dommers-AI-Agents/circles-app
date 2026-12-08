@@ -51,6 +51,12 @@ struct ClientConfig: Codable, Equatable {
         var slot: Bool?
     }
 
+    /// Every list screen's look (2026-12-08): `rich` off = plain lists on
+    /// every phone, no release. Missing = on.
+    struct Screens: Codable, Equatable {
+        var rich: Bool?
+    }
+
     /// The chat screen's look (2026-11-23): `polished` off = the classic
     /// chat on every phone, no release. Missing = on.
     struct Chat: Codable, Equatable {
@@ -75,6 +81,7 @@ struct ClientConfig: Codable, Equatable {
     var chat: Chat?
     var placePage: PlacePage? = nil
     var coinDeposit: CoinDeposit? = nil
+    var screens: Screens? = nil
 
     /// Offline fallback only — the server is the source.
     static let builtIn = ClientConfig(
@@ -89,7 +96,8 @@ struct ClientConfig: Codable, Equatable {
         activityFeed: ActivityFeed(alive: true, groupPages: true),
         chat: Chat(polished: true),
         placePage: PlacePage(actionBar: true),
-        coinDeposit: CoinDeposit(slot: true))
+        coinDeposit: CoinDeposit(slot: true),
+        screens: Screens(rich: true))
 }
 
 final class ClientConfigService {

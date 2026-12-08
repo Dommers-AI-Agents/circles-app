@@ -35,6 +35,13 @@ test('the coin-slot deposit is on unless the env turns it off (2026-12-08)', () 
   delete process.env.COIN_DEPOSIT_SLOT;
 });
 
+test('the rich list screens are on unless the env turns them off (2026-12-08)', () => {
+  expect(buildClientConfig().screens).toEqual({ rich: true });
+  process.env.RICH_SCREENS = 'false';
+  expect(buildClientConfig().screens).toEqual({ rich: false });
+  delete process.env.RICH_SCREENS;
+});
+
 test('the lively Activity feed is on unless the env turns it off (2026-11-16)', () => {
   expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true });
   process.env.ACTIVITY_FEED_ALIVE = 'false';

@@ -75,6 +75,8 @@ class SettingsViewController: BaseTableViewController {
         case placeActionBar
         /// One gold coin into a slot when FavCoins are earned (2026-12-08)
         case coinDeposit
+        /// Lists on a color wash, as cards (2026-12-08)
+        case richScreens
 
         var title: String {
             switch self {
@@ -88,6 +90,7 @@ class SettingsViewController: BaseTableViewController {
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
             case .placeActionBar: return PlaceActionBarPreference.rowTitle
             case .coinDeposit: return CoinDepositPreference.rowTitle
+            case .richScreens: return RichScreensPreference.rowTitle
             }
         }
     }
@@ -264,6 +267,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func coinDepositToggled(_ toggle: UISwitch) {
         CoinDepositPreference.onThisPhone = toggle.isOn
+    }
+
+    @objc private func richScreensToggled(_ toggle: UISwitch) {
+        RichScreensPreference.onThisPhone = toggle.isOn
     }
 
     @objc private func chatLookToggled(_ toggle: UISwitch) {
@@ -912,6 +919,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .richScreens:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = RichScreensPreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "paintpalette.fill")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = RichScreensPreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(richScreensToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 }
             }
             
@@ -1147,7 +1170,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .coinDeposit:
+                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .coinDeposit, .richScreens:
                     break
                 }
             }

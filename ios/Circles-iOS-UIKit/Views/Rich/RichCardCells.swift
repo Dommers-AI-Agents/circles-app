@@ -16,12 +16,34 @@ class RichCardCell: UITableViewCell {
         RichStyle.styleCard(card)
         card.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(card)
+        // Switched off (RichScreensPreference): edge to edge with a hairline
+        let rich = RichScreensPreference.isOn
+        let gap: CGFloat = rich ? 6 : 0
+        let side: CGFloat = rich ? 16 : 0
         NSLayoutConstraint.activate([
-            card.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
-            card.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
-            card.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-            card.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16)
+            card.topAnchor.constraint(equalTo: contentView.topAnchor, constant: gap),
+            card.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -gap),
+            card.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: side),
+            card.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -side)
         ])
+        if !rich {
+            let line = UIView()
+            line.backgroundColor = .separator
+            line.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(line)
+            NSLayoutConstraint.activate([
+                line.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+                line.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+                line.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+                line.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+            ])
+        }
+    }
+
+    /// The selection mark for picker rows: a filled check or an empty ring
+    static func checkImage(_ selected: Bool) -> UIImage? {
+        UIImage(systemName: selected ? "checkmark.circle.fill" : "circle",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .semibold))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -46,9 +68,19 @@ class RichCardCell: UITableViewCell {
         }
     }
 
+    /// A picked row: a brand-blue outline around the card
+    var emphasized = false { didSet { applyCardStyle() } }
+
+    private func applyCardStyle() {
+        RichStyle.styleCard(card)
+        guard emphasized, RichScreensPreference.isOn else { return }
+        card.layer.borderWidth = 2
+        card.layer.borderColor = Constants.Colors.primary.cgColor
+    }
+
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
-        RichStyle.styleCard(card)
+        applyCardStyle()
     }
 
     /// Loads `url` into `imageView` unless the cell moved on to another row
@@ -94,6 +126,8 @@ struct RichPersonCard {
     var thumbnailURL: String?
     var action: Action?
     var secondaryAction: Action?
+    /// Picker rows: nil = no mark, true = checked, false = an empty ring
+    var check: Bool?
 
     init(name: String, pictureURL: String?) {
         self.name = name
@@ -147,6 +181,7 @@ class RichPersonCardCell: RichCardCell {
     private let photoView = UIImageView()
     private let bottom = UIStackView()
     private let buttons = UIStackView()
+    private let checkView = UIImageView()
     private lazy var actionButton = Self.makeButton(target: self, action: #selector(actionTapped))
     private lazy var secondaryButton = Self.makeButton(target: self, action: #selector(secondaryTapped))
 
@@ -202,7 +237,10 @@ class RichPersonCardCell: RichCardCell {
         buttons.setContentHuggingPriority(.required, for: .horizontal)
         buttons.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let top = UIStackView(arrangedSubviews: [avatarRing, identity, buttons])
+        checkView.setContentHuggingPriority(.required, for: .horizontal)
+        checkView.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let top = UIStackView(arrangedSubviews: [avatarRing, identity, buttons, checkView])
         top.spacing = 12
         top.alignment = .center
 
@@ -295,6 +333,13 @@ class RichPersonCardCell: RichCardCell {
         Self.style(secondaryButton, model.secondaryAction)
         buttons.isHidden = model.action == nil && model.secondaryAction == nil
 
+        checkView.isHidden = model.check == nil
+        if let checked = model.check {
+            checkView.image = Self.checkImage(checked)
+            checkView.tintColor = checked ? Constants.Colors.primary : Constants.Colors.tertiaryLabel
+        }
+        emphasized = model.check == true
+
         avatarURL = model.pictureURL
         avatar.image = UIImage(systemName: "person.crop.circle.fill")
         let pictureURL = model.pictureURL
@@ -376,6 +421,10 @@ struct RichRowCard {
         /// A bold value on the right ("+25", "$12.40", "3")
         case value(String, UIColor)
         case button(title: String, style: RichPersonCard.ActionStyle)
+        /// Picker rows: a filled check or an empty ring
+        case check(Bool)
+        /// A switch; changes come back through `onToggle`
+        case toggle(Bool)
     }
 
     var title: String
@@ -398,7 +447,10 @@ class RichRowCardCell: RichCardCell {
     static let reuseId = "RichRowCardCell"
 
     var onButton: (() -> Void)?
+    var onToggle: ((Bool) -> Void)?
 
+    private let toggle = UISwitch()
+    private let checkView = UIImageView()
     private let leadingView = UIImageView()
     private var leadingSize: NSLayoutConstraint!
     private let titleLabel = UILabel()
@@ -460,7 +512,11 @@ class RichRowCardCell: RichCardCell {
         text.setCustomSpacing(8, after: subtitleLabel)
         text.setCustomSpacing(8, after: chips)
 
-        let row = UIStackView(arrangedSubviews: [leadingView, text, valueLabel, button, chevron])
+        toggle.onTintColor = Constants.Colors.primary
+        toggle.addTarget(self, action: #selector(toggled), for: .valueChanged)
+        checkView.setContentHuggingPriority(.required, for: .horizontal)
+
+        let row = UIStackView(arrangedSubviews: [leadingView, text, valueLabel, button, toggle, checkView, chevron])
         row.spacing = 12
         row.alignment = .center
         embed(row, padding: 12)
@@ -529,8 +585,19 @@ class RichRowCardCell: RichCardCell {
         valueLabel.isHidden = true
         button.isHidden = true
         chevron.isHidden = true
+        toggle.isHidden = true
+        checkView.isHidden = true
+        var checked = false
         switch model.trailing {
         case .none: break
+        case .check(let isOn):
+            checked = isOn
+            checkView.isHidden = false
+            checkView.image = Self.checkImage(isOn)
+            checkView.tintColor = isOn ? Constants.Colors.primary : Constants.Colors.tertiaryLabel
+        case .toggle(let isOn):
+            toggle.isHidden = false
+            toggle.isOn = isOn
         case .chevron: chevron.isHidden = false
         case .value(let text, let tint):
             valueLabel.text = text
@@ -556,14 +623,17 @@ class RichRowCardCell: RichCardCell {
         }
 
         card.alpha = model.muted ? 0.6 : 1
+        emphasized = checked
     }
 
     @objc private func buttonTapped() { onButton?() }
+    @objc private func toggled() { onToggle?(toggle.isOn) }
 
     override func prepareForReuse() {
         super.prepareForReuse()
         imageURL = nil
         leadingView.image = nil
         onButton = nil
+        onToggle = nil
     }
 }

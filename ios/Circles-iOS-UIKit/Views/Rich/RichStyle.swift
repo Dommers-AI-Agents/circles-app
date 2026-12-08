@@ -66,6 +66,13 @@ enum RichStyle {
     /// The card a row sits on: a lifted, slightly see-through surface so the
     /// wash behind shows at its edges
     static func styleCard(_ view: UIView, cornerRadius: CGFloat = 20) {
+        guard RichScreensPreference.isOn else {
+            // Switched off: a plain row on the page
+            view.backgroundColor = Constants.Colors.background
+            view.layer.cornerRadius = 0
+            view.layer.borderWidth = 0
+            return
+        }
         view.backgroundColor = Constants.Colors.secondaryBackground.withAlphaComponent(0.88)
         view.layer.cornerRadius = cornerRadius
         view.layer.cornerCurve = .continuous
@@ -145,6 +152,7 @@ extension UITableViewCell {
     /// A stock settings row, made rich: a colored icon tile, the card surface
     /// that lets the wash show through, and room to breathe
     func applyRichSettingsStyle(symbol: String?, tint: UIColor) {
+        guard RichScreensPreference.isOn else { return }
         if let symbol {
             imageView?.image = RichStyle.iconTile(symbol: symbol, tint: tint)
         }

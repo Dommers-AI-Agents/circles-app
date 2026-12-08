@@ -7,6 +7,7 @@ final class LocationBrowseViewController: BaseTableViewController {
 
     private var states: [BrowseStateNode] = []
     private var unplaced: BrowseUnplaced?
+    private let chrome = RichListChrome(compactTitle: "Browse by Location")
 
     override var emptyStateMessage: String? {
         "No places to browse yet.\nAdd places to your circles and they'll show up here by location."
@@ -14,8 +15,20 @@ final class LocationBrowseViewController: BaseTableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Browse by Location"
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "stateCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 84
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: "Browse by Location", subtitle: nil, symbol: "map.fill")
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
@@ -26,8 +39,13 @@ final class LocationBrowseViewController: BaseTableViewController {
                 case .success(let resp):
                     self.states = resp.states
                     self.unplaced = resp.unplaced
-                    self.tableView.backgroundView = nil
+                    self.hideEmptyState()
+                    let total = resp.states.reduce(0) { $0 + $1.count } + (resp.unplaced?.count ?? 0)
+                    self.chrome.hero.configure(title: "Browse by Location",
+                                               subtitle: BrowseCopy.summary(places: total, regions: resp.states.count),
+                                               symbol: "map.fill")
                     self.tableView.reloadData()
+                    self.chrome.heroDidChange()
                     if self.states.isEmpty && self.unplaced == nil { self.showEmptyState() }
                 case .failure(let error):
                     self.showError(error)
@@ -48,23 +66,24 @@ final class LocationBrowseViewController: BaseTableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "stateCell") ?? UITableViewCell(style: .value1, reuseIdentifier: "stateCell")
-
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+        var card: RichRowCard
         if isUnplacedRow(indexPath) {
-            cell.textLabel?.text = "Unplaced"
-            cell.detailTextLabel?.text = "\(unplaced?.count ?? 0)"
-            cell.imageView?.image = UIImage(systemName: "mappin.slash")
+            card = RichRowCard(title: "Unplaced")
+            card.subtitle = "Saved without a city"
+            card.leading = .symbol("mappin.slash", RichStyle.Tint.gray)
+            card.trailing = .value("\(unplaced?.count ?? 0)", Constants.Colors.secondaryLabel)
         } else {
             let node = states[indexPath.row]
-            cell.textLabel?.text = node.state
-            cell.detailTextLabel?.text = "\(node.count)"
-            // A globe distinguishes a whole country from a state at a glance.
-            cell.imageView?.image = UIImage(systemName: node.isCountry == true ? "globe" : "mappin.and.ellipse")
+            card = RichRowCard(title: node.state)
+            // A globe tells a whole country from a state at a glance
+            card.leading = .symbol(node.isCountry == true ? "globe.americas.fill" : "mappin.and.ellipse",
+                                   RichStyle.Tint.forKey(node.state))
+            card.subtitle = BrowseCopy.citiesLine(node.cities)
+            card.footnote = BrowseCopy.places(node.count)
+            card.trailing = .chevron
         }
-        cell.textLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
-        cell.detailTextLabel?.textColor = Constants.Colors.secondaryLabel
-        cell.imageView?.tintColor = Constants.Colors.primary
-        cell.accessoryType = .disclosureIndicator
+        cell.configure(card)
         return cell
     }
 

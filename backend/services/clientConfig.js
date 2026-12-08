@@ -76,6 +76,13 @@ function buildClientConfig() {
     coinDeposit: {
       slot: process.env.COIN_DEPOSIT_SLOT !== 'false'
     },
+    // Every list screen's look (Wes, 2026-12-08: "all screen views are pretty
+    // and rich"): the brand wash, a big header, rows as cards.
+    // RICH_SCREENS=false puts every phone back on the plain lists at its next
+    // launch, no release.
+    screens: {
+      rich: process.env.RICH_SCREENS !== 'false'
+    },
     // "Did you know" lines the app shows while it waits (the circle
     // organizer's ~30 s run; Wes, 2026-11-04). Same list as the weekly email.
     tips: TIPS.map(({ emoji, text }) => ({ emoji, text }))

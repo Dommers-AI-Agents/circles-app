@@ -5,6 +5,7 @@ import UIKit
 final class StateCitiesViewController: BaseTableViewController {
 
     private let stateNode: BrowseStateNode
+    private lazy var chrome = RichListChrome(compactTitle: stateNode.state)
 
     override var loadsDataOnViewDidLoad: Bool { false }
 
@@ -16,8 +17,24 @@ final class StateCitiesViewController: BaseTableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = stateNode.state
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cityCell")
+        tableView.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 76
+        chrome.install(in: self, tableView: tableView)
+        chrome.hero.configure(title: stateNode.state,
+                              subtitle: BrowseCopy.summary(places: stateNode.count, regions: 0).map {
+                                  "\($0) in \(stateNode.cities.count == 1 ? "1 city" : "\(stateNode.cities.count) cities")"
+                              },
+                              symbol: "building.2.fill", tint: RichStyle.Tint.forKey(stateNode.state))
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { 1 }
@@ -27,15 +44,12 @@ final class StateCitiesViewController: BaseTableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "cityCell") ?? UITableViewCell(style: .value1, reuseIdentifier: "cityCell")
+        let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
         let city = stateNode.cities[indexPath.row]
-        cell.textLabel?.text = city.city
-        cell.textLabel?.font = .systemFont(ofSize: 17, weight: .medium)
-        cell.detailTextLabel?.text = "\(city.count)"
-        cell.detailTextLabel?.textColor = Constants.Colors.secondaryLabel
-        cell.imageView?.image = UIImage(systemName: "building.2")
-        cell.imageView?.tintColor = Constants.Colors.primary
-        cell.accessoryType = .disclosureIndicator
+        var card = RichRowCard(title: city.city)
+        card.leading = .symbol("building.2.fill", RichStyle.Tint.forKey(city.city))
+        card.subtitle = BrowseCopy.places(city.count)
+        cell.configure(card)
         return cell
     }
 
