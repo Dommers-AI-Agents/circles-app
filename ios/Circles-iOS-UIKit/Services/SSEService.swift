@@ -53,6 +53,8 @@ class SSEService: NSObject {
     /// False while the app is in the background or signed out: a stream that
     /// ends then is not reopened (capacity audit, 2026-12-09)
     private var wantsConnection = false
+    /// Set when the app leaves the screen, cleared when it comes back
+    private var inBackground = false
     /// The server said this stream's lifetime is up (a `stream_end` event)
     private var endedOnPurpose = false
     /// True once the open stream has delivered its first event. Polling
@@ -102,7 +104,7 @@ class SSEService: NSObject {
         }
 
         // In the background the stream stays closed; coming back opens it
-        guard UIApplication.shared.applicationState != .background else {
+        guard !inBackground else {
             Logger.debug("📡 SSE: Not connecting in the background")
             return
         }
@@ -189,16 +191,27 @@ class SSEService: NSObject {
     private func setupLifecycle() {
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.wantsConnection || self.isConnected else { return }
+            guard let self else { return }
+            self.inBackground = true
+            guard self.wantsConnection || self.isConnected else { return }
             Logger.debug("📡 SSE: Background, closing the stream")
             self.wantsConnection = false
             self.closeStream()
             self.notifyDelegatesDidDisconnect(error: nil)
         }
-        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.reconnectAttempt = 0
-            self?.connect()
+        // Both "coming back" signals clear the flag and reopen. The app's own
+        // state can't be asked: at willEnterForeground (and early in launch)
+        // it still reads .background, which left the stream closed after
+        // every return (found in the simulator, 2026-12-09).
+        let back: (Notification) -> Void = { [weak self] _ in
+            guard let self else { return }
+            self.inBackground = false
+            guard !self.isConnected else { return }
+            self.reconnectAttempt = 0
+            self.connect()
         }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main, using: back)
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main, using: back)
     }
 
     /// Reopen after a drop, backing off and spread out
