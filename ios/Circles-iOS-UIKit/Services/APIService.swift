@@ -190,7 +190,11 @@ enum APIEnvironment {
         case .staging:
             return "https://api-staging.circles-app.com/api"
         case .production:
-            return "https://circles-backend-196924649787.us-central1.run.app/api"
+            // Our own address, not Google's for the service (capacity audit,
+            // 2026-12-09): the same server answers both today, and only an
+            // address we own can later be pointed at a load balancer or a
+            // second region without an app release.
+            return "https://api.favcircles.com/api"
         }
     }
 }

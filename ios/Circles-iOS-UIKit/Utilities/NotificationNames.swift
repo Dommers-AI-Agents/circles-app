@@ -21,6 +21,8 @@ extension Notification.Name {
     static let showRequestsSegment = Notification.Name("ShowRequestsSegment")
     
     // Message notifications
+    /// The live-updates stream started or stopped delivering (`SSEService.isHealthy`)
+    static let liveStreamHealthChanged = Notification.Name("LiveStreamHealthChanged")
     static let unreadMessagesCountChanged = Notification.Name("UnreadMessagesCountChanged")
 
     /// Notifications were all marked read (user opened the Notifications screen)

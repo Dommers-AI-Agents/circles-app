@@ -67,6 +67,8 @@ class NotificationService {
     /// The token (for this account) already registered this session, or on
     /// its way: launch sent the same one up to four times (2026-11-03)
     private var sentTokenKey: String?
+    /// Failed registrations in a row (`RealtimePolicy.deviceTokenRetryDelay`)
+    private var deviceTokenRetries = 0
 
     private func sendDeviceTokenToBackend(_ token: String) {
         let key = "\(AuthService.shared.getUserId() ?? "")|\(token)"
@@ -87,6 +89,7 @@ class NotificationService {
         ) { (result: Result<EmptyResponse, APIError>) in
             switch result {
             case .success:
+                self.deviceTokenRetries = 0
                 Logger.debug("🔔 ✅ Device token registered successfully with backend")
                 Logger.debug("🔔 Old tokens have been automatically cleaned up")
             case .failure(let error):
@@ -94,8 +97,15 @@ class NotificationService {
                 Logger.debug("🔔 ❌ Failed to register device token: \(error)")
                 Logger.debug("🔔 Error details: \(error.localizedDescription)")
                 
-                // Retry once after a delay if it fails
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                // Retry a few times, further apart, then leave it to the next
+                // launch. This used to retry every 5 seconds for as long as
+                // the server kept failing (capacity audit, 2026-12-09).
+                self.deviceTokenRetries += 1
+                guard let delay = RealtimePolicy.deviceTokenRetryDelay(attempt: self.deviceTokenRetries) else {
+                    Logger.debug("🔔 Device token registration: giving up until the next launch")
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                     Logger.debug("🔔 Retrying device token registration...")
                     self.sendDeviceTokenToBackend(token)
                 }

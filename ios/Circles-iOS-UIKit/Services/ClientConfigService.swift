@@ -51,6 +51,17 @@ struct ClientConfig: Codable, Equatable {
         var slot: Bool?
     }
 
+    /// The live-updates stream and the polling behind it (2026-12-09).
+    /// `stream` off = no stream on any phone, polling only, no release;
+    /// the two intervals are seconds between unread-message checks with and
+    /// without a healthy stream. Missing = on, 60 and 10
+    /// (`Logic/RealtimePolicy`).
+    struct Realtime: Codable, Equatable {
+        var stream: Bool?
+        var messagePollSeconds: Int? = nil
+        var messagePollSecondsNoStream: Int? = nil
+    }
+
     /// Every list screen's look (2026-12-08): `rich` off = plain lists on
     /// every phone, no release. Missing = on.
     struct Screens: Codable, Equatable {
@@ -82,6 +93,7 @@ struct ClientConfig: Codable, Equatable {
     var placePage: PlacePage? = nil
     var coinDeposit: CoinDeposit? = nil
     var screens: Screens? = nil
+    var realtime: Realtime? = nil
 
     /// Offline fallback only — the server is the source.
     static let builtIn = ClientConfig(

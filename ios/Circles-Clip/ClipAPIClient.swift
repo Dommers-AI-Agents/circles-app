@@ -28,7 +28,7 @@ final class ClipAPIClient {
     private init() {}
 
     // Same production base URL as APIService.APIEnvironment
-    private let baseURL = URL(string: "https://circles-backend-196924649787.us-central1.run.app/api")!
+    private let baseURL = URL(string: "https://api.favcircles.com/api")!
 
     private let session: URLSession = {
         let config = URLSessionConfiguration.default

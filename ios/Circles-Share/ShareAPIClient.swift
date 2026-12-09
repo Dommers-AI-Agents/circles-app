@@ -6,7 +6,7 @@ import Foundation
 /// extensions want a tiny footprint and no app-wide singletons.
 struct ShareAPIClient {
 
-    static let baseURL = URL(string: "https://circles-backend-196924649787.us-central1.run.app/api")!
+    static let baseURL = URL(string: "https://api.favcircles.com/api")!
 
     let authToken: String
 

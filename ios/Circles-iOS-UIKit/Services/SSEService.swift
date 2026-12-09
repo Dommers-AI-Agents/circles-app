@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 // MARK: - SSE Event Types
 enum SSEEventType: String {
@@ -47,8 +48,21 @@ class SSEService: NSObject {
     private var session: URLSession?
     private var isConnected = false
     private var reconnectTimer: Timer?
-    private var reconnectDelay: TimeInterval = 1.0
-    private let maxReconnectDelay: TimeInterval = 30.0
+    /// Reconnect attempts since the stream last delivered something
+    private var reconnectAttempt = 0
+    /// False while the app is in the background or signed out: a stream that
+    /// ends then is not reopened (capacity audit, 2026-12-09)
+    private var wantsConnection = false
+    /// The server said this stream's lifetime is up (a `stream_end` event)
+    private var endedOnPurpose = false
+    /// True once the open stream has delivered its first event. Polling
+    /// slows down while this holds (`RealtimePolicy.messagePollInterval`).
+    private(set) var isHealthy = false {
+        didSet {
+            guard isHealthy != oldValue else { return }
+            NotificationCenter.default.post(name: .liveStreamHealthChanged, object: nil)
+        }
+    }
     
     // Delegates management
     private var delegates = NSHashTable<AnyObject>.weakObjects()
@@ -60,6 +74,7 @@ class SSEService: NSObject {
         super.init()
         setupSession()
         setupAuthListener()
+        setupLifecycle()
     }
     
     // MARK: - Public Methods
@@ -78,7 +93,22 @@ class SSEService: NSObject {
             Logger.debug("📡 SSE: Cannot connect - user not authenticated")
             return
         }
-        
+
+        // The server's switch: off = no stream on any phone, polling only
+        guard RealtimePolicy.streamEnabled(ClientConfigService.shared.config.realtime) else {
+            Logger.debug("📡 SSE: Stream is switched off by the server")
+            wantsConnection = false
+            return
+        }
+
+        // In the background the stream stays closed; coming back opens it
+        guard UIApplication.shared.applicationState != .background else {
+            Logger.debug("📡 SSE: Not connecting in the background")
+            return
+        }
+
+        wantsConnection = true
+
         if isConnected {
             Logger.debug("📡 SSE: Already connected")
             return
@@ -88,15 +118,7 @@ class SSEService: NSObject {
         reconnectTimer?.invalidate()
         reconnectTimer = nil
         
-        // Create SSE request with correct base URL
-        // Using production URL directly since APIService uses production even in DEBUG
-        #if DEBUG
-        let baseURL = "https://circles-backend-196924649787.us-central1.run.app/api"
-        #else
-        let baseURL = "https://circles-backend-196924649787.us-central1.run.app/api"
-        #endif
-        
-        guard let url = URL(string: "\(baseURL)/sse/stream") else {
+        guard let url = URL(string: "\(APIEnvironment.current.baseURL)/sse/stream") else {
             Logger.debug("📡 SSE: Invalid URL")
             return
         }
@@ -105,6 +127,7 @@ class SSEService: NSObject {
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(RealtimePolicy.streamVersion, forHTTPHeaderField: "X-FC-Stream")
         request.timeoutInterval = TimeInterval.infinity
         
         Logger.debug("📡 SSE: Connecting to \(url)")
@@ -119,17 +142,25 @@ class SSEService: NSObject {
     
     func disconnect() {
         Logger.debug("📡 SSE: Disconnecting")
-        
-        eventSource?.cancel()
+
+        wantsConnection = false
+        closeStream()
+        notifyDelegatesDidDisconnect(error: nil)
+    }
+
+    /// Drop the open stream and any pending reconnect, without deciding
+    /// whether a new one is wanted.
+    private func closeStream() {
+        let task = eventSource
         eventSource = nil
+        task?.cancel()
         isConnected = false
-        
+        isHealthy = false
+
         reconnectTimer?.invalidate()
         reconnectTimer = nil
-        
+
         dataBuffer = ""
-        
-        notifyDelegatesDidDisconnect(error: nil)
     }
     
     // MARK: - Private Methods
@@ -152,16 +183,42 @@ class SSEService: NSObject {
         }
     }
     
-    private func handleReconnect() {
-        guard AuthService.shared.isLoggedIn else { return }
-        
-        // Exponential backoff
-        reconnectDelay = min(reconnectDelay * 2, maxReconnectDelay)
-        
-        Logger.debug("📡 SSE: Reconnecting in \(reconnectDelay) seconds")
-        
+    /// The app left the screen: close the stream at once. iOS would suspend
+    /// the app with the socket still up, and the server cannot tell, so it
+    /// kept the stream (and its database listeners) for minutes after.
+    private func setupLifecycle() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.wantsConnection || self.isConnected else { return }
+            Logger.debug("📡 SSE: Background, closing the stream")
+            self.wantsConnection = false
+            self.closeStream()
+            self.notifyDelegatesDidDisconnect(error: nil)
+        }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.reconnectAttempt = 0
+            self?.connect()
+        }
+    }
+
+    /// Reopen after a drop, backing off and spread out
+    /// (`RealtimePolicy.reconnectDelay`). `planned`: the server ended the
+    /// stream because its lifetime was up, so nothing is wrong.
+    private func handleReconnect(planned: Bool = false) {
+        guard wantsConnection, AuthService.shared.isLoggedIn else { return }
+
+        let delay: TimeInterval
+        if planned {
+            delay = RealtimePolicy.resumeDelay(random: Double.random(in: 0..<1))
+        } else {
+            reconnectAttempt += 1
+            delay = RealtimePolicy.reconnectDelay(attempt: reconnectAttempt, random: Double.random(in: 0..<1))
+        }
+
+        Logger.debug("📡 SSE: Reconnecting in \(delay) seconds")
+
         reconnectTimer?.invalidate()
-        reconnectTimer = Timer.scheduledTimer(withTimeInterval: reconnectDelay, repeats: false) { [weak self] _ in
+        reconnectTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             self?.connect()
         }
     }
@@ -190,7 +247,19 @@ class SSEService: NSObject {
             if let eventData = eventData,
                let jsonData = eventData.data(using: .utf8) {
                 do {
-                    if let json = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+                    let parsed = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any]
+                    // Anything the stream delivers proves it works
+                    if parsed != nil {
+                        isHealthy = true
+                        reconnectAttempt = 0
+                    }
+                    // The server ends a stream when its lifetime is up; the
+                    // completion that follows reconnects without backoff
+                    if (parsed?["type"] as? String) == "stream_end" {
+                        endedOnPurpose = true
+                        continue
+                    }
+                    if let json = parsed,
                        let typeString = json["type"] as? String,
                        let eventType = SSEEventType(rawValue: typeString) {
                         
@@ -203,9 +272,6 @@ class SSEService: NSObject {
                         DispatchQueue.main.async { [weak self] in
                             self?.notifyDelegatesDidReceiveEvent(event)
                         }
-                        
-                        // Reset reconnect delay on successful event
-                        reconnectDelay = 1.0
                     }
                 } catch {
                     Logger.debug("📡 SSE: Error parsing event data: \(error)")
@@ -244,9 +310,8 @@ extension SSEService: URLSessionDataDelegate {
             if httpResponse.statusCode == 200 {
                 completionHandler(.allow)
             } else {
+                // The cancel completes this task below, which reconnects
                 completionHandler(.cancel)
-                isConnected = false
-                handleReconnect()
             }
         } else {
             completionHandler(.allow)
@@ -272,16 +337,24 @@ extension SSEService: URLSessionDataDelegate {
     
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         Logger.debug("📡 SSE: Connection completed with error: \(error?.localizedDescription ?? "none")")
-        
+
+        // A stream we closed ourselves (background, sign-out, replaced) has
+        // already been dealt with
+        guard task === eventSource else { return }
+
+        let planned = endedOnPurpose
+        endedOnPurpose = false
+        eventSource = nil
         isConnected = false
+        isHealthy = false
         dataBuffer = ""
         
         notifyDelegatesDidDisconnect(error: error)
         
-        // Attempt reconnect if it wasn't a manual disconnect
-        if error != nil && AuthService.shared.isLoggedIn {
-            handleReconnect()
-        }
+        // Reopen after any ending, clean or not, while the app is on screen.
+        // A clean ending used to be left closed, so live updates stopped for
+        // good when the server's 10-minute limit cut the stream.
+        handleReconnect(planned: planned && error == nil)
     }
 }
 
@@ -290,6 +363,7 @@ extension SSEService: URLSessionDelegate {
     func urlSession(_ session: URLSession, didBecomeInvalidWithError error: Error?) {
         Logger.debug("📡 SSE: Session became invalid: \(error?.localizedDescription ?? "unknown error")")
         isConnected = false
+        isHealthy = false
         handleReconnect()
     }
 }

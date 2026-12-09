@@ -27,6 +27,13 @@ class MessagingManager {
     
     private init() {
         setupAuthListener()
+        // The stream started or stopped delivering: poll slower or faster
+        NotificationCenter.default.addObserver(forName: .liveStreamHealthChanged, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.messagePollingTimer != nil else { return }
+            self.updatePollingInterval()
+        }
+        // A message arrived on the stream: show it now, not at the next check
+        SSEService.shared.addDelegate(self)
     }
     
     private func setupAuthListener() {
@@ -108,8 +115,13 @@ class MessagingManager {
         // Stop existing timer
         messagePollingTimer?.invalidate()
         
-        // Set interval based on whether Messages tab is active
-        let interval: TimeInterval = isMessagesTabActive ? 5.0 : 10.0
+        // With a healthy live stream new messages arrive on it and this is
+        // only a safety net; without one it is the only way they arrive
+        // (capacity audit, 2026-12-09: every open app asked every 10 s).
+        let interval = RealtimePolicy.messagePollInterval(
+            messagesTabActive: isMessagesTabActive,
+            streamHealthy: SSEService.shared.isHealthy,
+            config: ClientConfigService.shared.config.realtime)
         
         // Start new timer with appropriate interval
         messagePollingTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
@@ -647,4 +659,17 @@ class MessagingManager {
         }
     }
     
+}
+
+// MARK: - Live stream
+extension MessagingManager: SSEServiceDelegate {
+    func sseService(_ service: SSEService, didReceiveEvent event: SSEEvent) {
+        guard event.type == .newMessage, messagePollingTimer != nil else { return }
+        loadConversations(forceRefresh: true)
+        refreshActiveConversations()
+        updateUnreadCount()
+    }
+
+    func sseServiceDidConnect(_ service: SSEService) {}
+    func sseServiceDidDisconnect(_ service: SSEService, error: Error?) {}
 }
