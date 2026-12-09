@@ -377,9 +377,7 @@ extension CirclesHomeViewController: UITableViewDelegate, UITableViewDataSource 
                     let detailVC = PlaceDetailViewController(place: suggestion.toLegacyPlace())
                     navigationController?.pushViewController(detailVC, animated: true)
                 case .apple(let venue):
-                    // Nobody has saved it, so there is no place page to open —
-                    // the useful next step is saving it, prefilled.
-                    openAddPlace(prefilledWith: venue)
+                    openAppleResult(venue)
                 }
             case .status:
                 if searchPlan.status == .failed || searchPlan.status == .offline { retryFailedSearch() }
@@ -430,6 +428,30 @@ extension CirclesHomeViewController: UITableViewDelegate, UITableViewDataSource 
 extension CirclesHomeViewController {
     /// Add Place with the venue's name and pin already in the form, into the
     /// circle used last (same rule as a shared link, SceneDelegate).
+    /// An Apple Maps result becomes a FavCircles venue and opens its place
+    /// page: photo, hours, rating, Save, Check in (Wes, 2026-12-09: "If
+    /// someone searches for a place and taps it, we should look the place up
+    /// and save it as a global place even if it's not saved"). Offline or
+    /// refused, the Add Place form prefilled from Apple is still the next step.
+    func openAppleResult(_ venue: Place) {
+        let loading = AlertPresenter.showLoading(message: "Looking up \(venue.name)…", from: self)
+        let fallBack = { [weak self] in
+            loading.dismiss(animated: true) { self?.openAddPlace(prefilledWith: venue) }
+        }
+        GlobalPlaceService.shared.lookupVenue(for: venue) { result in
+            guard case .success(let venueId) = result else { return DispatchQueue.main.async(execute: fallBack) }
+            GlobalPlaceService.shared.getGlobalPlace(id: venueId) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard case .success(let response) = result else { return fallBack() }
+                    loading.dismiss(animated: true) {
+                        let detailVC = PlaceDetailViewController(place: response.bestDetailPlace())
+                        self?.navigationController?.pushViewController(detailVC, animated: true)
+                    }
+                }
+            }
+        }
+    }
+
     func openAddPlace(prefilledWith venue: Place) {
         // The home screen already holds the circles (profile order); only ask
         // the server when it has none yet (still loading, or a failed load)

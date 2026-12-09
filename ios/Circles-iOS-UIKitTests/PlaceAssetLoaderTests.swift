@@ -137,4 +137,30 @@ struct PlaceAssetLoaderTests {
         #expect(form.selectedGooglePlaceDetails?.placeID == "google-1")
         #expect(form.uploadedPhotoUrls == ["p1"])
     }
+
+    /// Save on a venue's place page: the form fills from that exact record,
+    /// never by name, and never asks Google (Wes, 2026-12-09: Babaloo's form
+    /// came up with no photo)
+    @Test func formOpenedForAVenueFillsFromThatRecord() async {
+        let form = RecordingForm()
+        let loader = PlaceAssetLoader()
+        loader.delegate = form
+        var askedForId: String?
+        loader.fetchVenue = { id, completion in
+            askedForId = id
+            completion(.success(Self.match(photos: ["v1"], description: "Cozy coffee club")))
+        }
+        loader.matchKnownPlace = { _, _, _, _, _ in Issue.record("must not re-find the venue by name") }
+        loader.loadImage = { _, completion in completion(UIImage()) }
+
+        loader.fillFromKnownVenue(globalPlaceId: "gp1", name: "Cafe",
+                                  coordinate: CLLocationCoordinate2D(latitude: 1, longitude: 2), address: nil)
+        await drainMainQueue()
+
+        #expect(askedForId == "gp1")
+        #expect(form.knownGlobalPlaceId == "gp1")
+        #expect(form.selectedGooglePlaceDetails?.placeID == "google-1")
+        #expect(form.uploadedPhotoUrls == ["v1"])
+        #expect(form.descriptionUpgrades == ["Cozy coffee club"])
+    }
 }

@@ -42,6 +42,38 @@ class GlobalPlaceService {
         }
     }
 
+    /// A place picked from Apple Maps becomes a FavCircles venue: the server
+    /// finds it, or makes it once and fills it from Google (photo, hours,
+    /// rating). Returns the venue id (Wes, 2026-12-09: "If someone searches
+    /// for a place and taps it, we should look the place up and save it as a
+    /// global place even if it's not saved").
+    func lookupVenue(for place: Place, completion: @escaping (Result<String, Error>) -> Void) {
+        guard let coordinate = place.location?.clLocation?.coordinate else {
+            return completion(.failure(APIError.invalidURL))
+        }
+        var body: [String: Any] = [
+            "name": place.name,
+            "address": place.address,
+            "lat": coordinate.latitude,
+            "lng": coordinate.longitude,
+            "category": place.category.rawValue,
+            "appleMatched": true
+        ]
+        if let phone = place.phone, !phone.isEmpty { body["phone"] = phone }
+        if let website = place.website, !website.isEmpty { body["website"] = website }
+        if let googlePlaceId = place.googlePlaceId, !googlePlaceId.isEmpty { body["googlePlaceId"] = googlePlaceId }
+        apiService.request(
+            endpoint: "places/global/lookup",
+            method: .post,
+            queryParams: nil,
+            body: body,
+            headers: nil,
+            requiresAuth: true
+        ) { (result: Result<VenueLookupResponse, APIError>) in
+            completion(result.map(\.data.globalPlaceId).mapError { $0 as Error })
+        }
+    }
+
     /// Get global place by ID with all public content
     /// - Parameters:
     ///   - placeId: The global place ID

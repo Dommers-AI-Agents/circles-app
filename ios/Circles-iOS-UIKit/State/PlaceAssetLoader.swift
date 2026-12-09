@@ -70,35 +70,73 @@ final class PlaceAssetLoader {
         delegate?.clearAutoPopulatedPhotoState()
         matchKnownPlace(name, coordinate.latitude, coordinate.longitude, address) { [weak self] result in
             DispatchQueue.main.async {
-                guard let self = self, let delegate = self.delegate else { return }
+                guard let self = self, self.delegate != nil else { return }
                 guard self.requestToken == token else { return }
 
-                // Known to us even without a Google id: the save links to it
-                if case .success(let match?) = result { delegate.knownGlobalPlaceId = match.globalPlaceId }
-
-                // Already in our database: never buy Google data for it again
-                // (Wes, 2026-11-07: "if the place already exists in our global
-                // place database, we should never be calling google api").
-                // Its photos and description fill the form; one with no Google
-                // listing and no photos gets only the free Look Around shot.
                 if case .success(let match?) = result {
-                    let googlePlaceId = match.googlePlaceId ?? ""
-                    Logger.debug("✅ Venue already in our database (\(match.globalPlaceId)) — skipping Google Places")
-                    if !googlePlaceId.isEmpty {
-                        delegate.selectedGooglePlaceDetails = GooglePlaceDetails(
-                            placeID: googlePlaceId, name: match.name, address: match.address ?? address, coordinate: coordinate)
-                    }
-                    self.reuseKnownVenue(match, token: token)
-                    if googlePlaceId.isEmpty && match.photos.isEmpty && delegate.uploadedPhotoUrls.isEmpty {
-                        self.preloadAndUploadPhotosForPlace(
-                            GooglePlaceDetails(placeID: "", name: match.name, address: match.address ?? address, coordinate: coordinate),
-                            token: token)
-                    }
+                    self.applyKnownVenue(match, coordinate: coordinate, address: address, token: token)
                     return
                 }
 
                 self.searchGoogleForPlaceAssets(name: name, coordinate: coordinate, address: address, token: token)
             }
+        }
+    }
+
+    /// The form opened FOR a venue we already have (Save on a place page):
+    /// fill it from that exact record, never by re-finding it by name. The
+    /// prefill used to set only the id, so the form came up with no photo or
+    /// description (Wes, 2026-12-09: Babaloo from search).
+    func fillFromKnownVenue(globalPlaceId: String, name: String, coordinate: CLLocationCoordinate2D, address: String?) {
+        let token = UUID()
+        requestToken = token
+        delegate?.clearAutoPopulatedPhotoState()
+        delegate?.knownGlobalPlaceId = globalPlaceId
+        fetchVenue(globalPlaceId) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self, self.requestToken == token else { return }
+                switch result {
+                case .success(let match):
+                    self.applyKnownVenue(match, coordinate: coordinate, address: address, token: token)
+                case .failure:
+                    // Offline or gone: the name + location lookup still finds it
+                    self.fetchPlaceAssets(name: name, coordinate: coordinate, address: address)
+                }
+            }
+        }
+    }
+
+    /// The venue record by id, as the form needs it
+    var fetchVenue: (_ id: String, _ completion: @escaping (Result<KnownPlaceMatch, Error>) -> Void) -> Void = { id, completion in
+        GlobalPlaceService.shared.getGlobalPlace(id: id) { result in
+            completion(result.map { response in
+                let venue = response.globalPlace
+                return KnownPlaceMatch(globalPlaceId: venue.id, googlePlaceId: venue.googlePlaceId, name: venue.name,
+                                       address: venue.address, category: venue.category.rawValue,
+                                       description: venue.description, photos: venue.photos?.map(\.url) ?? [])
+            })
+        }
+    }
+
+    /// Known to us: the save links to it, its Google id rides along, and its
+    /// photos and description fill the form. Never buys Google data for it
+    /// (Wes, 2026-11-07: "if the place already exists in our global place
+    /// database, we should never be calling google api"); one with no Google
+    /// listing and no photos gets only the free Look Around shot.
+    private func applyKnownVenue(_ match: KnownPlaceMatch, coordinate: CLLocationCoordinate2D, address: String?, token: UUID) {
+        guard let delegate = delegate else { return }
+        delegate.knownGlobalPlaceId = match.globalPlaceId
+        let googlePlaceId = match.googlePlaceId ?? ""
+        Logger.debug("✅ Venue already in our database (\(match.globalPlaceId)) — skipping Google Places")
+        if !googlePlaceId.isEmpty {
+            delegate.selectedGooglePlaceDetails = GooglePlaceDetails(
+                placeID: googlePlaceId, name: match.name, address: match.address ?? address, coordinate: coordinate)
+        }
+        reuseKnownVenue(match, token: token)
+        if googlePlaceId.isEmpty && match.photos.isEmpty && delegate.uploadedPhotoUrls.isEmpty {
+            preloadAndUploadPhotosForPlace(
+                GooglePlaceDetails(placeID: "", name: match.name, address: match.address ?? address, coordinate: coordinate),
+                token: token)
         }
     }
 

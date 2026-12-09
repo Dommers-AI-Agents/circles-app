@@ -288,6 +288,16 @@ struct KnownPlaceMatch: Codable {
     let photos: [String]
 }
 
+/// POST places/global/lookup
+struct VenueLookupResponse: Codable {
+    struct Payload: Codable {
+        let globalPlaceId: String
+        let created: Bool?
+    }
+    let success: Bool
+    let data: Payload
+}
+
 struct KnownPlaceMatchResponse: Codable {
     let success: Bool
     let data: KnownPlaceMatchData
@@ -397,6 +407,9 @@ extension GlobalPlace {
         
         return Place(
             id: id,
+            // The venue IS the record: Save links to it, and the place page
+            // knows it opened a venue, not someone's save
+            globalPlaceId: id,
             name: name,
             description: description,
             address: address,
@@ -422,7 +435,7 @@ extension GlobalPlace {
             likesCount: totalLikesCount > 0 ? totalLikesCount : nil,
             commentsCount: commentsCount > 0 ? commentsCount : nil,
             circleId: relation?.circleId,
-            addedBy: relation?.userId ?? "",
+            addedBy: relation?.userId ?? Place.venueRecordOwner,
             addedByUser: nil,
             privacy: relation?.privacy ?? .followCirclePrivacy,
             createdAt: createdAt,

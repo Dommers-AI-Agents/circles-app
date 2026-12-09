@@ -61,6 +61,16 @@ router.route('/global/match')
 router.route('/global')
   .post(createOrGetGlobalPlace);
 
+// A place tapped in search becomes a venue (find, or make once and fill from Google)
+router.post('/global/lookup', perUserLimit({ bucket: 'venue-lookup', windowMs: 3600000, max: 120 }), async (req, res) => {
+  try {
+    const result = await require('../services/venueLookupService').lookupVenue(req.body || {});
+    res.status(result.created ? 201 : 200).json({ success: true, data: result });
+  } catch (error) {
+    sendServiceError(res, error, { log: '❌ [VenueLookup] failed', fallbackMessage: 'Could not look up this place' });
+  }
+});
+
 router.route('/global/:placeId')
   .get(getGlobalPlace);
 

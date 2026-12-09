@@ -354,6 +354,15 @@ extension AddPlaceViewController {
             nameTextField.text = place.name
             addressTextView.text = place.address
             updateMapForLocation(coordinate)
+            // The venue's photos and description fill the form, from that
+            // exact record (Wes, 2026-12-09: Save from Babaloo's page came up
+            // with no photo — this branch used to set only the ids)
+            if let globalPlaceId = globalPlaceId {
+                placeAssetLoader.fillFromKnownVenue(globalPlaceId: globalPlaceId, name: place.name,
+                                                    coordinate: coordinate, address: place.address)
+            } else {
+                placeAssetLoader.fetchPlaceAssets(name: place.name, coordinate: coordinate, address: place.address)
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.scrollToFormTop()
             }
