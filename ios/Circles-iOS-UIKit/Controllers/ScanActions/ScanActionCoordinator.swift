@@ -188,7 +188,7 @@ final class ScanActionCoordinator {
         case .storeSetup:
             onboarding.sendScanGuide(.storeSetup)
             NextStepNavigator.push(ClaimBusinessViewController())
-        case .storeManage, .findPeople, .profile, .ownPlace, .suggestedPlace:
+        case .storeManage, .findPeople, .profile, .ownPlace, .suggestedPlace, .myNetwork, .messages:
             break
         }
     }

@@ -14,6 +14,28 @@ enum ScreenGuide {
         var prepare: (() -> Void)? = nil
     }
 
+    /// The on-screen view of a bar button (its custom view, or the bar's own button)
+    static func view(of item: UIBarButtonItem?) -> UIView? {
+        guard let item else { return nil }
+        if let custom = item.customView { return custom }
+        return item.value(forKey: "view") as? UIView
+    }
+
+    /// A tab's own walk (Profile, My Network, Messages): every stop points at
+    /// something on the page, Skip on each bubble ends the tour, the last one
+    /// goes back to Home's tour (Wes, 2026-12-09)
+    static func runTabWalk(_ kind: ScreenGuideKind, in host: UIViewController,
+                           targets: [(target: () -> UIView?, arrow: BubbleView.ArrowDirection, prepare: (() -> Void)?)]) {
+        let copy = ScreenGuideCopy.stops(kind)
+        let stops = zip(copy, targets).map { Stop(copy: $0, target: $1.target, arrow: $1.arrow, prepare: $1.prepare) }
+        run(stops, finish: ScreenGuideCopy.finish(kind), in: host, skipTitle: "Skip",
+            onNext: { addPlace(from: host) },
+            onBack: { [weak host] in
+                guard let host else { return }
+                backToTour(from: host)
+            })
+    }
+
     /// "Back to the tour": Home, where the paused tour carries on
     static func backToTour(from host: UIViewController) {
         let go = {

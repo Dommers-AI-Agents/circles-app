@@ -190,7 +190,19 @@ class MyNetworkViewController: BaseViewController {
     
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if OnboardingManager.shared.takeGuide(.findPeople) { ScreenGuide.runSimple(.findPeople, in: self) }
+        if OnboardingManager.shared.takeGuide(.findPeople) {
+            ScreenGuide.runSimple(.findPeople, in: self)
+        } else if OnboardingManager.shared.takeGuide(.myNetwork) {
+            // Walked like Home (Wes, 2026-12-09)
+            let items = navigationItem.rightBarButtonItems ?? []
+            let invite = items.first, qr = items.count > 2 ? items[2] : nil
+            ScreenGuide.runTabWalk(.myNetwork, in: self, targets: [
+                ({ [weak self] in self?.searchBar }, .top, nil),
+                ({ [weak self] in self?.segmentedControl }, .top, nil),
+                ({ ScreenGuide.view(of: invite) }, .top, nil),
+                ({ ScreenGuide.view(of: qr) }, .top, nil)
+            ])
+        }
         
         // Clear newly accepted connection highlight after a delay
         if UserDefaults.standard.string(forKey: "newlyAcceptedConnectionId") != nil {

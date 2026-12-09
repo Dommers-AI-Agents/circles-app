@@ -119,6 +119,21 @@ class ConversationsListViewController: UIViewController {
         NotificationPromptManager.shared.checkAndPromptIfNeeded(in: self, context: .messages)
     }
     
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // "Show me" from Home's tour: walked like Home (Wes, 2026-12-09)
+        guard OnboardingManager.shared.takeGuide(.messages) else { return }
+        ScreenGuide.runTabWalk(.messages, in: self, targets: [
+            ({ [weak self] in
+                guard let self else { return nil }
+                return self.emptyStateView.isHidden ? self.tableView : self.emptyStateView
+            }, .top, nil),
+            ({ [weak self] in self?.suggestionsButton }, .top, nil),
+            ({ [weak self] in self?.groupMessageButton }, .top, nil),
+            ({ [weak self] in self?.newMessageButton }, .bottom, nil)
+        ])
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         // Stores I follow only, and a friend has written: ask once about friends

@@ -898,7 +898,7 @@ class ProfileViewController: BaseViewController, PlaceSearchable, FullScreenMapV
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if AuthService.shared.isMe(user?.id) || user == nil, OnboardingManager.shared.takeGuide(.profile) {
-            ScreenGuide.runSimple(.profile, in: self)
+            runProfileWalk()
         }
         runScanGuideIfSent()
 
@@ -3174,6 +3174,38 @@ extension ProfileViewController: ProfileDataLoaderDelegate {
 // MARK: - ProfileStorefrontControllerDelegate
 
 extension ProfileViewController: ProfileStorefrontControllerDelegate {}
+
+// MARK: - The profile walk ("Show me" from Home's tour, Wes 2026-12-09)
+
+extension ProfileViewController {
+    func runProfileWalk() {
+        let top: () -> Void = { [weak self] in
+            guard let self else { return }
+            self.scrollView.setContentOffset(CGPoint(x: 0, y: -self.scrollView.adjustedContentInset.top), animated: true)
+        }
+        let reveal: (UIView) -> () -> Void = { [weak self] target in
+            { guard let self else { return }
+              let rect = target.convert(target.bounds, to: self.scrollView).insetBy(dx: 0, dy: -120)
+              self.scrollView.scrollRectToVisible(rect, animated: true) }
+        }
+        let plus = { [weak self] () -> UIView? in
+            guard let self else { return nil }
+            let floating = self.floatingAddButton
+            if !floating.isHidden, floating.window != nil { return floating }
+            let sticky = self.stickyTabBar.addButton
+            return sticky.window != nil && !self.stickyTabBar.isHidden ? sticky : nil
+        }
+        let settings = navigationItem.rightBarButtonItems?.first
+        ScreenGuide.runTabWalk(.profile, in: self, targets: [
+            ({ [weak self] in self?.profileImageView }, .top, top),
+            ({ [weak self] in self?.placesStatView }, .top, top),
+            ({ [weak self] in self?.shareProfileButton.window == nil ? nil : self?.shareProfileButton }, .top, reveal(shareProfileButton)),
+            ({ [weak self] in self?.contentTypeSegmentedControl }, .top, reveal(contentTypeSegmentedControl)),
+            (plus, .top, nil),
+            ({ ScreenGuide.view(of: settings) }, .top, top)
+        ])
+    }
+}
 
 // MARK: - "Make a circle" walkthrough (a scanned guide QR, 2026-11-11)
 

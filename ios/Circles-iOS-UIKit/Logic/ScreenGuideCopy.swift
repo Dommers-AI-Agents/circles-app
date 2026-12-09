@@ -5,6 +5,8 @@ import Foundation
 /// opened and the tour just stopped). Pure: the words, tested.
 enum ScreenGuideKind: String {
     case rewards, checkIn, findPeople, profile, addPlace
+    /// The My Network and Messages tabs, walked like Home (Wes, 2026-12-09)
+    case myNetwork, messages
     /// Their own place, right after adding it from a guide: what they can do with it
     case ownPlace
     /// "Show me how" QR guides (Scan Actions, 2026-11-11). Raw values are the
@@ -69,8 +71,44 @@ enum ScreenGuideCopy {
             return [Stop(title: "Find your people",
                          message: "People near you and people who love the same places. Follow someone and their favorite places show up on your map.")]
         case .profile:
-            return [Stop(title: "Your profile",
-                         message: "Your map, your circles and your moments. Share it so friends can follow you and see where you love to go.")]
+            // A walk around the page like Home's (Wes, 2026-12-09: "doesn't
+            // walk me around the profile page like it does the home page")
+            return [
+                Stop(title: "This is you",
+                     message: "Your photo, name and a line about you. Tap Edit profile to add a photo and say what kind of places you love."),
+                Stop(title: "Your numbers",
+                     message: "Your circles, your places, and the people in your network. Tap any number to see the list."),
+                Stop(title: "Share your profile",
+                     message: "Send it to friends so they can follow you and see your map."),
+                Stop(title: "Circles, Moments, Uploads",
+                     message: "Circles are your lists of places. Moments are your photos and clips from places. Uploads is everything you've added."),
+                Stop(title: "Make a circle",
+                     message: "Tap + to start a new list: date nights, brunch, coffee. You choose who can see it."),
+                Stop(title: "Settings",
+                     message: "Privacy, notifications, and who can see your activity.")
+            ]
+        case .myNetwork:
+            return [
+                Stop(title: "Find anyone",
+                     message: "Search for people on FavCircles by name."),
+                Stop(title: "Four ways to look",
+                     message: "Discover shows people near you and people who love the same places. Popular is who everyone follows. My People is your network, and Requests is who wants to connect."),
+                Stop(title: "Invite a friend",
+                     message: "Send a link. When they join, their favorite places show up on your map, and yours on theirs."),
+                Stop(title: "Connect in person",
+                     message: "Show your code. They scan it with their Camera and you're connected.")
+            ]
+        case .messages:
+            return [
+                Stop(title: "Your messages",
+                     message: "Chats with your people. Send a place in a message and they can save it in one tap."),
+                Stop(title: "Suggestions",
+                     message: "Places your friends picked for you land here. Send one of your favorites back."),
+                Stop(title: "Group chats",
+                     message: "Plan a night out with a few friends at once."),
+                Stop(title: "New message",
+                     message: "Start a chat with anyone in your network.")
+            ]
         case .addPlace:
             return [Stop(title: "Add a place you love",
                          message: "Search for the spot you can't stop recommending: a coffee shop, a restaurant, a park. Pick it and save it to a circle (a list of your places).")]
@@ -168,7 +206,7 @@ enum ScreenGuideCopy {
             return Finish(title: "You're all set",
                           message: "Start with a place you love. The tour is in Help whenever you want it again.",
                           next: addPlaceNext, back: "Back to Home")
-        case .checkIn, .findPeople:
+        case .checkIn, .findPeople, .myNetwork, .messages:
             return Finish(title: nil, message: nil, next: addPlaceNext, back: "Back to the tour")
         case .suggestedPlace:
             return Finish(title: "Now one of your own",

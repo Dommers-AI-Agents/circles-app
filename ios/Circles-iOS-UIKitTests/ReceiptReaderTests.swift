@@ -152,7 +152,7 @@ struct SubscriptionMoveTests {
 
 struct ScreenGuideCopyTests {
     @Test func everyScreenTheTourOpensExplainsItselfAndOffersANextStep() {
-        for kind in [ScreenGuideKind.rewards, .checkIn, .findPeople, .profile, .addPlace, .ownPlace] {
+        for kind in [ScreenGuideKind.rewards, .checkIn, .findPeople, .profile, .addPlace, .ownPlace, .myNetwork, .messages] {
             #expect(!ScreenGuideCopy.stops(kind).isEmpty)
             #expect(!ScreenGuideCopy.finish(kind).back.isEmpty)
         }
@@ -160,6 +160,11 @@ struct ScreenGuideCopyTests {
         #expect(ScreenGuideCopy.stops(.rewards).last?.title == "Your Piggy Bank")
         #expect(ScreenGuideCopy.finish(.rewards).next == ScreenGuideCopy.addPlaceNext)
         #expect(ScreenGuideCopy.stops(.ownPlace, placeName: "Ilios").first?.title == "Check in at Ilios")
+        // Profile, My Network and Messages are walked stop by stop like Home (Wes, 2026-12-09)
+        #expect(ScreenGuideCopy.stops(.profile).count == 6)
+        #expect(ScreenGuideCopy.stops(.myNetwork).count == 4)
+        #expect(ScreenGuideCopy.stops(.messages).count == 4)
+        #expect(ScreenGuideCopy.finish(.messages).back == "Back to the tour")
         // FavCoins are live crypto, never "coming soon"
         #expect(!ScreenGuideCopy.stops(.rewards)[2].message.contains("coming soon"))
     }

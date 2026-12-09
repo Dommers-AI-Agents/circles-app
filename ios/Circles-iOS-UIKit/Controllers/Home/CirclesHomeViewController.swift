@@ -1295,9 +1295,7 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
     /// The on-screen view of a bar button: its custom view (the bell and
     /// rewards carry badges) or the bar's own button for a plain item
     private static func barButtonView(_ item: UIBarButtonItem?) -> UIView? {
-        guard let item else { return nil }
-        if let custom = item.customView { return custom }
-        return item.value(forKey: "view") as? UIView
+        ScreenGuide.view(of: item)
     }
 
     /// One tab's button on the tab bar, left to right, so a bubble can point
@@ -1338,8 +1336,14 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         case .notifications: return { [weak self] in self?.notificationButtonTapped() }
         case .invite: return { [weak self] in self?.inviteButtonTapped() }
         case .help: return { [weak self] in self?.helpButtonTapped() }
-        case .myNetwork: return { [weak self] in self?.tabBarController?.selectedIndex = 1 }
-        case .messages: return { [weak self] in self?.tabBarController?.selectedIndex = 2 }
+        case .myNetwork: return { [weak self] in
+            OnboardingManager.shared.pendingGuide = .myNetwork
+            self?.tabBarController?.selectedIndex = 1
+        }
+        case .messages: return { [weak self] in
+            OnboardingManager.shared.pendingGuide = .messages
+            self?.tabBarController?.selectedIndex = 2
+        }
         case .profile: return { [weak self] in
             OnboardingManager.shared.pendingGuide = .profile
             guard let tabs = self?.tabBarController, let count = tabs.viewControllers?.count else { return }
