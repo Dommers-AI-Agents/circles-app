@@ -1715,6 +1715,23 @@ class PlaceDetailViewController: BaseViewController {
                 ])
                 attributedString.append(text)
             }
+        } else if place.isVenueRecordOnly && savedByCount == 0 {
+            // Only the shared venue record: nobody's save stands behind it,
+            // so don't claim a connection added it — invite the first save
+            // (Wes, 2026-12-09: Babaloo read "Added by a connection")
+            attributedString.append(NSAttributedString(string: "No one's saved it yet · ", attributes: [
+                .font: UIFont.systemFont(ofSize: Constants.FontSize.small),
+                .foregroundColor: Constants.Colors.secondaryLabel
+            ]))
+            attributedString.append(NSAttributedString(string: "Be the first", attributes: [
+                .font: UIFont.systemFont(ofSize: Constants.FontSize.small, weight: .semibold),
+                .foregroundColor: Constants.Colors.primary
+            ]))
+        } else if place.isVenueRecordOnly {
+            attributedString.append(NSAttributedString(string: savedByCount == 1 ? "Saved by 1 person" : "Saved by \(savedByCount) people", attributes: [
+                .font: UIFont.systemFont(ofSize: Constants.FontSize.small),
+                .foregroundColor: Constants.Colors.secondaryLabel
+            ]))
         } else {
             // Connection without details
             let text = NSAttributedString(string: "Added by a connection", attributes: [
@@ -1735,7 +1752,7 @@ class PlaceDetailViewController: BaseViewController {
         }
 
         // Merge the saver count into the same row: "Added by X · saved by N people"
-        if savedByCount > 1 {
+        if savedByCount > 1 && !place.isVenueRecordOnly {
             let saverText = NSAttributedString(string: " · saved by \(savedByCount) people", attributes: [
                 .font: UIFont.systemFont(ofSize: Constants.FontSize.small),
                 .foregroundColor: Constants.Colors.secondaryLabel
@@ -2532,6 +2549,10 @@ class PlaceDetailViewController: BaseViewController {
     }
 
     @objc private func showSaversList() {
+        // "Be the first": nobody has saved it, so the row saves it
+        if place.isVenueRecordOnly && savedByCount == 0 && !addToCircleButton.isHidden {
+            return addToCircleButtonTapped()
+        }
         let saversVC = PlaceSaversViewController()
         saversVC.placeId = place.id
         saversVC.placeName = place.name

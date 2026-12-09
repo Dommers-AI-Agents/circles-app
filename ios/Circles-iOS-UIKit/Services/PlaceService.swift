@@ -296,7 +296,7 @@ class PlaceService {
             likesCount: nil, // Legacy field  
             commentsCount: nil, // Legacy field
             circleId: nil, // This would come from context
-            addedBy: "unknown", // Global Places don't track single owner
+            addedBy: Place.venueRecordOwner, // Global Places don't track single owner
             addedByUser: nil,
             privacy: .public, // Default assumption for Global Places
             createdAt: globalPlace.createdAt,
@@ -1985,4 +1985,13 @@ struct PlaceComment: Codable, Identifiable {
         }
         return "Unknown"
     }
+}
+
+extension Place {
+    /// `addedBy` on a place built from the shared venue record alone: no one's
+    /// save stands behind it (a catalog hit from search, a store link)
+    static let venueRecordOwner = "unknown"
+
+    /// The page shows the venue, not anyone's save of it
+    var isVenueRecordOnly: Bool { addedBy == Place.venueRecordOwner && addedByUser == nil }
 }
