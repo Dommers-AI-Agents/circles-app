@@ -32,6 +32,12 @@ enum KnownByCopy {
         }
     }
 
+    /// "Salvatore" from "Salvatore A Sgroi"; a one-word name stays whole
+    static func firstName(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.split(separator: " ").first.map(String.init) ?? trimmed
+    }
+
     /// The server's own reason already says who follows them ("Followed by
     /// Ann + 2 others"): the faces line replaces it rather than repeat it.
     static func repeats(reason: String?) -> Bool {

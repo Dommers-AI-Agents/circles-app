@@ -318,6 +318,8 @@ final class PersonSuggestionCell: UICollectionViewCell {
     private let face = UIImageView()
     private let name = UILabel()
     private let reason = UILabel()
+    /// Faces + "Followed by Brittany R" — who you know follows them
+    private let knownBy = RichKnownByView(stacked: true)
     private lazy var follow = UIButton.smallActionButton(title: "Follow", style: .primary)
     private lazy var close = UIButton.iconButton(systemName: "xmark", pointSize: 11)
 
@@ -330,6 +332,9 @@ final class PersonSuggestionCell: UICollectionViewCell {
         face.clipsToBounds = true
         name.font = .systemFont(ofSize: 14, weight: .semibold)
         name.textAlignment = .center
+        // The name and the "Followed by" line never get squeezed; the spacer gives
+        name.setContentCompressionResistancePriority(.required, for: .vertical)
+        knownBy.setContentCompressionResistancePriority(.required, for: .vertical)
         reason.font = .systemFont(ofSize: 12)
         reason.textColor = .secondaryLabel
         reason.textAlignment = .center
@@ -339,7 +344,10 @@ final class PersonSuggestionCell: UICollectionViewCell {
         close.accessibilityLabel = "Not interested"
         close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         close.translatesAutoresizingMaskIntoConstraints = false
-        let column = UIStackView(arrangedSubviews: [face, name, reason, follow])
+        // The spacer keeps every tile's button on the same line
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .vertical)
+        let column = UIStackView(arrangedSubviews: [face, name, knownBy, reason, spacer, follow])
         column.axis = .vertical
         column.spacing = 6
         column.alignment = .center
@@ -354,6 +362,8 @@ final class PersonSuggestionCell: UICollectionViewCell {
             column.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: 8),
             column.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -8),
             follow.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -8),
+            knownBy.widthAnchor.constraint(equalTo: column.widthAnchor),
+            column.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12),
             close.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
             close.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -4),
             close.widthAnchor.constraint(equalToConstant: 28),
@@ -365,7 +375,12 @@ final class PersonSuggestionCell: UICollectionViewCell {
     func configure(_ user: User) {
         face.setUserAvatar(for: user, diameter: 60)
         name.text = user.displayName
-        reason.text = NetworkDiscoverLayout.reason(for: user)
+        knownBy.configure(people: user.knownBy, total: user.knownByCount)
+        // The reason never repeats who follows them
+        let why = NetworkDiscoverLayout.reason(for: user)
+        let repeats = !knownBy.isHidden && KnownByCopy.repeats(reason: why)
+        reason.text = repeats ? nil : why
+        reason.isHidden = repeats
         // The card has room for one button, so it shows the next step:
         // Follow, then Connect once you follow them (Wes, 2026-10-12)
         action = NetworkDiscoverLayout.action(for: user)
@@ -402,7 +417,7 @@ final class PeopleStripView: UIView, UICollectionViewDataSource, UICollectionVie
     private lazy var collection: UICollectionView = {
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
-        layout.itemSize = CGSize(width: 148, height: 178)
+        layout.itemSize = CGSize(width: 148, height: Self.plainHeight)
         layout.minimumLineSpacing = 10
         layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
         let cv = UICollectionView(frame: .zero, collectionViewLayout: layout)
@@ -439,17 +454,26 @@ final class PeopleStripView: UIView, UICollectionViewDataSource, UICollectionVie
             column.leadingAnchor.constraint(equalTo: leadingAnchor),
             column.trailingAnchor.constraint(equalTo: trailingAnchor),
             column.bottomAnchor.constraint(equalTo: bottomAnchor),
-            collection.heightAnchor.constraint(equalToConstant: 178)
+            collectionHeight
         ])
     }
 
     private let emptyLabel = UILabel()
+    /// Tiles grow to fit a "Followed by" line only when one of them has one
+    private static let plainHeight: CGFloat = 178
+    private static let knownByHeight: CGFloat = 258
+    private lazy var collectionHeight = collection.heightAnchor.constraint(equalToConstant: Self.plainHeight)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(_ people: [User]) {
         self.people = people
         collection.isHidden = people.isEmpty
         emptyLabel.isHidden = !people.isEmpty
+        let height = people.contains { !($0.knownBy ?? []).isEmpty } ? Self.knownByHeight : Self.plainHeight
+        if let layout = collection.collectionViewLayout as? UICollectionViewFlowLayout, layout.itemSize.height != height {
+            layout.itemSize = CGSize(width: 148, height: height)
+            collectionHeight.constant = height
+        }
         collection.reloadData()
     }
 

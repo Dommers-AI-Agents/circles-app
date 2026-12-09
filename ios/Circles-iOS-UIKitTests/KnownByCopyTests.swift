@@ -26,4 +26,9 @@ struct KnownByCopyTests {
         #expect(!KnownByCopy.repeats(reason: "🆕 New here — no places yet"))
         #expect(!KnownByCopy.repeats(reason: nil))
     }
+
+    @Test func firstNames() {
+        #expect(KnownByCopy.firstName("Salvatore A Sgroi") == "Salvatore")
+        #expect(KnownByCopy.firstName("  Matti ") == "Matti")
+    }
 }
