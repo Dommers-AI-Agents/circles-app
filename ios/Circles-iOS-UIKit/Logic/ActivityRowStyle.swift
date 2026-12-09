@@ -148,7 +148,7 @@ enum ActivityRowStyle: Equatable {
         let tint = tint(for: type)
         switch type {
         case .checkIn:
-            return Poster(symbol: "mappin.and.ellipse", title: name, detail: nonEmpty(meta?.message), chip: "Checked in", tint: tint)
+            return Poster(symbol: CheckInSymbol.name, title: name, detail: nonEmpty(meta?.message), chip: "Checked in", tint: tint)
         case .placeAdded:
             return Poster(symbol: "mappin.circle.fill", title: name, detail: nil, chip: savedChip(activity.circleName), tint: tint)
         case .photoUploaded:

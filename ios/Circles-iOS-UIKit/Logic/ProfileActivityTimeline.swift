@@ -49,7 +49,7 @@ enum ProfileActivityTimeline {
 
         var symbolName: String {
             switch self {
-            case .checkIn: return "mappin.and.ellipse"
+            case .checkIn: return CheckInSymbol.name
             case .place: return "plus.circle"
             case .moment: return "play.rectangle"
             case .sent: return "envelope"

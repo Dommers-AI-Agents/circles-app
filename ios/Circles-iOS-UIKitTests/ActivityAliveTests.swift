@@ -38,7 +38,7 @@ struct ActivityRowStyleTests {
         #expect(ActivityRowStyle.style(single: activity(.checkIn, photo: "p.jpg", lat: 35.2, lng: -80.8)) == .hero(.checkIn(photo: "p.jpg", pin: pin)))
         #expect(ActivityRowStyle.style(single: activity(.checkIn, lat: 35.2, lng: -80.8)) == .hero(.checkIn(photo: nil, pin: pin)))
         // A check-in with neither photo nor pin: a poster, never the bare row (2026-11-19)
-        #expect(ActivityRowStyle.style(single: activity(.checkIn)) == .hero(.poster(.init(symbol: "mappin.and.ellipse", title: "Sal's", detail: nil, chip: "Checked in", tint: .brand))))
+        #expect(ActivityRowStyle.style(single: activity(.checkIn)) == .hero(.poster(.init(symbol: CheckInSymbol.name, title: "Sal's", detail: nil, chip: "Checked in", tint: .brand))))
         #expect(ActivityRowStyle.style(single: activity(.placeAdded, photo: "p.jpg", circle: "Brunch")) == .hero(.placeAdded(photo: "p.jpg", circleName: "Brunch")))
         #expect(ActivityRowStyle.style(single: activity(.placeAdded, lat: 35.2, lng: -80.8, circle: "Brunch")) == .hero(.placeMap(pin: pin, chip: "Saved to Brunch")))
         #expect(ActivityRowStyle.style(single: activity(.placeAdded, circle: "Brunch")) == .hero(.poster(.init(symbol: "mappin.circle.fill", title: "Sal's", detail: nil, chip: "Saved to Brunch", tint: .brand))))

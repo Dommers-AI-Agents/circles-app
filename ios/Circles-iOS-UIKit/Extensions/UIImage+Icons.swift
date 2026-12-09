@@ -4,11 +4,9 @@ import UIKit
 // symbol and fallback behavior.
 extension UIImage {
 
-    /// Check-in: a person walking through a door (figure.walk.arrival,
-    /// SF Symbols 5 / iOS 17). Wes's call 2026-08-17: reads as "arriving at
-    /// a place" far better than the old checkmark, which looked like a
-    /// generic confirm. iOS 16 devices fall back to the checkmark.
+    /// Check-in: an open door (CheckInSymbol). Wes 2026-12-09: the walking
+    /// figure (figure.walk.arrival) read as leaving, and the pin is everywhere.
     static var checkInIcon: UIImage? {
-        UIImage(systemName: "figure.walk.arrival") ?? UIImage(systemName: "checkmark.circle")
+        UIImage(systemName: CheckInSymbol.name) ?? UIImage(systemName: "checkmark.circle")
     }
 }

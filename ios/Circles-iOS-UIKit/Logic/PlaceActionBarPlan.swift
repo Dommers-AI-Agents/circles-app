@@ -59,7 +59,7 @@ enum PlaceActionTile: Equatable {
         case .rewards(let points):
             return Look(symbol: "star.fill", title: "Rewards", subtitle: points > 0 ? "\(points) pts" : "Earn points", style: .gold)
         case .checkIn:
-            return Look(symbol: "mappin.and.ellipse", title: "Check in", subtitle: nil, style: .plain)
+            return Look(symbol: CheckInSymbol.name, title: "Check in", subtitle: nil, style: .plain)
         case .directions:
             return Look(symbol: "arrow.triangle.turn.up.right.diamond.fill", title: "Directions", subtitle: nil, style: .dim)
         case .call:

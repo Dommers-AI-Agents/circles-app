@@ -40,7 +40,7 @@ enum HomeShortcutCatalog {
     static func options(widgets: [Widget]) -> [HomeShortcutOption] {
         var options: [HomeShortcutOption] = [
             HomeShortcutOption(id: "check-in", title: "Check In", subtitle: "Let your people know where you are",
-                               symbolName: "figure.walk.arrival", pendingLink: "check-in", shortcutType: "com.favcircles.circles.check-in"),
+                               symbolName: CheckInSymbol.name, pendingLink: "check-in", shortcutType: "com.favcircles.circles.check-in"),
             HomeShortcutOption(id: "add-place", title: "Add a Place", subtitle: "Save somewhere you love",
                                symbolName: "plus.circle", pendingLink: "add-place", shortcutType: "com.favcircles.circles.add-place"),
             // The Widgets tab itself (Wes, 2026-11-20: "go directly to widgets

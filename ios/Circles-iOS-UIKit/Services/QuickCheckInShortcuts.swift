@@ -33,7 +33,7 @@ enum QuickCheckInShortcuts {
                     type: QuickCheckInShortcutPlanner.checkInAtPlaceType,
                     localizedTitle: "Check in at \(shortcut.placeName)",
                     localizedSubtitle: nil,
-                    icon: UIApplicationShortcutIcon(systemImageName: "mappin.and.ellipse"),
+                    icon: UIApplicationShortcutIcon(systemImageName: CheckInSymbol.name),
                     userInfo: [QuickCheckInShortcutPlanner.placeIdKey: shortcut.placeId as NSSecureCoding]
                 )
             }

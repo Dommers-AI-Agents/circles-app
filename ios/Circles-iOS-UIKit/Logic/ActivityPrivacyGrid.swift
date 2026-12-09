@@ -44,7 +44,7 @@ enum ActivityPrivacyCategory: String, CaseIterable, Codable {
 
     var systemIconName: String {
         switch self {
-        case .checkIns: return "mappin.and.ellipse"
+        case .checkIns: return CheckInSymbol.name
         case .photos: return "photo.fill"
         case .moments: return "play.rectangle.fill"
         case .savedPlaces: return "bookmark.fill"
