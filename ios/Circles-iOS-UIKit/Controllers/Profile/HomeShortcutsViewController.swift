@@ -104,7 +104,7 @@ extension HomeShortcutsViewController: UITableViewDataSource, UITableViewDelegat
             config.image = RichStyle.iconTile(symbol: option.symbolName, tint: RichStyle.Tint.forKey(option.id))
             cell.backgroundColor = Constants.Colors.secondaryBackground.withAlphaComponent(0.88)
         } else {
-            config.image = UIImage(systemName: option.symbolName)
+            config.image = UIImage.appSymbol(option.symbolName)
             config.imageProperties.tintColor = Constants.Colors.primary
         }
         cell.contentConfiguration = config

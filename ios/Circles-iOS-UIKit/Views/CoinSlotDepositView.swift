@@ -122,27 +122,30 @@ final class CoinSlotDepositView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// Plays once (~2.9s, inside `PiggyBankDepositView.totalDuration`), then
-    /// calls `finished` so the presenter can take the card down.
+    /// calls `finished` so the presenter can take the card down. Reduce
+    /// Motion keeps the drop (it's the whole point of the card: Wes,
+    /// 2026-12-09, a still coin read as "no coin animation") and drops only
+    /// the spinning flips.
     func play(finished: @escaping () -> Void) {
         let above = CGAffineTransform(translationX: 0, y: -(Self.wellHeight + 8))
         let inside = CGAffineTransform(translationX: 0, y: Self.coinSize + 16)
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
 
         alpha = 0
-        amountLabel.alpha = reduceMotion ? 1 : 0
+        amountLabel.alpha = 0
         amountLabel.transform = reduceMotion ? .identity : CGAffineTransform(translationX: 0, y: 5)
-        coin.transform = reduceMotion ? .identity : above
+        coin.transform = above
 
         UIView.animate(withDuration: 0.25) { self.alpha = 1 }
 
-        if !reduceMotion {
-            // The fall: gravity (ease-in), straight down into the slot
-            UIView.animate(withDuration: 0.75, delay: 0.3, options: [.curveEaseIn], animations: {
-                self.coin.transform = inside
-            }, completion: { _ in
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            })
+        // The fall: gravity (ease-in), straight down into the slot
+        UIView.animate(withDuration: 0.75, delay: 0.3, options: [.curveEaseIn], animations: {
+            self.coin.transform = inside
+        }, completion: { _ in
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        })
 
+        if !reduceMotion {
             // Two edge-on flips on the way down
             let flip = CAKeyframeAnimation(keyPath: "transform.scale.x")
             flip.values = [1, 0.12, 1, 0.12, 1]
@@ -150,20 +153,20 @@ final class CoinSlotDepositView: UIView {
             flip.beginTime = CACurrentMediaTime() + 0.3
             flip.duration = 0.75
             face.layer.add(flip, forKey: "flip")
+        }
 
-            // The lip glints gold as the coin goes in, then the amount settles
-            UIView.animateKeyframes(withDuration: 0.7, delay: 0.95, options: []) {
-                UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.3) {
-                    self.lip.backgroundColor = Self.gold
-                }
-                UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.7) {
-                    self.lip.backgroundColor = UIColor(white: 1, alpha: 0.16)
-                }
+        // The lip glints gold as the coin goes in, then the amount settles
+        UIView.animateKeyframes(withDuration: 0.7, delay: 0.95, options: []) {
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.3) {
+                self.lip.backgroundColor = Self.gold
             }
-            UIView.animate(withDuration: 0.3, delay: 1.0, options: [.curveEaseOut]) {
-                self.amountLabel.alpha = 1
-                self.amountLabel.transform = .identity
+            UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.7) {
+                self.lip.backgroundColor = UIColor(white: 1, alpha: 0.16)
             }
+        }
+        UIView.animate(withDuration: 0.3, delay: 1.0, options: [.curveEaseOut]) {
+            self.amountLabel.alpha = 1
+            self.amountLabel.transform = .identity
         }
 
         UIView.animate(withDuration: 0.35, delay: 2.55, options: [.curveEaseIn], animations: {

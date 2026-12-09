@@ -133,7 +133,7 @@ final class ProfileActivityRowCell: UITableViewCell {
         }
         tile.backgroundColor = tint.withAlphaComponent(0.14)
         icon.tintColor = tint
-        icon.image = UIImage(systemName: symbolName)
+        icon.image = UIImage.appSymbol(symbolName)
     }
 
     private func showThumb(url: String) {

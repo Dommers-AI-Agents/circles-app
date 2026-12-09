@@ -55,7 +55,7 @@ enum RichStyle {
             context?.restoreGState()
 
             let config = UIImage.SymbolConfiguration(pointSize: size * 0.5, weight: .semibold)
-            if let glyph = UIImage(systemName: symbol, withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal)
+            if let glyph = UIImage.appSymbol(symbol, withConfiguration: config, tint: .white)
                 ?? UIImage(systemName: "circle.fill", withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
                 let g = glyph.size
                 glyph.draw(in: CGRect(x: (size - g.width) / 2, y: (size - g.height) / 2, width: g.width, height: g.height))

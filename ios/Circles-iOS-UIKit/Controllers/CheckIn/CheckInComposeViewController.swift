@@ -157,7 +157,7 @@ final class CheckInComposeViewController: BaseViewController {
     private lazy var checkInButton: UIButton = {
         // Same icon as every check-in surface (UIImage.checkInIcon), next to the words
         let button = UIButton.primaryButton(title: "  Check In")
-        button.setImage(.checkInIcon?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)), for: .normal)
+        button.setImage(UIImage.appSymbol(CheckInSymbol.name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)), for: .normal)
         button.tintColor = .white
         button.layer.shadowColor = Constants.Colors.primary.cgColor
         button.layer.shadowOpacity = 0.35

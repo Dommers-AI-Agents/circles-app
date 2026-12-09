@@ -20,7 +20,7 @@ enum QuickCheckInShortcuts {
                     type: option.shortcutType,
                     localizedTitle: option.title,
                     localizedSubtitle: option.subtitle,
-                    icon: UIApplicationShortcutIcon(systemImageName: option.symbolName),
+                    icon: UIApplicationShortcutIcon.appSymbol(option.symbolName),
                     userInfo: nil
                 )
             }
@@ -33,7 +33,7 @@ enum QuickCheckInShortcuts {
                     type: QuickCheckInShortcutPlanner.checkInAtPlaceType,
                     localizedTitle: "Check in at \(shortcut.placeName)",
                     localizedSubtitle: nil,
-                    icon: UIApplicationShortcutIcon(systemImageName: CheckInSymbol.name),
+                    icon: UIApplicationShortcutIcon.appSymbol(CheckInSymbol.name),
                     userInfo: [QuickCheckInShortcutPlanner.placeIdKey: shortcut.placeId as NSSecureCoding]
                 )
             }

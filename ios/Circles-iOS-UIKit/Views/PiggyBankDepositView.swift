@@ -54,6 +54,8 @@ final class PiggyBankDepositView: UIView {
                 view.centerYAnchor.constraint(equalTo: window.centerYAnchor),
                 view.widthAnchor.constraint(equalToConstant: CoinSlotDepositView.width)
             ])
+            // Placed before the drop starts, so the fall isn't folded into the first layout
+            window.layoutIfNeeded()
             view.play { [weak view] in
                 view?.removeFromSuperview()
                 if activeView === view { activeView = nil }

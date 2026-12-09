@@ -88,7 +88,7 @@ final class ActivityPosterView: UIView {
 
     func configure(_ poster: ActivityRowStyle.Poster) {
         photoLoadId = nil
-        symbolView.image = UIImage(systemName: poster.symbol)
+        symbolView.image = UIImage.appSymbol(poster.symbol)
         symbolView.isHidden = false
         titleLabel.text = poster.title
         detailLabel.text = poster.detail

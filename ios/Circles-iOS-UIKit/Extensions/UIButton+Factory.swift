@@ -356,7 +356,7 @@ extension UIButton {
     /// Colors and words for an action tile: `background`/`foreground` per tile style
     func styleActionTile(symbol: String, title: String, subtitle: String?, background: UIColor, foreground: UIColor) {
         guard var config = configuration else { return }
-        config.image = UIImage(systemName: symbol)
+        config.image = UIImage.appSymbol(symbol)
         config.baseBackgroundColor = background
         config.baseForegroundColor = foreground
         config.attributedTitle = AttributedString(title, attributes: AttributeContainer([

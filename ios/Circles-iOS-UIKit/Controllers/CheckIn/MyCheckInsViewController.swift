@@ -213,7 +213,7 @@ final class CheckInPlaceCell: UITableViewCell {
         countLabel.accessibilityLabel = place.count == 1 ? "1 check-in" : "\(place.count) check-ins"
         badgeLabel.text = MyCheckInsCopy.recentBadge(place.recentCount)
         badgeLabel.isHidden = badgeLabel.text == nil
-        coverView.image = UIImage(systemName: CheckInSymbol.name)
+        coverView.image = .checkInIcon
         coverView.contentMode = .center
         loadedFor = place.globalPlaceId
         guard let url = place.photoUrl else { return }
