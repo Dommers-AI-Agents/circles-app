@@ -205,7 +205,7 @@ final class ClipAPIClient {
         try await request(path: "users/\(userId)/follow", method: "POST", bearerToken: bearer)
     }
 
-    /// Up to three Apple Maps picks into Favorite Local Spots, through the core save
+    /// Up to five Apple Maps picks into Favorite Local Spots, through the core save
     func saveFavorites(_ places: [[String: Any]], bearer: String) async throws -> ClipFavoritesResult {
         let response: ClipFavoritesResponse = try await request(path: "clip/favorites", method: "POST",
                                                                 body: ["places": places], bearerToken: bearer)

@@ -32,10 +32,10 @@ test('only real picks count: a name and coordinates on Earth', () => {
   expect(validPick(null)).toBe(false);
 });
 
-test('saves up to three picks through the core save and adds up the coins', async () => {
+test('saves up to five picks through the core save and adds up the coins', async () => {
   const bodies = [];
   let after = 0;
-  const out = await saveFavoritesForClip(user, [pick('A'), pick('B'), pick('C'), pick('D')], {
+  const out = await saveFavoritesForClip(user, [pick('A'), pick('B'), pick('C'), pick('D'), pick('E'), pick('F')], {
     circleImpl: circle,
     saveImpl: async (u, body) => {
       bodies.push(body);
@@ -47,12 +47,12 @@ test('saves up to three picks through the core save and adds up the coins', asyn
       };
     }
   });
-  expect(bodies.map((b) => b.name)).toEqual(['A', 'B', 'C']);
-  expect(out.saved).toEqual([{ placeId: 'p1', name: 'A' }, { placeId: 'p2', name: 'B' }, { placeId: 'p3', name: 'C' }]);
+  expect(bodies.map((b) => b.name)).toEqual(['A', 'B', 'C', 'D', 'E']);
+  expect(out.saved.map((s) => s.name)).toEqual(['A', 'B', 'C', 'D', 'E']);
   expect(out.coins).toBe(25);
   expect(out.circleId).toBe('fav1');
   await new Promise((resolve) => setImmediate(resolve));
-  expect(after).toBe(3);
+  expect(after).toBe(5);
 });
 
 test('a duplicate is reported as already saved, a refusal as failed, and the rest still save', async () => {

@@ -4,7 +4,7 @@
 // a few first favorites, people to follow — all before the install. This
 // service holds the two pieces the clip can't do with existing endpoints:
 //
-// - saveFavoritesForClip: up to three places picked from Apple Maps go on
+// - saveFavoritesForClip: up to five places picked from Apple Maps go on
 //   the map through the core save (services/placeSaveService), the same path
 //   as Add Place — venue link, duplicate check across all circles, FavCoins
 //   and activity. Into Favorite Local Spots, like the store itself.
@@ -18,7 +18,8 @@ const { favoriteLocalCircle } = require('./clipStoreSave');
 const { isPlaceCategory } = require('../config/placeCategories');
 const { nowIso } = require('../utils/ids');
 
-const MAX_FAVORITES = 3;
+// Wes, 2026-12-09: up to five (was three)
+const MAX_FAVORITES = 5;
 const STEPS = ['neighborhood', 'favorites', 'people'];
 
 const cleanText = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -67,7 +68,7 @@ function favoriteBody(pick, circleId) {
 }
 
 /**
- * Saves up to three picks for `user` (req.user).
+ * Saves up to five picks for `user` (req.user).
  * @returns {Promise<{saved: Array<{placeId, name}>, alreadySaved: Array<{placeId, name}>,
  *   failed: Array<{name, reason}>, coins: number, circleId: string|null}>}
  */

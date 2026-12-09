@@ -48,7 +48,7 @@ final class ClipAllSetViewController: ClipStepViewController, SKOverlayDelegate 
         done.setCustomSpacing(16, after: done.arrangedSubviews.last!)
         done.addArrangedSubview(caption("THE APP ADDS"))
         [flow.friend.map { "\($0.shortName)\u{2019}s places on your map, and yours" } ?? "Your whole map, circles and friends' picks",
-         "Friends from your contacts, visit points nearby",
+         "Check in at your favorite spots and earn rewards",
          "Store cards in Apple Wallet, widgets and more"].forEach { done.addArrangedSubview(line("plus.circle", $0, tint: UIColor.white.withAlphaComponent(0.85))) }
         let box = panel(done)
         stack.addArrangedSubview(box)

@@ -157,7 +157,7 @@ exports.registerDevice = async (req, res) => {
 
 // POST /api/clip/favorites { places: [{name, address, lat, lng, category,
 // phone?, website?, neighborhood?, applePoiCategory?, applePlaceId?,
-// clientSaveId?}] } — the clip's first favorites, up to three, into Favorite
+// clientSaveId?}] } — the clip's first favorites, up to five, into Favorite
 // Local Spots through the core save (2026-11-24).
 exports.saveFavorites = async (req, res) => {
   try {

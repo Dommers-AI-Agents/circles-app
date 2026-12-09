@@ -4,7 +4,7 @@ import UIKit
 
 /// Step 2: a few first favorites (2026-11-24). Apple's points of interest
 /// around the store (or the zip they typed) as chips, a search box for the
-/// rest, up to three picks, saved together through POST clip/favorites (the
+/// rest, up to five picks, saved together through POST clip/favorites (the
 /// core save, into Favorite Local Spots). MapKit is a system framework, so
 /// the clip stays small, and no location prompt is needed.
 final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDelegate {
@@ -24,7 +24,10 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     private var lastQuery = ""
     private var saving = false
 
-    static let maxPicks = 3
+    /// Wes, 2026-12-09: "allow them to add up to five" (was three)
+    static let maxPicks = 5
+    /// Enough nearby chips that the list scrolls past the first screen
+    static let nearbyShown = 16
     /// The kinds of places people love most (the app's first-favorite screen uses the same list)
     private static let nearbyCategories: [MKPointOfInterestCategory] = [
         .cafe, .restaurant, .bakery, .brewery, .winery, .nightlife, .park, .fitnessCenter, .foodMarket, .museum
@@ -42,8 +45,8 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     override func viewDidLoad() {
         super.viewDidLoad()
         hookLabel.attributedText = ClipTheme.hookText("Your first", "favorites.", size: 44)
-        detailLabel.text = flow.store.map { "Pick up to three places you love nearby. They go on your map right now, next to \($0.name)." }
-            ?? "Pick up to three places you love nearby. They go on your map right now."
+        detailLabel.text = flow.store.map { "Pick up to five places you love nearby. They go on your map right now, next to \($0.name)." }
+            ?? "Pick up to five places you love nearby. They go on your map right now."
 
         searchField.delegate = self
         searchField.returnKeyType = .search
@@ -79,7 +82,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
         Task { @MainActor in
             let items = (try? await MKLocalSearch(request: request).start().mapItems) ?? []
             let picks = self.picks(from: items)
-            if picks.count < 5, radius < 27_000 {
+            if picks.count < 10, radius < 27_000 {
                 if !picks.isEmpty { self.showNearby(picks) }
                 self.loadNearby(radius: radius * 3)
             } else if picks.isEmpty {
@@ -123,8 +126,13 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     }
 
     private func showNearby(_ picks: [ClipPlacePick]) {
-        nearby = Array(picks.prefix(6))
-        if lastQuery.count < 2 { showList(nearby, caption: "NEAR YOU") }
+        nearby = Array(picks.prefix(Self.nearbyShown))
+        if lastQuery.count < 2 {
+            showList(nearby, caption: "NEAR YOU")
+            // More below the button's edge: show the bar once so it reads as a list to scroll
+            contentScroll.showsVerticalScrollIndicator = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.contentScroll.flashScrollIndicators() }
+        }
     }
 
     // MARK: - Search
@@ -153,7 +161,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
         Task { @MainActor in
             let items = (try? await MKLocalSearch(request: request).start().mapItems) ?? []
             guard self.lastQuery == trimmed else { return }
-            self.results = Array(self.picks(from: items).prefix(6))
+            self.results = Array(self.picks(from: items).prefix(10))
             if self.results.isEmpty {
                 self.spinner.stopAnimating()
                 self.statusLabel.text = "Nothing for \"\(trimmed)\" near you. Try another name."
@@ -261,7 +269,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
         } else if picks.count < Self.maxPicks {
             picks.append(place)
         } else {
-            showError("Three is plenty for now. You can add more in the app.")
+            showError("Five is plenty for now. You can add more in the app.")
             return
         }
         Self.style(chip, selected: picks.contains(place))
