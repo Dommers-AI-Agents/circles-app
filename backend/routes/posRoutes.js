@@ -14,11 +14,12 @@ const page = (title, body, ok) => `<!doctype html><html lang="en"><head><meta ch
 <body><main><div class="mark">${ok ? '✓' : '!'}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p><p><b>You can close this page and go back to FavCircles.</b></p></main></body></html>`;
 
 // @route GET /api/pos/:provider/callback?code&state (&error)
-router.get('/:provider(square|stripe)/callback', limiter, async (req, res) => {
+router.get('/:provider(square|stripe|clover)/callback', limiter, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
   try {
-    const { connection } = await pos.finishConnect(req.params.provider, { code: req.query.code, state: req.query.state, error: req.query.error });
+    // Clover names the merchant on the way back (?merchant_id=), not in its token
+    const { connection } = await pos.finishConnect(req.params.provider, { code: req.query.code, state: req.query.state, error: req.query.error, merchantId: req.query.merchant_id || null });
     const name = connection.merchantName ? ` (${connection.merchantName})` : '';
     res.send(page('Connected', `Your ${req.params.provider[0].toUpperCase()}${req.params.provider.slice(1)} account${name} is connected to FavCircles. Go back to the app to finish setting up online payments.`, true));
   } catch (error) {

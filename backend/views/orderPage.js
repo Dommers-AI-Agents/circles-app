@@ -29,7 +29,7 @@ a{color:var(--brand)}button{font:inherit}
 .hours table{border-collapse:collapse;margin-top:8px;font-size:15px}.hours td{padding:2px 14px 2px 0}.hours tr.today td{font-weight:700}
 .banner{background:#EBF8FF;border:1px solid #BEE3F8;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:15px;overflow-wrap:anywhere}
 .chips{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:8px;overflow-x:auto;padding:10px 0;margin:6px -16px 0;padding-left:16px;padding-right:16px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
-.tips{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.tips .chip{cursor:pointer;font:inherit;font-weight:600}
+.tips{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.cloverField{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;margin-top:8px;background:#fff}.cloverSplit{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.tips .chip{cursor:pointer;font:inherit;font-weight:600}
 .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;white-space:nowrap}.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
 section.menu{margin-top:18px;scroll-margin-top:64px}section.menu h2{font-size:20px;margin:0 0 8px}
 .item{display:flex;width:100%;max-width:100%;text-align:left;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;color:inherit;cursor:pointer;min-height:44px}
@@ -321,6 +321,9 @@ ${cardCheck ? `<div class="field" id="cardBox"><span>Card to hold your order</sp
 <div id="cardElement"></div></div>` : ''}
 ${payment && payment.provider === 'stripe' ? `<div class="field" id="payBox"><span>Pay</span>
 <div id="stripePay"></div></div>` : ''}
+${payment && payment.provider === 'clover' ? `<div class="field" id="payBox"><span>Pay</span>
+<div class="cloverRow"><div id="cloverNumber" class="cloverField"></div></div>
+<div class="cloverRow cloverSplit"><div id="cloverDate" class="cloverField"></div><div id="cloverCvv" class="cloverField"></div><div id="cloverZip" class="cloverField"></div></div></div>` : ''}
 ${payment && payment.provider === 'square' ? `<div class="field" id="payBox"><span>Pay</span>
 <div id="sqWallets"><div id="sqApplePay" hidden role="button" aria-label="Pay with Apple Pay" style="height:48px;border-radius:10px;-webkit-appearance:-apple-pay-button;-apple-pay-button-type:plain;-apple-pay-button-style:black;cursor:pointer;margin-bottom:8px"></div><div id="sqGooglePay" style="margin-bottom:8px"></div></div>
 <div id="sqCard"></div></div>` : ''}
@@ -335,10 +338,13 @@ ${payment && payment.provider === 'square' ? `<div class="field" id="payBox"><sp
       provider: payment.provider, tips: payment.tips, taxRateBps: payment.taxRateBps, captureOn: payment.captureOn, storeName: p.name,
       ...(payment.provider === 'stripe'
         ? { publishableKey: payment.client.publishableKey, stripeAccount: payment.client.stripeAccount }
-        : { applicationId: payment.client.applicationId, locationId: payment.client.locationId })
+        : payment.provider === 'clover'
+          ? { apiAccessKey: payment.client.apiAccessKey, merchantId: payment.client.merchantId }
+          : { applicationId: payment.client.applicationId, locationId: payment.client.locationId })
     } : null })}</script>
 ${cardCheck || (payment && payment.provider === 'stripe') ? '<script src="https://js.stripe.com/v3/"></script>' : ''}
 ${payment && payment.provider === 'square' ? `<script src="${payment.client.environment === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js'}"></script>` : ''}
+${payment && payment.provider === 'clover' ? `<script src="${payment.client.environment === 'production' ? 'https://checkout.clover.com/sdk.js' : 'https://checkout.sandbox.dev.clover.com/sdk.js'}"></script>` : ''}
 <script src="/public/order-page.js" defer></script>` : ''}
 </body></html>`;
 }
@@ -394,6 +400,7 @@ function renderPaySheet({ storeName, client, totalCents }) {
   // page's #fragment (never sent to the server); Stripe's Payment Element
   // (card, Apple Pay, Google Pay) confirms it on the store's account
   if (client.provider === 'stripe') return renderStripePaySheet({ storeName, client, totalCents });
+  if (client.provider === 'clover') return renderCloverPaySheet({ storeName, client, totalCents });
   const sdk = client.environment === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="robots" content="noindex">
 <title>Pay ${esc(storeName)}</title>
@@ -411,6 +418,29 @@ button.cancel{width:100%;background:none;border:0;color:#2f80d1;font:16px -apple
 <button class="pay" id="payBtn" disabled>Use this card</button>
 <button class="cancel" id="payCancel" type="button">Cancel</button>
 <script type="application/json" id="pay-data">${jsonBlock({ applicationId: client.applicationId, locationId: client.locationId, storeName, totalCents })}</script>
+<script src="${sdk}"></script>
+<script src="/public/pay-sheet.js" defer></script>
+</body></html>`;
+}
+
+function renderCloverPaySheet({ storeName, client, totalCents }) {
+  const sdk = client.environment === 'production' ? 'https://checkout.clover.com/sdk.js' : 'https://checkout.sandbox.dev.clover.com/sdk.js';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="robots" content="noindex">
+<title>Pay ${esc(storeName)}</title>
+<style>:root{color-scheme:light dark}body{margin:0;padding:20px 16px;font:16px -apple-system,Helvetica,Arial,sans-serif;background:#fff;color:#111}
+@media (prefers-color-scheme:dark){body{background:#000;color:#f2f2f2}}
+h1{font-size:20px;margin:0 0 4px}p.sub{margin:0 0 18px;color:#888}
+.cloverField{height:44px;border:1px solid #ccc;border-radius:10px;padding:0 10px;margin-top:8px;background:#fff}.cloverSplit{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+button.pay{width:100%;height:50px;border:0;border-radius:12px;background:#2f80d1;color:#fff;font:600 17px -apple-system,Helvetica,sans-serif;margin-top:16px}button.pay:disabled{opacity:.5}
+button.cancel{width:100%;background:none;border:0;color:#2f80d1;font:16px -apple-system,Helvetica,sans-serif;margin-top:10px;padding:10px}
+.err{color:#c0392b;min-height:20px;margin:10px 0 0}</style></head><body>
+<h1>Pay ${esc(storeName)}</h1><p class="sub">${esc(`$${(totalCents / 100).toFixed(2)}`)} · paid to the store through Clover</p>
+<div class="cloverRow"><div id="cloverNumber" class="cloverField"></div></div>
+<div class="cloverRow cloverSplit"><div id="cloverDate" class="cloverField"></div><div id="cloverCvv" class="cloverField"></div><div id="cloverZip" class="cloverField"></div></div>
+<p class="err" id="payError" role="alert"></p>
+<button class="pay" id="payBtn" disabled>Use this card</button>
+<button class="cancel" id="payCancel" type="button">Cancel</button>
+<script type="application/json" id="pay-data">${jsonBlock({ provider: 'clover', apiAccessKey: client.apiAccessKey, merchantId: client.merchantId, storeName, totalCents })}</script>
 <script src="${sdk}"></script>
 <script src="/public/pay-sheet.js" defer></script>
 </body></html>`;

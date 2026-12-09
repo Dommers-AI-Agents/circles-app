@@ -39,6 +39,33 @@
     return;
   }
 
+  // Clover: its own card fields make a one-time clv_ token for the app
+  if (d.provider === 'clover') {
+    if (!window.Clover) { errEl.textContent = 'The card form didn’t load. Close this and try again.'; return; }
+    var clover = new window.Clover(d.apiAccessKey, { merchantId: d.merchantId });
+    var els = clover.elements();
+    var st = { body: { fontSize: '16px' }, input: { fontSize: '16px' } };
+    els.create('CARD_NUMBER', st).mount('#cloverNumber');
+    els.create('CARD_DATE', st).mount('#cloverDate');
+    els.create('CARD_CVV', st).mount('#cloverCvv');
+    els.create('CARD_POSTAL_CODE', st).mount('#cloverZip');
+    btn.disabled = false;
+    toApp({ ready: true });
+    onPay = async function () {
+      errEl.textContent = '';
+      btn.disabled = true;
+      var r = await clover.createToken();
+      if (!r || r.errors || !r.token) {
+        var e = r && r.errors; var first = e && e[Object.keys(e)[0]];
+        errEl.textContent = (typeof first === 'string' && first) || 'Check your card details and try again.';
+        btn.disabled = false;
+        return;
+      }
+      toApp({ token: r.token });
+    };
+    return;
+  }
+
   if (!window.Square) { errEl.textContent = 'The card form didn’t load. Check your connection and try again.'; return; }
   var card = null; var applePay = null;
   (async function () {

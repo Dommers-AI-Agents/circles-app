@@ -1079,8 +1079,8 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
             set("Online ordering", o?.enabled == true ? "On \u{00B7} usually ready in \(o?.leadMinutes ?? 15) min" : "Off \u{00B7} let customers order ahead and pay at pickup", "switch.2")
         case .payments:
             let online = storefront?.ordering?.payment?.isOnline == true
-            let via = storefront?.ordering?.payment?.provider == "stripe" ? "Stripe" : "Square"
-            set("Payments", online ? "Customers pay online through \(via)" : "Connect Square or Stripe so customers pay when they order", "creditcard")
+            let via = (storefront?.ordering?.payment?.provider ?? "square").capitalized
+            set("Payments", online ? "Customers pay online through \(via)" : "Connect Square, Stripe or Clover so customers pay when they order", "creditcard")
         case .orderPage:
             let url = storefront?.orderingPage?.url.replacingOccurrences(of: "https://", with: "")
             set("Your website", url ?? "Your store's page on the web \u{2014} photos, hours, what's on, menu, waitlist", "globe")

@@ -72,7 +72,27 @@
     st = { stripe: stripe, elements: elements };
     return Promise.resolve(st);
   }
-  function payFormReady() { return pay && pay.provider === 'stripe' ? stripeReady() : squareReady(); }
+  // ---- paying the store through Clover: Clover's own card fields (iframes);
+  // the card goes only to Clover, which hands back a one-time clv_ token
+  var cl = null;
+  function cloverReady() {
+    if (cl) return Promise.resolve(cl);
+    if (!window.Clover) return Promise.reject({ message: 'The card form didn’t load. Check your connection and reload the page.' });
+    var clover = new window.Clover(pay.apiAccessKey, { merchantId: pay.merchantId });
+    var elements = clover.elements();
+    var style = { body: { fontSize: '16px' }, input: { fontSize: '16px' } };
+    elements.create('CARD_NUMBER', style).mount('#cloverNumber');
+    elements.create('CARD_DATE', style).mount('#cloverDate');
+    elements.create('CARD_CVV', style).mount('#cloverCvv');
+    elements.create('CARD_POSTAL_CODE', style).mount('#cloverZip');
+    cl = { clover: clover };
+    return Promise.resolve(cl);
+  }
+  function payFormReady() {
+    if (pay && pay.provider === 'stripe') return stripeReady();
+    if (pay && pay.provider === 'clover') return cloverReady();
+    return squareReady();
+  }
 
   /** Square's card form, once, the first time the cart opens. */
   function squareReady() {
@@ -360,9 +380,23 @@
         return { client: { paymentIntentId: r.paymentIntent.id }, tip: tip };
       });
     }
+    // Paid through Clover: Clover's fields make a one-time token for the card
+    function withClover() {
+      var t = payTotals();
+      if (t.unpriced) return Promise.reject({ message: '“' + t.unpriced + '” is priced at the counter, so this order can’t be paid online.' });
+      return cloverReady().then(function () { return cl.clover.createToken(); }).then(function (r) {
+        if (!r || r.errors || !r.token) {
+          var e = r && r.errors; var first = e && (e[Object.keys(e)[0]]);
+          throw { message: (typeof first === 'string' && first) || 'Check your card details and try again.' };
+        }
+        btn.textContent = 'Sending…';
+        return { client: { sourceId: r.token }, tip: { percent: tipPercent } };
+      });
+    }
     function withPayment() {
       if (!pay) return Promise.resolve(null);
       if (pay.provider === 'stripe') return withStripe();
+      if (pay.provider === 'clover') return withClover();
       return withSquare().then(function (sourceId) { return { client: { sourceId: sourceId }, tip: { percent: tipPercent } }; });
     }
     withCard()

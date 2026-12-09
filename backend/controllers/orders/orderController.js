@@ -9,7 +9,9 @@ const fail = (res, error) => sendServiceError(res, error, { log: 'Order failed',
 exports.place = async (req, res) => {
   try {
     const { venueId, items, note, pickup, test, cardCheckId, pay } = req.body || {};
-    res.json({ success: true, data: await orders.place({ customerId: req.user.uid, venueId, items, note, pickup, test: test === true, cardCheckId: cardCheckId || null, pay: pay || null }) });
+    // The customer's IP comes from the request, never from the body
+    const payWithIp = pay && typeof pay === 'object' ? { client: pay.client, tip: pay.tip, customerIp: req.ip } : null;
+    res.json({ success: true, data: await orders.place({ customerId: req.user.uid, venueId, items, note, pickup, test: test === true, cardCheckId: cardCheckId || null, pay: payWithIp }) });
   } catch (error) { fail(res, error); }
 };
 

@@ -39,6 +39,13 @@ const SQUARE_CSP = {
   'frame-src': ['https://*.squarecdn.com', 'https://*.squareup.com', 'https://*.squareupsandbox.com', 'https://pay.google.com'],
   'connect-src': ['https://*.squareup.com', 'https://*.squareupsandbox.com', 'https://*.squarecdn.com', 'https://pay.google.com']
 };
+// A store paid through Clover: Clover's checkout SDK and card iframes
+const CLOVER_CSP = {
+  'script-src': ['https://checkout.clover.com', 'https://checkout.sandbox.dev.clover.com'],
+  'frame-src': ['https://checkout.clover.com', 'https://checkout.sandbox.dev.clover.com', 'https://*.clover.com'],
+  'connect-src': ['https://token.clover.com', 'https://token-sandbox.dev.clover.com', 'https://*.clover.com', 'https://*.dev.clover.com']
+};
+const allowClover = (res) => allowHosts(res, CLOVER_CSP);
 const allowStripe = (res) => allowHosts(res, STRIPE_CSP);
 const allowSquare = (res) => allowHosts(res, SQUARE_CSP);
 /** Adds one payment form's hosts to this page's CSP directives (no others). */
@@ -95,6 +102,7 @@ exports.page = async (req, res) => {
     if (cardCheck) allowStripe(res);
     if (payOnline && payOnline.provider === 'square') allowSquare(res);
     if (payOnline && payOnline.provider === 'stripe') allowStripe(res);
+    if (payOnline && payOnline.provider === 'clover') allowClover(res);
     // The card form's page must not be cached past a switch flip, nor a draft's preview past its next save
     html(res, body, { noindex: page.isTestStore || preview, ...(cardCheck || payOnline || preview ? { cache: 'no-store' } : {}) });
   } catch (error) {
@@ -117,7 +125,9 @@ exports.menu = async (req, res) => {
 exports.place = async (req, res) => {
   try {
     const { guest, items, note, pickup, website, cardCheckId, pay } = req.body || {};
-    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website, cardCheckId: cardCheckId || null, pay: pay || null, ip: req.siteClientIp || req.ip });
+    const ip = req.siteClientIp || req.ip;
+    const payWithIp = pay && typeof pay === 'object' ? { client: pay.client, tip: pay.tip, customerIp: ip } : null;
+    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website, cardCheckId: cardCheckId || null, pay: payWithIp, ip });
     if (result.ignored) return res.json({ success: true });
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: { order: result.order, token: result.token, statusUrl: `${hostFor(req)}/o/${result.order.orderId}?t=${result.token}` } });
@@ -156,7 +166,7 @@ exports.paySheet = async (req, res) => {
       return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
     }
     const totalCents = Math.max(0, Math.min(100000, Math.round(Number(req.query.t) || 0)));
-    if (payment.provider === 'stripe') allowStripe(res); else allowSquare(res);
+    if (payment.provider === 'stripe') allowStripe(res); else if (payment.provider === 'clover') allowClover(res); else allowSquare(res);
     html(res, pages.renderPaySheet({ storeName: venue.name || venue.venueName || 'the store', client: payment.client, totalCents }), { cache: 'no-store', noindex: true });
   } catch (error) {
     console.error('Pay sheet failed:', error.message);

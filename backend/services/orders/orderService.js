@@ -176,6 +176,7 @@ async function createOrder(venue, { ordering, customerId = null, customerName, c
     const held = await orderPayments.holdForOrder({
       venue, payment: ordering.payment, lines: priced.lines, tip: pay.tip || null, client: pay.client, orderRef: ref.id, customerName,
       requester: cardRules.requesterOf({ customerId, guestKey }),
+      customerIp: pay.customerIp || null,
       pickup: when, note: String(note || '').trim().slice(0, LIMITS.orderNote) || null
     }, { db });
     payment = held.payment;

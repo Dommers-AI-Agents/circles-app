@@ -30,6 +30,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     private lazy var saveButton = UIButton.primaryButton(title: "Save")
     private lazy var connectButton = UIButton.primaryButton(title: "Connect Square")
     private lazy var connectStripeButton = UIButton.primaryButton(title: "Connect Stripe")
+    private lazy var connectCloverButton = UIButton.primaryButton(title: "Connect Clover")
     private lazy var disconnectButton = UIButton.dangerButton(title: "Disconnect")
     private let agreeSwitch = UISwitch()
     private lazy var termsButton = UIButton.smallActionButton(title: "Read FavCircles\u{2019} Terms of Service", style: .secondary)
@@ -50,6 +51,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
         form.addArrangedSubview(stack)
         connectButton.addTarget(self, action: #selector(connectTapped), for: .touchUpInside)
         connectStripeButton.addTarget(self, action: #selector(connectStripeTapped), for: .touchUpInside)
+        connectCloverButton.addTarget(self, action: #selector(connectCloverTapped), for: .touchUpInside)
         agreeSwitch.addTarget(self, action: #selector(agreeChanged), for: .valueChanged)
         termsButton.addTarget(self, action: #selector(termsTapped), for: .touchUpInside)
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
@@ -77,7 +79,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
         guard let status else { return }
         let connected = status.connection?.isConnected == true
         stack.addArrangedSubview(VenueFormLayout.hintLabel(
-            "Customers pay when they order with a card (Google Pay and Apple Pay where they\u{2019}re available). The money goes straight to your own Square or Stripe account at its online card rate. FavCircles never holds it."))
+            "Customers pay when they order with a card (Google Pay and Apple Pay where they\u{2019}re available). The money goes straight to your own Square, Stripe or Clover account at its online card rate. FavCircles never holds it."))
 
         if !connected {
             if status.connection?.status == "needs_reconnect" {
@@ -98,6 +100,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
                 let ready = Set(status.providers.filter(\.ready).map(\.key))
                 if ready.contains("square") { stack.addArrangedSubview(connectButton) }
                 if ready.contains("stripe") { stack.addArrangedSubview(connectStripeButton) }
+                if ready.contains("clover") { stack.addArrangedSubview(connectCloverButton) }
                 if ready.isEmpty { stack.addArrangedSubview(VenueFormLayout.hintLabel("Connecting a payment system isn\u{2019}t available right now.")) }
                 agreeChanged()
             } else {
@@ -133,7 +136,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
 
     @objc private func agreeChanged() {
         let needsAgreement = status?.termsAccepted != true && status?.terms != nil
-        for button in [connectButton, connectStripeButton] {
+        for button in [connectButton, connectStripeButton, connectCloverButton] {
             button.isEnabled = !needsAgreement || agreeSwitch.isOn
             button.alpha = button.isEnabled ? 1 : 0.5
         }
@@ -154,6 +157,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
 
     @objc private func connectTapped() { connect("square", button: connectButton) }
     @objc private func connectStripeTapped() { connect("stripe", button: connectStripeButton) }
+    @objc private func connectCloverTapped() { connect("clover", button: connectCloverButton) }
 
     private func connect(_ provider: String, button: UIButton) {
         let needsAgreement = status?.termsAccepted != true && status?.terms != nil
@@ -170,7 +174,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
                     safari.delegate = self
                     self.present(safari, animated: true)
                 case .failure(let error):
-                    self.showError(error.serverMessage ?? "Couldn\u{2019}t open \(provider == "stripe" ? "Stripe" : "Square"). Try again.")
+                    self.showError(error.serverMessage ?? "Couldn\u{2019}t open \(provider.prefix(1).uppercased() + provider.dropFirst()). Try again.")
                 }
             }
         }

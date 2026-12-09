@@ -106,6 +106,18 @@ test('a store paid through Square shows totals, tips and Square’s card form, a
   expect(pickup).not.toContain('data-tip=');
 });
 
+test('a store paid through Clover gets Clover’s card fields with its public key', () => {
+  const payment = { provider: 'clover', client: { provider: 'clover', apiAccessKey: 'pk_clover', merchantId: 'MERCH1', environment: 'sandbox' }, tips: true, tipPercents: [10, 15, 18, 20], taxRateBps: 725, captureOn: 'accept' };
+  const html = pages.renderOrderPage(P, { base: '', canonicalUrl: 'x', payment });
+  expect(html).toContain('id="cloverNumber"');
+  expect(html).toContain('<script src="https://checkout.sandbox.dev.clover.com/sdk.js"></script>');
+  const data = JSON.parse(html.match(/<script type="application\/json" id="menu-data">([\s\S]*?)<\/script>/)[1]);
+  expect(data.payment).toMatchObject({ provider: 'clover', apiAccessKey: 'pk_clover', merchantId: 'MERCH1' });
+  const sheet = pages.renderPaySheet({ storeName: 'Rhino', client: payment.client, totalCents: 1690 });
+  expect(sheet).toContain('paid to the store through Clover');
+  expect(sheet).toContain('id="cloverCvv"');
+});
+
 test('a store paid through its own Stripe gets Stripe’s Payment Element on its account', () => {
   const payment = { provider: 'stripe', client: { provider: 'stripe', publishableKey: 'pk_live_x', stripeAccount: 'acct_rhino' }, tips: true, tipPercents: [10, 15, 18, 20], taxRateBps: 725, captureOn: 'accept' };
   const html = pages.renderOrderPage(P, { base: '', canonicalUrl: 'x', payment });

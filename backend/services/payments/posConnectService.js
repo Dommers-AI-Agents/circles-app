@@ -86,7 +86,7 @@ async function revokeIfUnshared(provider, merchantId, exceptVenueId, conn, { db 
 const unverifiedError = () => new ServiceError(403, 'email_unverified', 'Confirm your email first (we sent you a code), then connect your payment system.');
 
 /** Step two: the provider sent the owner back with a code. */
-async function finishConnect(provider, { code, state, error }) {
+async function finishConnect(provider, { code, state, error, merchantId = null }) {
   const { venueId, userId, jti } = connections.readState(state, provider);
   if (error || !code) throw new ServiceError(400, 'connect_cancelled', 'The connection was cancelled. Nothing changed.');
   // Each sign-in link works once (a forwarded or replayed link is refused)
@@ -95,7 +95,7 @@ async function finishConnect(provider, { code, state, error }) {
   // 20 minutes since: check again that they may connect THIS store
   await assertStillAllowed(venueId, userId);
   const a = providers.adapter(provider);
-  const got = await a.finishConnect({ code, redirectUri: redirectUriFor(provider) });
+  const got = await a.finishConnect({ code, merchantId, redirectUri: redirectUriFor(provider) });
   // A different account while cards are held or charged on the current one
   // would strand those payments: refused until the orders finish
   const before = await connections.get(venueId);

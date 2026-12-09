@@ -12,7 +12,7 @@ struct StorePaymentConnection: Codable, Equatable {
     let lastError: String?
 
     var isConnected: Bool { status == "connected" }
-    var providerLabel: String { provider == "square" ? "Square" : provider == "stripe" ? "Stripe" : provider.capitalized }
+    var providerLabel: String { provider.capitalized }
 }
 
 /// How the store takes payment for online orders

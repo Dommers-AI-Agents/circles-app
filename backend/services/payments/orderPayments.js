@@ -18,12 +18,47 @@ const providers = require('./providers');
 async function connFor(venueId, { db = getFirestore(), now = Date.now() } = {}) {
   const conn = await connections.credentials(venueId, { db });
   const a = providers.adapter(conn.provider);
-  if (typeof a.needsRefresh === 'function' && a.needsRefresh(conn, now)) {
+  if (typeof a.needsRefresh !== 'function' || !a.needsRefresh(conn, now)) return conn;
+  if (!(a.CAPABILITIES && a.CAPABILITIES.singleUseRefresh)) {
     const fresh = await a.refresh(conn);
     await connections.update(venueId, fresh, { db });
     return { ...conn, ...fresh };
   }
-  return conn;
+  return refreshUnderLease(venueId, conn, a, { db });
+}
+
+/**
+ * Clover's refresh token works once: two requests refreshing together would
+ * leave the store with a dead token. One takes a short lease and refreshes;
+ * the others wait for its new token.
+ */
+async function refreshUnderLease(venueId, conn, a, { db }) {
+  const ref = db.collection(connections.COLLECTION).doc(String(venueId));
+  const leaseMs = 20000;
+  const got = await db.runTransaction(async (tx) => {
+    const doc = await tx.get(ref);
+    const d = doc.exists ? doc.data() : {};
+    if (d.refreshLeaseUntil && Date.parse(d.refreshLeaseUntil) > Date.now()) return false;
+    tx.update(ref, { refreshLeaseUntil: new Date(Date.now() + leaseMs).toISOString() });
+    return true;
+  });
+  if (got) {
+    try {
+      const latest = await connections.credentials(venueId, { db });
+      const fresh = await a.refresh(latest);
+      await connections.update(venueId, { ...fresh, refreshLeaseUntil: null }, { db });
+      return { ...latest, ...fresh };
+    } catch (e) {
+      await connections.update(venueId, { refreshLeaseUntil: null }, { db }).catch(() => {});
+      throw e;
+    }
+  }
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    const c = await connections.credentials(venueId, { db });
+    if (!a.needsRefresh(c, Date.now())) return c;
+  }
+  throw new ServiceError(503, 'pos_busy', 'The store’s payment system is reconnecting. Try again in a moment.');
 }
 
 /**
@@ -149,7 +184,7 @@ async function sweepIntents({ db = getFirestore(), now = new Date() } = {}) {
   return { payIntentsAbandoned: cancelled };
 }
 
-async function holdForOrder({ venue, payment, lines, tip, client, orderRef, customerName, requester = null, pickup = null, note = null }, { db = getFirestore() } = {}) {
+async function holdForOrder({ venue, payment, lines, tip, client, orderRef, customerName, requester = null, pickup = null, note = null, customerIp = null }, { db = getFirestore() } = {}) {
   const amount = rules.totals(lines, { taxRateBps: payment.taxRateBps, tip: payment.tips ? tip : null });
   const conn = await connFor(venue.venueId, { db });
   if (conn.provider !== payment.provider) throw new ServiceError(409, 'pos_changed', 'This store changed how it takes payments. Reload and try again.');
@@ -161,7 +196,7 @@ async function holdForOrder({ venue, payment, lines, tip, client, orderRef, cust
   const order = conn.provider === 'square' ? { lines, taxRateBps: payment.taxRateBps, pickup, note } : null;
   let held;
   try {
-    held = await a.hold({ conn, amount, client, orderRef, customerName, order });
+    held = await a.hold({ conn, amount, client, orderRef, customerName, order, customerIp });
   } catch (e) {
     // Stripe: an intent claimed for this order that didn't hold is cancelled,
     // so a card authorized anyway isn't left held for days (review #8)
@@ -181,7 +216,8 @@ async function holdForOrder({ venue, payment, lines, tip, client, orderRef, cust
       merchantId: conn.merchantId || null, locationId: conn.locationId || null,
       // The provider's own total when it priced the order (Square rounds tax its way)
       amount: held.amount || amount, heldAt: new Date().toISOString(),
-      ...(held.squareOrderId ? { squareOrderId: held.squareOrderId } : {})
+      ...(held.squareOrderId ? { squareOrderId: held.squareOrderId } : {}),
+      ...(held.cloverOrderId ? { cloverOrderId: held.cloverOrderId } : {})
     },
     card: held.card
   };

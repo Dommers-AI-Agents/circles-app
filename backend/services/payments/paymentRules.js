@@ -14,7 +14,7 @@
 //               ask before promising it).
 const { ServiceError } = require('../../utils/serviceError');
 
-const PROVIDERS = ['square', 'stripe'];
+const PROVIDERS = ['square', 'stripe', 'clover'];
 const MODES = ['counter', 'pos'];
 // Charged when the store accepts the order by default, at pickup if the store
 // turns that on (Wes, 2026-12-05: "default to pay on acceptance with an allow
