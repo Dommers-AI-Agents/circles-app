@@ -86,3 +86,10 @@ test('Saved by keeps its card after sharing the helpers', async () => {
   expect(sal.preferences).toBeUndefined();
   expect(sal.location).toBeUndefined();
 });
+
+// A place page opened from the catalog carries the venue id (Wes, 2026-12-09)
+test('the venue id gives the same likers as a save id', async () => {
+  const res = await call('getPlaceLikes', 'g1', 'wes');
+  expect(res.statusCode).toBe(200);
+  expect(res.body.likes.map((u) => u._id)).toEqual(['wes', 'sal', 'ann']);
+});

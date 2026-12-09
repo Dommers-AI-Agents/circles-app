@@ -26,7 +26,7 @@ const call = async (id, uid) => {
 };
 
 beforeEach(async () => {
-  for (const name of ['places', 'circles', 'users', 'connections']) mockDb.rows(name).clear();
+  for (const name of ['places', 'circles', 'users', 'connections', 'globalPlaces']) mockDb.rows(name).clear();
   await put('users', 'wes', { displayName: 'Wes', email: 'wes@example.com' });
   await put('users', 'sal', { displayName: 'Sal', email: 'sal@example.com' });
   await put('users', 'tester', { displayName: 'Tester', email: 'tester160@favcircles.com', isTestAccount: true });
@@ -67,4 +67,19 @@ test('each saver comes with what their visible saves say, never their private on
   // You first
   expect(res.body.savers[0]._id).toBe('wes');
   expect(res.body.place).toEqual({ name: 'Wooden Robot', photoUrl: null });
+});
+
+// A place page opened from the catalog carries the venue id (Wes, 2026-12-09:
+// Babaloo's "Added by a connection" answered "Place not found")
+test('the venue id lists the same savers as a save id', async () => {
+  await put('globalPlaces', 'g1', { name: 'Wooden Robot' });
+  const res = await call('g1', 'wes');
+  expect(res.statusCode).toBe(200);
+  expect(res.body.savers.map((s) => s._id).sort()).toEqual(['sal', 'wes']);
+  expect(res.body.place.name).toBe('Wooden Robot');
+});
+
+test('an id that is neither a save nor a venue is still not found', async () => {
+  const res = await call('nope', 'wes');
+  expect(res.statusCode).toBe(404);
 });

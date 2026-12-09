@@ -13,7 +13,7 @@ const notificationService = require('../../services/notificationService');
 const { trackPlaceView, trackPlaceLiked } = require('../../services/activityService');
 const rewardService = require('../../services/rewardService');
 const piggyBankService = require('../../services/piggyBankService');
-const { getGlobalSocial } = require('../../services/placeReadService');
+const { getGlobalSocial, loadSaveOrVenue } = require('../../services/placeReadService');
 const { canViewCircleFor } = require('../../services/circleAccess');
 const { sendServiceError } = require('../../utils/serviceError');
 const { canViewCircle } = require('../../services/visibility');
@@ -22,6 +22,18 @@ const { getInnerCircleGrantorLists } = require('../../utils/networkAccess');
 const { showsInPeopleList, HIDDEN_ACCOUNT_FIELDS } = require('../../services/hiddenAccounts');
 const { getDocsById } = require('../../utils/batchGet');
 const db = getFirestore();
+
+// Who may act on a place's social side: a save in a circle follows the
+// circle; a save with no circle (a check-in) or a venue record (a page
+// opened from the catalog) is open to anyone signed in.
+async function placeCircleAccess(place, userId) {
+  if (!place.circleId) return { circle: null, allowed: true, missingCircle: false };
+  const circleDoc = await db.collection(COLLECTIONS.CIRCLES).doc(place.circleId).get();
+  if (!circleDoc.exists) return { circle: null, allowed: false, missingCircle: true };
+  const circle = serializeDoc(circleDoc);
+  return { circle, allowed: await canViewCircleFor(circle, userId), missingCircle: false };
+}
+
 
 // @desc    Like a place
 // @route   POST /api/places/:id/like
@@ -32,8 +44,7 @@ exports.likePlace = async (req, res, next) => {
     const userId = req.user.uid;
     
     // Get the place
-    const placeRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
-    const placeDoc = await placeRef.get();
+    const placeDoc = await loadSaveOrVenue(placeId);
     
     if (!placeDoc.exists) {
       return res.status(404).json({
@@ -44,12 +55,13 @@ exports.likePlace = async (req, res, next) => {
     
     const place = serializeDoc(placeDoc);
     
-    // Check if user has permission to view this place
-    const circleRef = db.collection(COLLECTIONS.CIRCLES).doc(place.circleId);
-    const circleDoc = await circleRef.get();
-    const circle = serializeDoc(circleDoc);
+    // Check if user has permission to view this place. A venue record (the
+    // page opened from the catalog) has no circle: anyone may like it.
+    const circle = place.circleId
+      ? serializeDoc(await db.collection(COLLECTIONS.CIRCLES).doc(place.circleId).get())
+      : null;
     
-    if (!(await canViewCircleFor(circle, userId))) {
+    if (place.circleId && !(await canViewCircleFor(circle, userId))) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to like this place'
@@ -88,7 +100,7 @@ exports.likePlace = async (req, res, next) => {
     };
     
     // Send notification to place owner if someone liked their place (not unliked, and not their own place)
-    if (!alreadyLiked && place.addedBy !== userId) {
+    if (!alreadyLiked && place.addedBy && place.addedBy !== userId) {
       await notificationService.sendPlaceLikeNotification(
         place.addedBy,
         userId,
@@ -118,12 +130,12 @@ exports.likePlace = async (req, res, next) => {
     });
     
     // Track comprehensive activity for likes (not unlikes) with connection notifications
-    if (!alreadyLiked) {
+    if (!alreadyLiked && place.addedBy) {
       await trackPlaceLiked(
         placeId,
         place.name || 'Unknown Place',
         place.circleId,
-        circle.name || 'Unknown Circle',
+        (circle && circle.name) || 'Unknown Circle',
         userId,
         place.addedBy
       );
@@ -144,8 +156,7 @@ exports.getPlaceLikes = async (req, res, next) => {
     const userId = req.user.uid;
     
     // Get the place
-    const placeRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
-    const placeDoc = await placeRef.get();
+    const placeDoc = await loadSaveOrVenue(placeId);
     
     if (!placeDoc.exists) {
       return res.status(404).json({
@@ -157,11 +168,11 @@ exports.getPlaceLikes = async (req, res, next) => {
     const place = serializeDoc(placeDoc);
     
     // Check if user has permission to view this place (same logic as likePlace)
-    const circleRef = db.collection(COLLECTIONS.CIRCLES).doc(place.circleId);
-    const circleDoc = await circleRef.get();
-    const circle = serializeDoc(circleDoc);
+    const circle = place.circleId
+      ? serializeDoc(await db.collection(COLLECTIONS.CIRCLES).doc(place.circleId).get())
+      : null;
     
-    if (!(await canViewCircleFor(circle, userId))) {
+    if (place.circleId && !(await canViewCircleFor(circle, userId))) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to view likes for this place'
@@ -326,7 +337,7 @@ exports.getPlaceSavers = async (req, res, next) => {
     const placeId = req.params.id;
     const userId = req.user.uid;
 
-    const placeDoc = await db.collection(COLLECTIONS.PLACES).doc(placeId).get();
+    const placeDoc = await loadSaveOrVenue(placeId);
     if (!placeDoc.exists) {
       return res.status(404).json({
         success: false,
@@ -490,8 +501,7 @@ exports.getPlaceComments = async (req, res, next) => {
     });
     
     // Get the place to check permissions
-    const placeRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
-    const placeDoc = await placeRef.get();
+    const placeDoc = await loadSaveOrVenue(placeId);
     
     if (!placeDoc.exists) {
       return res.status(404).json({
@@ -610,8 +620,7 @@ exports.addPlaceComment = async (req, res, next) => {
     }
     
     // Get the place to check permissions
-    const placeRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
-    const placeDoc = await placeRef.get();
+    const placeDoc = await loadSaveOrVenue(placeId);
     
     if (!placeDoc.exists) {
       return res.status(404).json({
@@ -623,11 +632,8 @@ exports.addPlaceComment = async (req, res, next) => {
     const place = serializeDoc(placeDoc);
     
     // Check permissions (same as likePlace)
-    const circleRef = db.collection(COLLECTIONS.CIRCLES).doc(place.circleId);
-    const circleDoc = await circleRef.get();
-    const circle = serializeDoc(circleDoc);
-    
-    if (!(await canViewCircleFor(circle, userId))) {
+    const { circle, allowed } = await placeCircleAccess(place, userId);
+    if (!allowed) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to comment on this place'
@@ -688,8 +694,7 @@ exports.deletePlaceComment = async (req, res, next) => {
     const comment = serializeDoc(commentDoc);
 
     // Get the place to check ownership
-    const placeRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
-    const placeDoc = await placeRef.get();
+    const placeDoc = await loadSaveOrVenue(placeId);
 
     if (!placeDoc.exists) {
       return res.status(404).json({
@@ -786,8 +791,7 @@ exports.likeComment = async (req, res, next) => {
     const comment = serializeDoc(commentDoc);
 
     // Get the place to check permissions
-    const placeRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
-    const placeDoc = await placeRef.get();
+    const placeDoc = await loadSaveOrVenue(placeId);
 
     if (!placeDoc.exists) {
       return res.status(404).json({
@@ -810,11 +814,8 @@ exports.likeComment = async (req, res, next) => {
     }
 
     // Check permissions (same as viewing place)
-    const circleRef = db.collection(COLLECTIONS.CIRCLES).doc(place.circleId);
-    const circleDoc = await circleRef.get();
-    const circle = serializeDoc(circleDoc);
-    
-    if (!(await canViewCircleFor(circle, userId))) {
+    const { circle, allowed } = await placeCircleAccess(place, userId);
+    if (!allowed) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to like comments on this place'
@@ -873,7 +874,7 @@ exports.likeComment = async (req, res, next) => {
           placeId: placeId,
           placeName: place.name,
           circleId: place.circleId,
-          circleName: circle.name || 'Unknown Circle',
+          circleName: (circle && circle.name) || 'Unknown Circle',
           commentText: comment.text,
           commentAuthorId: comment.userId
         }
@@ -943,8 +944,7 @@ exports.addPlaceCommentReply = async (req, res, next) => {
     const parentComment = serializeDoc(parentCommentDoc);
 
     // Get the place to check permissions
-    const placeRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
-    const placeDoc = await placeRef.get();
+    const placeDoc = await loadSaveOrVenue(placeId);
 
     if (!placeDoc.exists) {
       return res.status(404).json({
@@ -968,20 +968,16 @@ exports.addPlaceCommentReply = async (req, res, next) => {
     
     // Check if user can reply to comments on this place (same permissions as commenting)
     // Get the circle to check permissions
-    const circleRef = db.collection(COLLECTIONS.CIRCLES).doc(place.circleId);
-    const circleDoc = await circleRef.get();
-    
-    if (!circleDoc.exists) {
+    const { circle, allowed: circleAllows, missingCircle } = await placeCircleAccess(place, userId);
+    if (missingCircle) {
       return res.status(404).json({
         success: false,
         message: 'Circle not found'
       });
     }
     
-    const circle = serializeDoc(circleDoc);
-    
     // Check permissions
-    if (!(await canViewCircleFor(circle, userId))) {
+    if (!circleAllows) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to reply to comments on this place'
@@ -1090,8 +1086,7 @@ exports.getPlaceCommentReplies = async (req, res, next) => {
     const parentComment = serializeDoc(parentCommentDoc);
 
     // Get the place to check permissions
-    const placeRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
-    const placeDoc = await placeRef.get();
+    const placeDoc = await loadSaveOrVenue(placeId);
 
     if (!placeDoc.exists) {
       return res.status(404).json({
@@ -1115,20 +1110,16 @@ exports.getPlaceCommentReplies = async (req, res, next) => {
 
     // Check if user can view replies (same permissions as viewing comments)
     // Get the circle to check permissions
-    const circleRef = db.collection(COLLECTIONS.CIRCLES).doc(place.circleId);
-    const circleDoc = await circleRef.get();
-    
-    if (!circleDoc.exists) {
+    const { circle, allowed: circleAllows, missingCircle } = await placeCircleAccess(place, userId);
+    if (missingCircle) {
       return res.status(404).json({
         success: false,
         message: 'Circle not found'
       });
     }
     
-    const circle = serializeDoc(circleDoc);
-    
     // Check permissions
-    if (!(await canViewCircleFor(circle, userId))) {
+    if (!circleAllows) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to view replies on this place'

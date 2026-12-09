@@ -204,7 +204,29 @@ const buildAddedByUserMap = async (places) => {
 // have none may omit it, in which case every tier above `public` denies — the
 // safe direction.
 
+// A place page opened from the shared catalog (search "On FavCircles", a
+// store link) carries the VENUE id, not a save id. The per-place social
+// routes (savers, comments, likes) take either: a save doc when the id is
+// one, else the venue standing in as a save of nothing, with globalPlaceId
+// set to itself, no circle and no saver (Wes, 2026-12-09: Babaloo's
+// "Added by a connection" answered "Place not found").
+// Returns a snapshot-shaped { exists, id, data() }; exists=false when neither.
+const loadSaveOrVenue = async (id) => {
+  const missing = { exists: false, id, data: () => undefined };
+  if (!id || typeof id !== 'string' || id.includes('/')) return missing;
+  const saveDoc = await db.collection(COLLECTIONS.PLACES).doc(id).get();
+  if (saveDoc.exists) return saveDoc;
+  const venueDoc = await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).doc(id).get();
+  if (!venueDoc.exists) return missing;
+  const venue = venueDoc.data() || {};
+  if (venue.deletedAt) return missing;
+  const { addedBy, circleId, privacy, ...venueFields } = venue;
+  const data = { ...venueFields, globalPlaceId: id, isVenueRecord: true };
+  return { exists: true, id, isVenueRecord: true, data: () => data };
+};
+
 module.exports = {
+  loadSaveOrVenue,
   normalizePhotosArray,
   overlayVenuePhotos,
   VENUE_TOP_FIELDS,
