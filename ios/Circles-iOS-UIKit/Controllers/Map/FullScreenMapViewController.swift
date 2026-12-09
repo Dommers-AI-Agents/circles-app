@@ -223,7 +223,11 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
     /// keeps its space. Parents with taller overlays raise it.
     var embeddedChipsTopInset: CGFloat = 8
 
-    private var selectedChipGroup: PlaceCategoryGroup = .all
+    private var selectedChipGroup: PlaceCategoryGroup = .all {
+        // Apple's own map labels follow the chip too: Coffee shows Apple's
+        // cafés, not every restaurant and bank on the street
+        didSet { if selectedChipGroup != oldValue { applyPOIFilter() } }
+    }
     private var chipRegionGroups: [RegionGroup] = []
     private var selectedChipRegionId: String?
 
@@ -913,6 +917,10 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
         fatalError("init(coder:) has not been implemented")
     }
     
+    private func applyPOIFilter() {
+        mapView.pointOfInterestFilter = MapPOIFilter.filter(for: selectedChipGroup)
+    }
+
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -1217,6 +1225,7 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
     
     private func setupMap() {
         mapView.delegate = self
+        applyPOIFilter()
         Logger.debug("🗺️ Map delegate set. View mode: \(viewMode)")
         
         // Enable POI selection for iOS 16+ only in allPlaces mode
