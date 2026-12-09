@@ -163,6 +163,8 @@ describe('the reminder names what is waiting (2026-12-09)', () => {
   test('people they follow, a friend invite, or nothing yet', () => {
     expect(svc.reminderFor({ venue: null, onboarding: { favoritesSaved: 0, followed: 2 } }).body)
       .toBe("You're following 2 locals. Get FavCircles to see their maps.");
+    expect(svc.reminderFor({ venue: null, onboarding: { followed: 1 } }).body)
+      .toBe("You're following a local. Get FavCircles to see their map.");
     expect(svc.reminderFor({ venue: null, code: 'CONNECT' }).body).toBe("You're connected. Get FavCircles to see your friend's map.");
     expect(svc.reminderFor({ venue: null }).body).toBe('Get FavCircles to start your map.');
   });

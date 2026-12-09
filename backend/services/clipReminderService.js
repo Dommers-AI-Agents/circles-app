@@ -57,7 +57,9 @@ function reminderFor({ venue, venuePoints, onboarding = null, code = null }) {
   }
   if (places > 0) return { title: 'FavCircles', body: `${placesLine} Get FavCircles to see ${places === 1 ? 'it' : 'them'}.` };
   if (followed > 0) {
-    return { title: 'FavCircles', body: `You're following ${followed === 1 ? 'a local' : `${followed} locals`}. Get FavCircles to see their maps.` };
+    return { title: 'FavCircles', body: followed === 1
+      ? 'You\'re following a local. Get FavCircles to see their map.'
+      : `You're following ${followed} locals. Get FavCircles to see their maps.` };
   }
   if (String(code || '').toUpperCase() === 'CONNECT') {
     return { title: 'FavCircles', body: 'You\'re connected. Get FavCircles to see your friend\'s map.' };
