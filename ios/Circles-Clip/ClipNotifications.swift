@@ -5,6 +5,9 @@ import UserNotifications
 // (NSAppClipRequestEphemeralUserNotification). The clip hands its device token
 // to the server, which sends at most one reminder in that window, and only if
 // they haven't installed the app (controllers/clipController, clip-reminders).
+// Every way into the clip registers (Wes, 2026-12-09): a store scan or the
+// Join code (ClipSuccessViewController), a friend's card (code CONNECT) and a
+// Scan Action (its /q code). The push names what's waiting for them.
 @MainActor
 final class ClipNotifications {
     static let shared = ClipNotifications()

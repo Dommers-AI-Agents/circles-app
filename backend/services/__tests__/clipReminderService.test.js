@@ -146,3 +146,24 @@ describe('clip preview location', () => {
     });
   });
 });
+
+describe('the reminder names what is waiting (2026-12-09)', () => {
+  const svc = require('../clipReminderService');
+  const venue = { venueName: 'Test Bakery' };
+  test('places they picked', () => {
+    expect(svc.reminderFor({ venue: { genericJoin: true }, onboarding: { favoritesSaved: 5 } }).body)
+      .toBe('Your 5 places are on your map. Get FavCircles to see them.');
+    expect(svc.reminderFor({ venue: null, onboarding: { favoritesSaved: 1 } }).body)
+      .toBe('Your place is on your map. Get FavCircles to see it.');
+    expect(svc.reminderFor({ venue, venuePoints: 0, onboarding: { favoritesSaved: 3 } }).body)
+      .toBe('Your 3 places are on your map. Get FavCircles to see them next to Test Bakery.');
+    expect(svc.reminderFor({ venue, venuePoints: 25, onboarding: { favoritesSaved: 2 } }).body)
+      .toBe('Your points are saved and your 2 places are on your map. Get FavCircles to see your rewards.');
+  });
+  test('people they follow, a friend invite, or nothing yet', () => {
+    expect(svc.reminderFor({ venue: null, onboarding: { favoritesSaved: 0, followed: 2 } }).body)
+      .toBe("You're following 2 locals. Get FavCircles to see their maps.");
+    expect(svc.reminderFor({ venue: null, code: 'CONNECT' }).body).toBe("You're connected. Get FavCircles to see your friend's map.");
+    expect(svc.reminderFor({ venue: null }).body).toBe('Get FavCircles to start your map.');
+  });
+});

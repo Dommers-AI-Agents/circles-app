@@ -277,6 +277,8 @@ final class ClipFriendInviteViewController: UIViewController, UITextFieldDelegat
         let session = ClipSession(response: response, provider: provider)
         session.save()
         ClipHandoff.storeAuthHandoff(session: session, isNewSignIn: response.isNewAccount)
+        // The clip's one reminder inside its 8 hours, like a store scan
+        ClipNotifications.shared.register(session: session, code: "CONNECT")
         #if DEBUG
         // So a simulator run's throwaway account can be deleted afterwards
         if ClipAutopilot.shared != nil { print("📎 autopilot session user=\(session.userId) token=\(session.token)") }
@@ -290,6 +292,7 @@ final class ClipFriendInviteViewController: UIViewController, UITextFieldDelegat
         guard let session = ClipSession.current else { return }
         // Already signed in on this phone: no first-run steps
         if ClipHandoff.read() == nil { ClipHandoff.storeAuthHandoff(session: session) }
+        ClipNotifications.shared.register(session: session, code: "CONNECT")
         connect(session: session, isNewAccount: false)
     }
 

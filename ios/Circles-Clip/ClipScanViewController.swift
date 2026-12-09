@@ -225,6 +225,7 @@ final class ClipScanViewController: UIViewController, UITextFieldDelegate, SKOve
     private func leaveCodeForTheApp() {
         guard let session = ClipSession.current else { return }
         if ClipHandoff.read() == nil { ClipHandoff.storeAuthHandoff(session: session) }
+        ClipNotifications.shared.register(session: session, code: code)
         ClipHandoff.markScanPending(code)
     }
 
@@ -297,6 +298,8 @@ final class ClipScanViewController: UIViewController, UITextFieldDelegate, SKOve
         let session = ClipSession(response: response, provider: provider)
         session.save()
         ClipHandoff.storeAuthHandoff(session: session, isNewSignIn: true)
+        // The clip's one reminder inside its 8 hours, like a store scan
+        ClipNotifications.shared.register(session: session, code: code)
         save(session: session)
     }
 
@@ -304,6 +307,7 @@ final class ClipScanViewController: UIViewController, UITextFieldDelegate, SKOve
 
     @objc private func primaryTapped() {
         guard let session = ClipSession.current else { return }
+        ClipNotifications.shared.register(session: session, code: code)
         save(session: session)
     }
 

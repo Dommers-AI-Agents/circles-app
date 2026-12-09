@@ -35,14 +35,34 @@ async function registerDevice(userId, { token, code, environment }, { now = Date
   return { registered: true };
 }
 
-/** The words, from where they are with the store (pure, tested). */
-function reminderFor({ venue, venuePoints }) {
-  if (!venue || venue.genericJoin) {
-    return { title: 'FavCircles', body: 'Get FavCircles to start your map.' };
+/**
+ * The words, from what they did in the clip (pure, tested). Every clip path
+ * registers (Wes, 2026-12-09: "add the reminder to all of our app clips");
+ * the reminder names what's waiting: their points, the places they picked,
+ * the people they follow.
+ */
+function reminderFor({ venue, venuePoints, onboarding = null, code = null }) {
+  const places = Math.max(0, Number(onboarding && onboarding.favoritesSaved) || 0);
+  const followed = Math.max(0, Number(onboarding && onboarding.followed) || 0);
+  const placesLine = places === 1 ? 'Your place is on your map.' : `Your ${places} places are on your map.`;
+  if (venue && !venue.genericJoin) {
+    if (venuePoints > 0) {
+      return { title: venue.venueName, body: places > 0
+        ? `Your points are saved and ${placesLine.charAt(0).toLowerCase()}${placesLine.slice(1)} Get FavCircles to see your rewards.`
+        : 'Your points are saved. Get FavCircles to see your rewards and keep earning.' };
+    }
+    return { title: venue.venueName, body: places > 0
+      ? `${placesLine} Get FavCircles to see them next to ${venue.venueName}.`
+      : `Get FavCircles to keep ${venue.venueName} on your map.` };
   }
-  return venuePoints > 0
-    ? { title: venue.venueName, body: 'Your points are saved. Get FavCircles to see your rewards and keep earning.' }
-    : { title: venue.venueName, body: `Get FavCircles to keep ${venue.venueName} on your map.` };
+  if (places > 0) return { title: 'FavCircles', body: `${placesLine} Get FavCircles to see ${places === 1 ? 'it' : 'them'}.` };
+  if (followed > 0) {
+    return { title: 'FavCircles', body: `You're following ${followed === 1 ? 'a local' : `${followed} locals`}. Get FavCircles to see their maps.` };
+  }
+  if (String(code || '').toUpperCase() === 'CONNECT') {
+    return { title: 'FavCircles', body: 'You\'re connected. Get FavCircles to see your friend\'s map.' };
+  }
+  return { title: 'FavCircles', body: 'Get FavCircles to start your map.' };
 }
 
 /** Rows due now: past their two hours, inside the 8-hour window, unsent (pure, tested). */
@@ -66,7 +86,7 @@ async function sendDue({ now = Date.now(), db = getFirestore(), deps = {} } = {}
     const venue = row.code ? await rewardService.findVenueByCode(row.code) : null;
     const balances = rewardService.venueBalancesFrom(user.data()) || [];
     const venuePoints = venue ? ((balances.find((b) => b.venueId === venue.venueId) || {}).points || 0) : 0;
-    const { title, body } = reminderFor({ venue, venuePoints });
+    const { title, body } = reminderFor({ venue, venuePoints, onboarding: user.data().clipOnboarding || null, code: row.code });
     const result = await apns.sendAlert({
       deviceToken: row.token, topic: CLIP_TOPIC, title, body,
       environment: row.environment, expiresAt: row.createdAt + WINDOW_MS
