@@ -36,15 +36,16 @@ function rankKnownFollowers(followers, bridgeRank, cardId) {
 
 /**
  * Pure: the people the viewer knows well enough to name. Connections rank
- * ahead of follows. The viewer, the default accounts (they follow nearly
- * everyone, so "Followed by Wes" would be on every card) and blocked people
- * never count.
+ * ahead of follows. The default accounts follow nearly everyone and every
+ * new user follows them automatically, so they count only for someone
+ * actually connected with them (Wes's family), and then come last. The
+ * viewer and blocked people never count.
  */
 function buildBridgeRank({ viewerId, following = [], connectedIds = [], excludeIds = new Set(), defaultIds = new Set() }) {
   const rank = new Map();
-  const allowed = (id) => id && id !== viewerId && !excludeIds.has(id) && !defaultIds.has(id);
-  connectedIds.forEach((id) => { if (allowed(id)) rank.set(id, 0); });
-  following.forEach((id) => { if (allowed(id) && !rank.has(id)) rank.set(id, 1); });
+  const allowed = (id) => id && id !== viewerId && !excludeIds.has(id);
+  connectedIds.forEach((id) => { if (allowed(id)) rank.set(id, defaultIds.has(id) ? 2 : 0); });
+  following.forEach((id) => { if (allowed(id) && !defaultIds.has(id) && !rank.has(id)) rank.set(id, 1); });
   return rank;
 }
 

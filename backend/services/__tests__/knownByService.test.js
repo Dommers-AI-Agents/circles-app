@@ -39,6 +39,11 @@ test('connections come first, then follows in the order they followed', () => {
   expect(rankKnownFollowers(users.target.followers, rank, 'target')).toEqual(['dan', 'bob', 'ann', 'test', 'cara']);
 });
 
+test('a default account counts only when connected, and comes last', () => {
+  const rank = buildBridgeRank({ ...viewer, connectedIds: ['dan', 'wes'], defaultIds: new Set(['wes']) });
+  expect(rankKnownFollowers(users.target.followers, rank, 'target')).toEqual(['dan', 'bob', 'ann', 'test', 'cara', 'wes']);
+});
+
 test('names up to three people the viewer knows, never a default account, a blocked or a test account', async () => {
   const cards = [{ _id: 'target' }, { id: 'lonely' }];
   await decorateKnownBy(cards, viewer, { db: fakeDb });
