@@ -24,6 +24,7 @@ struct NextStep: Equatable {
     static let printCodes = NextStep(id: "print_codes", title: "Print my QR codes")
     static let explore = NextStep(id: "explore", title: "Explore places nearby")
     static let openChat = NextStep(id: "open_chat", title: "Open the chat")
+    static let suggestAnother = NextStep(id: "suggest_another", title: "Suggest another place")
 
     /// What follows each moment
     enum Moment: String {
@@ -33,7 +34,7 @@ struct NextStep: Equatable {
 
     static let all: [NextStep] = [.seeOnMap, .addPlace, .addMoreLikeIt, .postMoment, .scanForPoints, .myCheckIns,
                                   .findPeople, .seeTheirMap, .seeMoments, .shareIt, .myRewards, .previewStore,
-                                  .printCodes, .explore, .openChat]
+                                  .printCodes, .explore, .openChat, .suggestAnother]
 
     /// Phase 4 (2026-11-02): the server's order for this person. Candidates
     /// are the moment's own steps plus the server's boosts; the server's

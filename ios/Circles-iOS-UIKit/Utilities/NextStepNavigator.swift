@@ -31,7 +31,9 @@ enum NextStepNavigator {
     static func postMoment() { home { $0.recordReelTapped() } }
     static func moments() { home { $0.showHomeTab(.moments) } }
     static func widgets() { home { $0.showHomeTab(.widgets) } }
-    static func explore() { home { _ in } }
+    /// The full map around you (Wes, 2026-12-09: "Explore places nearby"
+    /// used to just land on Home and leave you to find the map)
+    static func explore() { home { $0.expandMapButtonTapped() } }
     static func findPeople() { tabBar?.selectedIndex = 1 }
     /// Your check-ins summed up per place (2026-11-09) — not visit tracking
     static func checkIns() { push(MyCheckInsViewController()) }

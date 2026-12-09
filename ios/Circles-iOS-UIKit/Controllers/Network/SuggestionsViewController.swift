@@ -18,6 +18,30 @@ class SuggestionsViewController: BaseViewController {
 
     // MARK: - Properties
     private var suggestions: [Suggestion] = []
+    /// Your places and friends: what the screen offers when there's nothing
+    /// to read yet (Wes, 2026-12-09: "we want to lead users to do things")
+    private var myPlaces: [Place] = []
+    private var friends: [User] = []
+    private var hasLoaded = false
+
+    private enum Row {
+        case intro(SuggestionGuide.Intro)
+        case example
+        case compose
+        case myPlace(Place)
+        case addFirstPlace
+        case friend(User)
+        case findFriends
+        case explore
+        case suggestion(Suggestion)
+    }
+    private struct Section {
+        var title: String?
+        var symbol: String?
+        var rows: [Row]
+    }
+    private var sections: [Section] = []
+    private let chrome = RichListChrome(compactTitle: "Suggestions", showsHero: false)
 
     // MARK: - UI Elements
     private lazy var feedSegmentedControl: UISegmentedControl = {
@@ -29,91 +53,130 @@ class SuggestionsViewController: BaseViewController {
     }()
 
     private let tableView: UITableView = {
-        let table = UITableView()
+        let table = UITableView(frame: .zero, style: .grouped)
         table.translatesAutoresizingMaskIntoConstraints = false
         table.separatorStyle = .none
         table.backgroundColor = .systemGroupedBackground
-        table.contentInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        table.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 16, right: 0)
         table.register(SuggestionTableViewCell.self, forCellReuseIdentifier: "SuggestionCell")
+        table.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
+        table.register(RichPersonCardCell.self, forCellReuseIdentifier: RichPersonCardCell.reuseId)
         return table
     }()
-    
-    private lazy var createButton: UIButton = {
-        let button = UIButton.primaryButton(title: "Share a Suggestion")
-        button.addTarget(self, action: #selector(createSuggestionTapped), for: .touchUpInside)
-        return button
-    }()
-    
+
     // MARK: - BaseViewController Configuration
     override var enablesPullToRefresh: Bool { true }
-    override var emptyStateMessage: String? {
-        switch currentFeed {
-        case .network:
-            return "No Suggestions Yet\n\nShare your experiences with your network!"
-        case .received:
-            return "No suggestions for you yet\n\nWhen someone suggests a place just for you, it shows up here."
-        }
-    }
-
-    /// The empty screen's way forward (2026-11-02: never a dead end)
-    override var emptyStateActionTitle: String? { NextStep.explore.title }
-    override func emptyStateActionTapped() {
-        if presentingViewController != nil, navigationController?.viewControllers.first === self {
-            dismiss(animated: true) { NextStepNavigator.explore() }
-        } else {
-            NextStepNavigator.explore()
-        }
-    }
+    /// The screen draws its own way forward (your places, your friends), so
+    /// the base empty message never shows
+    override var emptyStateMessage: String? { nil }
     override var reloadsDataOnAppear: Bool { true }
-    
+
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
         setupView()
         setupTableView()
-        
+        loadStarters()
+
         // Mark suggestions as viewed
         SuggestionService.shared.markSuggestionsAsViewed()
-        
+
         // Clear badge
         NotificationCenter.default.post(name: .clearSuggestionsBadge, object: nil)
     }
-    
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        chrome.layout()
+    }
+
     // MARK: - Setup
     private func setupView() {
         setupNavigationBar(title: "Suggestions")
         addNavigationBarButton(image: "plus", position: .right, action: #selector(createSuggestionTapped))
-        
-        view.addSubview(feedSegmentedControl)
+
         view.addSubview(tableView)
-        view.addSubview(createButton)
+        view.addSubview(feedSegmentedControl)
 
         NSLayoutConstraint.activate([
             feedSegmentedControl.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             feedSegmentedControl.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             feedSegmentedControl.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
 
-            tableView.topAnchor.constraint(equalTo: feedSegmentedControl.bottomAnchor, constant: 8),
+            tableView.topAnchor.constraint(equalTo: feedSegmentedControl.bottomAnchor, constant: 4),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            
-            createButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            createButton.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 100),
-            createButton.widthAnchor.constraint(equalToConstant: 180),
-            createButton.heightAnchor.constraint(equalToConstant: 44)
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        chrome.install(in: self, tableView: tableView)
     }
-    
+
     private func setupTableView() {
         tableView.delegate = self
         tableView.dataSource = self
     }
-    
+
     override func setupRefreshControl() {
         tableView.refreshControl = refreshControl
     }
-    
+
+    /// Your best places and your friends, for the "suggest one" rows
+    private func loadStarters() {
+        PlaceService.shared.getMyPlacesForCheckIn { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if case .success(let places) = result {
+                    let byId = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                    self.myPlaces = SuggestionGuide.quickPicks(places.map {
+                        SuggestionGuide.Candidate(id: $0.id, name: $0.name, userRating: $0.userRating,
+                                                  hasPhoto: !($0.photos ?? []).isEmpty, savedAt: $0.createdAt)
+                    }, limit: 4).compactMap { byId[$0.id] }
+                }
+                self.rebuild()
+            }
+        }
+        NetworkManager.shared.getConnections { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if case .success(let users) = result { self.friends = Array(users.prefix(3)) }
+                self.rebuild()
+            }
+        }
+    }
+
+    /// The rows for the feed you're on: the list when there is one (with a
+    /// "Suggest a place" card on top of Network), and when there isn't, what
+    /// suggestions are for, an example, and the places and friends to start with
+    private func rebuild() {
+        var built: [Section] = []
+        let feed: SuggestionGuide.Feed = currentFeed == .network ? .network : .forYou
+        if !suggestions.isEmpty {
+            if currentFeed == .network { built.append(Section(rows: [.compose])) }
+            built.append(Section(rows: suggestions.map { .suggestion($0) }))
+        } else if hasLoaded {
+            built.append(Section(rows: [.intro(SuggestionGuide.intro(for: feed)), .example]))
+            if currentFeed == .network {
+                built.append(Section(title: "Suggest one of your favorites", symbol: "star.fill",
+                                     rows: myPlaces.isEmpty ? [.addFirstPlace] : myPlaces.map { .myPlace($0) }))
+            }
+            built.append(Section(title: currentFeed == .network ? "Or send one to a friend" : "Send one to a friend first",
+                                 symbol: "person.2.fill",
+                                 rows: friends.isEmpty ? [.findFriends] : friends.map { .friend($0) }))
+            built.append(Section(title: "Looking for ideas?", symbol: "map.fill", rows: [.explore]))
+        }
+        sections = built
+        tableView.reloadData()
+    }
+
+    private func indexPath(ofSuggestion id: String) -> IndexPath? {
+        for (s, section) in sections.enumerated() {
+            for (r, row) in section.rows.enumerated() {
+                if case .suggestion(let item) = row, item.id == id { return IndexPath(row: r, section: s) }
+            }
+        }
+        return nil
+    }
+
     // MARK: - Like Management
     private func handleLikeTap(for suggestion: Suggestion) {
         // Find the index of the suggestion
@@ -143,8 +206,7 @@ class SuggestionsViewController: BaseViewController {
         suggestions[index] = updatedSuggestion
         
         // Reload the specific cell
-        let indexPath = IndexPath(row: index, section: 0)
-        tableView.reloadRows(at: [indexPath], with: .none)
+        rebuild()
         
         // Make the API call
         if suggestion.isLikedByCurrentUser {
@@ -157,7 +219,7 @@ class SuggestionsViewController: BaseViewController {
                     // Revert the optimistic update
                     DispatchQueue.main.async {
                         self?.suggestions[index] = suggestion
-                        self?.tableView.reloadRows(at: [indexPath], with: .none)
+                        self?.rebuild()
                     }
                 }
             }
@@ -171,7 +233,7 @@ class SuggestionsViewController: BaseViewController {
                     // Revert the optimistic update
                     DispatchQueue.main.async {
                         self?.suggestions[index] = suggestion
-                        self?.tableView.reloadRows(at: [indexPath], with: .none)
+                        self?.rebuild()
                     }
                 }
             }
@@ -182,25 +244,29 @@ class SuggestionsViewController: BaseViewController {
     @objc private func feedChanged() {
         currentFeed = Feed(rawValue: feedSegmentedControl.selectedSegmentIndex) ?? .network
         suggestions = []
-        tableView.reloadData()
+        hasLoaded = false
+        rebuild()
         loadData()
     }
 
     override func loadData(completion: (() -> Void)? = nil) {
+        let feed = currentFeed
         let handler: (Result<[Suggestion], Error>) -> Void = { [weak self] result in
             DispatchQueue.main.async {
+                // A reply for the tab you've already left
+                guard let self, self.currentFeed == feed else { completion?(); return }
                 switch result {
                 case .success(let suggestions):
-                    self?.suggestions = suggestions.filter { !$0.isExpired }
+                    self.suggestions = suggestions.filter { !$0.isExpired }
                     if let me = AuthService.shared.currentUser?.id,
                        let toMe = suggestions.first(where: { $0.recipientId == me && $0.userId != me }) {
                         NotificationScopeStore.shared.consider(.suggestion, name: toMe.userDetails?.displayName)
                     }
-                    self?.tableView.reloadData()
-                    self?.updateEmptyState()
+                    self.hasLoaded = true
+                    self.updateEmptyState()
                 case .failure(let error):
                     Logger.debug("Error loading suggestions: \(error)")
-                    self?.showErrorWithRetry(error) {
+                    self.showErrorWithRetry(error) { [weak self] in
                         self?.loadData(completion: completion)
                     }
                 }
@@ -208,36 +274,42 @@ class SuggestionsViewController: BaseViewController {
             }
         }
 
-        switch currentFeed {
+        switch feed {
         case .network:
             SuggestionService.shared.fetchNetworkSuggestions(completion: handler)
         case .received:
             SuggestionService.shared.fetchReceivedSuggestions(completion: handler)
         }
     }
-    
+
     private func updateEmptyState() {
-        if suggestions.isEmpty {
-            showEmptyState(message: emptyStateMessage)
-            // The create button broadcasts to the network — not relevant on the
-            // "For You" (received) tab
-            createButton.isHidden = (currentFeed == .received)
-        } else {
-            hideEmptyState()
-            createButton.isHidden = true
-        }
+        hideEmptyState()
+        rebuild()
     }
-    
+
     // MARK: - Actions
     @objc private func createSuggestionTapped() {
+        openComposer()
+    }
+
+    /// The composer, optionally with a place or a friend already chosen
+    private func openComposer(place: Place? = nil, recipient: User? = nil) {
         let createVC = CreateSuggestionViewController()
         createVC.delegate = self
-        let navVC = UINavigationController(rootViewController: createVC)
-        present(navVC, animated: true)
+        createVC.initialPlace = place
+        createVC.recipientUser = recipient
+        present(UINavigationController(rootViewController: createVC), animated: true)
     }
-    
-    private func deleteSuggestion(at indexPath: IndexPath) {
-        let suggestion = suggestions[indexPath.row]
+
+    private func explore() {
+        if presentingViewController != nil, navigationController?.viewControllers.first === self {
+            dismiss(animated: true) { NextStepNavigator.explore() }
+        } else {
+            NextStepNavigator.explore()
+        }
+    }
+
+    private func deleteSuggestion(_ suggestion: Suggestion) {
         
         AlertPresenter.showConfirmation(
             title: "Delete Suggestion",
@@ -253,13 +325,12 @@ class SuggestionsViewController: BaseViewController {
                         loadingAlert.dismiss(animated: true) {
                             switch result {
                             case .success:
-                                self?.suggestions.remove(at: indexPath.row)
-                                self?.tableView.deleteRows(at: [indexPath], with: .automatic)
+                                self?.suggestions.removeAll { $0.id == suggestion.id }
                                 self?.updateEmptyState()
                             case .failure(let error):
                                 Logger.debug("Error deleting suggestion: \(error)")
                                 self?.showErrorWithRetry(error) {
-                                    self?.deleteSuggestion(at: indexPath)
+                                    self?.deleteSuggestion(suggestion)
                                 }
                             }
                         }
@@ -273,16 +344,120 @@ class SuggestionsViewController: BaseViewController {
 
 // MARK: - UITableViewDataSource
 extension SuggestionsViewController: UITableViewDataSource {
+    func numberOfSections(in tableView: UITableView) -> Int { sections.count }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return suggestions.count
+        sections[section].rows.count
     }
-    
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "SuggestionCell", for: indexPath) as! SuggestionTableViewCell
-        let suggestion = suggestions[indexPath.row]
-        cell.configure(with: suggestion)
-        cell.delegate = self
-        return cell
+        switch sections[indexPath.section].rows[indexPath.row] {
+        case .suggestion(let suggestion):
+            let cell = tableView.dequeueReusableCell(withIdentifier: "SuggestionCell", for: indexPath) as! SuggestionTableViewCell
+            cell.configure(with: suggestion)
+            cell.delegate = self
+            return cell
+
+        case .example:
+            let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
+            // Made up, marked, and not tappable (new users see the shape of it)
+            var card = RichPersonCard(name: "Jordan", pictureURL: nil)
+            card.badge = ("EXAMPLE", .systemGray)
+            card.meta = currentFeed == .network ? "suggested a place to your network" : "suggested a place just for you"
+            card.bio = "“Get the fried chicken and the deviled eggs. Sunday brunch is the move.”"
+            card.chips = [RichChip("Haberdish", symbol: "fork.knife", tint: RichStyle.Tint.orange)]
+            card.footnote = "Friends can like it, comment, and open the place"
+            cell.configure(card)
+            cell.selectionStyle = .none
+            return cell
+
+        case .friend(let user):
+            let cell = tableView.dequeueReusableCell(withIdentifier: RichPersonCardCell.reuseId, for: indexPath) as! RichPersonCardCell
+            var card = RichPersonCard.standard(for: user)
+            card.bio = nil
+            card.meta = "Send a place they'd love"
+            card.action = RichPersonCard.Action(title: "Suggest", style: .primary)
+            cell.configure(card)
+            cell.onAction = { [weak self] in self?.openComposer(recipient: user) }
+            return cell
+
+        default:
+            let cell = tableView.dequeueReusableCell(withIdentifier: RichRowCardCell.reuseId, for: indexPath) as! RichRowCardCell
+            let row = sections[indexPath.section].rows[indexPath.row]
+            cell.configure(rowCard(for: row))
+            cell.onButton = { [weak self] in self?.perform(row) }
+            return cell
+        }
+    }
+
+    private func rowCard(for row: Row) -> RichRowCard {
+        switch row {
+        case .intro(let intro):
+            var card = RichRowCard(title: intro.title)
+            card.leading = .symbol("lightbulb.fill", RichStyle.Tint.orange)
+            card.subtitle = intro.body
+            card.trailing = .none
+            return card
+        case .compose:
+            var card = RichRowCard(title: "Suggest a place")
+            card.leading = .symbol("paperplane.fill", Constants.Colors.primary)
+            card.subtitle = "A spot you love, and one line on why"
+            card.trailing = .button(title: "Start", style: .primary)
+            return card
+        case .myPlace(let place):
+            var card = RichRowCard(title: place.name)
+            card.leading = .image(url: place.photos?.first, placeholder: place.category.symbolName,
+                                  tint: RichStyle.Tint.forKey(place.id), round: false)
+            card.subtitle = [place.userRating.map { "Your ★ \($0)/10" }, place.category.displayName]
+                .compactMap { $0 }.joined(separator: " · ")
+            card.trailing = .button(title: "Suggest", style: .primary)
+            return card
+        case .addFirstPlace:
+            var card = RichRowCard(title: "Save a place you love")
+            card.leading = .symbol("plus", Constants.Colors.primary)
+            card.subtitle = "Once it's on your map, you can suggest it here in one tap"
+            card.trailing = .button(title: "Add", style: .primary)
+            return card
+        case .findFriends:
+            var card = RichRowCard(title: "Find your friends")
+            card.leading = .symbol("person.badge.plus", RichStyle.Tint.teal)
+            card.subtitle = "Connect with people you know, then send them places"
+            card.trailing = .chevron
+            return card
+        case .explore:
+            var card = RichRowCard(title: NextStep.explore.title)
+            card.leading = .symbol("map.fill", RichStyle.Tint.green)
+            card.subtitle = "See what's saved around you on the map"
+            card.trailing = .chevron
+            return card
+        case .example, .friend, .suggestion:
+            return RichRowCard(title: "")
+        }
+    }
+
+    /// What a row's tap or button does
+    private func perform(_ row: Row) {
+        switch row {
+        case .compose: openComposer()
+        case .myPlace(let place): openComposer(place: place)
+        case .friend(let user): openComposer(recipient: user)
+        case .addFirstPlace:
+            dismissThen { NextStepNavigator.addPlace() }
+        case .findFriends:
+            dismissThen { NextStepNavigator.findPeople() }
+        case .explore: explore()
+        case .suggestion(let suggestion):
+            navigationController?.pushViewController(SuggestionDetailViewController(suggestion: suggestion), animated: true)
+        case .intro, .example: break
+        }
+    }
+
+    private func dismissThen(_ go: @escaping () -> Void) {
+        if presentingViewController != nil, navigationController?.viewControllers.first === self {
+            dismiss(animated: true, completion: go)
+        } else {
+            go()
+        }
     }
 }
 
@@ -290,25 +465,35 @@ extension SuggestionsViewController: UITableViewDataSource {
 extension SuggestionsViewController: UITableViewDelegate {
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        
-        let suggestion = suggestions[indexPath.row]
-        // Navigate to suggestion detail view
-        let detailVC = SuggestionDetailViewController(suggestion: suggestion)
-        navigationController?.pushViewController(detailVC, animated: true)
+        perform(sections[indexPath.section].rows[indexPath.row])
     }
-    
+
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard let title = sections[section].title else { return nil }
+        return RichSectionHeader(title: title, symbol: sections[section].symbol)
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        sections[section].title == nil ? 8 : RichSectionHeader.height
+    }
+
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { 4 }
+    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { UIView() }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        chrome.didScroll(scrollView)
+    }
+
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        let suggestion = suggestions[indexPath.row]
-        
-        // Only allow deletion of own suggestions
-        guard suggestion.isCurrentUserSuggestion else { return nil }
-        
+        guard case .suggestion(let suggestion) = sections[indexPath.section].rows[indexPath.row],
+              suggestion.isCurrentUserSuggestion else { return nil }
+
         let deleteAction = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, _, completionHandler in
-            self?.deleteSuggestion(at: indexPath)
+            self?.deleteSuggestion(suggestion)
             completionHandler(true)
         }
         deleteAction.image = UIImage(systemName: "trash")
-        
+
         return UISwipeActionsConfiguration(actions: [deleteAction])
     }
 }
@@ -316,8 +501,10 @@ extension SuggestionsViewController: UITableViewDelegate {
 // MARK: - CreateSuggestionViewControllerDelegate
 extension SuggestionsViewController: CreateSuggestionViewControllerDelegate {
     func didCreateSuggestion(_ suggestion: Suggestion) {
+        // A broadcast shows on Network; one sent to a friend isn't on either tab of yours
+        guard suggestion.recipientId == nil, currentFeed == .network else { return }
         suggestions.insert(suggestion, at: 0)
-        tableView.reloadData()
+        hasLoaded = true
         updateEmptyState()
     }
 }
