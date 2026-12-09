@@ -194,6 +194,10 @@ struct User: Codable, Identifiable {
     /// saves cluster. Own profile only; the home search's last resorts.
     var lastKnownLocation: UserCoordinate? = nil
     var assumedLocation: UserCoordinate? = nil
+    /// People the viewer knows (connections first) who follow this person,
+    /// up to three, and how many in all: "Followed by Ann, Bob + 2 you know"
+    var knownBy: [KnownPerson]? = nil
+    var knownByCount: Int? = nil
     /// Account-level "who can see my activity" grid. Own profile only (the
     /// server strips it from everyone else's view); nil means all allowed.
     let activityPrivacy: ActivityPrivacy?
@@ -208,6 +212,7 @@ struct User: Codable, Identifiable {
         case profilePrivate, followRequested
         case isBusiness, storefront
         case lastKnownLocation, assumedLocation
+        case knownBy, knownByCount
         case activityPrivacy
     }
     
@@ -343,6 +348,9 @@ struct User: Codable, Identifiable {
         storefront = try container.decodeIfPresent(UserStorefront.self, forKey: .storefront)
         lastKnownLocation = try? container.decodeIfPresent(UserCoordinate.self, forKey: .lastKnownLocation)
         assumedLocation = try? container.decodeIfPresent(UserCoordinate.self, forKey: .assumedLocation)
+        // Tolerant: a social-proof line must never sink the whole list
+        knownBy = try? container.decodeIfPresent([KnownPerson].self, forKey: .knownBy)
+        knownByCount = try? container.decodeIfPresent(Int.self, forKey: .knownByCount)
         
         // Fake profile flag
         isFakeProfile = try container.decodeIfPresent(Bool.self, forKey: .isFakeProfile)
@@ -392,6 +400,13 @@ struct User: Codable, Identifiable {
 
 /// Public presentation of a business account's storefront (see the backend's
 /// users.storefront object). All fields optional — the card renders what it has.
+/// Someone the viewer knows, named on another person's card
+struct KnownPerson: Codable, Equatable {
+    let id: String
+    let displayName: String
+    let profilePicture: String?
+}
+
 struct UserStorefront: Codable {
     let businessName: String?
     let about: String?

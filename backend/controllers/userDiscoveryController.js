@@ -17,6 +17,7 @@ const {
   decorateUserCards,
   isFreshAssumedLocation
 } = require('../services/userCardEnrichment');
+const { decorateKnownBy } = require('../services/knownByService');
 
 const db = getFirestore();
 
@@ -60,8 +61,12 @@ const getDiscoverUsers = async (req, res) => {
     });
     const hasActiveConnection = (id) => ['accepted', 'pending'].includes(connStatus.get(id));
 
+    // Each card's followers as the branches read them, so "Followed by
+    // people you know" (knownByService) needs no second read for them
+    const followersOf = new Map();
     const shape = (doc, discoveryType, extra = {}) => {
       const u = doc.data();
+      if (Array.isArray(u.followers)) followersOf.set(doc.id, u.followers);
       const { placesCount, circlesCount } = placeCounts.get(doc.id) || { placesCount: 0, circlesCount: 0 };
       return {
         id: doc.id,
@@ -445,7 +450,15 @@ const getDiscoverUsers = async (req, res) => {
     // Page the ordered result. `offset` is optional — existing clients that
     // send only `limit` get the same first page as before.
     const finalUsers = users.slice(offsetNum, offsetNum + limitNum);
-    await decorateUserCards(finalUsers);
+    await Promise.all([
+      decorateUserCards(finalUsers),
+      decorateKnownBy(finalUsers, {
+        viewerId: userId,
+        following: [...following],
+        connectedIds: [...connStatus.entries()].filter(([, s]) => s === 'accepted').map(([id]) => id),
+        excludeIds: blockedSet
+      }, { followersOf }).catch((err) => console.warn('knownBy skipped:', err.message))
+    ]);
     console.log(`✅ Discovery (${type}): ${finalUsers.length} users (offset ${offsetNum})`);
     res.json({
       success: true,

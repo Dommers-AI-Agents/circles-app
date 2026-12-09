@@ -28,6 +28,10 @@ class DiscoverUserCell: UITableViewCell {
     /// includes them at their honest rank). Flips the action to Share and
     /// removes dismiss — you can't be not-interested in yourself.
     private var isSelfRow = false
+    /// Colorful screens on: buttons sit under the text so the name and
+    /// "Followed by …" get the card's full width (Wes, 2026-12-09). Off: the
+    /// original one-row layout.
+    private let isRich = RichScreensPreference.isOn
     
     // MARK: - UI Elements
     private let containerView: UIView = {
@@ -145,13 +149,16 @@ class DiscoverUserCell: UITableViewCell {
         return view
     }()
 
+    /// Faces + "Followed by Ann, Bob + 3 more you know"
+    private let knownByView = RichKnownByView()
+
     private lazy var textStack: UIStackView = {
         let nameRow = UIStackView(arrangedSubviews: [nameLabel, tierChip, UIView()])
         nameRow.axis = .horizontal
         nameRow.spacing = 6
         nameRow.alignment = .center
 
-        let stack = UIStackView(arrangedSubviews: [nameRow, detailLabel, locationLabel, discoveryReasonLabel])
+        let stack = UIStackView(arrangedSubviews: [nameRow, knownByView, detailLabel, locationLabel, discoveryReasonLabel])
         stack.axis = .vertical
         stack.spacing = 3
         stack.alignment = .leading
@@ -232,6 +239,21 @@ class DiscoverUserCell: UITableViewCell {
         containerView.addSubview(textStack)
         containerView.addSubview(actionStack)
 
+        // Buttons keep their words; the name column is what truncates
+        [followButton, connectButton].forEach {
+            $0.setContentCompressionResistancePriority(.required, for: .horizontal)
+            $0.setContentHuggingPriority(.required, for: .horizontal)
+        }
+
+        // The faces line wraps to a second line rather than cut a name off
+        knownByView.widthAnchor.constraint(equalTo: textStack.widthAnchor).isActive = true
+
+        if isRich {
+            discoveryReasonLabel.numberOfLines = 2
+            setupRichLayout()
+            return
+        }
+
         NSLayoutConstraint.activate([
             containerView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
             containerView.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: 16),
@@ -265,11 +287,61 @@ class DiscoverUserCell: UITableViewCell {
             followButton.heightAnchor.constraint(equalToConstant: 32),
             connectButton.heightAnchor.constraint(equalToConstant: 32)
         ])
-        // Buttons keep their words; the name column is what truncates
-        [followButton, connectButton].forEach {
-            $0.setContentCompressionResistancePriority(.required, for: .horizontal)
-            $0.setContentHuggingPriority(.required, for: .horizontal)
-        }
+    }
+
+    /// The rich card: face at the top left, the ✕ in the top corner, the
+    /// text across the full width and Following · Connect underneath it
+    private func setupRichLayout() {
+        RichStyle.styleCard(containerView, cornerRadius: 18)
+        containerView.layer.shadowOpacity = 0
+        profileImageView.layer.cornerRadius = 26
+        nameLabel.font = .systemFont(ofSize: 17, weight: .bold)
+
+        dismissButton.removeFromSuperview()
+        containerView.addSubview(dismissButton)
+        actionStack.spacing = 8
+
+        NSLayoutConstraint.activate([
+            containerView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
+            containerView.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            containerView.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            containerView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
+
+            profileImageView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 14),
+            profileImageView.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 14),
+            profileImageView.widthAnchor.constraint(equalToConstant: 52),
+            profileImageView.heightAnchor.constraint(equalToConstant: 52),
+
+            verifiedBadge.trailingAnchor.constraint(equalTo: profileImageView.trailingAnchor, constant: 2),
+            verifiedBadge.bottomAnchor.constraint(equalTo: profileImageView.bottomAnchor, constant: 2),
+            verifiedBadge.widthAnchor.constraint(equalToConstant: 16),
+            verifiedBadge.heightAnchor.constraint(equalToConstant: 16),
+
+            dismissButton.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 8),
+            dismissButton.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -8),
+            dismissButton.widthAnchor.constraint(equalToConstant: 30),
+            dismissButton.heightAnchor.constraint(equalToConstant: 30),
+
+            textStack.leadingAnchor.constraint(equalTo: profileImageView.trailingAnchor, constant: 12),
+            textStack.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 14),
+            textStack.trailingAnchor.constraint(equalTo: dismissButton.leadingAnchor, constant: -4),
+
+            actionStack.topAnchor.constraint(equalTo: textStack.bottomAnchor, constant: 12),
+            actionStack.topAnchor.constraint(greaterThanOrEqualTo: profileImageView.bottomAnchor, constant: 12),
+            actionStack.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            actionStack.trailingAnchor.constraint(lessThanOrEqualTo: containerView.trailingAnchor, constant: -14),
+            actionStack.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -14),
+
+            followButton.heightAnchor.constraint(equalToConstant: 34),
+            connectButton.heightAnchor.constraint(equalToConstant: 34)
+        ])
+        [followButton, connectButton].forEach { $0.layer.cornerRadius = 17 }
+        textStack.spacing = 4
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if isRich { RichStyle.styleCard(containerView, cornerRadius: 18) }
     }
     
     // MARK: - Configuration
@@ -296,6 +368,9 @@ class DiscoverUserCell: UITableViewCell {
             nameLabel.text = user.displayName
         }
         verifiedBadge.isHidden = !(user.isVerified ?? false)
+
+        // People you know who follow them: the reason to follow a stranger
+        knownByView.configure(people: isSelfRow ? nil : user.knownBy, total: user.knownByCount)
 
         // Business accounts read as stores everywhere; otherwise the
         // place-milestone tier chip — same tiers as the profile badge, so a
@@ -395,6 +470,12 @@ class DiscoverUserCell: UITableViewCell {
         // anything the client can infer from a bare discovery type. Fall
         // through to the derived text only when there's no server reason.
         if let reason = user.suggestionReason, !reason.isEmpty {
+            // The faces line already says who follows them
+            if !knownByView.isHidden && KnownByCopy.repeats(reason: reason) {
+                discoveryReasonLabel.text = nil
+                discoveryReasonLabel.isHidden = true
+                return
+            }
             discoveryReasonLabel.text = reason
             discoveryReasonLabel.isHidden = false
             return
@@ -521,6 +602,7 @@ class DiscoverUserCell: UITableViewCell {
         tierChip.isHidden = true
         detailLabel.isHidden = false
         connectButton.isHidden = true
+        knownByView.isHidden = true
         user = nil
         indexPath = nil
     }

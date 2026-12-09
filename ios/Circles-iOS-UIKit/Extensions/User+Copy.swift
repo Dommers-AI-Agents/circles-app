@@ -59,7 +59,7 @@ extension User {
         profilePrivate: Bool? = nil,
         followRequested: Bool? = nil
     ) -> User {
-        return User(
+        var copied = User(
             id: id ?? self.id,
             email: email ?? self.email,
             displayName: displayName ?? self.displayName,
@@ -112,6 +112,12 @@ extension User {
             profilePrivate: profilePrivate ?? self.profilePrivate,
             followRequested: followRequested ?? self.followRequested
         )
+        // Not in the initializer: carried so a tap on Follow doesn't drop them
+        copied.knownBy = knownBy
+        copied.knownByCount = knownByCount
+        copied.lastKnownLocation = lastKnownLocation
+        copied.assumedLocation = assumedLocation
+        return copied
     }
     
     /// Convenience method for updating connection status
