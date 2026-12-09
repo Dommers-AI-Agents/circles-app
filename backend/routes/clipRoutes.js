@@ -10,9 +10,12 @@ const router = express.Router();
 
 // The venue preview is public (the clip runs before the user has an account),
 // so rate-limit it tighter than the general API limiter it also sits behind.
+// Per address, and a store's guests share its Wi-Fi's one address: 60 locked
+// a crowd out after the first few dozen scans (capacity audit, 2026-12-09).
+// 600 matches what the sign-in limiter learned on 2026-10-01.
 const clipPreviewLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 60,
+  max: 600,
   message: { success: false, error: 'Too many requests — please try again later.' }
 });
 

@@ -13,6 +13,11 @@ const TIPS = require('../config/weeklyTips');
 const finite = (n) => (Number.isFinite(n) ? n : null);
 
 /** Pure (tested): the JSON the app reads. Keys are part of the app contract. */
+const wholeSeconds = (value, fallback) => {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
 function buildClientConfig() {
   const free = SUBSCRIPTION_LIMITS.FREE;
   const coins = piggy.COINS || {};
@@ -82,6 +87,17 @@ function buildClientConfig() {
     // launch, no release.
     screens: {
       rich: process.env.RICH_SCREENS !== 'false'
+    },
+    // The live-updates stream and the polling behind it (capacity audit,
+    // 2026-12-09). REALTIME_STREAM=false: no phone opens a stream, polling
+    // only, at its next launch. MESSAGE_POLL_SECONDS / _NO_STREAM: seconds
+    // between unread-message checks with and without a healthy stream (the
+    // app enforces floors of 15 and 5). Builds before these switches ignore
+    // them: they always open the stream and check every 10 seconds.
+    realtime: {
+      stream: process.env.REALTIME_STREAM !== 'false',
+      messagePollSeconds: wholeSeconds(process.env.MESSAGE_POLL_SECONDS, 60),
+      messagePollSecondsNoStream: wholeSeconds(process.env.MESSAGE_POLL_SECONDS_NO_STREAM, 10)
     },
     // "Did you know" lines the app shows while it waits (the circle
     // organizer's ~30 s run; Wes, 2026-11-04). Same list as the weekly email.

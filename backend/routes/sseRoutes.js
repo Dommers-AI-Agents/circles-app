@@ -2,6 +2,7 @@
 const express = require('express');
 const { protect } = require('../middleware/firebaseAuth');
 const sseService = require('../services/sseService');
+const { streamLifetime } = require('../services/sseStreamLife');
 
 const router = express.Router();
 
@@ -9,8 +10,8 @@ const router = express.Router();
 router.get('/stream', protect, (req, res) => {
   const userId = req.user.uid;
   
-  // Add client to SSE service
-  sseService.addClient(userId, res);
+  // Add client to SSE service, with how long this stream may stay open
+  sseService.addClient(userId, res, streamLifetime(req.headers));
   
   // Keep connection open
   req.on('close', () => {

@@ -1023,7 +1023,7 @@ exports.setProfilePrivacy = async (req, res) => {
       profilePrivate: isPrivate,
       updatedAt: new Date().toISOString()
     });
-    require('../../services/profilePrivacy').noteProfilePrivacy(userId, isPrivate);
+    await require('../../services/profilePrivacy').recordProfilePrivacy(userId, isPrivate);
     // Going public lets in everyone who was waiting
     const accepted = isPrivate ? 0 : await require('../../services/followRequestService').acceptAll(userId);
     res.json({ success: true, profilePrivate: isPrivate, acceptedRequests: accepted });

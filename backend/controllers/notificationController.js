@@ -172,12 +172,11 @@ exports.getUnreadCount = async (req, res, next) => {
     const userId = req.user.uid;
     
     // Count unread notifications
-    const unreadSnapshot = await db.collection(COLLECTIONS.NOTIFICATIONS)
-      .where('userId', '==', userId)
-      .where('read', '==', false)
-      .get();
-    
-    const unreadCount = unreadSnapshot.size;
+    const unreadCount = await require('../utils/firestoreCount').countOf(
+      db.collection(COLLECTIONS.NOTIFICATIONS)
+        .where('userId', '==', userId)
+        .where('read', '==', false)
+    );
     
     res.status(200).json({
       success: true,

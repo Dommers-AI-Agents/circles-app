@@ -28,13 +28,14 @@ const db = getFirestore();
  * for once, not worth a dot that persists until it's dealt with.
  */
 const { TYPES, shouldBadge } = require('./notificationTypes');
+const { countOf } = require('../utils/firestoreCount');
 // Derived from the one type table; kept for readers of the old set.
 const BADGE_WORTHY = new Set(Object.keys(TYPES).filter(shouldBadge));
 
 /**
  * How many things are waiting for this user.
  *
- * Three independent reads in parallel. Counting is deliberately cheap and
+ * Three independent counts in parallel (counts, not reads: see utils/firestoreCount). Counting is deliberately cheap and
  * approximate in one respect: a conversation the user has open right now still
  * counts until they read it, which is the same thing the Messages tab shows.
  *
@@ -44,22 +45,19 @@ const computeBadgeCount = async (userId) => {
   if (!userId) return 0;
   try {
     const [messages, requests, notifications] = await Promise.all([
-      db.collection(COLLECTIONS.MESSAGE_READS)
+      countOf(db.collection(COLLECTIONS.MESSAGE_READS)
         .where('userId', '==', userId)
-        .where('isRead', '==', false)
-        .get(),
-      db.collection(COLLECTIONS.CONNECTIONS)
+        .where('isRead', '==', false)),
+      countOf(db.collection(COLLECTIONS.CONNECTIONS)
         .where('connectedUserId', '==', userId)
-        .where('status', '==', 'pending')
-        .get(),
+        .where('status', '==', 'pending')),
       // The Notifications list — the surface the badge sends people to.
       // This was missing entirely, so a like or a comment never counted.
-      db.collection(COLLECTIONS.NOTIFICATIONS)
+      countOf(db.collection(COLLECTIONS.NOTIFICATIONS)
         .where('userId', '==', userId)
-        .where('read', '==', false)
-        .get()
+        .where('read', '==', false))
     ]);
-    return messages.size + requests.size + notifications.size;
+    return messages + requests + notifications;
   } catch (error) {
     // A badge is never worth failing a send over.
     console.error('🔔 Failed to compute badge count:', error.message);

@@ -12,8 +12,9 @@ class SSEService {
     this.listeners = new Map(); // userId -> Firestore unsubscribe functions
   }
 
-  // Add a new SSE client
-  addClient(userId, res) {
+  // Add a new SSE client. `lifetime` ({ ms, managed }, services/sseStreamLife)
+  // is how long this stream may stay open before the server ends it.
+  addClient(userId, res, lifetime = null) {
     console.log(`📡 SSE: Adding client for user ${userId}`);
     
     // Set SSE headers
@@ -54,6 +55,40 @@ class SSEService {
 
     // Store heartbeat interval on response object for cleanup
     res.heartbeatInterval = heartbeat;
+
+    // The server cannot see a phone leave (iOS suspends the app with the
+    // socket still up), so every stream has a lifetime. See sseStreamLife.
+    if (lifetime && lifetime.ms > 0) {
+      res.lifetimeTimer = setTimeout(() => this.endStream(userId, res, lifetime.managed), lifetime.ms);
+      if (res.lifetimeTimer.unref) res.lifetimeTimer.unref();
+    }
+  }
+
+  // End one stream from our side. A build that manages its stream gets a
+  // clean ending (it reconnects by itself). Any other build reconnects only
+  // after an error, so its stream is reset: an app that is still open comes
+  // straight back, one that has left does not.
+  endStream(userId, res, managed) {
+    try {
+      if (managed) {
+        res.write(`data: ${JSON.stringify({ type: 'stream_end', reason: 'lifetime' })}\n\n`);
+        res.end();
+      } else {
+        res.destroy();
+      }
+    } catch (error) {
+      console.error('📡 SSE: Error ending stream:', error.message);
+    }
+    this.removeClient(userId, res);
+  }
+
+  // The instance is going away (a deploy, a scale-down): reset every stream
+  // so open apps reconnect to another instance now, not at the next cut.
+  closeAll() {
+    const open = [];
+    this.clients.forEach((clientSet, userId) => clientSet.forEach((res) => open.push([userId, res])));
+    open.forEach(([userId, res]) => this.endStream(userId, res, false));
+    return open.length;
   }
 
   // Remove SSE client
@@ -65,6 +100,9 @@ class SSEService {
       // Clear heartbeat interval
       if (res.heartbeatInterval) {
         clearInterval(res.heartbeatInterval);
+      }
+      if (res.lifetimeTimer) {
+        clearTimeout(res.lifetimeTimer);
       }
 
       // If no more clients for this user, remove listeners

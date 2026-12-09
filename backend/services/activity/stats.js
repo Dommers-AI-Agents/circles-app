@@ -184,44 +184,58 @@ const getConnectionsWithStats = async (userId) => {
 };
 
 
-// Clean up old activity records (run periodically)
-const cleanupOldActivity = async (daysToKeep = 30) => {
+// Clean up old activity records. Runs as a scheduled job
+// (POST /api/tasks/activity-cleanup), a page of connections at a time, and
+// stops at its deadline: the next run carries on, since a cleaned connection
+// no longer has anything to remove.
+const CLEANUP_PAGE = 300;
+const cleanupOldActivity = async (daysToKeep = 30, { deadlineMs = 120 * 1000, now = Date.now } = {}) => {
+  const result = { scanned: 0, cleaned: 0, finished: true };
   try {
+    const startedAt = now();
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
     const cutoffDateStr = cutoffDate.toISOString();
 
-    const connectionsSnapshot = await db.collection(COLLECTIONS.CONNECTIONS)
-      .where('recentActivity', '!=', [])
-      .get();
+    let last = null;
+    for (;;) {
+      let query = db.collection(COLLECTIONS.CONNECTIONS)
+        .where('recentActivity', '!=', [])
+        .limit(CLEANUP_PAGE);
+      if (last) query = query.startAfter(last);
+      const page = await query.get();
+      if (page.empty) break;
 
-    const batch = db.batch();
-    let updateCount = 0;
-
-    connectionsSnapshot.docs.forEach(doc => {
-      const data = doc.data();
-      if (data.recentActivity && data.recentActivity.length > 0) {
-        const filteredActivity = data.recentActivity.filter(
-          activity => activity.createdAt > cutoffDateStr
-        );
-        
-        if (filteredActivity.length !== data.recentActivity.length) {
-          batch.update(doc.ref, {
-            recentActivity: filteredActivity,
-            updatedAt: new Date().toISOString()
-          });
-          updateCount++;
+      const batch = db.batch();
+      let updateCount = 0;
+      page.docs.forEach(doc => {
+        const data = doc.data();
+        if (data.recentActivity && data.recentActivity.length > 0) {
+          const filteredActivity = data.recentActivity.filter(
+            activity => activity.createdAt > cutoffDateStr
+          );
+          if (filteredActivity.length !== data.recentActivity.length) {
+            batch.update(doc.ref, {
+              recentActivity: filteredActivity,
+              updatedAt: new Date().toISOString()
+            });
+            updateCount++;
+          }
         }
-      }
-    });
+      });
+      if (updateCount > 0) await batch.commit();
 
-    if (updateCount > 0) {
-      await batch.commit();
-      // Old activity cleaned up
+      result.scanned += page.size;
+      result.cleaned += updateCount;
+      if (page.size < CLEANUP_PAGE) break;
+      if (now() - startedAt > deadlineMs) { result.finished = false; break; }
+      last = page.docs[page.docs.length - 1];
     }
   } catch (error) {
     console.error('Error cleaning up old activity:', error);
+    result.error = error.message;
   }
+  return result;
 };
 
 module.exports = {

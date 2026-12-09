@@ -216,6 +216,23 @@ gcloud scheduler jobs create http message-emails \
   --headers="Content-Type=application/json" \
   --attempt-deadline=300s
 
+# Activity cleanup — daily. Drops "recent activity" entries older than a day
+# from connection records. Was a start-up scan inside every server instance
+# (capacity audit, 2026-12-09).
+echo -e "${GREEN}Creating activity cleanup job...${NC}"
+gcloud scheduler jobs delete activity-cleanup --location=$REGION --quiet 2>/dev/null || true
+gcloud scheduler jobs create http activity-cleanup \
+  --location=$REGION \
+  --schedule="20 9 * * *" \
+  --uri="${SERVICE_URL}/api/tasks/activity-cleanup" \
+  --http-method=POST \
+  --oidc-service-account-email=circles-scheduler@circles-app-83b67.iam.gserviceaccount.com \
+  --oidc-token-audience="${SERVICE_URL}" \
+  --time-zone=Etc/UTC \
+  --description="Daily: drop recent-activity entries older than a day from connection records" \
+  --headers="Content-Type=application/json" \
+  --attempt-deadline=300s
+
 echo -e "${GREEN}✅ All scheduler jobs created successfully!${NC}"
 echo ""
 echo "View all jobs:"

@@ -449,7 +449,7 @@ require('./config/secrets').assertSecretsAtBoot();
 
 const PORT = process.env.PORT || 8080;
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Circles API server running on port ${PORT}`);
   console.log(`🔥 Firebase status: ${firebaseInitialized ? 'Connected' : 'Mock Mode'}`);
   console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
@@ -475,31 +475,25 @@ app.listen(PORT, '0.0.0.0', () => {
     console.log('   4. Update .env with your Firebase project ID\n');
   }
   
-  // Schedule activity cleanup
-  const activityService = require('./services/activityService');
-  
-  // Run cleanup on startup after a delay
-  setTimeout(async () => {
-    try {
-      await activityService.cleanupOldActivity(1); // Keep only last 24 hours
-    } catch (error) {
-      console.error('❌ Error in initial activity cleanup:', error);
-    }
-  }, 10000); // Wait 10 seconds after startup
-  
-  // Schedule daily cleanup
-  setInterval(async () => {
-    try {
-      await activityService.cleanupOldActivity(1); // Keep only last 24 hours
-    } catch (error) {
-      console.error('❌ Error in scheduled activity cleanup:', error);
-    }
-  }, 24 * 60 * 60 * 1000); // Run every 24 hours
-  
+  // Activity cleanup runs as a scheduled job (POST /api/tasks/activity-cleanup),
+  // not here: at start-up it ran once per instance, so a scale-out to 100
+  // instances meant 100 scans of every connection at the same moment.
+
   // Initialize scheduled notifications
   // DISABLED: Using Cloud Scheduler instead of node-cron in production
   // This prevents double execution of scheduled tasks
   // const scheduledNotifications = require('./services/scheduledNotifications');
   // scheduledNotifications.initialize();
   // console.log('🔔 Scheduled notifications initialized');
+});
+// Cloud Run sends SIGTERM about 10 s before it takes an instance away (a
+// deploy, a scale-down). Reset the live streams so open apps reconnect to
+// another instance now, stop taking new requests, and let the ones in
+// flight finish.
+process.on('SIGTERM', () => {
+  let streams = 0;
+  try { streams = require('./services/sseService').closeAll(); } catch (error) { /* never block shutdown */ }
+  console.log(`🛑 SIGTERM: reset ${streams} live stream(s), closing`);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 9000).unref();
 });

@@ -22,6 +22,7 @@ const farmersMarketsTask = require('../controllers/tasks/farmersMarketsControlle
 const localCoverageTask = require('../controllers/tasks/localCoverageController');
 const instagramTask = require('../controllers/tasks/instagramController');
 const tapListsTask = require('../controllers/tasks/tapListsController');
+const activityCleanupTask = require('../controllers/tasks/activityCleanupController');
 
 const router = express.Router();
 
@@ -106,6 +107,8 @@ router.post('/event-reminders', verifyCloudScheduler, eventRemindersTask.send);
 router.post('/farmers-markets-sync', verifyCloudScheduler, farmersMarketsTask.sync);
 // Fridays 8:23 AM ET: venue tap lists (Brew Journal); unchanged pages write nothing
 router.post('/tap-lists-sync', verifyCloudScheduler, tapListsTask.sync);
+// Daily: old "recent activity" entries off connection records (was a start-up scan in every instance)
+router.post('/activity-cleanup', verifyCloudScheduler, activityCleanupTask.cleanup);
 // Weekly: where people opened the Local tab with no library calendar
 router.post('/local-coverage-report', verifyCloudScheduler, localCoverageTask.report);
 // Daily noon ET: the next approved post on @favcircles (admin dashboard → Instagram)
