@@ -12,6 +12,23 @@ const KIT = 'https://favcircles.com/kit-8fd2638e871f';
 
 const SALES_KIT = [
   {
+    title: 'Business and investors',
+    items: [
+      {
+        title: 'FavCircles Business Plan',
+        sub: 'The plan to $1M ARR by December 2027 in Charlotte: store plans ($49.99 / $99 / $149), Consumer Premium at $4.99, store services to build, go-to-market, unit economics, projections, milestones, risks, open questions. Your Google Doc (private to your Google account).',
+        url: 'https://docs.google.com/document/d/1mRk2yBWoiEqcnLW8MXlRKWdQkN5BrU4hIbZM56JP2hE/edit',
+        action: 'Open the doc'
+      },
+      {
+        title: 'Seed deck (investors)',
+        sub: '14 slides for the $750,000 seed round: problem, product, plans, competition, Charlotte go-to-market, the climb to $1M ARR, unit economics, milestones, use of funds. Speaker notes on each slide. Your Google Slides (private to your Google account).',
+        url: 'https://docs.google.com/presentation/d/1fnc9_wkCb3hwtrHqh5TECVLa2GUJxxuiZnBee69_crA/edit',
+        action: 'Open the deck'
+      }
+    ]
+  },
+  {
     title: 'Conversation',
     items: [
       {
