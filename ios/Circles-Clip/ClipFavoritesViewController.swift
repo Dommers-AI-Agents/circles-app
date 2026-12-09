@@ -14,7 +14,8 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     private let chipRows = UIStackView()
     private let spinner = UIActivityIndicatorView(style: .medium)
 
-    private let origin: CLLocationCoordinate2D
+    /// The store or the zip's spot; nil = search only (no "near you" list)
+    private let origin: CLLocationCoordinate2D?
     private var nearby: [ClipPlacePick] = []
     private var results: [ClipPlacePick] = []
     private var shown: [ClipPlacePick] = []
@@ -34,8 +35,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     ]
 
     init(flow: ClipOnboardingFlow) {
-        // The flow only offers this step with an origin
-        origin = flow.origin ?? CLLocationCoordinate2D(latitude: 35.2271, longitude: -80.8431)
+        origin = flow.origin
         listCaption = ClipTheme.label(.systemFont(ofSize: 13, weight: .bold), color: ClipTheme.gold)
         super.init(flow: flow, step: .favorites, primary: "Add to my map")
     }
@@ -69,7 +69,14 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
         stack.setCustomSpacing(8, after: listCaption)
         setPrimaryEnabled(false)
         ClipTheme.animateIn([stepLabel, hookLabel, detailLabel, searchField, listCaption, primaryButton])
-        loadNearby(radius: 3_000)
+        if origin != nil {
+            loadNearby(radius: 3_000)
+        } else {
+            // Nowhere to look around: the search box does it all
+            listCaption.isHidden = true
+            spinner.stopAnimating()
+            statusLabel.text = "Search for a place you love: a coffee shop, a restaurant, a park."
+        }
     }
 
     // MARK: - Nearby
@@ -77,6 +84,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     /// Apple's points of interest around the origin, nearest first; wider
     /// when the first ring is thin, then a plain "Restaurant" search
     private func loadNearby(radius: CLLocationDistance) {
+        guard let origin else { return }
         let request = MKLocalPointsOfInterestRequest(center: origin, radius: radius)
         request.pointOfInterestFilter = MKPointOfInterestFilter(including: Self.nearbyCategories)
         Task { @MainActor in
@@ -94,6 +102,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     }
 
     private func loadNearbyFallback() {
+        guard let origin else { return }
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = "Restaurant"
         request.region = MKCoordinateRegion(center: origin, latitudinalMeters: 30_000, longitudinalMeters: 30_000)
@@ -112,13 +121,16 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
 
     /// Picks from map items: nearest first, the store itself left out, no repeats
     private func picks(from items: [MKMapItem]) -> [ClipPlacePick] {
-        let here = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
         let storeName = flow.store?.name.lowercased()
         var seen = Set<String>()
-        return items
+        let unique = items
             .compactMap(ClipPlacePick.init)
             .filter { $0.name.lowercased() != storeName }
             .filter { seen.insert($0.key).inserted }
+        // Without a spot, Apple's own order (best match first)
+        guard let origin else { return unique }
+        let here = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+        return unique
             .sorted {
                 here.distance(from: CLLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude))
                     < here.distance(from: CLLocation(latitude: $1.coordinate.latitude, longitude: $1.coordinate.longitude))
@@ -149,14 +161,24 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         lastQuery = trimmed
         guard trimmed.count >= 2 else {
-            showList(nearby, caption: "NEAR YOU")
+            if origin != nil {
+                showList(nearby, caption: "NEAR YOU")
+            } else {
+                clearChips()
+                listCaption.isHidden = true
+                statusLabel.isHidden = false
+                statusLabel.text = "Search for a place you love: a coffee shop, a restaurant, a park."
+            }
             return
         }
+        listCaption.isHidden = false
         spinner.startAnimating()
-        statusLabel.text = "Searching near you…"
+        statusLabel.text = origin != nil ? "Searching near you…" : "Searching…"
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = trimmed
-        request.region = MKCoordinateRegion(center: origin, latitudinalMeters: 30_000, longitudinalMeters: 30_000)
+        if let origin {
+            request.region = MKCoordinateRegion(center: origin, latitudinalMeters: 30_000, longitudinalMeters: 30_000)
+        }
         request.resultTypes = .pointOfInterest
         Task { @MainActor in
             let items = (try? await MKLocalSearch(request: request).start().mapItems) ?? []
@@ -164,7 +186,9 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
             self.results = Array(self.picks(from: items).prefix(10))
             if self.results.isEmpty {
                 self.spinner.stopAnimating()
-                self.statusLabel.text = "Nothing for \"\(trimmed)\" near you. Try another name."
+                self.statusLabel.text = self.origin != nil
+                    ? "Nothing for \"\(trimmed)\" near you. Try another name."
+                    : "Nothing for \"\(trimmed)\". Try another name."
                 self.statusLabel.isHidden = false
                 self.clearChips()
             } else {

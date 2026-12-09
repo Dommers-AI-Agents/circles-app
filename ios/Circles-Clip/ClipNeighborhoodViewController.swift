@@ -157,8 +157,9 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
             return
         }
         let city = [placemark?.locality, placemark?.administrativeArea].compactMap { $0 }.joined(separator: ", ")
-        if flow.origin == nil, let spot = placemark?.location?.coordinate, CLLocationCoordinate2DIsValid(spot) {
-            flow.origin = spot
+        // Where "near you" looks: a missed lookup used to skip the favorites step
+        if flow.origin == nil {
+            flow.origin = await ClipZipLocator.locate(zip: zip, placemark: placemark)
         }
         flow.record { s in
             s.zipcodeSet = true

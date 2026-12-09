@@ -171,8 +171,10 @@ final class ClipOnboardingFlow {
         isNewAccount ? screen(after: nil) : ClipAllSetViewController(flow: self)
     }
 
-    /// Somewhere to look around: the store, or the zip they just gave
-    var hasFavoritesStep: Bool { origin != nil }
+    /// Always (Wes, 2026-12-09: the generic Join clip "doesn't offer a user
+    /// to save some places right off the bat like the store app clips do").
+    /// With no store and no zip spot, the step is a search box.
+    var hasFavoritesStep: Bool { true }
     /// Always three on the label (the zip step can still produce an origin)
     let stepCount = 3
 
