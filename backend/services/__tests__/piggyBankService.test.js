@@ -212,11 +212,18 @@ describe('credit', () => {
     const r = await piggyBank.credit({
       userId: 'u1', eventType: 'add_place', sourceRef: { placeId: 'p1', globalPlaceId: 'g1' }
     });
-    expect(r).toEqual({ credited: true, coins: config.COINS.ADD_PLACE, eventType: 'add_place' });
+    expect(r).toEqual({ credited: true, coins: config.COINS.ADD_PLACE, eventType: 'add_place', balance: config.COINS.ADD_PLACE });
     expect(bankOf('u1').pendingCoins).toBe(config.COINS.ADD_PLACE);
     expect(ledgerRows()).toHaveLength(1);
     expect(ledgerRows()[0].status).toBe('pending');
     expect(ledgerRows()[0].ruleVersion).toBe(config.RULE_VERSION);
+  });
+
+  test('returns the new total the Piggy Bank shows: confirmed + pending + on chain + a claim in flight', async () => {
+    store('piggyBanks').set('u9', { confirmedCoins: 3, pendingCoins: 0.5, settledOnChain: 10, activeClaimId: 'claim1' });
+    store('piggyLedger').set('claim1', { userId: 'u9', coins: 2, status: 'claim_pending' });
+    const r = await piggyBank.credit({ userId: 'u9', eventType: 'add_place', sourceRef: { placeId: 'p9', globalPlaceId: 'g9' } });
+    expect(r.balance).toBe(Math.round((15.5 + config.COINS.ADD_PLACE) * 100) / 100);
   });
 
   test('double credit for the same event is blocked and does not bump the bank', async () => {

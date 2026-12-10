@@ -4,12 +4,15 @@ import UIKit
 /// and the exact amount appears under it (Wes, 2026-12-08). The same card
 /// for every amount, whole or fractional. No character, no sound; one soft
 /// tap as the coin lands. `PiggyBankDepositView.play(credit:)` presents it.
+/// The coin stops half in the slot and the new balance shows under the
+/// amount (Wes, 2026-12-10: the space above the slot read as blank once the
+/// coin fell all the way through).
 final class CoinSlotDepositView: UIView {
 
     static let width: CGFloat = 216
 
     private static let gold = UIColor(red: 0.96, green: 0.85, blue: 0.47, alpha: 1)
-    private static let wellHeight: CGFloat = 104
+    private static let wellHeight: CGFloat = 70
     private static let coinSize: CGFloat = 52
 
     /// The coin falls inside this; its bottom edge is the slot's mouth, so
@@ -61,7 +64,19 @@ final class CoinSlotDepositView: UIView {
         return label
     }()
 
-    init(coins: Double) {
+    /// "Balance 12.50 FavCoins": every coin the person now has
+    private let balanceLabel: UILabel = {
+        let label = UILabel()
+        label.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        label.textColor = UIColor(white: 1, alpha: 0.62)
+        label.textAlignment = .center
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.75
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    init(coins: Double, balance: Double? = nil) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         // One look in light and dark: a dark card, like a payment confirmation
@@ -79,8 +94,11 @@ final class CoinSlotDepositView: UIView {
 
         let amount = "+\(PiggyBankFormatting.amount(coins)) \(PiggyBankFormatting.coinUnit(coins))"
         amountLabel.text = amount
+        let total = balance.map { "Balance \(PiggyBankFormatting.amount($0)) \(PiggyBankFormatting.coinUnit($0))" }
+        balanceLabel.text = total
+        balanceLabel.isHidden = total == nil
         isAccessibilityElement = true
-        accessibilityLabel = "\(amount) earned"
+        accessibilityLabel = ["\(amount) earned", total].compactMap { $0 }.joined(separator: ". ")
 
         face.frame = CGRect(x: 0, y: 0, width: Self.coinSize, height: Self.coinSize)
         coin.addSubview(face)
@@ -89,9 +107,10 @@ final class CoinSlotDepositView: UIView {
         addSubview(slot)
         addSubview(lip)
         addSubview(amountLabel)
+        addSubview(balanceLabel)
 
         NSLayoutConstraint.activate([
-            well.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+            well.topAnchor.constraint(equalTo: topAnchor, constant: 14),
             well.leadingAnchor.constraint(equalTo: leadingAnchor),
             well.trailingAnchor.constraint(equalTo: trailingAnchor),
             well.heightAnchor.constraint(equalToConstant: Self.wellHeight),
@@ -115,24 +134,31 @@ final class CoinSlotDepositView: UIView {
             amountLabel.topAnchor.constraint(equalTo: slot.bottomAnchor, constant: 14),
             amountLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             amountLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            amountLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -18)
+
+            balanceLabel.topAnchor.constraint(equalTo: amountLabel.bottomAnchor, constant: 4),
+            balanceLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            balanceLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            (balance == nil ? amountLabel.bottomAnchor : balanceLabel.bottomAnchor)
+                .constraint(equalTo: bottomAnchor, constant: -18)
         ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Plays once (~2.9s, inside `PiggyBankDepositView.totalDuration`), then
+    /// Plays once (~3.2s, inside `PiggyBankDepositView.totalDuration`), then
     /// calls `finished` so the presenter can take the card down. Reduce
     /// Motion keeps the drop (it's the whole point of the card: Wes,
     /// 2026-12-09, a still coin read as "no coin animation") and drops only
     /// the spinning flips.
     func play(finished: @escaping () -> Void) {
         let above = CGAffineTransform(translationX: 0, y: -(Self.wellHeight + 8))
-        let inside = CGAffineTransform(translationX: 0, y: Self.coinSize + 16)
+        // Stops part way in: the slot's mouth cuts the coin below its middle
+        let inside = CGAffineTransform(translationX: 0, y: 8 + Self.coinSize * 0.4)
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
 
         alpha = 0
         amountLabel.alpha = 0
+        balanceLabel.alpha = 0
         amountLabel.transform = reduceMotion ? .identity : CGAffineTransform(translationX: 0, y: 5)
         coin.transform = above
 
@@ -168,8 +194,11 @@ final class CoinSlotDepositView: UIView {
             self.amountLabel.alpha = 1
             self.amountLabel.transform = .identity
         }
+        UIView.animate(withDuration: 0.3, delay: 1.35, options: [.curveEaseOut]) {
+            self.balanceLabel.alpha = 1
+        }
 
-        UIView.animate(withDuration: 0.35, delay: 2.55, options: [.curveEaseIn], animations: {
+        UIView.animate(withDuration: 0.35, delay: 2.8, options: [.curveEaseIn], animations: {
             self.alpha = 0
         }, completion: { _ in finished() })
     }

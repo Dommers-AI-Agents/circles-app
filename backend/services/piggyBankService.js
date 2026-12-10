@@ -25,6 +25,18 @@ const cactusWallet = require('./cactusWalletService');
 
 const MAX_CLEARING_BATCHES = 20;
 
+// Balances accrue via float increments (0.05 nickels); round at the read
+// boundary so accumulated binary-float dust never reaches a client.
+const round2 = (n) => Math.round((n || 0) * 100) / 100;
+
+/**
+ * Every coin the user owns, wherever it lives: the Piggy Bank's "You have N
+ * FavCoins" (PiggyBankViewController.render adds the same four). Pure.
+ */
+function totalOwned(bank = {}, claimInFlightCoins = 0) {
+  return (bank.confirmedCoins || 0) + (bank.pendingCoins || 0) + (bank.settledOnChain || 0) + (claimInFlightCoins || 0);
+}
+
 class PiggyBankService {
   get db() { return getFirestore(); }
 
@@ -77,13 +89,24 @@ class PiggyBankService {
       // Atomic: ledger row + bank increment together, or neither. tx.create
       // throws ALREADY_EXISTS (code 6) on a duplicate key, aborting the tx —
       // so a replayed event can never bump the bank a second time.
+      let balance;
       try {
-        await this.db.runTransaction(async (tx) => {
+        balance = await this.db.runTransaction(async (tx) => {
+          // Reads first (Firestore rule): the bank and any claim in flight,
+          // so the coin card can show the new total (Wes, 2026-12-10)
+          const bankDoc = await tx.get(bankRef);
+          const bank = bankDoc.exists ? bankDoc.data() : {};
+          let claimCoins = 0;
+          if (bank.activeClaimId) {
+            const claimDoc = await tx.get(this.db.collection(PIGGY_COLLECTIONS.LEDGER).doc(bank.activeClaimId));
+            claimCoins = claimDoc.exists ? (claimDoc.data().coins || 0) : 0;
+          }
           tx.create(ledgerRef, entry);
           tx.set(bankRef, {
             pendingCoins: FieldValue.increment(coins),
             updatedAt: new Date().toISOString()
           }, { merge: true });
+          return totalOwned(bank, claimCoins) + coins;
         });
       } catch (error) {
         if (error.code === 6 || /already exists/i.test(error.message || '')) {
@@ -92,7 +115,7 @@ class PiggyBankService {
         throw error;
       }
 
-      return { credited: true, coins, eventType };
+      return { credited: true, coins, eventType, balance: round2(balance) };
     } catch (error) {
       console.error(`🐷 piggyBank credit failed (${eventType}):`, error.message);
       return { credited: false, eventType, reason: 'error' };
@@ -138,9 +161,6 @@ class PiggyBankService {
       }
     }
 
-    // Balances accrue via float increments (0.05 nickels); round at the read
-    // boundary so accumulated binary-float dust never reaches a client.
-    const round2 = (n) => Math.round((n || 0) * 100) / 100;
     return {
       bank: {
         pendingCoins: round2(bank.pendingCoins),

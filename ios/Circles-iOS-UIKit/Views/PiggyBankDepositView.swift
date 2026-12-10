@@ -34,11 +34,11 @@ final class PiggyBankDepositView: UIView {
         // The first run already celebrates its saves: the coins are credited,
         // the coin drop waits (Wes, 2026-11-01: "too much in the new user flow")
         if OnboardingManager.shared.isFirstSessionFlowActive { return false }
-        DispatchQueue.main.async { show(coins: coins) }
+        DispatchQueue.main.async { show(coins: coins, balance: credit.balance) }
         return true
     }
 
-    private static func show(coins: Double) {
+    private static func show(coins: Double, balance: Double?) {
         guard let window = UIApplication.shared.connectedScenes
             .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
 
@@ -46,7 +46,7 @@ final class PiggyBankDepositView: UIView {
         activeView?.removeFromSuperview()
 
         if CoinDepositPreference.isOn {
-            let view = CoinSlotDepositView(coins: coins)
+            let view = CoinSlotDepositView(coins: coins, balance: balance)
             activeView = view
             window.addSubview(view)
             NSLayoutConstraint.activate([

@@ -131,6 +131,9 @@ struct PiggyBankHistoryResponse: Decodable {
 struct PiggyBankCredit: Codable {
     let credited: Bool
     let coins: Double?
+    /// Every coin the person owns after this earn (the Piggy Bank's "You
+    /// have N"); nil from a server older than 2026-12-10
+    var balance: Double? = nil
 }
 
 extension ISO8601DateFormatter {
