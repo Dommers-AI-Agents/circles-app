@@ -58,7 +58,16 @@ async function uploadOperations(operations, buffer) {
     const chunk = buffer.subarray(op.offset, op.offset + op.length);
     const headers = {};
     for (const h of op.requestHeaders || []) headers[h.name] = h.value;
-    const res = await fetch(op.url, { method: op.method, headers, body: chunk });
+    let res = await fetch(op.url, { method: op.method, headers, body: chunk });
+    // The upload host rate-limits too: wait like request() does instead of
+    // failing the store for the night (2026-12-10: 121 window cards stuck on
+    // last month's words behind "Image upload part failed: 429")
+    for (let attempt = 0; res.status === 429 && attempt < 3; attempt++) {
+      const wait = 60000 * (attempt + 1);
+      console.warn(`⏳ App Store Connect upload rate limit; waiting ${wait / 1000}s`);
+      await sleep(wait);
+      res = await fetch(op.url, { method: op.method, headers, body: chunk });
+    }
     if (res.status === 409) {
       // Apple keeps one copy per image: the same bytes come back as the
       // id they already have, which the caller can use as is.

@@ -88,7 +88,7 @@ const STOREFRONT_STYLE = `
 .pills{display:flex;flex-wrap:wrap;gap:6px}.pills span{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--muted);background:var(--card)}
 .sf h2{font-family:Georgia,"Times New Roman",serif;font-size:26px;margin:0 0 12px;letter-spacing:-.01em}
 .sf{margin-top:34px}
-.sf .about{margin:0;font-size:17px;line-height:1.6}
+.sf .about{margin:0;font-size:17px;line-height:1.6}.sf .aboutFrom{margin:8px 0 0;color:var(--muted);font-size:13px}
 .sf .photos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;overflow:visible}.sf .photos img{width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:12px;background:var(--line);display:block}
 .sf .photos img:first-child{grid-column:1/-1;aspect-ratio:16/10}
 @media (min-width:640px){.sf .photos{grid-template-columns:1fr 1fr 1fr}.hero h1{font-size:60px}}
@@ -299,7 +299,7 @@ ${site.tagline ? `<p class="tagline">${esc(site.tagline)}</p>` : ''}
 <div class="wrap">
 ${facts ? `<div class="facts">${facts}</div>` : ''}
 ${scoreHtml(p.score, { placeUrl: p.globalPlaceId ? `${API_BASE}/place/${p.globalPlaceId}` : null })}
-${p.description ? `<section class="sf" id="about"><h2>About</h2><p class="about">${esc(p.description)}</p></section>` : ''}
+${p.description ? `<section class="sf" id="about"><h2>About</h2><p class="about">${esc(p.description)}</p>${p.aboutSource === 'website' && p.aboutFrom ? `<p class="aboutFrom">From ${esc(p.aboutFrom)}</p>` : ''}</section>` : ''}
 ${order.map((k) => sectionOf[k]).join('\n')}
 ${visit}
 <div class="sf-foot"><p class="nm">${esc(p.name)}</p>${p.address ? `<div>${esc(p.address)}</div>` : ''}${p.phone ? `<div><a href="${esc(telHref)}">${esc(p.phone)}</a></div>` : ''}

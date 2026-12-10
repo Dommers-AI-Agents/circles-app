@@ -14,6 +14,7 @@ const receiptExpiryTask = require('../controllers/tasks/receiptExpiryController'
 const posTokenRefreshTask = require('../controllers/tasks/posTokenRefreshController');
 const emailHealthTask = require('../controllers/tasks/emailHealthController');
 const appClipSyncTask = require('../controllers/tasks/appClipSyncController');
+const storeAboutTask = require('../controllers/tasks/storeAboutController');
 const walletCertRenewTask = require('../controllers/tasks/walletCertRenewController');
 const voucherExpiryTask = require('../controllers/tasks/voucherExpiryController');
 const clipRemindersTask = require('../controllers/tasks/clipRemindersController');
@@ -94,6 +95,7 @@ router.post('/receipts-expire', verifyCloudScheduler, receiptExpiryTask.sweep);
 router.post('/pos-token-refresh', verifyCloudScheduler, posTokenRefreshTask.refresh);
 router.post('/email-health', verifyCloudScheduler, emailHealthTask.check);
 router.post('/app-clip-sync', verifyCloudScheduler, appClipSyncTask.sync);
+router.post('/store-about-import', verifyCloudScheduler, storeAboutTask.importAbouts);
 // Monthly: renew the Apple Wallet pass certificate when ≤45 days are left
 router.post('/wallet-cert-renew', verifyCloudScheduler, walletCertRenewTask.renew);
 // Every 5 minutes: unclaimed reward tickets expire and refund their points

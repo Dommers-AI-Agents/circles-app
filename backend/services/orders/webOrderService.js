@@ -189,8 +189,13 @@ async function siteProjection(venue, place, { live = true } = {}) {
   const coords = loc && Array.isArray(loc.coordinates) ? { latitude: loc.coordinates[1], longitude: loc.coordinates[0] }
     : loc && typeof loc.lat === 'number' ? { latitude: loc.lat, longitude: loc.lng }
       : loc && typeof loc.latitude === 'number' ? { latitude: loc.latitude, longitude: loc.longitude } : null;
+  // The owner's About, else the store's story from its own site, else a
+  // short intro from facts (services/storeAbout; Wes, 2026-12-10)
+  const about = require('../storeAbout').aboutFor({ ownerText: aboutText((place && place.description) || venue.description || ''), venue, place });
   return {
-    description: aboutText((place && place.description) || venue.description || ''),
+    description: about.text,
+    aboutSource: about.source,
+    aboutFrom: about.from,
     photos: photosOf(place),
     announcements: announcementsOf(venue),
     score: scoreOf(venue, place),
