@@ -61,6 +61,13 @@ function aboutLinks(links, homeUrl) {
     .slice(0, MAX_ABOUT_PAGES);
 }
 
+const MIN_ABOUT = 60;
+// Sign-up and site chrome lines, never an About
+const NOT_ABOUT = /\b(sign up|subscribe|newsletter|be the first to know|coming soon|we launch|cookies?|privacy policy|all rights reserved|join our (mailing|email) list)\b/i;
+
+// A street address ("…Charlotte, NC 28204-3262"; 2026-12-10: Target's "About" was its address)
+const ADDRESS = /\b[A-Z]{2},?\s+\d{5}(-\d{4})?\b/;
+
 const norm = (s) => String(s || '').toLowerCase().replace(/[‘’‛]/g, "'").replace(/[“”]/g, '"')
   .replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
 
@@ -74,7 +81,7 @@ function keepOwnWords(excerpts, sourceText) {
   const seen = new Set();
   for (const raw of Array.isArray(excerpts) ? excerpts : []) {
     const text = String(raw || '').replace(/\s+/g, ' ').trim();
-    if (text.length < 30 || seen.has(norm(text)) || !source.includes(norm(text))) continue;
+    if (text.length < 30 || seen.has(norm(text)) || !source.includes(norm(text)) || NOT_ABOUT.test(text) || ADDRESS.test(text)) continue;
     seen.add(norm(text));
     kept.push(/[.!?]["')]?$/.test(text) ? text : `${text}.`);
   }
@@ -90,7 +97,9 @@ function keepOwnWords(excerpts, sourceText) {
     const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
     about = end > 80 ? cut.slice(0, end + 1) : null;
   }
-  return about;
+  // Too short to tell anyone what the place is (2026-12-10: a site's
+  // "Be the first to know when we launch." is not an About)
+  return about && about.length >= MIN_ABOUT ? about : null;
 }
 
 const SYSTEM = `You read a local business's own website and pick the passages that would make a good "About" on its page: what the place is, what it serves or sells, and its story (who started it, why, what makes it theirs).

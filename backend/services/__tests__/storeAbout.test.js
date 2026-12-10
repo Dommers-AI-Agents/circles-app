@@ -80,3 +80,14 @@ describe('the story import', () => {
     expect(imp.needsImport({ siteAbout: { text: null, checkedAt: '2026-09-01T00:00:00Z' } }, finders, null, now)).toBe(true);
   });
 });
+
+test('sign-up lines and scraps are never an About (2026-12-10: Catawba River Outfitters)', () => {
+  const source = 'Be the first to know when we launch.\nSign up for our newsletter and get 10% off your first order today.\nOpen daily.';
+  expect(imp.keepOwnWords(['Be the first to know when we launch.', 'Sign up for our newsletter and get 10% off your first order today.'], source)).toBeNull();
+  expect(imp.keepOwnWords(['Open daily and happy to see you.'], 'Open daily and happy to see you.')).toBeNull();
+});
+
+test('an address is not an About (2026-12-10: Target)', () => {
+  const line = 'Target Charlotte Midtown 900 Metropolitan Ave Charlotte, NC 28204-3262.';
+  expect(imp.keepOwnWords([line], line)).toBeNull();
+});
