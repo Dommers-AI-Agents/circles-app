@@ -10,6 +10,9 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
     private let whyLabel = ClipTheme.label(.systemFont(ofSize: 15), color: UIColor.white.withAlphaComponent(0.8))
     private let zipField = ClipTheme.field(placeholder: "Your zip code", contentType: .postalCode)
     private let zipButton = ClipTheme.glassButton("Enter my zip instead")
+    /// Their zip from where they are, no typing (Wes, 2026-12-10)
+    private let locationButton = ClipTheme.glassButton("Use my location")
+    private var locator: ClipLocationOnce?
     private let doneLabel = ClipTheme.label(.systemFont(ofSize: 17, weight: .semibold), color: ClipTheme.gold)
     private let geocoder = CLGeocoder()
     private var zipFieldShown = false
@@ -52,15 +55,20 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
         zipField.accessibilityIdentifier = "clipZip"
         zipField.addTarget(self, action: #selector(zipChanged), for: .editingChanged)
         zipButton.addTarget(self, action: #selector(zipTapped), for: .touchUpInside)
+        locationButton.addTarget(self, action: #selector(locationTapped), for: .touchUpInside)
+        locationButton.isHidden = true
+        locationButton.configuration?.image = UIImage(systemName: "location.fill")
+        locationButton.configuration?.imagePadding = 8
 
-        [whyLabel, doneLabel, errorLabel, zipField, zipButton].forEach { stack.addArrangedSubview($0) }
+        [whyLabel, doneLabel, errorLabel, zipField, locationButton, zipButton].forEach { stack.addArrangedSubview($0) }
+        stack.setCustomSpacing(10, after: zipField)
         stack.setCustomSpacing(18, after: whyLabel)
         stack.setCustomSpacing(14, after: doneLabel)
         stack.setCustomSpacing(10, after: errorLabel)
 
         if flow.store?.coordinate == nil {
             showZipField(animated: false)
-            ClipTheme.animateIn([stepLabel, hookLabel, detailLabel, whyLabel, zipField, primaryButton])
+            ClipTheme.animateIn([stepLabel, hookLabel, detailLabel, whyLabel, zipField, locationButton, primaryButton])
         } else {
             zipField.isHidden = true
             ClipTheme.animateIn([stepLabel, hookLabel, detailLabel, whyLabel, zipButton, primaryButton])
@@ -73,6 +81,36 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
 
     // MARK: - Actions
 
+    /// Where they are → their zip, saved like a typed one; their spot is
+    /// where "near you" looks. No location (they said no, it's off, nothing
+    /// came) → type the zip instead.
+    @objc private func locationTapped() {
+        guard !busy else { return }
+        hideError()
+        view.endEditing(true)
+        setBusy(true)
+        locationButton.configuration?.showsActivityIndicator = true
+        let locator = ClipLocationOnce()
+        self.locator = locator
+        Task { @MainActor in
+            defer { self.locationButton.configuration?.showsActivityIndicator = false }
+            guard let location = await locator.locate() else {
+                setBusy(false)
+                showError("Couldn\u{2019}t get your location. Type your zip instead.")
+                return
+            }
+            let placemark = try? await geocoder.reverseGeocodeLocation(location).first
+            guard let zip = placemark?.postalCode, Self.isZip(zip) else {
+                setBusy(false)
+                showError("Couldn\u{2019}t find your zip there. Type it instead.")
+                return
+            }
+            zipField.text = zip
+            flow.origin = location.coordinate
+            await apply(zip: zip, placemark: placemark)
+        }
+    }
+
     @objc private func zipTapped() {
         showZipField(animated: true)
         zipField.becomeFirstResponder()
@@ -81,6 +119,7 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
     private func showZipField(animated: Bool) {
         zipFieldShown = true
         zipField.isHidden = false
+        locationButton.isHidden = false
         zipButton.isHidden = true
         setPrimaryTitle("Continue")
         setPrimaryEnabled(Self.isZip(zipField.text))
@@ -171,6 +210,7 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
         doneLabel.isHidden = false
         zipField.isHidden = true
         zipButton.isHidden = true
+        locationButton.isHidden = true
         setPrimaryEnabled(false)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in self?.advance() }
@@ -180,6 +220,7 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
         busy = on
         setPrimaryBusy(on)
         zipButton.isEnabled = !on
+        locationButton.isEnabled = !on
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {

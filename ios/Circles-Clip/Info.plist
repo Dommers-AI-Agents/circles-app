@@ -9,6 +9,8 @@
 		<key>NSAppClipRequestLocationConfirmation</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FavCircles uses your location once to find your zip and the places near you. It isn't shared and isn't kept.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

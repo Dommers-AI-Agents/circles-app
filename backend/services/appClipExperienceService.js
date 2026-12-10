@@ -127,10 +127,14 @@ function copyFor(venue, kind, { live = true } = {}) {
     // us!"; the words under it are his sentence "Never forget your favorite
     // places. Join us on FavCircles." split to Apple's 30/56-character title
     // and subtitle. The title is also the camera's pill right after a scan.
+    // Wes, 2026-12-10: "it should say save us on your map, not just save us"
+    // and only "FavCircles" beside the Open button, the line under it as was
     return {
-      title: 'Join us on FavCircles',
+      title: 'FavCircles',
       subtitle: 'Never forget your favorite places.',
-      hook: ['Love it here?', 'Save us!'],
+      // In three lines so the gold words stay clear of the picture's map pins
+      hook: ['Love it here?', 'Save us on', 'your map!'],
+      goldLines: 2,
       lead: null
     };
   }
@@ -247,9 +251,11 @@ function hookSVG(copy) {
   // Three lines (the generic card): two white, the last in gold, smaller
   if (copy.hook.length === 3) {
     const [one, two, gold] = copy.hook;
+    // goldLines 2: the last two lines gold ("Save us on / your map!")
+    const second = copy.goldLines === 2 ? '#F6C945' : '#ffffff';
     return `<text x="130" y="430" font-family="${SERIF}" font-weight="bold" font-size="128" fill="#ffffff">${esc(one)}</text>
-  <text x="130" y="590" font-family="${SERIF}" font-weight="bold" font-size="128" fill="#ffffff">${esc(two)}</text>
-  <text x="130" y="780" font-family="${SERIF}" font-weight="bold" font-size="140" fill="#F6C945">${esc(gold)}</text>`;
+  <text x="130" y="590" font-family="${SERIF}" font-weight="bold" font-size="128" fill="${second}">${esc(two)}</text>
+  <text x="130" y="${copy.goldLines === 2 ? 750 : 780}" font-family="${SERIF}" font-weight="bold" font-size="${copy.goldLines === 2 ? 128 : 140}" fill="#F6C945">${esc(gold)}</text>`;
   }
   const [ask, answer] = copy.hook;
   const top = copy.lead ? 470 : 540;

@@ -14,8 +14,15 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     private let chipRows = UIStackView()
     private let spinner = UIActivityIndicatorView(style: .medium)
 
-    /// The store or the zip's spot; nil = search only (no "near you" list)
+    /// The store, the zip's spot, or their location; with none of those,
+    /// Charlotte 28203 (Wes, 2026-12-10: "if there's no zip or location,
+    /// still offer top places near 28203 as default")
     private let origin: CLLocationCoordinate2D?
+    /// The list is Charlotte's because we don't know where they are
+    private let usesDefaultArea: Bool
+    private var nearbyCaption: String { usesDefaultArea ? "POPULAR IN CHARLOTTE" : "NEAR YOU" }
+    /// Charlotte's 28203 (Dilworth / South End), the app's default area
+    static let defaultArea = CLLocationCoordinate2D(latitude: 35.2087, longitude: -80.8570)
     private var nearby: [ClipPlacePick] = []
     private var results: [ClipPlacePick] = []
     private var shown: [ClipPlacePick] = []
@@ -35,7 +42,8 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     ]
 
     init(flow: ClipOnboardingFlow) {
-        origin = flow.origin
+        origin = flow.origin ?? Self.defaultArea
+        usesDefaultArea = flow.origin == nil
         listCaption = ClipTheme.label(.systemFont(ofSize: 13, weight: .bold), color: ClipTheme.gold)
         super.init(flow: flow, step: .favorites, primary: "Add to my map")
     }
@@ -54,7 +62,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
         searchField.clearButtonMode = .whileEditing
         searchField.accessibilityIdentifier = "clipPlaceSearch"
         searchField.addTarget(self, action: #selector(searchChanged), for: .editingChanged)
-        listCaption.text = "NEAR YOU"
+        listCaption.text = nearbyCaption
         ClipTheme.lift(listCaption)
         ClipTheme.lift(statusLabel)
         chipRows.axis = .vertical
@@ -140,7 +148,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
     private func showNearby(_ picks: [ClipPlacePick]) {
         nearby = Array(picks.prefix(Self.nearbyShown))
         if lastQuery.count < 2 {
-            showList(nearby, caption: "NEAR YOU")
+            showList(nearby, caption: nearbyCaption)
             // More below the button's edge: show the bar once so it reads as a list to scroll
             contentScroll.showsVerticalScrollIndicator = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.contentScroll.flashScrollIndicators() }
@@ -162,7 +170,7 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
         lastQuery = trimmed
         guard trimmed.count >= 2 else {
             if origin != nil {
-                showList(nearby, caption: "NEAR YOU")
+                showList(nearby, caption: nearbyCaption)
             } else {
                 clearChips()
                 listCaption.isHidden = true
