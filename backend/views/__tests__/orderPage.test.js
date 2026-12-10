@@ -26,8 +26,8 @@ test('the page escapes the store and its items, and never carries inline code', 
   const data = html.match(/<script type="application\/json" id="menu-data">([\s\S]*?)<\/script>/)[1];
   expect(data).not.toContain('<');
   expect(JSON.parse(data).sections[0].items[0].name).toContain('</script>');
-  expect(html).toContain('href="https://apps.apple.com/us/app/favcircles/id6746807095" rel="noopener">Get the app');
-  expect(html).toContain('href="https://api.favcircles.com/place/gp1">Have the app? Open this store');
+  expect(html).toContain('href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener">Get the app');
+  expect(html).toContain('href="https://api.favcircles.com/place/gp1" target="_blank" rel="noopener">Have the app? Open this store');
   expect(html).toContain('Place order');
   expect(html).toContain('class="chip on" href="#s-s1"');
 });
@@ -66,12 +66,12 @@ test('the status shell and the not-found page', () => {
 test('"Get the app" is the store\'s window link, so an iPhone opens that store\'s App Clip', () => {
   const opts = { base: '', canonicalUrl: 'https://order.favcircles.com/test-bakery' };
   const withCode = pages.renderOrderPage({ ...P, windowUrl: 'https://api.favcircles.com/s/WIN123' }, opts);
-  expect(withCode).toContain('href="https://api.favcircles.com/s/WIN123" rel="noopener">Get the app');
+  expect(withCode).toContain('href="https://api.favcircles.com/s/WIN123" target="_blank" rel="noopener">Get the app');
   expect(withCode).toContain('Have the app? Open this store');
   // No window code, or a link that isn't https: the App Store, as before
   for (const windowUrl of [null, 'javascript:alert(1)']) {
     expect(pages.renderOrderPage({ ...P, windowUrl }, opts))
-      .toContain('href="https://apps.apple.com/us/app/favcircles/id6746807095" rel="noopener">Get the app');
+      .toContain('href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener">Get the app');
   }
 });
 

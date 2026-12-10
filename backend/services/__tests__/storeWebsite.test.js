@@ -64,7 +64,7 @@ test('the website parts: about, public photos cover first, live announcements ev
   expect(site.photos).toEqual(['https://img/cover.jpg', 'https://img/1.jpg']);
   expect(site.announcements.map((a) => a.title)).toEqual(['Live music', 'New fall menu']);
   expect(site.announcements[0].event).toMatchObject({ localDate: 'Fri, Nov 13', localTime: '7:00 PM', isFree: true });
-  expect(site.score).toEqual({ average: 8.4, ratings: 12, recommend: 9, google: { rating: 4.6, total: 212 } });
+  expect(site.score).toEqual({ average: 8.4, ratings: 12, recommend: 9, google: { rating: 4.6, total: 212, url: null } });
   expect(site.earn).toMatchObject({ earnRate: 25, firstReward: { title: 'Half-price bagel', pointsCost: 60 } });
   expect(site.earn.offers.map((o) => o.title)).toEqual(['Half-price bagel', 'Free coffee']);
   expect(site.actions).toEqual([{ key: 'reserve', label: 'Reserve', url: 'https://resy.example/sals' }]);

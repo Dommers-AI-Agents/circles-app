@@ -143,7 +143,12 @@ const announcementsOf = (venue, now = new Date()) => {
 const scoreOf = (venue, place) => {
   const cached = venue.insightsCache && venue.insightsCache['30d'] && venue.insightsCache['30d'].data;
   const score = cached && cached.score;
-  const google = googleScore(place && place.googleData);
+  const gd = (place && place.googleData) || {};
+  const rated = googleScore(place && place.googleData);
+  // Tapping the rating opens the store's Google reviews in a new tab (Wes, 2026-12-10)
+  const pid = place && (place.googlePlaceId || gd.placeId);
+  const url = gd.mapsUrl || (pid ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((place && place.name) || 'place')}&query_place_id=${encodeURIComponent(pid)}` : null);
+  const google = rated ? { ...rated, url } : null;
   if (!score && !google) return null;
   return {
     average: score && typeof score.average === 'number' ? score.average : null,

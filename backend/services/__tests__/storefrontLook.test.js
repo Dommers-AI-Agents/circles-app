@@ -38,16 +38,18 @@ const page = (extra = {}) => ({
   openNow: { open: true, text: 'Open now · until 4 PM' }, goodToKnow: ['Dine-in'], ...extra
 });
 
-test('ordering off: "Online ordering · coming soon" and a coming-soon card; on: "Order online"', () => {
+test('ordering off: no ordering words at all, Directions leads; on: "Order online"; save links open a new tab', () => {
   const off = pages.renderOrderPage(page(), { canonicalUrl: 'https://finders-coffee.favcircles.com' });
-  expect(off).toContain('Online ordering · coming soon');
-  expect(off).toContain('Online ordering is coming soon');
+  expect(off).not.toMatch(/coming soon|Order online/i);
+  expect(off).toContain('<a class="cta" href="https://maps.apple.com/');
   expect(off).toContain('Open now · until 4 PM');
   expect(off).toContain('class="hero"');
+  expect(off).not.toContain('id="menu-top"');
+  expect(off).toMatch(/target="_blank" rel="noopener">Save Finders’ Coffee<\/a>/);
+  expect(off).toMatch(/class="get" href="[^"]+" target="_blank"/);
   const on = pages.renderOrderPage(page({ ordering: { enabled: true, leadMinutes: 15 }, menu: { sections: [{ id: 's1', name: 'Coffee', items: [{ id: 'i1', name: 'Latte', price: '5' }] }] } }),
     { canonicalUrl: 'https://x' });
   expect(on).toContain('>Order online</a>');
-  expect(on).not.toContain('coming soon');
 });
 
 test('STORE_SITE_CLASSIC=1 brings back the classic look', () => {
@@ -57,4 +59,23 @@ test('STORE_SITE_CLASSIC=1 brings back the classic look', () => {
     expect(html).not.toContain('class="hero"');
     expect(html).toContain('class="cover"');
   } finally { delete process.env.STORE_SITE_CLASSIC; }
+});
+
+test('the scores are links: Google opens its reviews, FavCircles opens the store, both in a new tab (Wes, 2026-12-10)', () => {
+  const html = pages.renderOrderPage(page({
+    globalPlaceId: 'gp1',
+    score: { average: 9.1, ratings: 12, recommend: 11, google: { rating: 4.7, total: 312, url: 'https://maps.google.com/?cid=42' } }
+  }), { canonicalUrl: 'https://x' });
+  expect(html).toContain('<a href="https://maps.google.com/?cid=42" target="_blank" rel="noopener"><b>4.7★</b>');
+  expect(html).toMatch(/<a href="https:\/\/api\.favcircles\.com\/place\/gp1" target="_blank" rel="noopener"><b>9\.1/);
+  // No link known: a plain card
+  const plain = pages.renderOrderPage(page({ score: { average: null, ratings: 0, recommend: 0, google: { rating: 4.7, total: 3, url: null } } }), { canonicalUrl: 'https://x' });
+  expect(plain).toContain('<div><b>4.7★</b>');
+});
+
+test('the Google rating carries a link to the store on Google', () => {
+  const venue = {};
+  expect(web.scoreOf(venue, { name: 'Finders', googleData: { rating: 4.8, userRatingsTotal: 99, mapsUrl: 'https://maps.google.com/?cid=1' } }).google.url).toBe('https://maps.google.com/?cid=1');
+  expect(web.scoreOf(venue, { name: 'Finders', googlePlaceId: 'ChIJx', googleData: { rating: 4.8 } }).google.url)
+    .toBe('https://www.google.com/maps/search/?api=1&query=Finders&query_place_id=ChIJx');
 });

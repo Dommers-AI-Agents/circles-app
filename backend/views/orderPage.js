@@ -58,7 +58,7 @@ footer{margin-top:40px;text-align:center;color:var(--muted);font-size:14px}foote
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.actions a{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-weight:600;text-decoration:none;color:var(--ink)}.actions a.go{background:var(--brand);border-color:var(--brand);color:#fff}
 .headline{margin:6px 0 0;font-size:20px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}.tagline{margin:6px 0 0;font-size:16px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
 .about{margin:14px 0 0;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
-.score{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 0}.score div{flex:1 1 140px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.score b{display:block;font-size:22px}.score span{color:var(--muted);font-size:13px}
+.score{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 0}.score a{color:inherit;text-decoration:none}.score div,.score a{flex:1 1 140px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.score b{display:block;font-size:22px}.score span{color:var(--muted);font-size:13px}
 .photos{display:flex;gap:8px;overflow-x:auto;margin:16px -16px 0;padding:0 16px;scrollbar-width:none}.photos::-webkit-scrollbar{display:none}.photos img{flex:0 0 auto;width:220px;height:160px;object-fit:cover;border-radius:14px;background:var(--line)}
 section.site{margin-top:22px}section.site h2{font-size:20px;margin:0 0 8px}
 .note{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}.note b{display:block;font-size:16px}.note .when{color:var(--brand);font-weight:600;font-size:14px}.note p{margin:4px 0 0;color:var(--muted);font-size:15px;overflow-wrap:anywhere}
@@ -81,7 +81,6 @@ const STOREFRONT_STYLE = `
 .hero-line{margin:12px 0 0;font-size:18px;line-height:1.4;opacity:.95;max-width:34em}
 .hero-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .cta{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:999px;background:#fff;color:#1A202C;font-weight:800;font-size:16px;text-decoration:none;letter-spacing:.02em}
-.cta.soon{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.55);font-weight:700}
 .cta.glass{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4);font-weight:700}
 .facts{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:16px 0 4px;font-size:15px;color:var(--muted)}
 .facts .open{font-weight:700;color:#2F855A}.facts .closed{font-weight:700;color:var(--danger)}
@@ -90,10 +89,6 @@ const STOREFRONT_STYLE = `
 .sf h2{font-family:Georgia,"Times New Roman",serif;font-size:26px;margin:0 0 12px;letter-spacing:-.01em}
 .sf{margin-top:34px}
 .sf .about{margin:0;font-size:17px;line-height:1.6}
-.soonCard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;gap:14px;align-items:flex-start}
-.soonCard .ic{flex:0 0 auto;width:44px;height:44px;border-radius:12px;background:#EBF8FF;display:flex;align-items:center;justify-content:center;font-size:22px}
-.soonCard b{display:block;font-size:17px;margin-bottom:4px}.soonCard p{margin:0;color:var(--muted);font-size:15px}
-.soonCard a{display:inline-block;margin-top:10px;font-weight:700;text-decoration:none}
 .sf .photos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;overflow:visible}.sf .photos img{width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:12px;background:var(--line);display:block}
 .sf .photos img:first-child{grid-column:1/-1;aspect-ratio:16/10}
 @media (min-width:640px){.sf .photos{grid-template-columns:1fr 1fr 1fr}.hero h1{font-size:60px}}
@@ -109,7 +104,6 @@ const STOREFRONT_STYLE = `
 .joinCard a{display:inline-block;margin-top:14px;background:#fff;color:#1A365D;border-radius:999px;padding:11px 20px;font-weight:800;text-decoration:none}
 .sf-foot{margin-top:44px;padding-top:22px;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:14px}
 .sf-foot .nm{font-family:Georgia,"Times New Roman",serif;font-size:20px;color:var(--ink);margin:0 0 6px}
-@media (prefers-color-scheme:dark){.soonCard .ic{background:#1A365D}}
 `;
 const classicSite = () => process.env.STORE_SITE_CLASSIC === '1';
 
@@ -147,7 +141,7 @@ ${extraMeta}
 // get a link straight to this store's place page.
 const getAppUrl = (p) => (p.windowUrl && /^https:\/\//.test(p.windowUrl) ? p.windowUrl : APP_STORE_URL);
 const footer = (p) => `<footer>Powered by <b>FavCircles</b> · save ${esc(p.name)} to your map and earn rewards there<br>
-<a class="get" href="${esc(getAppUrl(p))}" rel="noopener">Get the app</a>${p.globalPlaceId ? `<br><a class="inapp" href="${API_BASE}/place/${esc(p.globalPlaceId)}">Have the app? Open this store</a>` : ''}</footer>`;
+<a class="get" href="${esc(getAppUrl(p))}" target="_blank" rel="noopener">Get the app</a>${p.globalPlaceId ? `<br><a class="inapp" href="${API_BASE}/place/${esc(p.globalPlaceId)}" target="_blank" rel="noopener">Have the app? Open this store</a>` : ''}</footer>`;
 
 const hoursHtml = (hours) => {
   if (!hours) return '';
@@ -189,15 +183,20 @@ const jsonLd = (p, url) => {
   return `<script type="application/ld+json">${jsonBlock(data)}</script>`;
 };
 
-const scoreHtml = (score) => {
+// A score opens where its reviews are, in a new tab so the store's page stays (Wes, 2026-12-10)
+const scoreCell = (href, inner) => href
+  ? `<a href="${esc(href)}" target="_blank" rel="noopener">${inner}</a>`
+  : `<div>${inner}</div>`;
+
+const scoreHtml = (score, { placeUrl = null } = {}) => {
   if (!score) return '';
   const cells = [];
   if (typeof score.average === 'number') {
     const who = score.recommend > 0 ? `${score.recommend} of ${score.ratings} recommend it` : `${score.ratings} rating${score.ratings === 1 ? '' : 's'}`;
-    cells.push(`<div><b>${esc(String(score.average))}<small>/10</small></b><span>FavCircles score · ${esc(who)}</span></div>`);
+    cells.push(scoreCell(placeUrl, `<b>${esc(String(score.average))}<small>/10</small></b><span>FavCircles score · ${esc(who)}</span>`));
   }
   if (score.google) {
-    cells.push(`<div><b>${esc(Number(score.google.rating).toFixed(1))}★</b><span>Google · ${esc(String(score.google.total))} review${score.google.total === 1 ? '' : 's'}</span></div>`);
+    cells.push(scoreCell(score.google.url, `<b>${esc(Number(score.google.rating).toFixed(1))}★</b><span>Google · ${esc(String(score.google.total))} review${score.google.total === 1 ? '' : 's'} ›</span>`));
   }
   return cells.length ? `<div class="score">${cells.join('')}</div>` : '';
 };
@@ -256,26 +255,20 @@ function storefrontBody(p, { site, canOrder, hasMenu, mapsHref, actions, block, 
   // Under the name: the owner's headline and tagline (the About has its own
   // section, so it isn't repeated here)
   const photos = (p.photos || []).filter((u) => u !== p.coverPhotoUrl).slice(0, 7);
-  const cta = canOrder
-    ? `<a class="cta" href="#menu-top">Order online</a>`
-    : `<span class="cta soon" aria-disabled="true">Online ordering · coming soon</span>`;
+  // The first button is white: Order online where they take orders, else
+  // Directions (no "coming soon": it confused owners seeing their page for
+  // the first time; Wes, 2026-12-10)
   const heroButtons = [
-    cta,
-    mapsHref ? `<a class="cta glass" href="${esc(mapsHref)}" target="_blank" rel="noopener">Directions</a>` : '',
+    canOrder ? `<a class="cta" href="#menu-top">Order online</a>` : '',
+    mapsHref ? `<a class="cta${canOrder ? ' glass' : ''}" href="${esc(mapsHref)}" target="_blank" rel="noopener">Directions</a>` : '',
     telHref ? `<a class="cta glass" href="${esc(telHref)}">Call</a>` : ''
   ].join('');
   const facts = [
     p.openNow ? `<span class="${p.openNow.open ? 'open' : 'closed'}">${esc(p.openNow.text)}</span>` : '',
     p.goodToKnow && p.goodToKnow.length ? `<span class="pills">${p.goodToKnow.map((g) => `<span>${esc(g)}</span>`).join('')}</span>` : ''
   ].filter(Boolean).join('');
-  const label = (p.offeringsLabel || 'Menu');
-  // No ordering yet: the menu (if any) to read, and ordering "coming soon"
-  const soon = canOrder ? '' : `<div class="soonCard"><div class="ic">🛍️</div><div><b>Online ordering is coming soon</b>
-<p>Order ahead from ${esc(p.name)} and skip the line. Save ${esc(p.name)} on FavCircles and you'll hear the moment it opens.</p>
-<a href="${esc(getAppUrl(p))}" rel="noopener">Save ${esc(p.name)} ›</a></div></div>`;
-  const menuSection = hasMenu
-    ? `<section class="sf" id="menu-wrap">${lead}${block.menu}${soon ? `<div style="margin-top:14px">${soon}</div>` : ''}</section>`
-    : `<section class="sf" id="menu-top"><h2>${esc(label)}</h2>${soon || ''}</section>`;
+  // The menu when the store has one (to read, or to order from); nothing otherwise
+  const menuSection = hasMenu ? `<section class="sf" id="menu-wrap">${lead}${block.menu}</section>` : '';
   const hoursRows = (p.hours || []).map((h) => `<tr${h.day === today ? ' class="today"' : ''}><td>${esc(h.day === today ? 'Today' : h.label)}</td><td>${esc(h.text)}</td></tr>`).join('');
   const visit = (p.hours || p.address || p.phone) ? `<section class="sf" id="visit"><h2>Visit us</h2><div class="visit">
 ${hoursRows ? `<table>${hoursRows}</table>` : ''}
@@ -293,7 +286,7 @@ ${actions.length ? `<div class="actions">${actions.map((a) => `<a${a.go ? ' clas
   const order = ['news', 'waitlist', 'menu', 'photos', 'rewards'];
   if (site.first && order.includes(site.first)) order.unshift(...order.splice(order.indexOf(site.first), 1));
   const join = p.earn ? block.rewards
-    : `<div class="joinCard"><b>Love ${esc(p.name)}?</b><p>Save it on FavCircles: it goes on your map, and you hear about its specials and events first.</p><a href="${esc(getAppUrl(p))}" rel="noopener">Save ${esc(p.name)}</a></div>`;
+    : `<div class="joinCard"><b>Love ${esc(p.name)}?</b><p>Save it on FavCircles: it goes on your map, and you hear about its specials and events first.</p><a href="${esc(getAppUrl(p))}" target="_blank" rel="noopener">Save ${esc(p.name)}</a></div>`;
   sectionOf.rewards = `<section class="sf" id="rewards">${join}</section>`;
   return `<div class="hero${p.coverPhotoUrl ? '' : ' noimg'}"${p.coverPhotoUrl ? ` style="background-image:url('${esc(p.coverPhotoUrl)}')"` : ''} role="img" aria-label="${esc(p.name)}">
 <div class="hero-in">
@@ -305,7 +298,7 @@ ${site.tagline ? `<p class="tagline">${esc(site.tagline)}</p>` : ''}
 </div></div>
 <div class="wrap">
 ${facts ? `<div class="facts">${facts}</div>` : ''}
-${scoreHtml(p.score)}
+${scoreHtml(p.score, { placeUrl: p.globalPlaceId ? `${API_BASE}/place/${p.globalPlaceId}` : null })}
 ${p.description ? `<section class="sf" id="about"><h2>About</h2><p class="about">${esc(p.description)}</p></section>` : ''}
 ${order.map((k) => sectionOf[k]).join('\n')}
 ${visit}
@@ -360,7 +353,7 @@ ${sections.map((s) => `<section class="menu" id="s-${esc(s.id)}"><h2>${esc(s.nam
     hours: hoursHtml(p.hours),
     buttons: actions.length ? `<div class="actions">${actions.map((a) => `<a${a.go ? ' class="go"' : ''} href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)}</a>`).join('')}</div>` : '',
     about: p.description ? `<p class="about">${esc(p.description)}</p>` : '',
-    score: scoreHtml(p.score)
+    score: scoreHtml(p.score, { placeUrl: p.globalPlaceId ? `${API_BASE}/place/${p.globalPlaceId}` : null })
   };
   // A store's own design (services/storeSiteDesignService): its cleaned HTML
   // is the page, with the live parts dropped in where it placed them. The
