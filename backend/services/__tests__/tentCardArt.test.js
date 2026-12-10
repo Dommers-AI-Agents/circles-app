@@ -36,17 +36,35 @@ describe('tentCardArt', () => {
     expect(measure(cut.text, cut.size)).toBeLessThanOrEqual(100);
   });
 
-  test('a tent draws with the real fonts, and the store name on it fits beside the code', () => {
+  test('a tent draws with the real fonts, and every line of the store name fits beside the code', () => {
     const doc = new PDFDocument({ size: 'LETTER', margin: 0 });
-    const room = art.TENT_SHEET.width - art.TENT_CARD.pad * 2 - art.TENT_CARD.tile - 12;
+    const C = art.TENT_CARD;
+    const room = art.TENT_SHEET.width - C.pad * 2 - C.tile - 12;
+    const measure = (t, s) => doc.font(C.serif).fontSize(s).widthOfString(t);
+    const fitName = (name) => art.fitName(name, { measure, width: room, size: C.nameSize, oneLineMin: C.oneLineMin, twoLineSize: C.twoLineSize, minSize: C.minNameSize });
+    expect(fitName('Port Coffee')).toEqual({ lines: ['Port Coffee'], size: C.nameSize });
+    expect(fitName('Caffeena Coffee House').lines).toEqual(['Caffeena Coffee House']);
+    const two = fitName('Groovers Listening Bar and Kitchen');
+    expect(two.lines).toEqual(['Groovers Listening', 'Bar and Kitchen']);
+    const cut = fitName('Groovers Listening Bar and Kitchen of Greater Charlotte and the Wider Carolinas Region');
+    expect(cut.lines.join(' ').endsWith('…') || cut.lines.length === 2).toBe(true);
+    for (const fitted of [two, cut]) for (const line of fitted.lines) expect(measure(line, fitted.size)).toBeLessThanOrEqual(room);
     for (const name of ['Port Coffee', 'Groovers Listening Bar and Kitchen of Greater Charlotte', '']) {
       const drawn = art.drawTentCard(doc, 36, 90, 'https://api.favcircles.com/s/ABC123', name);
       expect(drawn.modules).toBe(29);
       expect(drawn.name).toBeTruthy();
-      doc.font(art.TENT_CARD.sansBold);
-      expect(doc.fontSize(art.TENT_CARD.nameSize).widthOfString(drawn.name)).toBeGreaterThan(0);
-      expect(doc.fontSize(art.TENT_CARD.minNameSize).widthOfString(drawn.name)).toBeLessThanOrEqual(room);
     }
+    doc.end();
+  });
+
+  test('both faces carry the store name; with no name, face A keeps the general hook', () => {
+    const QRCode = require('qrcode');
+    const modules = QRCode.create('https://api.favcircles.com/s/ABC123', { errorCorrectionLevel: 'M' }).modules;
+    const doc = new PDFDocument({ size: 'LETTER', margin: 0 });
+    expect(art.drawTentFace(doc, 'A', modules, 'Port Coffee')).toBe('Port Coffee');
+    expect(art.drawTentFace(doc, 'B', modules, 'Port Coffee')).toBe('Port Coffee');
+    expect(art.drawTentFace(doc, 'A', modules, '')).toBe('');
+    expect(art.drawTentFace(doc, 'B', modules, '')).toBe(art.TENT_CARD.noName);
     doc.end();
   });
 });

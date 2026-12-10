@@ -34,7 +34,7 @@ function preview() {
   ['A', 'B'].forEach((face, i) => {
     const y = gap + i * (H + gap + 17);
     doc.save().translate(gap, y).scale(S);
-    doc.rect(0, 0, TENT_SHEET.width, TENT_SHEET.face).fill(TENT_CARD.ink);
+    doc.rect(0, 0, TENT_SHEET.width, TENT_SHEET.face).fill('#FFFFFF');
     drawTentFace(doc, face, modules, storeName);
     doc.restore();
     doc.font('Helvetica').fontSize(11).fillColor('#4A5568').text(
