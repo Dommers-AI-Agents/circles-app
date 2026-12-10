@@ -74,3 +74,30 @@ test('ordering sites that build the menu in the browser are named in the refusal
   await expect(gather('https://finderscoffee.square.site/', { fetch })).rejects.toMatchObject({ code: 'menu_built_in_browser' });
   await expect(gather('https://rhinomarket.com/menu', { fetch })).rejects.toMatchObject({ code: 'menu_not_found' });
 });
+
+// Wes, 2026-12-10: "yes to headless browse to read menus" — the private menu renderer opens them
+test('an ordering site is opened in the browser renderer, keeping its #fragment; any failure falls back to the refusal', async () => {
+  const { renderInBrowser } = require('../scan/menuFromUrl');
+  const menuText = 'Coffee\nCortado\n$5.50\nHoliday Mint Latte\n$7.50 – $8.00\n'.repeat(5);
+  const asked = [];
+  const render = { configured: () => true, renderPage: async (url) => { asked.push(url); return { url, text: menuText }; } };
+  const target = 'finderscoffee.square.site/?location=L21PG7N55Y7AG&menu=#QRO7Z6ASMX4ZGKROD376TAPZ';
+  const got = await renderInBrowser(target, 'https://finderscoffee.square.site/?location=L21PG7N55Y7AG&menu=', { render });
+  expect(asked).toEqual(['https://finderscoffee.square.site/?location=L21PG7N55Y7AG&menu=#QRO7Z6ASMX4ZGKROD376TAPZ']);
+  expect(got).toMatchObject({ sources: [], text: menuText, rendered: true });
+  // Off, broken or empty: null, so gather says to use a PDF or photos
+  expect(await renderInBrowser(target, 'https://x.square.site/', { render: { configured: () => false } })).toBeNull();
+  expect(await renderInBrowser(target, 'https://x.square.site/', { render: { configured: () => true, renderPage: async () => { throw new Error('502'); } } })).toBeNull();
+  expect(await renderInBrowser(target, 'https://x.square.site/', { render: { configured: () => true, renderPage: async () => ({ text: 'Loading…' }) } })).toBeNull();
+});
+
+test('the renderer client posts the address with the backend\'s own identity', async () => {
+  const { renderPage } = require('../scan/browserRender');
+  process.env.MENU_RENDERER_URL = 'https://menu-renderer.example.run.app/';
+  try {
+    let sent = null;
+    const out = await renderPage('https://x.square.site/#m', { request: async (opts) => { sent = opts; return { data: { url: 'u', text: 'menu' } }; } });
+    expect(sent).toMatchObject({ url: 'https://menu-renderer.example.run.app/render', method: 'POST', data: { url: 'https://x.square.site/#m' } });
+    expect(out.text).toBe('menu');
+  } finally { delete process.env.MENU_RENDERER_URL; }
+});

@@ -1,0 +1,8 @@
+{
+  "name": "favcircles-menu-renderer",
+  "private": true,
+  "description": "Opens an online-ordering page (Square Online, Toast, Clover...) in a headless browser and returns its text, for the backend's menu import. Private Cloud Run service; only the backend may call it.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test" },
+  "dependencies": { "playwright": "1.65.2" }
+}

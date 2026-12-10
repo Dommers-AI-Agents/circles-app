@@ -9,6 +9,7 @@ const { Parser } = require('htmlparser2');
 const { ServiceError } = require('../../utils/serviceError');
 const { fetchPublic } = require('../../utils/safeWebFetch');
 const images = require('./images');
+const browserRender = require('./browserRender');
 
 const MAX_PAGE_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT_CHARS = 60000;
@@ -74,6 +75,27 @@ function builtInBrowser(url) {
 const allowType = (t) => t === 'text/html' || t === 'application/xhtml+xml' || t === 'application/pdf' || t.startsWith('image/') || t === 'text/plain';
 
 /**
+ * The page's text as a browser shows it, or null when the renderer is off,
+ * fails, or finds no more than the plain fetch did. `target` keeps the
+ * address's #fragment (Square Online picks the menu from it).
+ */
+async function renderInBrowser(target, fetchedUrl, { render = browserRender } = {}) {
+  if (!render.configured()) return null;
+  const raw = String(target || '').trim();
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const address = builtInBrowser(withScheme) ? withScheme.replace(/^http:/i, 'https:') : fetchedUrl;
+  try {
+    const page = await render.renderPage(address);
+    const text = String(page.text || '').slice(0, MAX_TEXT_CHARS);
+    if (text.length < MIN_TEXT_CHARS) return null;
+    return { sources: [], text, sourceUrl: page.url || address, pdfUrl: null, rendered: true };
+  } catch (e) {
+    console.warn('Menu renderer failed:', address, e.message);
+    return null;
+  }
+}
+
+/**
  * What to hand the menu reader for this address:
  * { sources: [pdf or image prepared like an upload], text, sourceUrl, pdfUrl }.
  */
@@ -102,6 +124,9 @@ async function gather(target, { fetch = fetchPublic } = {}) {
     // the browser, so the page itself carries no menu text (Wes, 2026-12-10:
     // finderscoffee.square.site)
     if (builtInBrowser(page.url)) {
+      // Open it in a browser (the private menu renderer) and read what it shows
+      const rendered = await renderInBrowser(target, page.url);
+      if (rendered) return rendered;
       throw new ServiceError(422, 'menu_built_in_browser', 'That ordering site builds its menu in your browser, so we can’t read it from the address yet. Choose a PDF of your menu or photograph it instead.');
     }
     throw new ServiceError(422, 'menu_not_found', 'We couldn’t find a menu on that page. Try the address of the menu itself, its PDF, or scan photos of it.');
@@ -109,4 +134,4 @@ async function gather(target, { fetch = fetchPublic } = {}) {
   return { sources: pdf ? [pdf] : [], text, sourceUrl: page.url, pdfUrl: pdf ? pdfLink.url : null };
 }
 
-module.exports = { readPage, menuPdfLink, gather, builtInBrowser, MAX_TEXT_CHARS };
+module.exports = { readPage, menuPdfLink, gather, builtInBrowser, renderInBrowser, MAX_TEXT_CHARS };
