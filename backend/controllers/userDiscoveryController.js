@@ -407,33 +407,76 @@ const getDiscoverUsers = async (req, res) => {
       // everyone on FavCircles, people with no places yet and people you
       // dismissed included (an X tapped by mistake shouldn't hide someone
       // for good; Wes, 2026-10-01). New-to-you people first, then people you
-      // follow but aren't connected with, then people with a request open;
-      // within each, biggest collections then newest sign-ups. Each row's
+      // follow but aren't connected with, then people with a request open
+      // (now inside each of the tiers below). Each row's
       // button says where you stand. Blocked, merged and test accounts stay
       // out — and so do your connections: a list for finding people has no
       // use for the ones you already have (Wes, 2026-10-29).
-      const everyoneSnap = await db.collection(COLLECTIONS.USERS)
-        .select('createdAt', ...HIDDEN_ACCOUNT_FIELDS).get();
+      // Order (Wes, 2026-12-10): people you may know, then people near you,
+      // then everyone else (services/everyoneRanking).
+      const ranking = require('../services/everyoneRanking');
+      const { defaultFollowIds } = require('../services/defaultAccounts');
+      const [everyoneSnap, origin, defaultIds] = await Promise.all([
+        db.collection(COLLECTIONS.USERS)
+          .select('createdAt', 'lastActive', 'lastKnownLocation', 'assumedLocation', ...HIDDEN_ACCOUNT_FIELDS).get(),
+        Promise.resolve().then(() => effectiveCoords(userId, currentUserData)).catch(() => null),
+        Promise.resolve().then(() => defaultFollowIds(db)).catch(() => new Set())
+      ]);
       const placesOf = (id) => ((placeCounts.get(id) || {}).placesCount || 0);
       // createdAt is an ISO string on most accounts, a Firestore Timestamp on old ones
-      const joined = (d) => {
-        const v = d.data().createdAt;
+      const millis = (v) => {
         if (v && typeof v.toMillis === 'function') return v.toMillis();
         return Date.parse(v) || 0;
       };
-      const group = (id) => (hasActiveConnection(id) ? 2 : following.has(id) ? 1 : 0);
-      const pageIds = everyoneSnap.docs
+      // Who follows whom among the people you know: their `following` lists,
+      // read once each (bounded), rather than every user's followers
+      const known = [...ranking.knownPeople({
+        viewerId: userId,
+        connectedIds: [...connStatus.entries()].filter(([, st]) => st === 'accepted').map(([id]) => id),
+        following: [...following],
+        defaultIds,
+        excludeIds: blockedSet
+      })].slice(0, 300);
+      const followingOf = new Map();
+      for (let i = 0; i < known.length; i += 100) {
+        const refs = known.slice(i, i + 100).map((id) => db.collection(COLLECTIONS.USERS).doc(id));
+        // eslint-disable-next-line no-await-in-loop
+        const docs = refs.length ? await db.getAll(...refs, { fieldMask: ['following'] }) : [];
+        docs.forEach((d) => { if (d.exists) followingOf.set(d.id, d.data().following || []); });
+      }
+      const coordsOf = (u) => {
+        const gps = u.lastKnownLocation;
+        if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) return gps;
+        const assumed = u.assumedLocation;
+        return assumed && Number.isFinite(assumed.latitude) && Number.isFinite(assumed.longitude) ? assumed : null;
+      };
+      const candidates = everyoneSnap.docs
         .filter((d) => {
           const u = d.data();
           return d.id !== userId && !blockedSet.has(d.id) && !isHiddenAccount(u)
             && connStatus.get(d.id) !== 'accepted';
         })
-        .sort((a, b) => (group(a.id) - group(b.id)) || (placesOf(b.id) - placesOf(a.id)) || (joined(b) - joined(a)))
-        .map((d) => d.id)
-        .slice(0, pageWindow);
-      const order = new Map(pageIds.map((id, i) => [id, i]));
-      users = (await fetchDocsByIds(pageIds))
-        .map((d) => shape(d, 'everyone', placesOf(d.id) === 0 ? { suggestionReason: '🆕 New here — no places yet' } : {}))
+        .map((d) => {
+          const u = d.data();
+          return { id: d.id, placesCount: placesOf(d.id), joinedMs: millis(u.createdAt), lastActiveMs: millis(u.lastActive), coords: coordsOf(u) };
+        });
+      const ranked = ranking.rankEveryone(candidates, {
+        origin,
+        knownByCount: ranking.countKnownBy(followingOf),
+        followsYou: new Set([...myFollowers].filter((id) => !defaultIds.has(id))),
+        following,
+        pending: new Set([...connStatus.entries()].filter(([, st]) => st === 'pending').map(([id]) => id))
+      }).slice(0, pageWindow);
+      const order = new Map(ranked.map((r, i) => [r.id, i]));
+      const rankOf = new Map(ranked.map((r) => [r.id, r]));
+      users = (await fetchDocsByIds(ranked.map((r) => r.id)))
+        .map((d) => {
+          const r = rankOf.get(d.id);
+          const extra = placesOf(d.id) === 0 ? { suggestionReason: '🆕 New here — no places yet' } : {};
+          // Near you: a coarse distance only (security audit 2026-10-01)
+          if (r && r.tier === 1 && r.distanceKm !== null) extra.distance = coarseDistanceKm(r.distanceKm);
+          return shape(d, 'everyone', extra);
+        })
         .sort((a, b) => order.get(a.id) - order.get(b.id));
     } else {
       // 'discover' / 'all': people you have NO active connection with and do

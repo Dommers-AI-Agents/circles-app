@@ -66,7 +66,7 @@ class DiscoveryListViewController: BaseViewController {
             ]
         case .everyone:
             return [
-                ("everyone", "👥 People on FavCircles", "Everyone on FavCircles you aren't connected with yet. New-to-you people come first, then the people you follow.")
+                ("everyone", "👥 People on FavCircles", "Everyone on FavCircles you aren't connected with yet. People you may know come first, then people near you, then everyone else.")
             ]
         }
     }
