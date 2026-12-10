@@ -47,7 +47,14 @@ struct StorePaymentTerms: Decodable, Equatable {
 }
 
 struct StorePaymentsStatus: Decodable {
-    struct Provider: Decodable { let key: String; let label: String; let ready: Bool }
+    struct Provider: Decodable {
+        let key: String
+        let label: String
+        let ready: Bool
+        /// Shown, but a tap explains it isn't open yet (Clover until January 2027)
+        let comingSoon: Bool?
+        let note: String?
+    }
     let terms: StorePaymentTerms?
     let termsAccepted: Bool?
     let connection: StorePaymentConnection?

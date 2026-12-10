@@ -126,6 +126,21 @@ describe('Square', () => {
   });
 });
 
+describe('coming soon', () => {
+  test('Clover shows as coming soon; a store owner tapping it is told, a super-user can still test it', async () => {
+    const providers = require('../payments/providers');
+    const clover = providers.available().find((p) => p.key === 'clover');
+    expect(clover).toMatchObject({ comingSoon: true, ready: false, note: expect.stringContaining('January') });
+    process.env.POS_PAYMENTS = 'on';
+    const accepted = { venueId: 'v1', paymentTermsAcceptance: { version: require('../../config/posPaymentTerms').VERSION } };
+    await expect(pos.startConnect(accepted, 'clover', { userId: 'owner', isPrimaryOwner: true })).rejects.toMatchObject({ code: 'coming_soon' });
+    process.env.POS_COMING_SOON = '';
+    expect(providers.available().find((p) => p.key === 'clover').comingSoon).toBe(false);
+    delete process.env.POS_COMING_SOON;
+    delete process.env.POS_PAYMENTS;
+  });
+});
+
 describe('the callback', () => {
   let n = 0;
     const stateFor = (userId) => {

@@ -23,11 +23,21 @@ function adapter(provider) {
   return a;
 }
 
+/**
+ * Systems shown as "coming soon" (Wes, 2026-12-10: Clover shows, and a tap
+ * says it's coming, until Clover approves the app after its code freeze ends
+ * 2027-01-03). POS_COMING_SOON lists them (default "clover"); setting it to
+ * "" when Clover is live turns the button on for everyone.
+ */
+const COMING_SOON_NOTES = { clover: 'Clover is coming in January. We’ll let you know as soon as you can connect it.' };
+const comingSoon = (env = process.env) => new Set(String(env.POS_COMING_SOON == null ? 'clover' : env.POS_COMING_SOON).split(',').map((s) => s.trim()).filter(Boolean));
+
 /** Which systems a store can connect today, for the settings screen. */
 const available = () => Object.keys(LABELS).map((key) => {
   let ready = false;
   try { ready = !!ADAPTERS[key] && ADAPTERS[key]().isConfigured(); } catch (e) { ready = false; }
-  return { key, label: LABELS[key], ready };
+  const soon = comingSoon().has(key);
+  return { key, label: LABELS[key], ready: ready && !soon, comingSoon: soon, note: soon ? (COMING_SOON_NOTES[key] || `${LABELS[key]} is coming soon.`) : null };
 });
 
-module.exports = { adapter, available, LABELS };
+module.exports = { adapter, available, comingSoon, COMING_SOON_NOTES, LABELS };

@@ -36,7 +36,8 @@ async function status(venue, { isPrimaryOwner = false, isSuperUser = false } = {
     connection: connections.publicView(c),
     settings: (venue.ordering && venue.ordering.payment) || { mode: 'counter', captureOn: require('./paymentRules').DEFAULT_CAPTURE_ON, tips: true, taxRateBps: 0 },
     canConnect: mayConnect({ isPrimaryOwner, isSuperUser }) && box.isConfigured(),
-    providers: providers.available()
+    // Super-users see a coming-soon system as connectable once it's set up (testing)
+    providers: providers.available().map((p) => (isSuperUser && p.comingSoon && isConfiguredKey(p.key) ? { ...p, ready: true, comingSoon: false } : p))
   };
 }
 
@@ -50,6 +51,11 @@ async function startConnect(venue, provider, { userId, isPrimaryOwner = false, i
     throw new ServiceError(403, 'pos_connect_not_allowed', 'Only the store’s owner can connect its payment system.');
   }
   if (emailUnverified === true) throw unverifiedError();
+  // Coming soon (Clover until Clover approves the app): super-users can still
+  // connect, to test with Clover's sandbox
+  if (providers.comingSoon().has(provider) && !isSuperUser) {
+    throw new ServiceError(409, 'coming_soon', providers.COMING_SOON_NOTES[provider] || `${providers.LABELS[provider] || 'That'} is coming soon.`);
+  }
   if (!termsAccepted(venue)) {
     if (acceptTerms !== TERMS().VERSION) throw new ServiceError(400, 'terms_required', 'Read and agree to the terms for taking payment online first.');
     await db.collection('stickerVenues').doc(venue.venueId).update({
@@ -82,6 +88,8 @@ async function revokeIfUnshared(provider, merchantId, exceptVenueId, conn, { db 
     return false;
   }
 }
+
+const isConfiguredKey = (key) => { try { return !!providers.adapter(key); } catch (e) { return false; } };
 
 const unverifiedError = () => new ServiceError(403, 'email_unverified', 'Confirm your email first (we sent you a code), then connect your payment system.');
 

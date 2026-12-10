@@ -96,8 +96,9 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
                     agreeSwitch.isOn = false
                     stack.addArrangedSubview(VenueFormLayout.toggleRow("I agree to these terms for my business", agreeSwitch))
                 }
-                // Whichever the server can connect today (Square, Stripe or both)
-                let ready = Set(status.providers.filter(\.ready).map(\.key))
+                // Whichever the server can connect today, plus any coming soon
+                // (Wes, 2026-12-10: Clover shows; a tap says it's coming)
+                let ready = Set(status.providers.filter { $0.ready || $0.comingSoon == true }.map(\.key))
                 if ready.contains("square") { stack.addArrangedSubview(connectButton) }
                 if ready.contains("stripe") { stack.addArrangedSubview(connectStripeButton) }
                 if ready.contains("clover") { stack.addArrangedSubview(connectCloverButton) }
@@ -159,7 +160,18 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     @objc private func connectStripeTapped() { connect("stripe", button: connectStripeButton) }
     @objc private func connectCloverTapped() { connect("clover", button: connectCloverButton) }
 
+    /// A provider that's coming soon: say so, without starting a sign-in
+    /// (for super-users the server reports it ready instead, to test Clover's sandbox)
+    private func comingSoonNote(_ provider: String) -> String? {
+        guard let p = status?.providers.first(where: { $0.key == provider }), p.comingSoon == true, !p.ready else { return nil }
+        return p.note ?? "\(p.label) is coming soon."
+    }
+
     private func connect(_ provider: String, button: UIButton) {
+        if let note = comingSoonNote(provider) {
+            AlertPresenter.showInfo(title: "Coming soon", message: note, from: self)
+            return
+        }
         let needsAgreement = status?.termsAccepted != true && status?.terms != nil
         guard !needsAgreement || agreeSwitch.isOn else { return showError("Agree to the terms first.") }
         button.isEnabled = false
