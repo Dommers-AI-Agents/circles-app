@@ -19,6 +19,7 @@
 //   character="rhino"      Rhino Market & Deli: the rhino, head down over a deli sandwich
 //   character="woodenrobot" Wooden Robot Brewery: a barrel-bodied robot, can head, pitchfork across it (after their logo)
 //   character="yume"       YUME Ramen Sushi & Bar: ramen lifted on chopsticks, two nigiri, the tree house in its hexagon (CVQXRN)
+//   character="sal"        Sal's Bakery: a round baker in his whites, toque, mustache, wooden spoon, baguette, cupcake (5GJRC2)
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -92,6 +93,15 @@ module k_icon(n) {
   else if (n == "sushi") {         // a nigiri: the fish over the rice
     translate([0, -1.6]) offset(r = 1) square([5.6, 1.4], center = true);
     difference() { translate([0, 1.2]) offset(r = 0.9) square([6.6, 1], center = true); for (x = [-1.6, 0.4, 2.4]) translate([x, 1.2]) rotate(-35) square([0.6, 4], center = true); }
+  }
+  else if (n == "cupcake") {       // fluted wrapper, swirl of icing, a cherry
+    polygon([[-3, -4], [3, -4], [3.8, 0], [-3.8, 0]]);
+    translate([0, 0.6]) offset(r = 0.6) polygon([[-3.6, 0], [3.6, 0], [1.4, 3.4], [-1.4, 3.4]]);
+    translate([0, 5]) circle(1.1, $fn = 20);
+  }
+  else if (n == "bread") difference() {   // a loaf with three slashes
+    offset(r = 1.6) square([7, 3], center = true);
+    for (x = [-2.4, 0, 2.4]) translate([x, 0.6]) rotate(-35) square([0.7, 3.4], center = true);
   }
   else ring_icon(n);
 }
@@ -802,18 +812,135 @@ module yume() {
 K_ICONS_YUME = [["ramen", "sushi", "drink"], ["drink", "sushi", "ramen"]];   // ramen, sushi, the bar
 K_ICONS_WR = [["beer", "food", "music"], ["drink", "park", "shop"]];   // the taproom, food trucks, music; patio, merch
 
+// ---------- Sal's Bakery: the baker ----------
+// Wes, 2026-12-10: "make the totem a male baker with his hat and spoon and whatever else you think would
+// make it cool". A round baker in his whites: tall pleated toque, handlebar mustache, SAL on the apron's
+// bib and a heart on its pocket; the big wooden spoon stood up like a staff in his right hand, a
+// baguette in the crook of his left arm, a cupcake by his feet. Everything stands on the base or leans
+// on him; balls that start in mid-air get a cone under them (drop), the mustache a 45 degree underside.
+SB_HZ = 53; SB_HR = 11.5;                                  // the head: two balls stacked 5 mm, so the face is upright
+function sb_prof() = [[0, 0], [12.5, 0], [14.5, 4], [16.5, 12], [17, 19], [16.3, 26], [14.5, 32], [13, 36], [12, 40], [9, 44], [0, 44]];
+module sb_coat() { rotate_extrude($fn = 160) polygon(sb_prof()); }
+module sb_apron2d() {                                     // x across, y up; outlines only (paint pen)
+  difference() {
+    offset(r = 0.35) sb_apron_shape();
+    offset(r = -0.35) sb_apron_shape();
+  }
+  translate([0, 11]) difference() { offset(r = 0.35) sb_pocket(); offset(r = -0.35) sb_pocket(); }
+  translate([0, 12.4]) polygon(heart_pts(4.2));
+  translate([0, 31.6]) text("SAL", size = 3.6, font = FONT, halign = "center", valign = "center", spacing = 1.1);
+  translate([0, 41.4]) ring2d(9.8, 0.7);                   // the coat's collar
+}
+module sb_apron_shape() { offset(r = 2) offset(delta = -2) union() { translate([-11.5, 2]) square([23, 25]); translate([-6.5, 26]) square([13, 9]); } }
+module sb_pocket() { offset(r = 1) offset(delta = -1) translate([-5, -3.4]) square([10, 7]); }
+module sb_body() { difference() { sb_coat(); front_cut(0.7) { sb_apron2d(); sb_coat(); } } }
+module sb_shoes() { for (s = [-1, 1]) hull() { translate([s * 5.6, -8, 1.8]) sphere(3, $fn = 32); translate([s * 6, -14.2, 1.6]) sphere(2.6, $fn = 32); } }
+
+module sb_head_solid(t = 0) { hull() for (z = [0, 5]) translate([0, 0, SB_HZ + z]) sphere(SB_HR + t, $fn = 96); }
+// the handlebar mustache: a chain of puffs along the upper lip, curling up at the ends. Each puff has a
+// cone under it running into the face (3 in, 6 down), so it never starts in mid-air.
+SB_STACHE = [[0.9, 2.5, 1.8], [2.8, 2.2, 1.95], [4.8, 1.8, 1.8], [6.5, 1.9, 1.5], [7.8, 2.7, 1.2], [8.5, 3.9, 1.0], [8.2, 5.1, 0.85]];
+module sb_puff(x, z, r) {
+  y = -sqrt(SB_HR * SB_HR - x * x); n = [x, y] / SB_HR;    // the face's outward direction, level
+  c = n * (SB_HR + r - 1.1);
+  hull() { translate([c[0], c[1], SB_HZ + z]) sphere(r, $fn = 24); translate([c[0] - 3 * n[0], c[1] - 3 * n[1], SB_HZ + z - 6]) sphere(0.3, $fn = 8); }
+}
+module sb_stache() {
+  for (m = [0, 1]) mirror([m, 0, 0]) for (i = [0:len(SB_STACHE) - 2]) hull() {
+    sb_puff(SB_STACHE[i][0], SB_STACHE[i][1], SB_STACHE[i][2]);
+    sb_puff(SB_STACHE[i + 1][0], SB_STACHE[i + 1][1], SB_STACHE[i + 1][2]);
+  }
+}
+module sb_face2d() {                                      // engraved: happy closed eyes, brows, the smile
+  for (s = [-1, 1]) {
+    translate([s * 4.4, SB_HZ + 6]) intersection() { ring2d(2.1, 0.95); translate([-3, 0]) square([6, 3]); }
+  }
+  translate([0, SB_HZ - 1.4]) intersection() { ring2d(2.8, 0.75); translate([-3, -3]) square([6, 1.6]); }
+}
+module sb_nose() { hull() { translate([0, -SB_HR - 0.6, SB_HZ + 3.7]) sphere(2.7, $fn = 32); translate([0, -SB_HR + 0.6, SB_HZ + 0.6]) sphere(0.3, $fn = 8); } }
+module sb_ears() {                                        // teardrops, point down, 45 degree sides; the part of the point
+  for (m = [0, 1]) mirror([m, 0, 0]) intersection() {       // that would stand out from the head is cut back at 45 degrees
+    translate([10.8, 0.6, SB_HZ + 2.6]) rotate([0, 90, 0]) linear_extrude(3.6, center = true) rotate(90) hull() { circle(2.6, $fn = 32); translate([0, -2.6 * sqrt(2)]) circle(0.1, $fn = 8); }
+    translate([11.2, 0, SB_HZ - 1.1]) rotate([0, -45, 0]) translate([-20, -10, 0]) cube([20, 20, 20]);
+  }
+}
+SB_HAT = SB_HZ + 10;                                      // the band starts just above the brows
+function sb_hat_prof() = [[0, SB_HAT - 1.5], [10.2, SB_HAT - 1.5], [12.1, SB_HAT + 0.4], [12.1, SB_HAT + 4.6], [15, SB_HAT + 7.5], [15, SB_HAT + 13], [0, SB_HAT + 13]];
+module sb_hat() {
+  difference() {
+    union() {
+      rotate_extrude($fn = 128) polygon(sb_hat_prof());
+      for (a = [0:60:300]) rotate(a + 30) translate([9, 0, SB_HAT + 13]) sphere(6, $fn = 48);   // the puffed top
+      translate([0, 0, SB_HAT + 13.8]) sphere(7, $fn = 48);
+    }
+    for (a = [0:30:330]) rotate(a) translate([14.4, -0.4, SB_HAT + 8.2]) cube([2, 0.8, 5.2]);   // pleats
+    for (a = [15:30:345]) rotate(a) translate([11.5, -0.35, SB_HAT + 1.4]) cube([2, 0.7, 2.4]);   // stitching on the band
+  }
+}
+module sb_head() { difference() { union() { sb_head_solid(); sb_ears(); } front_cut(0.7) { sb_face2d(); sb_head_solid(); } } sb_nose(); sb_stache(); sb_hat(); }
+
+// the wooden spoon, stood on the base like a staff, in his right hand (the customer's left)
+SB_SP = [-23, -5];
+module sb_spoon_solid() {
+  translate([SB_SP[0], SB_SP[1], 0]) {
+    translate([0, 0, -1]) cylinder(r1 = 1.9, r2 = 1.5, h = 49, $fn = 32);
+    hull() { translate([0, 0, 60]) scale([5, 2, 7.5]) sphere(1, $fn = 64); translate([0, 0, 47.5]) sphere(1.5, $fn = 24); }
+  }
+}
+module sb_spoon() { difference() { sb_spoon_solid(); front_cut(0.6) { translate([SB_SP[0], 60]) scale([1, 1.5]) ring2d(3.2, 0.6); sb_spoon_solid(); } } }
+module sb_arm(sh, el, ha) {                               // shoulder (in the coat), elbow resting on it, hand
+  hull() { translate(sh) sphere(4, $fn = 32); translate(el) sphere(3.4, $fn = 32); }
+  hull() { translate(el) sphere(3.4, $fn = 32); translate(ha) sphere(2.9, $fn = 32); }
+  translate(el) drop(3.4);
+  translate(ha) drop(3.2);
+}
+module sb_arms() {
+  sb_arm([-10.5, 0, 38.5], [-14.6, -3, 23], [SB_SP[0], SB_SP[1], 35]);
+  sb_arm([10.5, 0, 38.5], [14.6, -2, 26], [8, -13.6, 23.5]);
+}
+// the baguette, in the crook of his left arm, its end on the base
+SB_BG0 = [25, 4, -3]; SB_BG1 = [8.5, -9, 45];
+function sb_unit(v) = v / norm(v);
+module sb_baguette() {
+  u = sb_unit(SB_BG1 - SB_BG0); L = norm(SB_BG1 - SB_BG0);
+  n = sb_unit([0, -1, 0] - ([0, -1, 0] * u) * u);         // the side facing the customer
+  sx = cross(u, n);
+  difference() {
+    hull() { translate(SB_BG0) sphere(1.8, $fn = 24); translate(SB_BG0 + 6 * u) sphere(3.6, $fn = 40);
+             translate(SB_BG0 + (L - 6) * u) sphere(3.6, $fn = 40); translate(SB_BG1) sphere(1.8, $fn = 24); }
+    for (t = [12:6.5:L - 8]) let(p = SB_BG0 + t * u + 3.3 * n)
+      hull() { translate(p + 2 * u + 1.4 * sx) sphere(0.55, $fn = 12); translate(p - 2 * u - 1.4 * sx) sphere(0.55, $fn = 12); }
+  }
+}
+// a cupcake by his feet: fluted wrapper, swirled icing, a cherry
+SB_CC = [25, -18];
+function sb_icing() = [[0, 4.8], [5.3, 4.8], [5.7, 5.9], [4.3, 7.3], [4.7, 7.9], [3.1, 9.5], [3.3, 10.1], [1.6, 11.6], [0, 11.9]];
+module sb_cupcake() {
+  translate([SB_CC[0], SB_CC[1], 0]) {
+    difference() {
+      cylinder(r1 = 4, r2 = 5, h = 5, $fn = 64);
+      for (a = [0:24:336]) rotate(a) translate([4.6, -0.3, 0.6]) rotate([0, -11, 0]) cube([2, 0.6, 3.8]);
+    }
+    rotate_extrude($fn = 96) polygon(sb_icing());
+    translate([0, 0, 12.6]) drop(1.5);
+  }
+}
+module baker() { sb_body(); sb_shoes(); sb_head(); sb_arms(); sb_spoon(); sb_baguette(); sb_cupcake(); }
+K_ICONS_SAL = [["croissant", "cupcake", "coffee"], ["bread", "donut", "togo"]];   // pastry, cakes, coffee; loaves, donuts, to go
+
+
 
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else port(); }
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else if (c == "sal") baker(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : c == "sal" ? "SAL'S BAKERY" : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : c == "sal" ? K_ICONS_SAL : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -826,6 +953,7 @@ else if (character == "finders_show") { color("#2d3a2e") render() base("finders"
 else if (character == "rhino_show") { color("#5c4a3c") render() base("rhino"); color("#bc5a3a") render() figure("rhino"); k_label(); }
 else if (character == "woodenrobot_show") { color("#2c3a37") render() base("woodenrobot"); color("#8a5a34") render() figure("woodenrobot"); k_label(); }
 else if (character == "yume_show") { color("#26324f") render() base("yume"); color("#f4f1ea") render() figure("yume"); k_label(); }
+else if (character == "sal_show") { color("#6b4a2e") render() base("sal"); color("#f6f3ec") render() figure("sal"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
