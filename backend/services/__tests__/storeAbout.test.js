@@ -17,6 +17,10 @@ describe('the written intro (facts only)', () => {
     expect(factIntro({ name: 'Z', category: 'bakery', address: '12 Main St Suite 4, Davidson, NC', googleData: { rating: 3.6, userRatingsTotal: 90 } }))
       .toBe('Z is a bakery on Main St in Davidson, NC.');
     expect(streetOf('PO Box 4, Charlotte')).toBeNull();
+    // No invented praise: a kind we can't name just says where it is
+    expect(factIntro({ name: 'Hawk & Fade Barbershop', category: 'service', address: '2000 S Tryon St, Charlotte, NC 28203' }))
+      .toBe('Hawk & Fade Barbershop is on S Tryon St in Charlotte, NC.');
+    expect(factIntro({ name: 'Target', category: 'retail', address: '900 Metropolitan Ave, Charlotte, NC 28204' })).toBe('Target is a store on Metropolitan Ave in Charlotte, NC.');
   });
 });
 

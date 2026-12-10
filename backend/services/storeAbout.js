@@ -15,11 +15,13 @@
 // owner's (venueDetailsService), and theirs replaces this the moment they
 // write one. STORE_ABOUT_FILL=0 turns 2 and 3 off.
 
+// Only kinds that are right for every store filed under them: "fitness"
+// holds tennis courts and skydiving, "service" barbers and battery shops, so
+// those just say where they are (2026-12-10 review of all 106 intros)
 const KIND = {
-  cafe: 'café', coffee: 'coffee shop', restaurant: 'restaurant', bar: 'bar', bakery: 'bakery', retail: 'shop',
-  fitness: 'fitness studio', salon: 'salon', beauty: 'beauty studio', brewery: 'brewery', winery: 'winery',
-  hotel: 'hotel', market: 'market', grocery: 'market', dessert: 'dessert shop', pizza: 'pizza place',
-  entertainment: 'place to go out'
+  cafe: 'café', coffee: 'coffee shop', restaurant: 'restaurant', bar: 'bar', bakery: 'bakery', retail: 'store',
+  salon: 'salon', brewery: 'brewery', winery: 'winery', hotel: 'hotel', market: 'market', grocery: 'market',
+  dessert: 'dessert shop', pizza: 'pizza place'
 };
 
 const article = (word) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
@@ -57,7 +59,7 @@ function factIntro({ name, category, address, googleData } = {}) {
   const where = street && city ? `on ${street} in ${city}` : city ? `in ${city}` : null;
   if (!name || (!kind && !where)) return null;
   const sentences = [];
-  sentences.push(`${name} is ${kind ? `${article(kind)} ${kind}` : 'a local favorite'}${where ? ` ${where}` : ''}.`);
+  sentences.push(kind ? `${name} is ${article(kind)} ${kind}${where ? ` ${where}` : ''}.` : `${name} is ${where}.`);
   const ways = [];
   if (g.dineIn) ways.push('dine in');
   if (g.takeout) ways.push('take it to go');
