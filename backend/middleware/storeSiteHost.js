@@ -18,15 +18,20 @@ const sameKey = (given, key) => {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
-/** What a keyed request says it is: { slug, host, clientIp }, or null. */
-function readSiteRequest(headers, key = process.env.SITE_PROXY_KEY) {
+/** The host and visitor of a request that carries the key: { host, clientIp }, or null. */
+function readKeyed(headers, key = process.env.SITE_PROXY_KEY) {
   if (!key || key.length < MIN_KEY) return null;
   if (!sameKey(headers['x-fc-site-key'], key)) return null;
   const host = String(headers['x-fc-site-host'] || '').toLowerCase();
-  const slug = slugs.slugFromHost(host);
-  if (!slug) return null;
   const ip = String(headers['x-fc-client-ip'] || '').trim();
-  return { slug, host, clientIp: net.isIP(ip) ? ip : null };
+  return { host, clientIp: net.isIP(ip) ? ip : null };
+}
+
+/** What a keyed request says it is: { slug, host, clientIp }, or null. */
+function readSiteRequest(headers, key = process.env.SITE_PROXY_KEY) {
+  const keyed = readKeyed(headers, key);
+  const slug = keyed && slugs.slugFromHost(keyed.host);
+  return slug ? { slug, host: keyed.host, clientIp: keyed.clientIp } : null;
 }
 
 /** Where a path on a store's host lands in this app: "/" is the store. */
@@ -39,16 +44,35 @@ function sitePath(url, slug) {
   return `/order${url}`;
 }
 
+const asSite = (req, site) => {
+  req.siteSlug = site.slug;
+  req.siteHost = site.host;
+  req.siteClientIp = site.clientIp;
+  req.orderHost = true; // links are rooted at "/", as on the ordering host
+  req.url = sitePath(req.url, site.slug);
+};
+
+const notFound = (res) => res.status(404).set({ 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' }).send('Not found');
+
 function storeSiteHost(req, res, next) {
   const site = readSiteRequest(req.headers);
-  if (site) {
-    req.siteSlug = site.slug;
-    req.siteHost = site.host;
-    req.siteClientIp = site.clientIp;
-    req.orderHost = true; // links are rooted at "/", as on the ordering host
-    req.url = sitePath(req.url, site.slug);
-  }
-  next();
+  if (site) { asSite(req, site); return next(); }
+  // A store's own domain (services/storeSiteDomains): the same Worker, a host
+  // that isn't ours. Only this server knows which store it is.
+  const keyed = readKeyed(req.headers);
+  if (!keyed || !keyed.host || slugs.slugFromHost(keyed.host) || keyed.host === slugs.SITE_DOMAIN || keyed.host.endsWith(`.${slugs.SITE_DOMAIN}`)) return next();
+  const domains = require('../services/storeSiteDomains');
+  if (!domains.enabled()) return notFound(res);
+  return domains.storeForDomain(keyed.host).then((store) => {
+    if (!store) return notFound(res);
+    // The store's other domain (bare or www) sends visitors to its main one
+    if (store.mainHost !== store.host) return res.redirect(301, `https://${store.mainHost}${req.url}`);
+    asSite(req, { slug: store.slug, host: store.host, clientIp: keyed.clientIp });
+    return next();
+  }).catch((error) => {
+    console.error('Store domain lookup failed:', error.message);
+    res.status(503).set('Retry-After', '30').send('Try again in a moment.');
+  });
 }
 
 module.exports = { storeSiteHost, readSiteRequest, sitePath };

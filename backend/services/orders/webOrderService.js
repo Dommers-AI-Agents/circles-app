@@ -160,7 +160,7 @@ async function sitemapSlugs({ db = getFirestore() } = {}) {
   for (const doc of snap.docs) {
     const v = doc.data();
     if (!v.slug || v.isTestStore === true) continue;
-    out.push({ slug: v.slug, updatedAt: v.updatedAt || null });
+    out.push({ slug: v.slug, siteDomain: v.siteDomain || null, updatedAt: v.updatedAt || null });
   }
   return out.sort((a, b) => a.slug.localeCompare(b.slug));
 }

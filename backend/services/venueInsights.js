@@ -272,7 +272,7 @@ async function getInsights(venue, range, now = new Date()) {
     const lock = `${venue.venueId}:${key}`;
     if (!refreshing.has(lock)) {
       refreshing.add(lock);
-      compute(venue, key).then((data) => store(venue, key, data))
+      compute(venue, key, now).then((data) => store(venue, key, data))
         .catch((error) => console.error(`❌ insights refresh failed for ${venue.venueId}: ${error.message}`))
         .finally(() => refreshing.delete(lock));
     }

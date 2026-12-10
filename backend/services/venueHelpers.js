@@ -69,7 +69,7 @@ const ownerVenueInfo = (venue) => ({
   // renders identically to the physical one
   windowStickerUrl: rewardService.stickerUrl(venue.windowCode),
   // The store's own website (services/venueSlugService); null until it has an address
-  websiteUrl: venue.slug ? require('./venueSlugService').pageUrl(venue.slug) : null,
+  websiteUrl: require('./venueSlugService').venuePageUrl(venue),
   ownerUserId: venue.ownerUserId || null,
   managerUserIds: venueManagerIds(venue),
   earnRate: rewardService.effectiveEarnRate(venue),

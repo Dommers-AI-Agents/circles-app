@@ -6,7 +6,13 @@
   "name": "favcircles-sites",
   "main": "src/index.js",
   "compatibility_date": "2025-03-10",
-  "routes": [{ "pattern": "*.favcircles.com/*", "zone_name": "favcircles.com" }],
+  "routes": [
+    { "pattern": "*.favcircles.com/*", "zone_name": "favcircles.com" },
+    // Stores' own domains (Cloudflare for SaaS custom hostnames) arrive on
+    // this zone under their own host names; only a catch-all matches them.
+    // The apex is DNS-only and never comes here; mcp keeps its no-Worker route.
+    { "pattern": "*/*", "zone_name": "favcircles.com" }
+  ],
   "observability": { "enabled": true },
   "vars": {
     // Cloud Run directly: api/order.favcircles.com are grey-cloud CNAMEs in

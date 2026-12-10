@@ -18,3 +18,20 @@ backend (`backend/middleware/storeSiteHost.js`), which serves the same page as
   2026-12-04) so the AI connector's traffic skips this Worker; without it the
   wildcard route ran first and passed it on, counting every request twice.
 - Turn it all off: delete the wildcard DNS record (and the route).
+
+## A store's own domain (2026-12-10)
+
+`www.salsbakery.com` can be a store's website too. Cloudflare for SaaS
+("custom hostnames", SSL/TLS → Custom Hostnames on the favcircles.com zone)
+issues each domain's certificate; the `*/*` route brings its traffic to this
+Worker; the backend (`services/storeSiteDomains`, switch `STORE_SITE_DOMAINS=1`)
+says which store it is.
+
+- Once: enable Custom Hostnames on the zone and set the fallback origin to
+  `sites.favcircles.com` (a proxied `AAAA 100::` record).
+- Per store: `node backend/scripts/store-domain.js add <slug> <domain>`; the
+  owner adds `CNAME <www> → sites.favcircles.com`; then `... status <domain>`
+  and `... live <domain>`. The script prints each step.
+- A bare domain (`salsbakery.com`) cannot be a CNAME at most DNS hosts, and
+  Cloudflare's answer for that (apex proxying) is Enterprise only. Use `www`
+  and have the owner forward the bare domain to it at their registrar.

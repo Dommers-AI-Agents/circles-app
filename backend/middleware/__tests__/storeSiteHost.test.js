@@ -52,3 +52,67 @@ test('the middleware marks a keyed request and leaves any other alone', () => {
   storeSiteHost(off, {}, () => {});
   expect(off.siteSlug).toBeUndefined();
 });
+
+describe('a store’s own domain', () => {
+  const domains = require('../../services/storeSiteDomains');
+  const res = () => {
+    const r = { headers: {} };
+    r.status = (s) => { r.statusCode = s; return r; };
+    r.set = (h) => { Object.assign(r.headers, typeof h === 'string' ? {} : h); return r; };
+    r.send = (b) => { r.body = b; return r; };
+    r.redirect = (s, to) => { r.statusCode = s; r.location = to; return r; };
+    return r;
+  };
+  const run = (req, r) => new Promise((resolve) => {
+    const done = r.send; const red = r.redirect;
+    r.send = (b) => { done(b); resolve('sent'); return r; };
+    r.redirect = (s, to) => { red(s, to); resolve('redirect'); return r; };
+    storeSiteHost(req, r, () => resolve('next'));
+  });
+  let spy;
+  beforeEach(() => {
+    process.env.SITE_PROXY_KEY = KEY; process.env.STORE_SITE_DOMAINS = '1';
+    spy = jest.spyOn(domains, 'storeForDomain').mockImplementation(async (host) => ({
+      'www.salsbakery.com': { slug: 'sals-coffee', venueId: 'v1', host: 'www.salsbakery.com', mainHost: 'www.salsbakery.com' },
+      'salsbakery.com': { slug: 'sals-coffee', venueId: 'v1', host: 'salsbakery.com', mainHost: 'www.salsbakery.com' }
+    }[host] || null));
+  });
+  afterEach(() => { spy.mockRestore(); delete process.env.SITE_PROXY_KEY; delete process.env.STORE_SITE_DOMAINS; });
+
+  test('is that store, at "/"', async () => {
+    const req = { headers: headers({ 'x-fc-site-host': 'www.salsbakery.com' }), url: '/?x=1' };
+    expect(await run(req, res())).toBe('next');
+    expect(req).toMatchObject({ siteSlug: 'sals-coffee', siteHost: 'www.salsbakery.com', orderHost: true, url: '/order/sals-coffee?x=1' });
+  });
+  test('the other domain redirects to the main one, keeping the path', async () => {
+    const r = res();
+    expect(await run({ headers: headers({ 'x-fc-site-host': 'salsbakery.com' }), url: '/menu?x=1' }, r)).toBe('redirect');
+    expect(r).toMatchObject({ statusCode: 301, location: 'https://www.salsbakery.com/menu?x=1' });
+  });
+  test('a domain nobody set up is not found, and never reaches the app', async () => {
+    const r = res();
+    expect(await run({ headers: headers({ 'x-fc-site-host': 'www.unknown.com' }), url: '/api/users/me' }, r)).toBe('sent');
+    expect(r.statusCode).toBe(404);
+  });
+  test('switched off: not found without a lookup', async () => {
+    delete process.env.STORE_SITE_DOMAINS;
+    const r = res();
+    expect(await run({ headers: headers({ 'x-fc-site-host': 'www.salsbakery.com' }), url: '/' }, r)).toBe('sent');
+    expect(r.statusCode).toBe(404);
+    expect(spy).not.toHaveBeenCalled();
+  });
+  test('without the key a foreign host header means nothing', async () => {
+    const req = { headers: headers({ 'x-fc-site-host': 'www.salsbakery.com', 'x-fc-site-key': 'nope' }), url: '/api/users/me' };
+    expect(await run(req, res())).toBe('next');
+    expect(req.siteSlug).toBeUndefined();
+    expect(req.url).toBe('/api/users/me');
+  });
+  test('our own hosts are never looked up as store domains', async () => {
+    for (const host of ['api.favcircles.com', 'favcircles.com', 'mcp.favcircles.com']) {
+      const req = { headers: headers({ 'x-fc-site-host': host }), url: '/x' };
+      expect(await run(req, res())).toBe('next');
+      expect(req.siteSlug).toBeUndefined();
+    }
+    expect(spy).not.toHaveBeenCalled();
+  });
+});

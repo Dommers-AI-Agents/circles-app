@@ -96,7 +96,7 @@ exports.page = async (req, res) => {
       ? { publishableKey: require('../../services/stripeClient').publishableKey() } : null;
     // Paid on the store's own Square: its card form (services/payments)
     const payOnline = p.ordering && page.ordering && page.ordering.payment && page.ordering.payment.client ? page.ordering.payment : null;
-    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.pageUrl(p.slug), noindex: page.isTestStore || preview, cardCheck, payment: payOnline });
+    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.venuePageUrl(page.venue) || slugs.pageUrl(p.slug), noindex: page.isTestStore || preview, cardCheck, payment: payOnline });
     // A designed page loads pictures from our hosts only, and Google Fonts when it names fonts
     if (design) res.setHeader('Content-Security-Policy', designRules.designCsp(res.getHeader('Content-Security-Policy'), { fonts: design.fonts || [] }));
     if (cardCheck) allowStripe(res);
@@ -255,7 +255,8 @@ exports.sitemap = async (req, res) => {
   try {
     // A store's own address lists itself; the ordering host lists every store at its main address
     const rows = req.siteSlug ? [{ slug: req.siteSlug }] : await web.sitemapSlugs();
-    const urls = rows.map((r) => `<url><loc>${req.siteSlug ? slugs.siteUrl(r.slug) : slugs.pageUrl(r.slug)}</loc>${r.updatedAt ? `<lastmod>${String(r.updatedAt).slice(0, 10)}</lastmod>` : ''}</url>`).join('');
+    // A store's own host lists itself at the address it was asked at; the shared sitemap gives each store's main address
+    const urls = rows.map((r) => `<url><loc>${req.siteSlug ? `https://${req.siteHost}` : slugs.venuePageUrl(r)}</loc>${r.updatedAt ? `<lastmod>${String(r.updatedAt).slice(0, 10)}</lastmod>` : ''}</url>`).join('');
     res.set('Content-Type', 'application/xml; charset=utf-8');
     // Per-host answers are never shared between hosts by a cache in front
     res.set('Cache-Control', req.siteSlug ? 'no-store' : 'public, max-age=3600');

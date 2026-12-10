@@ -56,7 +56,7 @@ function previewVenue(token) {
   } catch (e) { return null; }
 }
 
-const previewUrl = (venue) => `${slugs.pageUrl(venue.slug)}?preview=${previewToken(venue.venueId || venue.id)}`;
+const previewUrl = (venue) => `${slugs.venuePageUrl(venue)}?preview=${previewToken(venue.venueId || venue.id)}`;
 
 const meta = (d) => (d ? {
   title: d.title || null, description: d.description || null, fonts: (d.fonts || []).map((f) => (f.weights && f.weights.length ? `${f.family}:${f.weights.join(',')}` : f.family)),
@@ -82,7 +82,7 @@ async function overview(venue, { db = getFirestore(), withHtml = true } = {}) {
   let closedReason = null;
   try { await assertOpen(venue, { db }); } catch (error) { open = false; closedReason = error.message; }
   return {
-    url: venue.slug ? slugs.pageUrl(venue.slug) : null,
+    url: slugs.venuePageUrl(venue),
     available: open, unavailableReason: closedReason,
     custom: live,
     published: live ? { ...meta(d.published), ...(withHtml ? { html: d.published.html, css: d.published.css } : {}) } : null,
@@ -141,7 +141,7 @@ async function publish(venue, uid, { version = null } = {}, { db = getFirestore(
     return published;
   });
   await flag(db, venueId, { on: true, version: result.version, at }, at);
-  return { url: slugs.pageUrl(venue.slug), published: meta(result) };
+  return { url: slugs.venuePageUrl(venue), published: meta(result) };
 }
 
 /** Back to the standard page. The design, its draft and every version stay saved. */
@@ -150,7 +150,7 @@ async function reset(venue, uid, { db = getFirestore(), now = new Date() } = {})
   const venueId = venue.venueId || venue.id;
   const at = now.toISOString();
   await flag(db, venueId, { on: false, at, by: uid || null }, at);
-  return { url: venue.slug ? slugs.pageUrl(venue.slug) : null, custom: false };
+  return { url: slugs.venuePageUrl(venue), custom: false };
 }
 
 /**

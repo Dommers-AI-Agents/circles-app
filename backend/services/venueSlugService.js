@@ -20,6 +20,8 @@ const ORDER_PAGE_BASE = process.env.ORDER_PAGE_BASE_URL || 'https://order.favcir
 // stays order.favcircles.com/<slug>. Both addresses always work.
 const SITE_DOMAIN = (process.env.STORE_SITE_DOMAIN || 'favcircles.com').toLowerCase();
 const siteHostsOn = () => process.env.STORE_SITE_HOSTS === '1';
+// A store's own domain (services/storeSiteDomains). STORE_SITE_DOMAINS=1.
+const siteDomainsOn = () => process.env.STORE_SITE_DOMAINS === '1';
 
 // Paths the ordering host serves itself, words that would mislead, and
 // host names favcircles.com uses or may use (a slug is also a subdomain)
@@ -85,6 +87,15 @@ const orderPageUrl = (slug) => `${ORDER_PAGE_BASE}/${slug}`;
 const siteUrl = (slug) => `https://${slug}.${SITE_DOMAIN}`;
 /** The address the owner is given and search engines are told. */
 const pageUrl = (slug) => (siteHostsOn() ? siteUrl(slug) : orderPageUrl(slug));
+
+/**
+ * The address of this store's website: its own domain once that is live
+ * (venue.siteDomain, services/storeSiteDomains), else pageUrl. Null without a slug.
+ */
+const venuePageUrl = (venue) => {
+  if (!venue || !venue.slug) return null;
+  return siteDomainsOn() && venue.siteDomain ? `https://${venue.siteDomain}` : pageUrl(venue.slug);
+};
 
 /** "wooden-robot.favcircles.com" → "wooden-robot"; null for any other host. */
 function slugFromHost(host) {
@@ -168,7 +179,7 @@ async function siteForGlobalPlace(globalPlaceId, { db = getFirestore() } = {}) {
   if (!globalPlaceId) return null;
   const snap = await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).where('globalPlaceId', '==', String(globalPlaceId)).get();
   const venue = snap.docs.map((d) => d.data()).find((v) => v.active !== false && v.slug && v.isVirtual !== true);
-  return venue ? pageUrl(venue.slug) : null;
+  return venue ? venuePageUrl(venue) : null;
 }
 
-module.exports = { siteForGlobalPlace, SLUGS, RESERVED, SITE_DOMAIN, siteHostsOn, slugify, cityFromAddress, slugCandidates, validateSlug, pageUrl, orderPageUrl, siteUrl, slugFromHost, isSiteOrigin, resolve, claim, ensureSlug, setSlug };
+module.exports = { siteForGlobalPlace, SLUGS, RESERVED, SITE_DOMAIN, siteHostsOn, siteDomainsOn, venuePageUrl, slugify, cityFromAddress, slugCandidates, validateSlug, pageUrl, orderPageUrl, siteUrl, slugFromHost, isSiteOrigin, resolve, claim, ensureSlug, setSlug };

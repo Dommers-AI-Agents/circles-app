@@ -1,4 +1,5 @@
-// favcircles-sites — <slug>.favcircles.com → the store's page on the backend.
+// favcircles-sites — <slug>.favcircles.com, and a store's own domain → the
+// store's page on the backend.
 // The backend decides everything (which store, what the page shows); this
 // only carries the request across, saying which host was asked for and who
 // the visitor is, signed with a key the backend checks.
@@ -15,15 +16,25 @@ export function storeLabel(hostname) {
   return SLUG.test(label) && label.length >= 3 ? label : null;
 }
 
+/** A host outside favcircles.com: a store's own domain, pointed here by its owner. */
+export function isStoreDomain(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  return host.includes('.') && host !== DOMAIN && !host.endsWith(`.${DOMAIN}`);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const host = url.hostname.toLowerCase();
     if (host === `www.${DOMAIN}`) return Response.redirect(`https://${DOMAIN}${url.pathname}${url.search}`, 301);
     const label = host.endsWith(`.${DOMAIN}`) ? host.slice(0, -(DOMAIN.length + 1)) : null;
-    if (label && OWN.has(label)) return fetch(request);
-    if (url.protocol === 'http:' && storeLabel(host)) return Response.redirect(`https://${host}${url.pathname}${url.search}`, 301);
-    if (!storeLabel(host) || !env.SITE_PROXY_KEY) {
+    if (host === DOMAIN || (label && OWN.has(label))) return fetch(request);
+    // A host that isn't ours is a store's own domain (Cloudflare for SaaS
+    // sends it here by the */* route). Which store it is, or that it is
+    // nobody's, is the backend's to say (services/storeSiteDomains).
+    const served = storeLabel(host) || isStoreDomain(host);
+    if (url.protocol === 'http:' && served) return Response.redirect(`https://${host}${url.pathname}${url.search}`, 301);
+    if (!served || !env.SITE_PROXY_KEY) {
       return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain', 'X-Robots-Tag': 'noindex' } });
     }
     const headers = new Headers(request.headers);

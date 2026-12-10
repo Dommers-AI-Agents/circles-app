@@ -269,7 +269,7 @@ const ownerStorefront = (venue, { isSuperUser = false } = {}) => {
     },
     // The store's web page (services/venueSlugService): menu for everyone,
     // ordering once it's on. Null until a slug exists (virtual stores never)
-    orderingPage: venue.slug ? { slug: venue.slug, url: require('./venueSlugService').pageUrl(venue.slug) } : null,
+    orderingPage: venue.slug ? { slug: venue.slug, url: require('./venueSlugService').venuePageUrl(venue) } : null,
     // The owner's choices about that page, and what there is to choose from
     site: siteSettings(venue),
     siteOptions: {

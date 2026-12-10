@@ -130,7 +130,8 @@ const corsOptions = {
       // https://favcircles.com.evil.example through (security audit 2026-10-01)
       // A store's own address (<slug>.favcircles.com) posts orders to itself
       if (allowedOrigins.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin)
-        || require('./services/venueSlugService').isSiteOrigin(origin)) {
+        || require('./services/venueSlugService').isSiteOrigin(origin)
+        || require('./services/storeSiteDomains').isKnownOrigin(origin)) {
         callback(null, true);
       } else {
         console.warn(`🚫 CORS blocked origin: ${origin}`);
