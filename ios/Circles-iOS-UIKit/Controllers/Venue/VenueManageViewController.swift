@@ -1064,7 +1064,7 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
                     "list.bullet.rectangle.portrait")
             } else {
                 // No menu yet: the row IS the scan button's name (Wes, 2026-10-21)
-                set("Scan your \(label.lowercased())", "Photograph it or choose a PDF, and every item goes on your page", "camera.viewfinder")
+                set("Import your \(label.lowercased())", "From a photo, a PDF or your website: every item goes on your page", "square.and.arrow.down")
             }
         case .orders:
             if storefront?.ordering?.enabled == true {

@@ -34,7 +34,7 @@ final class VenueMenuEditorViewController: BaseViewController {
         label.numberOfLines = 0
         return label
     }()
-    private lazy var scanButton = UIButton.primaryButton(title: "Scan your \(label.lowercased())")
+    private lazy var scanButton = UIButton.primaryButton(title: "Import your \(label.lowercased())")
     private lazy var addSectionButton = UIButton.secondaryButton(title: "Add a section")
 
     /// The store's online menu link (its Menu button), offered when reading the menu from the website
@@ -131,7 +131,7 @@ final class VenueMenuEditorViewController: BaseViewController {
     @objc private func scanTapped() {
         guard draft.itemCount > 0 else { return scan(merge: .replace) }
         AlertPresenter.showActionSheet(
-            title: "Scan your \(label.lowercased())",
+            title: "Import your \(label.lowercased())",
             message: "Start over from the photos, or add pages to what\u{2019}s here?",
             actions: [
                 (title: "Add pages", style: .default, handler: { [weak self] in self?.scan(merge: .add) }),

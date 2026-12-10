@@ -63,3 +63,14 @@ test('a page and its menu PDF both go to the reader; a page without a menu costs
   expect(direct.text).toBeNull();
   expect(direct.sources[0].pages).toBe(1);
 });
+
+// Online ordering builders put no menu text in the page (2026-12-10: Square Online)
+test('ordering sites that build the menu in the browser are named in the refusal', async () => {
+  const { gather, builtInBrowser } = require('../scan/menuFromUrl');
+  expect(builtInBrowser('https://finderscoffee.square.site/?location=L21PG7N55Y7AG')).toBe(true);
+  expect(builtInBrowser('https://www.toasttab.com/local/rhino')).toBe(true);
+  expect(builtInBrowser('https://rhinomarket.com/menu')).toBe(false);
+  const fetch = async (url) => ({ url, contentType: 'text/html', body: Buffer.from('<html><body><div id="app"></div></body></html>') });
+  await expect(gather('https://finderscoffee.square.site/', { fetch })).rejects.toMatchObject({ code: 'menu_built_in_browser' });
+  await expect(gather('https://rhinomarket.com/menu', { fetch })).rejects.toMatchObject({ code: 'menu_not_found' });
+});

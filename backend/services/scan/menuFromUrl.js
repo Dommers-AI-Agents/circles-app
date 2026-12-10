@@ -64,6 +64,13 @@ function menuPdfLink(links) {
   return (pdfs.find((l) => isMenu(l) && !isSide(l)) || null);
 }
 
+/** Hosts whose pages build the menu with JavaScript (online ordering builders). Pure. */
+const BROWSER_BUILT_HOSTS = [/\.square\.site$/i, /(^|\.)squareup\.com$/i, /(^|\.)toasttab\.com$/i, /(^|\.)clover\.com$/i,
+  /(^|\.)order\.online$/i, /(^|\.)chownow\.com$/i, /(^|\.)olo\.com$/i, /(^|\.)menufy\.com$/i];
+function builtInBrowser(url) {
+  try { const host = new URL(url).hostname; return BROWSER_BUILT_HOSTS.some((re) => re.test(host)); } catch (e) { return false; }
+}
+
 const allowType = (t) => t === 'text/html' || t === 'application/xhtml+xml' || t === 'application/pdf' || t.startsWith('image/') || t === 'text/plain';
 
 /**
@@ -91,9 +98,15 @@ async function gather(target, { fetch = fetchPublic } = {}) {
     }
   }
   if (!pdf && text.length < MIN_TEXT_CHARS) {
+    // Online ordering sites (Square Online, Toast, Clover…) build the menu in
+    // the browser, so the page itself carries no menu text (Wes, 2026-12-10:
+    // finderscoffee.square.site)
+    if (builtInBrowser(page.url)) {
+      throw new ServiceError(422, 'menu_built_in_browser', 'That ordering site builds its menu in your browser, so we can’t read it from the address yet. Choose a PDF of your menu or photograph it instead.');
+    }
     throw new ServiceError(422, 'menu_not_found', 'We couldn’t find a menu on that page. Try the address of the menu itself, its PDF, or scan photos of it.');
   }
   return { sources: pdf ? [pdf] : [], text, sourceUrl: page.url, pdfUrl: pdf ? pdfLink.url : null };
 }
 
-module.exports = { readPage, menuPdfLink, gather, MAX_TEXT_CHARS };
+module.exports = { readPage, menuPdfLink, gather, builtInBrowser, MAX_TEXT_CHARS };
