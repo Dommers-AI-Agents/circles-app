@@ -35,3 +35,13 @@ says which store it is.
 - A bare domain (`salsbakery.com`) cannot be a CNAME at most DNS hosts, and
   Cloudflare's answer for that (apex proxying) is Enterprise only. Use `www`
   and have the owner forward the bare domain to it at their registrar.
+
+### The `*/*` route and `wrangler deploy`
+
+`wrangler deploy` refuses the `*/*` route ("You cannot use a wildcard host without
+Cloudflare for SaaS", code 10022) even though Cloudflare for SaaS is on. The route was
+added through the zone's route list instead:
+
+    POST /zones/<zone id>/workers/routes  {"pattern":"*/*","script":"favcircles-sites"}
+
+After a deploy, list the zone's routes and add it again the same way if it is missing.
