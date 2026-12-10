@@ -31,6 +31,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     private lazy var connectButton = UIButton.primaryButton(title: "Connect Square")
     private lazy var connectStripeButton = UIButton.primaryButton(title: "Connect Stripe")
     private lazy var connectCloverButton = UIButton.primaryButton(title: "Connect Clover")
+    private lazy var connectToastButton = UIButton.primaryButton(title: "Connect Toast")
     private lazy var disconnectButton = UIButton.dangerButton(title: "Disconnect")
     private let agreeSwitch = UISwitch()
     private lazy var termsButton = UIButton.smallActionButton(title: "Read FavCircles\u{2019} Terms of Service", style: .secondary)
@@ -52,6 +53,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
         connectButton.addTarget(self, action: #selector(connectTapped), for: .touchUpInside)
         connectStripeButton.addTarget(self, action: #selector(connectStripeTapped), for: .touchUpInside)
         connectCloverButton.addTarget(self, action: #selector(connectCloverTapped), for: .touchUpInside)
+        connectToastButton.addTarget(self, action: #selector(connectToastTapped), for: .touchUpInside)
         agreeSwitch.addTarget(self, action: #selector(agreeChanged), for: .valueChanged)
         termsButton.addTarget(self, action: #selector(termsTapped), for: .touchUpInside)
         saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
@@ -102,6 +104,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
                 if ready.contains("square") { stack.addArrangedSubview(connectButton) }
                 if ready.contains("stripe") { stack.addArrangedSubview(connectStripeButton) }
                 if ready.contains("clover") { stack.addArrangedSubview(connectCloverButton) }
+                if ready.contains("toast") { stack.addArrangedSubview(connectToastButton) }
                 if ready.isEmpty { stack.addArrangedSubview(VenueFormLayout.hintLabel("Connecting a payment system isn\u{2019}t available right now.")) }
                 agreeChanged()
             } else {
@@ -137,7 +140,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
 
     @objc private func agreeChanged() {
         let needsAgreement = status?.termsAccepted != true && status?.terms != nil
-        for button in [connectButton, connectStripeButton, connectCloverButton] {
+        for button in [connectButton, connectStripeButton, connectCloverButton, connectToastButton] {
             button.isEnabled = !needsAgreement || agreeSwitch.isOn
             button.alpha = button.isEnabled ? 1 : 0.5
         }
@@ -159,6 +162,7 @@ final class VenuePaymentsViewController: BaseViewController, SFSafariViewControl
     @objc private func connectTapped() { connect("square", button: connectButton) }
     @objc private func connectStripeTapped() { connect("stripe", button: connectStripeButton) }
     @objc private func connectCloverTapped() { connect("clover", button: connectCloverButton) }
+    @objc private func connectToastTapped() { connect("toast", button: connectToastButton) }
 
     /// A provider that's coming soon: say so, without starting a sign-in
     /// (for super-users the server reports it ready instead, to test Clover's sandbox)

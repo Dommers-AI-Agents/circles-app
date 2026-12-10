@@ -5,7 +5,7 @@
 // event, never rate-limited away. Never throws: an alert can't block the store.
 const { getFirestore } = require('../../config/firebase');
 
-const LABELS = { square: 'Square', stripe: 'Stripe', clover: 'Clover' };
+const LABELS = { square: 'Square', stripe: 'Stripe', clover: 'Clover', toast: 'Toast' };
 const money = (bps) => `${(Number(bps || 0) / 100).toFixed(2)}%`;
 
 /** The alert's words. Pure. */

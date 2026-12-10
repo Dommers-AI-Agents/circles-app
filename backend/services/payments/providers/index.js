@@ -13,7 +13,9 @@ const ADAPTERS = {
 // stripe for now. The others we won't integrate with right now."). Clover
 // and Toast need their own approvals first; see the commit log.
 
-const LABELS = { square: 'Square', stripe: 'Stripe', clover: 'Clover' };
+// Toast has no adapter yet: it shows as coming soon until Toast approves
+// FavCircles as a partner (Wes, 2026-12-10: "Coming soon for toast as well")
+const LABELS = { square: 'Square', stripe: 'Stripe', clover: 'Clover', toast: 'Toast' };
 
 function adapter(provider) {
   const load = ADAPTERS[provider];
@@ -29,8 +31,11 @@ function adapter(provider) {
  * 2027-01-03). POS_COMING_SOON lists them (default "clover"); setting it to
  * "" when Clover is live turns the button on for everyone.
  */
-const COMING_SOON_NOTES = { clover: 'Clover is coming in January. We’ll let you know as soon as you can connect it.' };
-const comingSoon = (env = process.env) => new Set(String(env.POS_COMING_SOON == null ? 'clover' : env.POS_COMING_SOON).split(',').map((s) => s.trim()).filter(Boolean));
+const COMING_SOON_NOTES = {
+  clover: 'Clover is coming in January. We’ll let you know as soon as you can connect it.',
+  toast: 'Toast is coming soon. We’ll let you know as soon as you can connect it.'
+};
+const comingSoon = (env = process.env) => new Set(String(env.POS_COMING_SOON == null ? 'clover,toast' : env.POS_COMING_SOON).split(',').map((s) => s.trim()).filter(Boolean));
 
 /** Which systems a store can connect today, for the settings screen. */
 const available = () => Object.keys(LABELS).map((key) => {

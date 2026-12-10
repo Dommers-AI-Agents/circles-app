@@ -63,6 +63,7 @@ describe('who may connect', () => {
     expect(() => connections.readState(q.get('state'), 'stripe')).toThrow(expect.objectContaining({ code: 'connect_expired' }));
     await expect(pos.startConnect(accepted, 'square', { userId: 'owner', isPrimaryOwner: true })).rejects.toMatchObject({ code: 'pos_connect_not_allowed' });
     await expect(pos.startConnect(accepted, 'toast', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_not_supported' });
+    // (a super-user gets past "coming soon" to the real answer: no Toast connection exists yet)
     await expect(pos.startConnect(accepted, 'clover', { userId: 'wes', isSuperUser: true })).rejects.toMatchObject({ code: 'pos_unavailable' });
   });
 });
@@ -131,9 +132,11 @@ describe('coming soon', () => {
     const providers = require('../payments/providers');
     const clover = providers.available().find((p) => p.key === 'clover');
     expect(clover).toMatchObject({ comingSoon: true, ready: false, note: expect.stringContaining('January') });
+    expect(providers.available().find((p) => p.key === 'toast')).toMatchObject({ comingSoon: true, ready: false, note: expect.stringContaining('Toast is coming soon') });
     process.env.POS_PAYMENTS = 'on';
     const accepted = { venueId: 'v1', paymentTermsAcceptance: { version: require('../../config/posPaymentTerms').VERSION } };
     await expect(pos.startConnect(accepted, 'clover', { userId: 'owner', isPrimaryOwner: true })).rejects.toMatchObject({ code: 'coming_soon' });
+    await expect(pos.startConnect(accepted, 'toast', { userId: 'owner', isPrimaryOwner: true })).rejects.toMatchObject({ code: 'coming_soon' });
     process.env.POS_COMING_SOON = '';
     expect(providers.available().find((p) => p.key === 'clover').comingSoon).toBe(false);
     delete process.env.POS_COMING_SOON;
