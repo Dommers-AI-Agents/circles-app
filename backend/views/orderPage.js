@@ -67,6 +67,52 @@ section.site{margin-top:22px}section.site h2{font-size:20px;margin:0 0 8px}
 @media (prefers-color-scheme:dark){:root{--ink:#F7FAFC;--muted:#A0AEC0;--line:#2D3748;--bg:#111827;--card:#1A202C}.banner,.earn{background:#1A365D;border-color:#2C5282}.chips{background:var(--bg)}}
 `;
 
+// The storefront look (Wes, 2026-12-10: "more impressive even with ordering
+// turned off … a basic store front like finderscoffee.com"): a full-width
+// photo with the name and one big button, quick facts, then sections. The
+// classic look stays behind STORE_SITE_CLASSIC=1.
+const STOREFRONT_STYLE = `
+.hero{position:relative;min-height:440px;height:68vh;max-height:620px;background:#1A202C center/cover no-repeat;display:flex;align-items:flex-end;color:#fff}
+.hero.noimg{background:linear-gradient(135deg,#1A365D,#3182CE)}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25) 0%,rgba(0,0,0,.05) 35%,rgba(0,0,0,.72) 100%)}
+.hero-in{position:relative;width:100%;max-width:720px;margin:0 auto;padding:0 20px 34px}
+.kicker{margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.9}
+.hero h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-size:44px;line-height:1.05;letter-spacing:-.01em;overflow-wrap:anywhere}
+.hero-line{margin:12px 0 0;font-size:18px;line-height:1.4;opacity:.95;max-width:34em}
+.hero-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.cta{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:999px;background:#fff;color:#1A202C;font-weight:800;font-size:16px;text-decoration:none;letter-spacing:.02em}
+.cta.soon{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.55);font-weight:700}
+.cta.glass{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4);font-weight:700}
+.facts{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:16px 0 4px;font-size:15px;color:var(--muted)}
+.facts .open{font-weight:700;color:#2F855A}.facts .closed{font-weight:700;color:var(--danger)}
+.facts .star{font-weight:700;color:var(--ink)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}.pills span{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--muted);background:var(--card)}
+.sf h2{font-family:Georgia,"Times New Roman",serif;font-size:26px;margin:0 0 12px;letter-spacing:-.01em}
+.sf{margin-top:34px}
+.sf .about{margin:0;font-size:17px;line-height:1.6}
+.soonCard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;gap:14px;align-items:flex-start}
+.soonCard .ic{flex:0 0 auto;width:44px;height:44px;border-radius:12px;background:#EBF8FF;display:flex;align-items:center;justify-content:center;font-size:22px}
+.soonCard b{display:block;font-size:17px;margin-bottom:4px}.soonCard p{margin:0;color:var(--muted);font-size:15px}
+.soonCard a{display:inline-block;margin-top:10px;font-weight:700;text-decoration:none}
+.sf .photos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;overflow:visible}.sf .photos img{width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:12px;background:var(--line);display:block}
+.sf .photos img:first-child{grid-column:1/-1;aspect-ratio:16/10}
+@media (min-width:640px){.sf .photos{grid-template-columns:1fr 1fr 1fr}.hero h1{font-size:60px}}
+.hero .headline{margin:12px 0 0;font-size:20px;color:#fff}.hero .tagline{margin:6px 0 0;font-size:16px;color:rgba(255,255,255,.9)}
+.wrap>.score{margin-top:10px}
+.visit{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.visit table{border-collapse:collapse;width:100%;font-size:15px;margin-top:4px}.visit td{padding:6px 0;border-bottom:1px solid var(--line)}.visit td:last-child{text-align:right}
+.visit tr:last-child td{border-bottom:0}.visit tr.today td{font-weight:800}
+.visit .addr{margin:14px 0 0;font-size:16px}
+.visit .actions{margin-top:12px}
+.joinCard{background:linear-gradient(135deg,#1A365D,#3182CE);color:#fff;border-radius:18px;padding:22px}
+.joinCard b{display:block;font-family:Georgia,"Times New Roman",serif;font-size:22px;margin-bottom:6px}.joinCard p{margin:0;opacity:.92;font-size:15px}
+.joinCard a{display:inline-block;margin-top:14px;background:#fff;color:#1A365D;border-radius:999px;padding:11px 20px;font-weight:800;text-decoration:none}
+.sf-foot{margin-top:44px;padding-top:22px;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:14px}
+.sf-foot .nm{font-family:Georgia,"Times New Roman",serif;font-size:20px;color:var(--ink);margin:0 0 6px}
+@media (prefers-color-scheme:dark){.soonCard .ic{background:#1A365D}}
+`;
+const classicSite = () => process.env.STORE_SITE_CLASSIC === '1';
+
 // Under a store's own design: the page is as wide as the screen, the look
 // doesn't flip with the phone's dark mode (the design chose its colours),
 // and the sticky menu chips take the design's background.
@@ -203,6 +249,71 @@ const withoutHidden = (p) => {
   return v;
 };
 
+/** The storefront look's page body (STOREFRONT_STYLE). Same parts as the classic look, laid out as a site. */
+function storefrontBody(p, { site, canOrder, hasMenu, mapsHref, actions, block, lead }) {
+  const today = new Date().getDay();
+  const telHref = p.phone ? `tel:${p.phone.replace(/[^+\d]/g, '')}` : null;
+  // Under the name: the owner's headline and tagline (the About has its own
+  // section, so it isn't repeated here)
+  const photos = (p.photos || []).filter((u) => u !== p.coverPhotoUrl).slice(0, 7);
+  const cta = canOrder
+    ? `<a class="cta" href="#menu-top">Order online</a>`
+    : `<span class="cta soon" aria-disabled="true">Online ordering · coming soon</span>`;
+  const heroButtons = [
+    cta,
+    mapsHref ? `<a class="cta glass" href="${esc(mapsHref)}" target="_blank" rel="noopener">Directions</a>` : '',
+    telHref ? `<a class="cta glass" href="${esc(telHref)}">Call</a>` : ''
+  ].join('');
+  const facts = [
+    p.openNow ? `<span class="${p.openNow.open ? 'open' : 'closed'}">${esc(p.openNow.text)}</span>` : '',
+    p.goodToKnow && p.goodToKnow.length ? `<span class="pills">${p.goodToKnow.map((g) => `<span>${esc(g)}</span>`).join('')}</span>` : ''
+  ].filter(Boolean).join('');
+  const label = (p.offeringsLabel || 'Menu');
+  // No ordering yet: the menu (if any) to read, and ordering "coming soon"
+  const soon = canOrder ? '' : `<div class="soonCard"><div class="ic">🛍️</div><div><b>Online ordering is coming soon</b>
+<p>Order ahead from ${esc(p.name)} and skip the line. Save ${esc(p.name)} on FavCircles and you'll hear the moment it opens.</p>
+<a href="${esc(getAppUrl(p))}" rel="noopener">Save ${esc(p.name)} ›</a></div></div>`;
+  const menuSection = hasMenu
+    ? `<section class="sf" id="menu-wrap">${lead}${block.menu}${soon ? `<div style="margin-top:14px">${soon}</div>` : ''}</section>`
+    : `<section class="sf" id="menu-top"><h2>${esc(label)}</h2>${soon || ''}</section>`;
+  const hoursRows = (p.hours || []).map((h) => `<tr${h.day === today ? ' class="today"' : ''}><td>${esc(h.day === today ? 'Today' : h.label)}</td><td>${esc(h.text)}</td></tr>`).join('');
+  const visit = (p.hours || p.address || p.phone) ? `<section class="sf" id="visit"><h2>Visit us</h2><div class="visit">
+${hoursRows ? `<table>${hoursRows}</table>` : ''}
+${p.address ? `<p class="addr"><a href="${esc(mapsHref)}" target="_blank" rel="noopener">${esc(p.address)}</a></p>` : ''}
+${actions.length ? `<div class="actions">${actions.map((a) => `<a${a.go ? ' class="go"' : ''} href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)}</a>`).join('')}</div>` : ''}
+</div></section>` : '';
+  const sectionOf = {
+    news: block.news ? `<div class="sf">${block.news}</div>` : '',
+    waitlist: block.waitlist ? `<div class="sf">${block.waitlist}</div>` : '',
+    menu: menuSection,
+    photos: photos.length ? `<section class="sf" id="photos"><h2>Photos</h2><div class="photos">${photos.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div></section>` : '',
+    rewards: ''
+  };
+  // The owner may move one section first (Manage Store → website), as on the classic look
+  const order = ['news', 'waitlist', 'menu', 'photos', 'rewards'];
+  if (site.first && order.includes(site.first)) order.unshift(...order.splice(order.indexOf(site.first), 1));
+  const join = p.earn ? block.rewards
+    : `<div class="joinCard"><b>Love ${esc(p.name)}?</b><p>Save it on FavCircles: it goes on your map, and you hear about its specials and events first.</p><a href="${esc(getAppUrl(p))}" rel="noopener">Save ${esc(p.name)}</a></div>`;
+  sectionOf.rewards = `<section class="sf" id="rewards">${join}</section>`;
+  return `<div class="hero${p.coverPhotoUrl ? '' : ' noimg'}"${p.coverPhotoUrl ? ` style="background-image:url('${esc(p.coverPhotoUrl)}')"` : ''} role="img" aria-label="${esc(p.name)}">
+<div class="hero-in">
+${p.kicker ? `<p class="kicker">${esc(p.kicker)}</p>` : ''}
+<h1>${esc(p.name)}</h1>
+${site.headline ? `<p class="headline">${esc(site.headline)}</p>` : ''}
+${site.tagline ? `<p class="tagline">${esc(site.tagline)}</p>` : ''}
+<div class="hero-cta">${heroButtons}</div>
+</div></div>
+<div class="wrap">
+${facts ? `<div class="facts">${facts}</div>` : ''}
+${scoreHtml(p.score)}
+${p.description ? `<section class="sf" id="about"><h2>About</h2><p class="about">${esc(p.description)}</p></section>` : ''}
+${order.map((k) => sectionOf[k]).join('\n')}
+${visit}
+<div class="sf-foot"><p class="nm">${esc(p.name)}</p>${p.address ? `<div>${esc(p.address)}</div>` : ''}${p.phone ? `<div><a href="${esc(telHref)}">${esc(p.phone)}</a></div>` : ''}
+${footer(p)}</div>
+</div>`;
+}
+
 function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false, cardCheck = null, payment = null } = {}) {
   const p = withoutHidden(shown);
   const site = p.site || {};
@@ -262,8 +373,11 @@ ${sections.map((s) => `<section class="menu" id="s-${esc(s.id)}"><h2>${esc(s.nam
       extraMeta: `${jsonLd(p, canonicalUrl)}${designs.fontsHref(design.fonts) ? `\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${esc(designs.fontsHref(design.fonts))}">` : ''}`,
       extraStyle: `\n<style>${DESIGN_BASE}</style>\n<style>${design.css || ''}</style>`
     })
-    : head({ title, description, url: canonicalUrl, image: p.coverPhotoUrl, noindex, extraMeta: jsonLd(p, canonicalUrl) });
-  const middle = design
+    : head({ title, description, url: canonicalUrl, image: p.coverPhotoUrl, noindex, extraMeta: jsonLd(p, canonicalUrl),
+      extraStyle: classicSite() ? '' : `\n<style>${STOREFRONT_STYLE}</style>` });
+  const middle = !design && !classicSite()
+    ? storefrontBody(p, { site, canOrder, hasMenu, mapsHref, actions, block, lead })
+    : design
     ? `${design.preview ? '<p class="preview-note">Preview: only people with this link see this draft.</p>' : ''}
 ${designs.fillBlocks(design.html, { ...part, ...block, menu: `${lead}${block.menu}` })}
 <div class="wrap fc-foot">${footer(p)}</div>`

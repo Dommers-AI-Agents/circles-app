@@ -12,7 +12,7 @@ const { isVenueBusinessLive } = require('../ownerSubscriptionService');
 const dailyBudget = require('../dailyBudget');
 const slugs = require('../venueSlugService');
 const { hasMenu, offeringsLabel } = require('../venueStorefront');
-const { formatHours } = require('../../utils/hoursText');
+const { formatHours, openState } = require('../../utils/hoursText');
 const { googleScore } = require('../venueInsights');
 const rules = require('./orderRules');
 const orders = require('./orderService');
@@ -69,6 +69,50 @@ async function pageFor(slug, { db = getFirestore() } = {}) {
 }
 
 const MAX_PHOTOS = 8;
+
+/**
+ * The store's About words, without lines that only repeat its contact details
+ * ("Phone: …", "Website: …" came in with some imports; Finders' Coffee's was
+ * nothing else, 2026-12-10). Null when nothing else is left. Pure.
+ */
+function aboutText(raw) {
+  const kept = String(raw || '').split(/\r?\n/)
+    .filter((line) => !/^\s*(phone|tel|telephone|website|web|email|e-mail|address)\s*:/i.test(line))
+    .join('\n').trim();
+  return kept ? kept.slice(0, DESCRIPTION_MAX) : null;
+}
+
+const CATEGORY_WORDS = {
+  cafe: 'Café', coffee: 'Coffee shop', restaurant: 'Restaurant', bar: 'Bar', bakery: 'Bakery', retail: 'Shop',
+  fitness: 'Fitness', salon: 'Salon', beauty: 'Beauty', brewery: 'Brewery', winery: 'Winery', hotel: 'Hotel',
+  market: 'Market', grocery: 'Market', dessert: 'Desserts', pizza: 'Pizza', entertainment: 'Entertainment'
+};
+
+/** "Café · Charlotte, NC" from the category and the address's city and state. Pure. */
+function kickerOf(category, address) {
+  const kind = CATEGORY_WORDS[String(category || '').toLowerCase()] || null;
+  const parts = String(address || '').split(',').map((x) => x.trim()).filter(Boolean)
+    .filter((x) => !/^(united states|usa|us)$/i.test(x))
+    // A zip written as its own part ("…, NC, 28203, …")
+    .filter((x) => !/^\d{5}(-\d{4})?$/.test(x));
+  let city = null;
+  if (parts.length >= 3) {
+    const state = parts[parts.length - 1].replace(/\s*\d{5}(-\d{4})?$/, '').trim();
+    city = [parts[parts.length - 2], state].filter(Boolean).join(', ');
+  }
+  return [kind, city].filter(Boolean).join(' · ') || null;
+}
+
+/** Google's service flags as words: Dine-in, Takeout, Delivery, Reservations, Curbside pickup. Pure. */
+function goodToKnowOf(g) {
+  const out = [];
+  if (g.dineIn) out.push('Dine-in');
+  if (g.takeout) out.push('Takeout');
+  if (g.delivery) out.push('Delivery');
+  if (g.curbsidePickup) out.push('Curbside pickup');
+  if (g.reservable) out.push('Reservations');
+  return out;
+}
 const DESCRIPTION_MAX = 600;
 
 /** The store's public photos, cover first, as URLs. */
@@ -141,7 +185,7 @@ async function siteProjection(venue, place, { live = true } = {}) {
     : loc && typeof loc.lat === 'number' ? { latitude: loc.lat, longitude: loc.lng }
       : loc && typeof loc.latitude === 'number' ? { latitude: loc.latitude, longitude: loc.longitude } : null;
   return {
-    description: String((place && place.description) || venue.description || '').trim().slice(0, DESCRIPTION_MAX) || null,
+    description: aboutText((place && place.description) || venue.description || ''),
     photos: photosOf(place),
     announcements: announcementsOf(venue),
     score: scoreOf(venue, place),
@@ -177,6 +221,11 @@ function projection(venue, place, { live = true, ordering = null } = {}) {
     website: g.website || (place && place.website) || null,
     coverPhotoUrl: coverPhotoOf(place),
     hours: formatHours(g.openingHours || (place && place.openingHours) || null),
+    // The website's hero line (2026-12-10): "Open now · until 4 PM"
+    openNow: openState(g.openingHours || (place && place.openingHours) || null, g.utcOffsetMinutes),
+    // "Café · Charlotte, NC" and Google's Dine-in / Takeout / Delivery
+    kicker: kickerOf(venue.category, venue.placeAddress || (place && place.address) || null),
+    goodToKnow: goodToKnowOf(g),
     category: venue.category || null,
     offeringsLabel: offeringsLabel(venue.category),
     ordering: live ? ordering : null,
@@ -329,4 +378,4 @@ async function cancel(orderId, token, { db = getFirestore() } = {}) {
   return guestView(orderId, fresh.data(), await venuePhoneFor(o, { db }));
 }
 
-module.exports = { TOKEN_PURPOSE, pageFor, projection, siteProjection, sitemapSlugs, photosOf, announcementsOf, scoreOf, actionsOf, signOrderToken, verifyOrderToken, statusUrl, guestView, placeGuest, startGuestCardCheck, startGuestPayment, status, cancel };
+module.exports = { aboutText, kickerOf, goodToKnowOf, TOKEN_PURPOSE, pageFor, projection, siteProjection, sitemapSlugs, photosOf, announcementsOf, scoreOf, actionsOf, signOrderToken, verifyOrderToken, statusUrl, guestView, placeGuest, startGuestCardCheck, startGuestPayment, status, cancel };
