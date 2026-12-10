@@ -18,6 +18,7 @@
 //   character="finders"    Finders' Coffee, South End: FIND THE GOOD cup + the finder's tool, a portafilter
 //   character="rhino"      Rhino Market & Deli: the rhino, head down over a deli sandwich
 //   character="woodenrobot" Wooden Robot Brewery: a barrel-bodied robot, can head, pitchfork across it (after their logo)
+//   character="yume"       YUME Ramen Sushi & Bar: ramen lifted on chopsticks, two nigiri, the tree house in its hexagon (CVQXRN)
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -82,6 +83,15 @@ module k_icon(n) {
     translate([-0.8, -0.8]) square([4.6, 5.4], center = true);
     translate([2.2, -0.9]) difference() { circle(2.1, $fn = 24); circle(0.9, $fn = 16); translate([-3, -3]) square([3, 6]); }
     for (x = [-2.4, -0.8, 0.8]) translate([x, 2.3]) circle(1.25, $fn = 20);
+  }
+  else if (n == "ramen") {         // a bowl, noodles and chopsticks
+    translate([0, -1.2]) intersection() { circle(3.8, $fn = 40); translate([-4, -4]) square([8, 4]); }
+    translate([0, -0.6]) square([8.6, 1.2], center = true);
+    for (s = [-1, 1]) translate([0.8 + s * 0.9, 0.6]) rotate(-22) translate([-0.45, 0]) square([0.9, 5]);
+  }
+  else if (n == "sushi") {         // a nigiri: the fish over the rice
+    translate([0, -1.6]) offset(r = 1) square([5.6, 1.4], center = true);
+    difference() { translate([0, 1.2]) offset(r = 0.9) square([6.6, 1], center = true); for (x = [-1.6, 0.4, 2.4]) translate([x, 1.2]) rotate(-35) square([0.6, 4], center = true); }
   }
   else ring_icon(n);
 }
@@ -677,6 +687,119 @@ module wr_cup() {
   }
 }
 module woodenrobot() { wr_barrel(); wr_head(); wr_arms(); wr_fork_placed(); wr_collar(); wr_mug(); wr_cup(); }
+
+// ---------- YUME Ramen Sushi & Bar (South End): a bowl of ramen, two nigiri and the tree house ----------
+// Wes, 2026-12-10: "Can you design a 3D totem register print for yume?" Their logo is a hexagon round a
+// house in a tree; the menu is ramen and sushi. So: a ramen bowl with 夢 (yume, "dream") on its front, an egg,
+// naruto, chashu, scallions and a sheet of nori in the broth, noodles lifted out on a pair of chopsticks; two
+// nigiri (salmon, and tamago in a band of nori) on a board; behind them the tree house in its hexagon, engraved
+// on a standing plaque shaped like the house's gable.
+// Printable without support: the bowl flares at 33 degrees, the noodles climb in waves of at most ~41 degrees
+// and carry the chopsticks (27 degrees from upright) from where they pinch them; the plaque's sides are upright,
+// its gable a roof; the fish drapes over the rice at 45 degrees.
+YM_BOWL = [13, -3]; YM_RIM = 17; YM_BROTH = 15.2;
+function ym_prof() = [[0, 0], [7.6, 0], [7.6, 1.6], [8.6, 2.6], [17.6, YM_RIM - 0.6], [17.8, YM_RIM - 0.2], [17.4, YM_RIM], [16.4, YM_RIM], [15.6, YM_BROTH], [0, YM_BROTH]];
+module ym_bowl_plain() { rotate_extrude($fn = 160) polygon(ym_prof()); }
+module ym_kanji2d() { translate([0, 9.6]) text("夢", size = 8.4, font = "Hiragino Sans GB:style=W6", halign = "center", valign = "center"); }
+module ym_bowl() {
+  difference() {
+    ym_bowl_plain();
+    front_cut(1.0) { ym_kanji2d(); ym_bowl_plain(); }
+  }
+}
+// on the broth (bowl coordinates)
+module ym_naruto2d() {
+  difference() {
+    union() { circle(3, $fn = 48); for (a = [0:30:330]) rotate(a) translate([3, 0]) circle(0.55, $fn = 12); }   // the scalloped edge
+    for (i = [0:40]) let(t = i * 18, r1 = 0.25 + t / 360 * 0.95, r2 = 0.25 + (t + 18) / 360 * 0.95)
+      hull() { rotate(t) translate([r1, 0]) circle(0.32, $fn = 10); rotate(t + 18) translate([r2, 0]) circle(0.32, $fn = 10); }   // the pink swirl
+  }
+}
+module ym_toppings() {
+  B = YM_BROTH - 0.05;
+  translate([-7, 1.5, B]) difference() {                                           // half a soft egg, its yolk sunk in
+    intersection() { scale([1, 0.7, 0.48]) sphere(5, $fn = 64); translate([-6, -6, 0]) cube([12, 12, 6]); }
+    translate([0, 0, 1.75]) cylinder(r = 2.3, h = 2, $fn = 40);
+  }
+  translate([-1, 7, B]) linear_extrude(1.4) ym_naruto2d();                         // naruto
+  translate([7.5, 4.5, B]) difference() { cylinder(r = 4.4, h = 1.3, $fn = 48); translate([0, 0, 0.8]) linear_extrude(1) difference() { circle(3.7, $fn = 48); circle(3.1, $fn = 48); } }   // chashu, its rim of fat
+  for (p = [[-3, -2.5], [0.5, -1], [9.5, -5.5], [-10.5, -4.5], [-6, -8], [11, 0.5], [3.5, 11.5]])
+    translate([p[0], p[1], B]) linear_extrude(0.8) difference() { circle(1.15, $fn = 20); circle(0.5, $fn = 12); }   // scallions
+  translate([-7.5, 9.6, B]) hull() { cube([10.5, 1.3, 0.1]); translate([0.4, 0, 12.6]) cube([9.7, 1.3, 0.1]); }   // a sheet of nori, standing at the back
+}
+// the noodles: four strands out of the broth, waving up into the chopsticks' pinch
+YM_LIFT = [3, -6.5]; YM_PINCH = 33;
+function ym_strand(o, ph, z) = let(f = (z - YM_BROTH) / (YM_PINCH - YM_BROTH)) [YM_LIFT[0] + o[0] * (1 - f) + 0.8 * sin(360 * z / 7 + ph), YM_LIFT[1] + o[1] * (1 - f), z];
+module ym_noodles() {
+  for (s = [[[-2.6, -0.8], 0], [[-0.8, 1.4], 90], [[1, -1.4], 200], [[2.7, 0.9], 290]])
+    for (z = [YM_BROTH - 0.6:1:YM_PINCH - 1]) hull() { translate(ym_strand(s[0], s[1], z)) sphere(0.85, $fn = 16); translate(ym_strand(s[0], s[1], z + 1)) sphere(0.85, $fn = 16); }
+  hull() for (s = [0, 90, 200, 290]) translate(ym_strand([0, 0], s, YM_PINCH)) sphere(0.95, $fn = 16);   // where they're pinched
+}
+YM_CHOP = [0.42, 0.28, 1] / norm([0.42, 0.28, 1]);
+module ym_chopsticks() {
+  for (s = [-1, 1]) let(a = [YM_LIFT[0] + s * 0.75, YM_LIFT[1], YM_PINCH - 0.4], b = a + 26 * YM_CHOP + [s * 1.5, 0, 0])
+    hull() { translate(a) sphere(0.75, $fn = 16); translate(b) sphere(1.25, $fn = 20); }
+}
+// two nigiri on a board, front left
+YM_BOARD = [-22, -11];
+module ym_rice() { hull() { linear_extrude(0.1) offset(r = 1.6) square([3, 7], center = true); for (x = [-1, 1], y = [-3, 3]) translate([x, y, 2.6]) sphere(1.9, $fn = 24); } }
+module ym_fish() { hull() { for (x = [-1.7, 1.7]) { translate([x, 0, 5.3]) sphere(0.9, $fn = 16); for (y = [-4.9, 4.9]) translate([x, y, 3.3]) sphere(0.9, $fn = 16); for (y = [-3.4, 3.4]) translate([x, y, 4.8]) sphere(0.9, $fn = 16); } } }
+module ym_salmon() {
+  ym_rice();
+  difference() {
+    ym_fish();
+    intersection() {                                                               // stripes of fat, 0.5 mm into the top
+      difference() { ym_fish(); translate([0, 0, -0.5]) ym_fish(); }
+      for (y = [-4.5:1.8:4.5]) translate([0, y, 0]) rotate(-30) cube([12, 0.6, 20], center = true);
+    }
+  }
+}
+module ym_tamago() {
+  ym_rice();
+  hull() { for (x = [-1.9, 1.9], y = [-5.2, 5.2]) translate([x, y * 0.9, 4.2]) sphere(0.8, $fn = 16); for (x = [-1.9, 1.9], y = [-5.2, 5.2]) translate([x, y * 0.9, 5.1]) sphere(0.8, $fn = 16); }   // the omelette block
+  intersection() { scale([1.16, 1, 1.03]) { ym_rice(); hull() for (x = [-1.9, 1.9], y = [-5.2, 5.2]) translate([x, y, 5.1]) sphere(0.8, $fn = 16); } translate([-6, -1.1, 0]) cube([12, 2.2, 10]); }   // its band of nori
+}
+module ym_board() {
+  translate([YM_BOARD[0], YM_BOARD[1], 0]) {
+    linear_extrude(2.4) offset(r = 1.2) square([24, 10], center = true);
+    translate([-6.2, 0, 2.35]) ym_salmon();
+    translate([6.2, 0, 2.35]) ym_tamago();
+  }
+}
+// the tree house in its hexagon, on a plaque shaped like a gable
+YM_PLAQUE = [-20, 17]; YM_PT = 4.5; YM_HZ = 24;          // where it stands, its thickness, the hexagon's centre
+module ym_hex2d(r) { translate([0, YM_HZ]) rotate(90) circle(r, $fn = 6); }
+module ym_plaque2d() { offset(r = 1) offset(delta = -1) hull() { ym_hex2d(17); translate([-17 * cos(30), 0]) square([34 * cos(30), 1]); } }   // the hexagon's gable on upright sides
+module ym_plaque_solid() { rotate([90, 0, 0]) linear_extrude(YM_PT, center = true) ym_plaque2d(); }
+module ym_logo2d() {
+  difference() { ym_hex2d(15.2); ym_hex2d(14); }                                   // the hexagon
+  translate([0.5, 4.2]) text("YUME", size = 3.6, font = FONT, halign = "center", valign = "center", spacing = 1.7);   // the name under it, spaced as in the logo
+  translate([0, YM_HZ]) scale(0.86) {
+    difference() { polygon([[-9.5, 2.5], [9.5, 2.5], [0, 11.5]]); for (z = [4.6, 7]) translate([0, z]) square([20, 0.8], center = true); }   // the thatched roof
+    difference() { translate([-6, -3]) square([12, 5.6]); translate([-4.9, -1.9]) square([9.8, 3.4]); }   // the walls
+    translate([-1.3, -3]) square([2.6, 4]);                                         // the door
+    for (x = [-3.6, 3.6]) translate([x - 0.8, -1]) square([1.6, 1.6]);              // windows
+    polygon([[-1.5, -15.5], [1.5, -15.5], [0.8, -3], [-0.8, -3]]);                  // the trunk
+    for (s = [-1, 1]) {
+      hull() { translate([0, -7.5]) circle(0.75, $fn = 12); translate([s * 6, -3.2]) circle(0.75, $fn = 12); }      // branches holding the house
+      hull() { translate([0, -11]) circle(0.7, $fn = 12); translate([s * 9, -8]) circle(0.6, $fn = 12); }           // the fern-like boughs
+      for (i = [0:3]) translate([s * (2.4 + i * 1.95), -9.6 + i * 0.62]) rotate(s * 40 + 90) wr_leaf2d(3.6, 1.6);   // their leaves, above the bough
+      for (i = [0:2]) translate([s * (3.4 + i * 1.95), -12.3 + i * 0.62]) rotate(s * -40 + 90) wr_leaf2d(3.2, 1.4);  // and below it
+      for (c = [[8.3, -1.4, 1.6], [10.3, 0.2, 1.3], [9.6, -3.4, 1.2]]) translate([s * c[0], c[1]]) circle(c[2], $fn = 20);   // shrubs beside the house
+    }
+  }
+}
+module ym_plaque() {
+  translate([YM_PLAQUE[0], YM_PLAQUE[1], 0]) difference() {
+    ym_plaque_solid();
+    front_cut(1.0) { ym_logo2d(); ym_plaque_solid(); }
+  }
+}
+module yume() {
+  translate([YM_BOWL[0], YM_BOWL[1], 0]) { ym_bowl(); ym_toppings(); ym_noodles(); ym_chopsticks(); }
+  ym_board(); ym_plaque();
+}
+K_ICONS_YUME = [["ramen", "sushi", "drink"], ["drink", "sushi", "ramen"]];   // ramen, sushi, the bar
 K_ICONS_WR = [["beer", "food", "music"], ["drink", "park", "shop"]];   // the taproom, food trucks, music; patio, merch
 
 
@@ -685,12 +808,12 @@ K_ICONS_WR = [["beer", "food", "music"], ["drink", "park", "shop"]];   // the ta
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else port(); }
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -702,6 +825,7 @@ if (character == "show") {
 else if (character == "finders_show") { color("#2d3a2e") render() base("finders"); color("#efe6d6") render() figure("finders"); k_label(); }
 else if (character == "rhino_show") { color("#5c4a3c") render() base("rhino"); color("#bc5a3a") render() figure("rhino"); k_label(); }
 else if (character == "woodenrobot_show") { color("#2c3a37") render() base("woodenrobot"); color("#8a5a34") render() figure("woodenrobot"); k_label(); }
+else if (character == "yume_show") { color("#26324f") render() base("yume"); color("#f4f1ea") render() figure("yume"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
