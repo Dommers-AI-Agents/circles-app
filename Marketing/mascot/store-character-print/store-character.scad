@@ -20,6 +20,7 @@
 //   character="woodenrobot" Wooden Robot Brewery: a barrel-bodied robot, can head, pitchfork across it (after their logo)
 //   character="yume"       YUME Ramen Sushi & Bar: ramen lifted on chopsticks, two nigiri, the tree house in its hexagon (CVQXRN)
 //   character="sal"        Sal's Bakery: a round baker in his whites, toque, mustache, wooden spoon, baguette, cupcake (5GJRC2)
+//   character="giddygoat"  The Giddy Goat Coffee Roasters: the goat reared up on a coffee bean, front hooves on a steaming mug (after their logo)
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -928,6 +929,93 @@ module sb_cupcake() {
 module baker() { sb_body(); sb_shoes(); sb_head(); sb_arms(); sb_spoon(); sb_baguette(); sb_cupcake(); }
 K_ICONS_SAL = [["croissant", "cupcake", "coffee"], ["bread", "donut", "togo"]];   // pastry, cakes, coffee; loaves, donuts, to go
 
+// ---------- The Giddy Goat Coffee Roasters (Charlotte: 1217 The Plaza, and South End) ----------
+// Wes, 2026-12-11, with their logo: "Please make a 3d totem for the giddy Goat". The logo's goat prances
+// on a coffee bean with a steaming cup in its hoof (the legend of the goats that found coffee). Here it
+// stands in profile, facing right: hind hooves on a big coffee bean, reared up, front hooves on the rim
+// of a steaming mug. The mug is what carries the raised front legs in printing; the belly and the space
+// under the front legs are open, and the head is held up and back from the mug (the rhino's lesson: a
+// prop must not look as if it is in the mouth). Swept horns, ears, a beard that runs down to the chest
+// (it carries the chin), a short tail. Eye, smile, nostril, thigh line and a map pin are engraved on
+// both sides; a bean on the mug.
+GG_S = 0.93;                               // the whole figure: 73 mm above the base
+GG_BEAN = [-14, 0]; GG_BEAN_R = [20, 13, 9];
+GG_HAUNCH = [-15, 0, 27]; GG_HAUNCH_R = 12;
+GG_CHEST = [2, 0, 44]; GG_CHEST_R = 10.5;
+GG_SKULL = [7, 0, 58.5]; GG_MUZZLE = [16, 0, 57.2];
+GG_MUG = [25, 0]; GG_MUG_H = 24;
+function gg_mug_r(z) = 6.8 + 3.4 * z / GG_MUG_H;      // a cup that opens toward the rim
+module gg_bean_solid(t = 0) { translate([GG_BEAN[0], GG_BEAN[1], 0]) intersection() { scale(GG_BEAN_R - [t, t, t]) sphere(1, $fn = 128); translate([-40, -40, 0]) cube(80); } }
+module gg_crease2d() {                      // the bean's crease: a slow S along its length
+  P = [for (i = [0:24]) [-17 + 34 * i / 24, 2.6 * sin(360 * i / 24)]];
+  for (i = [0:23]) hull() { translate(P[i]) circle(1.1, $fn = 16); translate(P[i + 1]) circle(1.1, $fn = 16); }
+}
+module gg_bean() { difference() { gg_bean_solid(); difference() { translate([GG_BEAN[0], GG_BEAN[1], 0]) linear_extrude(20) gg_crease2d(); gg_bean_solid(1.8); } } }
+module gg_hind() {                          // hind legs: hooves sunk into the bean, thighs blending into the haunch
+  for (s = [-1, 1]) {
+    hull() { translate([-16, s * 6, 5]) cylinder(r = 4, h = 8, $fn = 48); translate(GG_HAUNCH + [0, s * 3.5, 0]) sphere(9, $fn = 64); }
+    translate([-16, s * 6, 5]) cylinder(r1 = 4.9, r2 = 4, h = 5.5, $fn = 48);            // the hoof
+  }
+}
+module gg_trunk() {
+  hull() { translate(GG_HAUNCH) sphere(GG_HAUNCH_R, $fn = 96); translate(GG_CHEST) sphere(GG_CHEST_R, $fn = 96); }
+  gg_hind();
+}
+GG_HOOF = [20.2, 4.4, 25.8];               // a front hoof, on the mug's rim
+module gg_fore() {                          // front legs: shoulder in the chest, hoof on the rim
+  for (s = [-1, 1]) {
+    hull() { translate([6, s * 6.3, 42]) sphere(3.8, $fn = 40); translate([GG_HOOF[0], s * GG_HOOF[1], GG_HOOF[2]]) sphere(3.1, $fn = 40); }
+    hull() { translate([GG_HOOF[0], s * GG_HOOF[1], GG_HOOF[2]]) sphere(3.1, $fn = 40); translate([GG_HOOF[0] + 0.4, s * GG_HOOF[1], GG_MUG_H - 1.5]) cylinder(r = 3.1, h = 1, $fn = 40); }   // set into the rim
+  }
+}
+module gg_head() {
+  hull() { translate(GG_CHEST + [1.5, 0, 3]) sphere(7.5, $fn = 64); translate(GG_SKULL) scale([1, 0.9, 1]) sphere(8, $fn = 64); }            // neck
+  hull() { translate(GG_SKULL) scale([1, 0.9, 1]) sphere(8, $fn = 64); translate(GG_MUZZLE) scale([1, 0.9, 1]) sphere(5, $fn = 48); }         // skull and a long muzzle
+  hull() { translate(GG_MUZZLE + [0.3, 0, -1.2]) scale([1, 0.9, 1]) sphere(4.3, $fn = 40); translate([11.3, 0, 45.4]) sphere(1.4, $fn = 24); }   // the beard, from under the whole chin down to the chest
+}
+module gg_horns() {
+  P = [[6, 3.2, 64, 3.1], [4.6, 4.4, 69, 2.7], [1.8, 5.4, 73, 2.1], [-1.4, 6, 77, 1.1]];    // x, y, z, radius: up, then curving back, never flatter than 45
+  for (s = [-1, 1]) for (i = [0:len(P) - 2]) hull() for (j = [i, i + 1]) translate([P[j][0], s * P[j][1], P[j][2]]) sphere(P[j][3], $fn = 32);
+}
+module gg_ears() { for (s = [-1, 1]) hull() { translate([3.5, s * 5.6, 54.6]) sphere(0.8, $fn = 12); translate([3.5, s * 6.3, 59]) sphere(2.8, $fn = 32); translate([1.5, s * 10.5, 65]) scale([1.6, 0.6, 1]) sphere(2, $fn = 24); } }
+module gg_tail() { hull() { translate([-24, 0, 33]) sphere(3, $fn = 32); translate([-29, 0, 40]) sphere(1.7, $fn = 24); } }
+module gg_goat() { gg_trunk(); gg_fore(); gg_head(); gg_horns(); gg_ears(); gg_tail(); }
+module gg_marks2d() {                       // engraved on both sides (x across, y up)
+  translate([9.6, 60.6]) circle(1.5, $fn = 28);                                        // eye
+  translate([9.6, 60.8]) arc2d(3.5, 40, 150, 1.0);                                     // its lid
+  translate([19.4, 58.6]) circle(0.85, $fn = 16);                                      // nostril
+  translate([15, 62.2]) arc2d(6.6, 240, 300, 1.0);                                     // a grin
+  translate([GG_HAUNCH[0], GG_HAUNCH[2]]) arc2d(9.8, -62, 58, 1.2);                    // the thigh
+  translate([-16.5, 5]) square([1, 4]);                                                // cloven hoof
+}
+module gg_pin2d() { translate([-17, 28]) difference() { mini_pin2d(9.6); translate([0, 1.9]) circle(1.25, $fn = 32); } }
+module gg_cuts() { front_cut(0.9) { gg_marks2d(); gg_goat(); } front_cut(1.5) { gg_pin2d(); gg_goat(); } }
+module gg_mug_body() { cylinder(r1 = gg_mug_r(0), r2 = gg_mug_r(GG_MUG_H), h = GG_MUG_H, $fn = 128); }
+module gg_steam(x, y, h, a, ph) {           // a wisp off the coffee: sideways at most 1 mm per mm up
+  for (i = [0:11]) let(t0 = i / 12, t1 = (i + 1) / 12, r = 2 - 0.5 * t1)
+    hull() { translate([x + a * sin(360 * t0 + ph), y, GG_MUG_H - 1.6 + h * t0]) sphere(r + 0.04, $fn = 24); translate([x + a * sin(360 * t1 + ph), y, GG_MUG_H - 1.6 + h * t1]) sphere(r, $fn = 24); }
+}
+module gg_mug() {
+  translate([GG_MUG[0], GG_MUG[1], 0]) {
+    difference() {
+      gg_mug_body();
+      translate([0, 0, GG_MUG_H - 1]) cylinder(r = gg_mug_r(GG_MUG_H) - 1.6, h = 3, $fn = 96);     // the coffee, just below the rim
+      front_cut(0.9) { translate([0, 12.5]) scale(1.5) k_icon("bean"); gg_mug_body(); }
+    }
+    rotate(-55) wr_handle([[7, 6], [13.5, 12.5], [14.5, 17], [12, 20.5], [8.5, 20.5]], [[7, 10.6], [11, 14.6], [11.6, 16.6], [10.6, 18], [8.5, 18]], 4.4);   // handle, toward the customer's right
+    gg_steam(2.2, 3, 14, 1.8, 0);
+    gg_steam(4.6, -2, 10, 1.5, 150);
+  }
+}
+module giddygoat() {
+  scale(GG_S) {
+    gg_bean();
+    difference() { gg_goat(); gg_cuts(); mirror([0, 1, 0]) gg_cuts(); }
+    gg_mug();
+  }
+}
+K_ICONS_GG = [["coffee", "bean", "croissant"], ["leaf", "togo", "beans"]];   // roasted in house, their croissants; matcha, to go
+
 
 
 // ---------- parts ----------
@@ -935,12 +1023,12 @@ K_ICONS_SAL = [["croissant", "cupcake", "coffee"], ["bread", "donut", "togo"]]; 
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else if (c == "sal") baker(); else port(); }
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else if (c == "sal") baker(); else if (c == "giddygoat") giddygoat(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : c == "sal" ? "SAL'S BAKERY" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : c == "sal" ? K_ICONS_SAL : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : c == "sal" ? "SAL'S BAKERY" : c == "giddygoat" ? "THE GIDDY GOAT" : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : c == "sal" ? K_ICONS_SAL : c == "giddygoat" ? K_ICONS_GG : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -954,6 +1042,7 @@ else if (character == "rhino_show") { color("#5c4a3c") render() base("rhino"); c
 else if (character == "woodenrobot_show") { color("#2c3a37") render() base("woodenrobot"); color("#8a5a34") render() figure("woodenrobot"); k_label(); }
 else if (character == "yume_show") { color("#26324f") render() base("yume"); color("#f4f1ea") render() figure("yume"); k_label(); }
 else if (character == "sal_show") { color("#6b4a2e") render() base("sal"); color("#f6f3ec") render() figure("sal"); k_label(); }
+else if (character == "giddygoat_show") { color("#4a3626") render() base("giddygoat"); color("#c8682e") render() figure("giddygoat"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
