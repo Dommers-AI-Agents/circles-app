@@ -22,6 +22,13 @@ protocol PlaceAssetLoaderDelegate: AnyObject {
     func showPipelinePhoto(_ image: UIImage)
     /// Swap the synthesized description for real editorial text.
     func upgradeDescriptionWithEditorialSummary(_ summary: String?)
+    /// A venue we already have: its category, not the map's guess
+    /// (2026-12-11: Wooden Robot Coffee Bar is a café to us, a "Bar" to Apple)
+    func applyKnownVenueCategory(_ rawCategory: String?)
+}
+
+extension PlaceAssetLoaderDelegate {
+    func applyKnownVenueCategory(_ rawCategory: String?) {}
 }
 
 /// Fetches a venue's photos and Google details for the add-place form:
@@ -163,6 +170,7 @@ final class PlaceAssetLoader {
         }
         // Beats the synthesized "Category in City" placeholder
         delegate.upgradeDescriptionWithEditorialSummary(match.description)
+        delegate.applyKnownVenueCategory(match.category)
     }
 
     /// The Google Places pipeline (Find Place → Details → photo upload),

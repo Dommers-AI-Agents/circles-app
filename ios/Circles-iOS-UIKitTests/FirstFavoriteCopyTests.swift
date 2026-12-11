@@ -63,3 +63,15 @@ struct FirstFavoriteLovedNearbyCopyTests {
         #expect(FirstFavoriteCopy.skipTitle == "Not now, I'll add places later")
     }
 }
+
+/// A known venue's category relabels Add Place's made-up first line (2026-12-11)
+struct KnownVenueDescriptionTests {
+    @Test func firstLineFollowsOurCategory() {
+        let apple = "A bar or nightlife venue in Charlotte\nPhone: +1 (980) 819-7875\nWebsite: https://woodenrobotbrewery.com"
+        #expect(KnownVenueDescription.relabeled(apple, category: .cafe)
+                == "A \(PlaceCategory.cafe.displayName.lowercased()) in Charlotte\nPhone: +1 (980) 819-7875\nWebsite: https://woodenrobotbrewery.com")
+        // Nothing made up to relabel
+        #expect(KnownVenueDescription.relabeled("Phone: 1", category: .cafe) == "Phone: 1")
+        #expect(KnownVenueDescription.relabeled("Located in Charlotte", category: .cafe) == "Located in Charlotte")
+    }
+}

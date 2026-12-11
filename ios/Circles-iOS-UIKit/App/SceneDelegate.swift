@@ -747,6 +747,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                                                     quietHours: AppWidgetHost.accountQuietHours)
         }
         HomeShortcutSettings.restoreOnce()
+        LastSaveCircleStore.restoreIfNeeded()
     }
 
     /// Sleep Sounds is playing and the person just came back to the app —

@@ -223,7 +223,7 @@ extension AddPlaceViewController {
             selectedCircle = currentCircle
         } else if circleRequired, selectedCircleId.isEmpty,
                   let target = AddPlaceDefaultCircle.pick(from: circles.map(\.id),
-                                                          lastUsedId: UserDefaults.standard.string(forKey: Self.lastUsedCircleKey)),
+                                                          lastUsedId: LastSaveCircleStore.current),
                   let circle = circles.first(where: { $0.id == target }) {
             // From Home and the map (Wes, 2026-11-21: "The circle should default
             // to the last circle selected"): the circle saved into last, shown
@@ -244,7 +244,7 @@ extension AddPlaceViewController {
     func navigateToCircleDetail() {
         // Reached only after a successful save - remember the circle so the home
         // quick-add button can skip the circle picker next time
-        UserDefaults.standard.set(selectedCircleId, forKey: Self.lastUsedCircleKey)
+        LastSaveCircleStore.record(selectedCircleId)
 
         if returnsToCallerAfterSave, let nav = navigationController, nav.viewControllers.count > 1 {
             nav.popViewController(animated: true)

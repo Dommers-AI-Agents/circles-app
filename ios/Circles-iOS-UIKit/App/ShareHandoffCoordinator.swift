@@ -44,7 +44,7 @@ final class ShareHandoffCoordinator: SceneCoordinator {
                     PendingShareMailbox.write(pending)
                     return
                 }
-                let lastUsedId = UserDefaults.standard.string(forKey: AddPlaceViewController.lastUsedCircleKey)
+                let lastUsedId = LastSaveCircleStore.current
                 let target = circles.first(where: { $0.id == lastUsedId }) ?? circles[0]
                 let addPlaceVC = AddPlaceViewController(circleId: target.id, circles: circles)
                 addPlaceVC.circleWasRemembered = target.id == lastUsedId && circles.count > 1

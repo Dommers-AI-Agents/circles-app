@@ -425,7 +425,12 @@ class PlaceService {
         )
     }
     
-    func createPlace(name: String, description: String?, address: String, category: PlaceCategory, customCategory: String? = nil, subcategory: String? = nil, circleId: String, privacy: PlacePrivacy = .followCirclePrivacy, website: String? = nil, phone: String? = nil, tags: [String]? = nil, photos: [Data]? = nil, photoUrls: [String]? = nil, location: CLLocationCoordinate2D? = nil, googlePlaceId: String? = nil, globalPlaceId: String? = nil, privateNotes: String? = nil, neighborhood: String? = nil, applePoiCategory: String? = nil, applePlaceId: String? = nil, appleMatched: Bool = false, pinDropped: Bool = false, userRating: Int? = nil, force: Bool = false, offersPostSaveNudges: Bool = false, completion: @escaping (Result<Place, Error>) -> Void) {
+    func createPlace(name: String, description: String?, address: String, category: PlaceCategory, customCategory: String? = nil, subcategory: String? = nil, circleId: String, privacy: PlacePrivacy = .followCirclePrivacy, website: String? = nil, phone: String? = nil, tags: [String]? = nil, photos: [Data]? = nil, photoUrls: [String]? = nil, location: CLLocationCoordinate2D? = nil, googlePlaceId: String? = nil, globalPlaceId: String? = nil, privateNotes: String? = nil, neighborhood: String? = nil, applePoiCategory: String? = nil, applePlaceId: String? = nil, appleMatched: Bool = false, pinDropped: Bool = false, userRating: Int? = nil, force: Bool = false, offersPostSaveNudges: Bool = false, completion originalCompletion: @escaping (Result<Place, Error>) -> Void) {
+        // Add Place starts on the circle saved into last (LastSaveCircleStore, 2026-12-11)
+        let completion: (Result<Place, Error>) -> Void = { result in
+            if case .success = result { LastSaveCircleStore.record(circleId) }
+            originalCompletion(result)
+        }
         
         // Use provided location or geocode the address
         if let providedLocation = location {
@@ -1740,7 +1745,11 @@ class PlaceService {
     
     // MARK: - Move Place to Different Circle
     
-    func movePlaceToCircle(placeId: String, targetCircleId: String, completion: @escaping (Result<Place, Error>) -> Void) {
+    func movePlaceToCircle(placeId: String, targetCircleId: String, completion originalCompletion: @escaping (Result<Place, Error>) -> Void) {
+        let completion: (Result<Place, Error>) -> Void = { result in
+            if case .success = result { LastSaveCircleStore.record(targetCircleId) }
+            originalCompletion(result)
+        }
         let body: [String: Any] = [
             "targetCircleId": targetCircleId
         ]
