@@ -156,6 +156,8 @@ const TYPES = {
   care_silence:            { category: null,                      pref: 'careCheckins',           badge: false, record: true, urgent: true },
   // How Are You health heads-up from the parent's ring / Apple Health (at most once a day; opens the health dashboard)
   care_health_alert:       { category: null,                      pref: 'careCheckins',           badge: false, record: true },
+  // Health & Body: a note about your own ring / Apple Health numbers (opt-in in the widget, at most one a day)
+  health_note:             { category: null,                      pref: null,                     badge: false, record: true },
 };
 
 const row = (type) => TYPES[type] || {};

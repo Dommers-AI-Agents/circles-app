@@ -30,6 +30,7 @@ const SYNC_EVERY_MS = 55 * 60 * 1000;
 const FIRST_SYNC_DAYS = 30;
 const DASHBOARD_DAYS = 30;
 const ALERT_PUSH_TYPE = 'care_health_alert';
+const SELF_PUSH_TYPE = 'health_note';
 
 const db = () => getFirestore();
 const dayKeyMinus = (dayKey, n) => new Date(Date.parse(`${dayKey}T12:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
@@ -151,6 +152,7 @@ async function syncOura(userId, { days = 3, now = new Date() } = {}) {
     await writeDays(userId, 'oura', byDay);
     await db().collection(CONNECTIONS).doc(userId).set({ oura: { lastSyncAt: now.toISOString(), lastError: null } }, { merge: true });
     await evaluatePlansFor(userId, { now });
+    await evaluateSelf(userId, { now });
     return { synced: true, days: Object.keys(byDay).length };
   } catch (e) {
     await db().collection(CONNECTIONS).doc(userId).set({ oura: { lastError: String(e.message).slice(0, 200), lastErrorAt: now.toISOString() } }, { merge: true });
@@ -169,6 +171,7 @@ async function uploadAppleHealth(userId, rawDays, { now = new Date() } = {}) {
   if (Object.keys(byDay).length) await writeDays(userId, 'health', byDay);
   await db().collection(CONNECTIONS).doc(userId).set({ userId, appleHealth: { connected: true, lastUploadAt: now.toISOString() } }, { merge: true });
   await evaluatePlansFor(userId, { now });
+  await evaluateSelf(userId, { now, timezone: null });
   return { days: Object.keys(byDay).length };
 }
 
@@ -221,6 +224,47 @@ async function evaluatePlansFor(parentId, { now = new Date() } = {}) {
     sent.push({ planId: plan.id, kinds: fresh.map((s) => s.kind) });
   }
   return sent;
+}
+
+/**
+ * Health & Body (Wes, 2026-12-11: "Opt in for pushes"): the same rules, about
+ * yourself, to yourself — only when you switched notes on, at most one a day,
+ * each kind at most every 3 days. Never to anyone else.
+ */
+async function evaluateSelf(userId, { now = new Date(), timezone = undefined } = {}) {
+  const connSnap = await db().collection(CONNECTIONS).doc(userId).get();
+  const conn = connSnap.exists ? connSnap.data() : {};
+  if (!(conn.prefs && conn.prefs.notify)) return null;
+  const zone = timezone !== undefined && timezone !== null ? timezone : (conn.prefs.timezone || null);
+  const dayKey = localDateKey(zone, now);
+  const days = await daysFor(userId, { endDay: dayKey, count: 20 });
+  const hasRing = !!(conn.oura && conn.oura.connected && conn.oura.lastSyncAt);
+  const signals = signalsFor(days, dayKey, { localHour: Math.floor(localClock(zone, now).minutes / 60), hasRing })
+    // "Not worn" is for family watching someone; you know whether you wore it
+    .filter((sig) => sig.kind !== 'no_data');
+  if (!signals.length) return null;
+  const histSnap = await db().collection(ALERTS).where('planId', '==', `self_${userId}`).where('dayKey', '>=', dayKeyMinus(dayKey, 4)).get();
+  const fresh = headsUp(signals, histSnap.docs.map((d) => d.data()), dayKey);
+  if (!fresh) return null;
+  try {
+    await db().collection(ALERTS).doc(`self_${userId}_${dayKey}`).create({ planId: `self_${userId}`, parentId: userId, dayKey, kinds: fresh.map((x) => x.kind), texts: fresh.map((x) => x.text), sentAt: now.toISOString() });
+  } catch { return null; }
+  require('../notifyQuiet').sendInBackground(userId, {
+    type: SELF_PUSH_TYPE,
+    title: 'Health & Body',
+    body: fresh.map((x) => x.text.replace(/ \(usually/, ' (your usual')).join(' · '),
+    data: { widgetId: 'health', dayKey }
+  }, 'health-note');
+  return fresh;
+}
+
+/** Health & Body settings: notes on/off (the person's own pushes). */
+async function setPrefs(userId, { notify, timezone } = {}) {
+  const prefs = {};
+  if (typeof notify === 'boolean') prefs.notify = notify;
+  if (typeof timezone === 'string' && timezone.length < 64) prefs.timezone = timezone;
+  await db().collection(CONNECTIONS).doc(userId).set({ userId, prefs }, { merge: true });
+  return { prefs };
 }
 
 /** Last night's sleep was rough: the plan's next check-in should ask about it. */
@@ -277,8 +321,10 @@ async function myStatus(userId) {
     db().collection(COLLECTIONS.CARE_PLANS).where('parentId', '==', userId).get()
   ]);
   const plans = plansSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((p) => ['active', 'paused'].includes(p.status));
+  const conn = connSnap.exists ? connSnap.data() : {};
   return {
-    connections: presentConnections(connSnap.exists ? connSnap.data() : {}),
+    connections: presentConnections(conn),
+    prefs: { notify: !!(conn.prefs && conn.prefs.notify) },
     plans: plans.map((p) => ({ planId: p.id, ownerName: p.ownerName || null, sharing: !!(p.healthSharing && p.healthSharing.enabled) }))
   };
 }
@@ -329,6 +375,7 @@ async function syncAll({ now = new Date() } = {}) {
 }
 
 module.exports = {
+  evaluateSelf, setPrefs, SELF_PUSH_TYPE,
   startOuraConnect, finishOuraConnect, disconnectOura, syncOura, uploadAppleHealth, syncAll,
   evaluatePlansFor, roughNight, dashboard, planDashboard, myStatus, setSharing, presentDay,
   CONNECTIONS, DAYS, ALERTS, ALERT_PUSH_TYPE

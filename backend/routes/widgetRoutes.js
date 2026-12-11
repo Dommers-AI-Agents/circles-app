@@ -259,7 +259,8 @@ router.put('/quotes/settings', quotes.updateSettings);
 
 // Health for How Are You: the parent's Oura ring + Apple Health, shared with their team by their choice
 router.get('/health/status', health.status);
-router.get('/health/mine', health.mine);
+router.get('/health/mine', health.mineWithNotes);
+router.put('/health/prefs', health.setPrefs);
 router.post('/health/oura/connect', messageLimiter, health.connectOura);
 router.delete('/health/oura', health.disconnectOura);
 router.post('/health/oura/sync', perUserLimit({ bucket: 'oura-sync', windowMs: 600000, max: 6 }), health.syncOura);

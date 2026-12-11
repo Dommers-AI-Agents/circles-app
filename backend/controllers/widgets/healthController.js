@@ -38,3 +38,13 @@ exports.setSharing = async (req, res) => {
 exports.planDashboard = async (req, res) => {
   try { res.json({ success: true, ...(await health.planDashboard(req.user.uid, req.params.id)) }); } catch (e) { fail(res, e); }
 };
+
+exports.setPrefs = async (req, res) => {
+  const { notify, timezone } = req.body || {};
+  try { res.json({ success: true, ...(await health.setPrefs(req.user.uid, { notify, timezone })) }); } catch (e) { fail(res, e); }
+};
+
+/** Health & Body: your own dashboard, with the notes you were sent. */
+exports.mineWithNotes = async (req, res) => {
+  try { res.json({ success: true, ...(await health.dashboard(req.user.uid, { timezone: req.query.tz || null, planId: `self_${req.user.uid}` })) }); } catch (e) { fail(res, e); }
+};
