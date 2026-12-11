@@ -36,6 +36,7 @@ final class NotificationOnboardingViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NextStepService.shared.recordFirstRun(.notifications, .shown)
         overrideUserInterfaceStyle = .dark
         navigationController?.setNavigationBarHidden(true, animated: false)
         gradient.colors = [UIColor(red: 0.04, green: 0.09, blue: 0.20, alpha: 1).cgColor,
@@ -235,6 +236,7 @@ final class NotificationOnboardingViewController: BaseViewController {
         NotificationService.shared.requestNotificationPermissions { [weak self] granted in
             DispatchQueue.main.async {
                 AnalyticsService.shared.logEvent("onboarding_notifications_answered", parameters: ["granted": granted ? "1" : "0"])
+                NextStepService.shared.recordFirstRun(.notifications, granted ? .allowed : .denied)
                 if granted { UIApplication.shared.registerForRemoteNotifications() }
                 self?.finish()
             }
@@ -243,6 +245,7 @@ final class NotificationOnboardingViewController: BaseViewController {
 
     @objc private func skipTapped() {
         AnalyticsService.shared.logEvent("permission_primer_skipped", parameters: ["kind": "NotificationOnboardingViewController"])
+        NextStepService.shared.recordFirstRun(.notifications, .skipped)
         finish()
     }
 

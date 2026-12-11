@@ -147,6 +147,7 @@ final class PhotoMapBuilderViewController: BaseViewController {
 /// "Build your map from your photos" / Not now.
 final class PhotoMapOnboardingViewController: PermissionPrimerViewController {
     override var symbolName: String { "photo.stack.fill" }
+    override var firstRunStep: FirstRunTelemetry.Step? { .photos }
     /// The place they just saved as their first favorite, when they did:
     /// the offer is about more places like it (2026-10-31)
     var favoritePlaceName: String?

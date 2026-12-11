@@ -58,6 +58,7 @@ final class NameOnboardingViewController: BaseViewController, UITextFieldDelegat
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NextStepService.shared.recordFirstRun(.name, .shown)
         view.backgroundColor = Constants.Colors.background
         navigationController?.setNavigationBarHidden(true, animated: false)
         lastField.textContentType = .familyName
@@ -243,6 +244,7 @@ final class NameOnboardingViewController: BaseViewController, UITextFieldDelegat
                     case .success(let user):
                         AuthService.shared.updateCurrentUser(user)
                         AnalyticsService.shared.logEvent("onboarding_name_set", parameters: ["photo": self.photoData != nil ? "1" : (self.avatarValue != nil ? "avatar" : "0")])
+                        NextStepService.shared.recordFirstRun(.name, .done)
                         self.finish()
                     case .failure(let error):
                         self.continueButton.isEnabled = true
@@ -255,6 +257,7 @@ final class NameOnboardingViewController: BaseViewController, UITextFieldDelegat
 
     @objc private func skipTapped() {
         AnalyticsService.shared.logEvent("onboarding_name_skipped", parameters: [:])
+        NextStepService.shared.recordFirstRun(.name, .skipped)
         finish()
     }
 

@@ -122,6 +122,7 @@ final class WelcomeConnectionsViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NextStepService.shared.recordFirstRun(.people, .shown)
         view.backgroundColor = Constants.Colors.background
         // The brand wash, with their store's photo melting into it, not a
         // flat dark page (Wes, 2026-11-12: "ugly blank boring")
@@ -404,6 +405,7 @@ final class WelcomeConnectionsViewController: BaseViewController {
                     AuthService.shared.recordFollowChange(userId: user.id, isFollowing: true)
                     self?.followedIds.insert(user.id)
                     button.setTitle("Following ✓", for: .normal)
+                    NextStepService.shared.recordFirstRun(.people, .followed)
                     PiggyBankDepositView.play(credit: response.piggyBank)
                 case .failure(let error):
                     button.isEnabled = true
@@ -434,6 +436,7 @@ final class WelcomeConnectionsViewController: BaseViewController {
     }
 
     @objc private func continueTapped() {
+        NextStepService.shared.recordFirstRun(.people, .done)
         dismiss(animated: true)
     }
 }

@@ -37,6 +37,20 @@ enum FirstFavoriteCopy {
         return knowsLocation ? "Places near you. Tap one you love, or search for it." : "Places around Charlotte. Search for the one you love."
     }
 
+    /// Over the one-tap strip of places people near them saved (2026-12-11:
+    /// Lance Snipes left this screen with nothing saved; a tap is easier than a search)
+    static func popularCaption(knowsLocation: Bool) -> String {
+        knowsLocation ? "LOVED NEAR YOU · TAP ONE TO SAVE IT" : "LOVED AROUND CHARLOTTE · TAP ONE TO SAVE IT"
+    }
+
+    /// "Saved by 4 people" under a card; "Saved by 1 person"
+    static func savedByLine(count: Int) -> String {
+        count == 1 ? "Saved by 1 person" : "Saved by \(count) people"
+    }
+
+    /// The quiet way out, smaller than the screen's real choices
+    static let skipTitle = "Not now, I'll add places later"
+
     static func confirmTitle(placeName: String) -> String {
         "Save \(placeName) as your first favorite?"
     }

@@ -776,6 +776,19 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // And the icon's long-press "Check in at <place>" rows, from wherever
         // the user ended up during the session
         QuickCheckInShortcuts.updateFromCache()
+        // Leaving during the first run says which screen they left on
+        // (2026-12-11); a few seconds of background time to send it
+        if NextStepService.shared.firstRunScreen != nil {
+            var task: UIBackgroundTaskIdentifier = .invalid
+            task = UIApplication.shared.beginBackgroundTask(withName: "first-run-left") {
+                UIApplication.shared.endBackgroundTask(task); task = .invalid
+            }
+            NextStepService.shared.recordFirstRunLeftIfNeeded()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                guard task != .invalid else { return }
+                UIApplication.shared.endBackgroundTask(task); task = .invalid
+            }
+        }
     }
 
     /// Home Screen quick action while the app is already running (warm

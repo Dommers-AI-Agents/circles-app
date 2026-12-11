@@ -134,8 +134,20 @@ final class FirstFavoriteViewController: BaseViewController {
         return tableView
     }()
 
+    /// Places people near them saved, one tap to save (2026-12-11)
+    private let lovedStrip: LovedNearbyStripView = {
+        let strip = LovedNearbyStripView()
+        strip.isHidden = true
+        return strip
+    }()
+    private var loved: [NetworkDiscoverService.LovedPlace] = []
+
+    /// The way out stays, but quiet: small text, not a button the size of
+    /// the real choices (2026-12-11)
     private lazy var skipButton: UIButton = {
-        let button = UIButton.secondaryButton(title: "Skip for now")
+        let button = UIButton.captionLinkButton()
+        button.setTitle(FirstFavoriteCopy.skipTitle, for: .normal)
+        button.contentHorizontalAlignment = .center
         button.addTarget(self, action: #selector(skipTapped), for: .touchUpInside)
         return button
     }()
@@ -161,13 +173,16 @@ final class FirstFavoriteViewController: BaseViewController {
             UserDefaults.standard.set(true, forKey: Self.shownKey(me.id))
         }
         AnalyticsService.shared.logEvent("first_favorite_shown", parameters: [:])
+        NextStepService.shared.recordFirstRun(.favorite, .shown)
         setupUI()
+        lovedStrip.onSelect = { [weak self] place in self?.confirmLoved(place) }
         searchField.delegate = self
         searchField.addTarget(self, action: #selector(searchTextChanged), for: .editingChanged)
         resultsTableView.delegate = self
         resultsTableView.dataSource = self
         resolveOrigin()
         loadNearby()
+        loadLoved()
         loadCircles()
     }
 
@@ -213,11 +228,12 @@ final class FirstFavoriteViewController: BaseViewController {
         let badgeRow = UIStackView(arrangedSubviews: [badgeView, UIView()])
         badgeRow.axis = .horizontal
 
-        let header = UIStackView(arrangedSubviews: [badgeRow, titleLabel, subtitleLabel, locationButton, searchContainer, chipsScrollView, statusLabel])
+        let header = UIStackView(arrangedSubviews: [badgeRow, titleLabel, subtitleLabel, lovedStrip, locationButton, searchContainer, chipsScrollView, statusLabel])
         header.axis = .vertical
         header.spacing = 12
         header.setCustomSpacing(6, after: titleLabel)
         header.setCustomSpacing(16, after: subtitleLabel)
+        header.setCustomSpacing(16, after: lovedStrip)
         header.setCustomSpacing(10, after: searchContainer)
         header.translatesAutoresizingMaskIntoConstraints = false
         locationButton.isHidden = CLLocationManager().authorizationStatus != .notDetermined
@@ -235,7 +251,8 @@ final class FirstFavoriteViewController: BaseViewController {
             resultsTableView.bottomAnchor.constraint(equalTo: skipButton.topAnchor, constant: -8),
             skipButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
             skipButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
-            skipButton.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -12)
+            skipButton.heightAnchor.constraint(equalToConstant: 36),
+            skipButton.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8)
         ])
     }
 
@@ -286,6 +303,7 @@ final class FirstFavoriteViewController: BaseViewController {
         // Re-run what's on screen around the real spot
         guard !hadOrigin else { return }
         loadNearby()
+        loadLoved()
         if lastQuery.count >= 2 { performSearch(query: lastQuery) }
     }
 
@@ -334,6 +352,7 @@ final class FirstFavoriteViewController: BaseViewController {
 
     private func chipTapped(_ chip: FirstFavoriteCopy.Chip) {
         AnalyticsService.shared.logEvent("first_favorite_chip", parameters: ["chip": chip.query])
+        NextStepService.shared.recordFirstRun(.favorite, .searched)
         searchField.text = chip.query
         searchTimer?.invalidate()
         lastChip = chip.query
@@ -413,6 +432,7 @@ final class FirstFavoriteViewController: BaseViewController {
             return
         }
         setStatus("Searching near you…")
+        NextStepService.shared.recordFirstRun(.favorite, .searched)
         let here = searchOrigin
         let region = MKCoordinateRegion(center: here.coordinate, latitudinalMeters: 30_000, longitudinalMeters: 30_000)
         AppleMapsService.shared.searchPlaces(query: trimmed, region: region) { [weak self] result in
@@ -502,13 +522,87 @@ final class FirstFavoriteViewController: BaseViewController {
                         "had_location": self.origin != nil,
                         "from_chip": self.lastChip ?? "search"
                     ])
-                    if let me = AuthService.shared.currentUser {
-                        UserDefaults.standard.set(place.name, forKey: Self.savedNameKey(me.id))
+                    self.didSave(place, popular: false)
+                case .failure(let error):
+                    self.showError(error)
+                }
+            }
+        }
+    }
+
+    private func didSave(_ place: Place, popular: Bool) {
+        NextStepService.shared.recordFirstRun(.favorite, popular ? .savedPopular : .saved)
+        if let me = AuthService.shared.currentUser {
+            UserDefaults.standard.set(place.name, forKey: Self.savedNameKey(me.id))
+        }
+        NotificationCenter.default.post(name: .placeAdded, object: nil)
+        let result = FirstFavoriteResultViewController(place: place)
+        result.onContinue = { [weak self] in self?.complete(place.name) }
+        navigationController?.pushViewController(result, animated: true)
+    }
+
+    // MARK: - Loved near you (one tap, 2026-12-11)
+
+    private func loadLoved() {
+        let here = origin
+        NetworkDiscoverService.shared.lovedNearby(location: here) { [weak self] places in
+            DispatchQueue.main.async {
+                // A newer origin owns the strip
+                guard let self, here == nil || here === self.origin else { return }
+                self.loved = Array(places.filter { !$0.viewerSaved }.prefix(10))
+                self.lovedStrip.show(self.loved, caption: FirstFavoriteCopy.popularCaption(knowsLocation: self.origin != nil))
+                UIView.animate(withDuration: 0.2) { self.lovedStrip.isHidden = self.loved.isEmpty }
+            }
+        }
+    }
+
+    private func confirmLoved(_ place: NetworkDiscoverService.LovedPlace) {
+        guard savingKey == nil else { return }
+        searchField.resignFirstResponder()
+        AlertPresenter.showConfirmation(
+            title: FirstFavoriteCopy.confirmTitle(placeName: place.name),
+            message: place.address ?? "",
+            confirmTitle: "Save it",
+            cancelTitle: "Not this one",
+            from: self,
+            onConfirm: { [weak self] in self?.saveLoved(place) })
+    }
+
+    private func saveLoved(_ place: NetworkDiscoverService.LovedPlace) {
+        guard let circle = SystemCircles.first(.favoriteLocal, in: circles) ?? circles.first else {
+            CircleService.shared.fetchUserCircles { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if case .success(let circles) = result, !circles.isEmpty {
+                        self.circles = circles
+                        self.saveLoved(place)
+                    } else {
+                        self.showError("Oops, something went wrong. Please try again.")
                     }
-                    NotificationCenter.default.post(name: .placeAdded, object: nil)
-                    let result = FirstFavoriteResultViewController(place: place)
-                    result.onContinue = { [weak self] in self?.complete(place.name) }
-                    self.navigationController?.pushViewController(result, animated: true)
+                }
+            }
+            return
+        }
+        savingKey = "loved|\(place.globalPlaceId)"
+        let coordinate = place.latitude.flatMap { lat in place.longitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } }
+        PlaceService.shared.createPlace(
+            name: place.name,
+            description: nil,
+            address: place.address ?? "",
+            category: PlaceCategory(rawValue: place.category ?? "") ?? .other,
+            circleId: circle.id,
+            location: coordinate,
+            globalPlaceId: place.globalPlaceId
+        ) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.savingKey = nil
+                switch result {
+                case .success(let saved):
+                    AnalyticsService.shared.logEvent("first_favorite_saved", parameters: [
+                        "category": place.category ?? "other", "had_location": self.origin != nil, "from_chip": "loved_nearby"
+                    ])
+                    self.didSave(saved, popular: true)
                 case .failure(let error):
                     self.showError(error)
                 }
@@ -518,6 +612,7 @@ final class FirstFavoriteViewController: BaseViewController {
 
     @objc private func skipTapped() {
         AnalyticsService.shared.logEvent("first_favorite_skipped", parameters: ["searched": !lastQuery.isEmpty])
+        NextStepService.shared.recordFirstRun(.favorite, .skipped)
         complete(nil)
     }
 

@@ -32,8 +32,12 @@ class PermissionPrimerViewController: BaseViewController {
     private lazy var allowButton = UIButton.primaryButton(title: allowTitle)
     private lazy var skipButton = UIButton.secondaryButton(title: skipTitle)
 
+    /// Which first-run screen this is, for the server's first-run report (2026-12-11)
+    var firstRunStep: FirstRunTelemetry.Step? { nil }
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        if let step = firstRunStep { NextStepService.shared.recordFirstRun(step, .shown) }
         view.backgroundColor = Constants.Colors.background
         navigationController?.setNavigationBarHidden(true, animated: false)
 
@@ -144,6 +148,7 @@ class PermissionPrimerViewController: BaseViewController {
     }
 
     @objc private func skipTapped() {
+        if let step = firstRunStep { NextStepService.shared.recordFirstRun(step, .skipped) }
         AnalyticsService.shared.logEvent("permission_primer_skipped", parameters: ["kind": String(describing: type(of: self))])
         finish()
     }

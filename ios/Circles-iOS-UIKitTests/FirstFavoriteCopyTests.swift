@@ -52,3 +52,14 @@ struct FirstFavoriteCopyTests {
         #expect(FirstFavoriteCopy.nearbyStatus(knowsLocation: false, emptyQuery: "  ") == "Places around Charlotte. Search for the one you love.")
     }
 }
+
+/// The one-tap strip and the quiet skip (2026-12-11)
+struct FirstFavoriteLovedNearbyCopyTests {
+    @Test func stripCaptionAndSavedBy() {
+        #expect(FirstFavoriteCopy.popularCaption(knowsLocation: true) == "LOVED NEAR YOU · TAP ONE TO SAVE IT")
+        #expect(FirstFavoriteCopy.popularCaption(knowsLocation: false) == "LOVED AROUND CHARLOTTE · TAP ONE TO SAVE IT")
+        #expect(FirstFavoriteCopy.savedByLine(count: 1) == "Saved by 1 person")
+        #expect(FirstFavoriteCopy.savedByLine(count: 4) == "Saved by 4 people")
+        #expect(FirstFavoriteCopy.skipTitle == "Not now, I'll add places later")
+    }
+}

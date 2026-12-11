@@ -21,6 +21,9 @@ final class NetworkDiscoverService {
         let saverCount: Int
         let savers: [Saver]
         let viewerSaved: Bool
+        /// Where it is (sent since 2026-12-11), so a one-tap save skips geocoding
+        var latitude: Double? = nil
+        var longitude: Double? = nil
     }
 
     /// Whose places the card holds: your people's, or (nobody in your network
@@ -38,6 +41,18 @@ final class NetworkDiscoverService {
         // (Wes, 2026-11-07); the scope says which the server sent
         api.request(endpoint: "network/loved-places?fallback=community", method: .get) { (result: Result<LovedEnvelope, APIError>) in
             completion(result.map { LovedPage(scope: $0.scope ?? .network, places: $0.places) }.mapError { $0 as Error })
+        }
+    }
+
+    private struct NearbyEnvelope: Decodable { let success: Bool; let places: [LovedPlace] }
+
+    /// Places people near here saved, most savers first (the first run's
+    /// one-tap strip). `location`: the phone's, when it has one.
+    func lovedNearby(location: CLLocation?, limit: Int = 12, completion: @escaping ([LovedPlace]) -> Void) {
+        var endpoint = "network/loved-places/nearby?limit=\(limit)"
+        if let c = location?.coordinate { endpoint += "&lat=\(c.latitude)&lng=\(c.longitude)" }
+        api.request(endpoint: endpoint, method: .get) { (result: Result<NearbyEnvelope, APIError>) in
+            completion((try? result.get().places) ?? [])
         }
     }
 

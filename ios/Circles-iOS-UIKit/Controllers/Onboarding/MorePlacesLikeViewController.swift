@@ -67,6 +67,7 @@ final class MorePlacesLikeViewController: BaseViewController, UICollectionViewDa
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NextStepService.shared.recordFirstRun(.morePlaces, .shown)
         view.backgroundColor = Constants.Colors.groupedBackground
         navigationController?.setNavigationBarHidden(true, animated: false)
         setupUI()
@@ -269,6 +270,7 @@ final class MorePlacesLikeViewController: BaseViewController, UICollectionViewDa
         guard !saving else { return }
         guard !picked.isEmpty else {
             AnalyticsService.shared.logEvent("more_places_skipped", parameters: [:])
+            NextStepService.shared.recordFirstRun(.morePlaces, .skipped)
             onFinished?(0)
             return
         }
@@ -306,6 +308,7 @@ final class MorePlacesLikeViewController: BaseViewController, UICollectionViewDa
             NotificationCenter.default.post(name: .placeAdded, object: nil)
             AnalyticsService.shared.logEvent("more_places_added", parameters: ["count": added])
             CelebrationBurst.show("\(added) more on your map", over: self.view)
+            NextStepService.shared.recordFirstRun(.morePlaces, added > 0 ? .saved : .done)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { self.onFinished?(added) }
         }
     }

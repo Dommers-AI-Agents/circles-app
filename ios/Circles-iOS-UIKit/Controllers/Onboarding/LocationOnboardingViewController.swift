@@ -22,6 +22,7 @@ final class LocationOnboardingViewController: PermissionPrimerViewController, CL
     override var allowTitle: String { "Allow Location" }
 
     private let manager = CLLocationManager()
+    override var firstRunStep: FirstRunTelemetry.Step? { .location }
 
     /// Only worth showing while iOS hasn't asked yet.
     static var isNeeded: Bool { CLLocationManager().authorizationStatus == .notDetermined }
@@ -39,6 +40,7 @@ final class LocationOnboardingViewController: PermissionPrimerViewController, CL
         guard manager.authorizationStatus != .notDetermined else { return }
         let granted = manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways
         AnalyticsService.shared.logEvent("onboarding_location_answered", parameters: ["granted": granted ? "1" : "0"])
+        NextStepService.shared.recordFirstRun(.location, granted ? .allowed : .denied)
         if granted { LocationService.shared.getCurrentLocation { _ in } } // warm the first fix for the map
         DispatchQueue.main.async { self.finish() }
     }

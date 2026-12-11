@@ -68,6 +68,7 @@ final class FirstFavoriteResultViewController: BaseViewController, UIScrollViewD
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NextStepService.shared.recordFirstRun(.favoriteResult, .shown)
         view.backgroundColor = Constants.Colors.background
         navigationItem.hidesBackButton = true
         // The bar stays out of the way of the photo
@@ -478,6 +479,7 @@ final class FirstFavoriteResultViewController: BaseViewController, UIScrollViewD
 
     @objc private func continueTapped() {
         AnalyticsService.shared.logEvent("first_favorite_followed", parameters: ["count": followCount])
+        NextStepService.shared.recordFirstRun(.favoriteResult, .done)
         onContinue?()
     }
 }

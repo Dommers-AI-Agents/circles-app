@@ -52,8 +52,36 @@ final class NextStepService {
         APIService.shared.request(endpoint: "next-steps/events", method: .post, body: body) { (_: Result<SimpleResponse, APIError>) in }
     }
 
+    // MARK: - First run (2026-12-11)
+
+    /// The first-run screen on screen right now, for "left the app" there
+    private(set) var firstRunScreen: FirstRunTelemetry.Step?
+    /// Searches report once per screen showing, not per keystroke
+    private var firstRunSearched = Set<FirstRunTelemetry.Step>()
+
+    /// Fire and forget: one first-run screen shown, or what they did there
+    func recordFirstRun(_ step: FirstRunTelemetry.Step, _ action: FirstRunTelemetry.Action) {
+        guard AuthService.shared.isLoggedIn else { return }
+        if action == .searched {
+            guard !firstRunSearched.contains(step) else { return }
+            firstRunSearched.insert(step)
+        }
+        if action == .shown { firstRunSearched.remove(step) }
+        firstRunScreen = FirstRunTelemetry.screenAfter(step, action, current: firstRunScreen)
+        let body: [String: Any] = ["events": [FirstRunTelemetry.event(step, action)]]
+        APIService.shared.request(endpoint: "next-steps/events", method: .post, body: body) { (_: Result<SimpleResponse, APIError>) in }
+    }
+
+    /// The app is going to the background: a first-run screen still up
+    /// means they left there. Called from sceneDidEnterBackground.
+    func recordFirstRunLeftIfNeeded() {
+        guard let step = firstRunScreen else { return }
+        recordFirstRun(step, .left)
+    }
+
     /// Clear on sign-out: the next person's order is their own
     func reset() {
         order = []; boost = []; avoid = []; fetchedAt = nil
+        firstRunScreen = nil; firstRunSearched = []
     }
 }
