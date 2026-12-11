@@ -105,6 +105,8 @@ async function assemble(ranked, viewerId, { named }) {
         category: venue.category || null,
         address: venue.address || null,
         photo: placePhotos.urlOf(photos[0]) || null,
+        // Where it is, so a one-tap save needs no geocoding (first run, 2026-12-11)
+        ...(() => { const c = require('./ownSaveOfVenue').coordsOf(venue.location); return c ? { latitude: c.lat, longitude: c.lng } : {}; })(),
         saverCount: r.saverIds.length,
         savers: !named ? [] : r.saverIds.slice(0, 3).map((id) => ({
           userId: id,

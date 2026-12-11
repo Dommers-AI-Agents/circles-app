@@ -83,7 +83,7 @@ function buildEmail({ user, places, unsub }) {
     <p style="margin:12px 0 0;font-size:13px;color:#666;">Not on the list? Search for it in the app: it takes a few seconds.</p>
   </div>
   <div style="padding:0 24px 26px;color:#999;font-size:12px;text-align:center;">
-    <p style="margin:0;">You're getting this because you joined FavCircles yesterday. We'll only send it once.</p>
+    <p style="margin:0;">You're getting this because you joined FavCircles this week. We'll only send it once.</p>
     <p style="margin:6px 0 0;"><a href="${esc(unsub)}" style="color:#999;">Don't send me getting-started emails</a></p>
     <p style="margin:6px 0 0;">${POSTAL_ADDRESS}</p>
   </div>
