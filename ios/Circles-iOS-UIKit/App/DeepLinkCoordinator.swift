@@ -497,6 +497,7 @@ final class DeepLinkCoordinator: SceneCoordinator {
             case .dogPost(let id): self.navigateToWidget(id: "dogs", dogPostId: id)
             case .dailyDog(let id): self.navigateToWidget(id: "dogs", dailyDogId: id)
             case .brewsRating(let id): self.navigateToWidget(id: "brews", brewsRatingId: id)
+            case .careHealth(let planId): self.navigateToWidget(id: "howareyou", careHealthPlanId: planId)
             case .motivationVideo(let id): self.navigateToWidget(id: "motivation", motivationVideoId: id)
             case .runOpen(let id): self.navigateToWidget(id: "run", runId: id)
             case .runJoin(let token): self.navigateToWidget(id: "run", runToken: token)
@@ -726,7 +727,8 @@ final class DeepLinkCoordinator: SceneCoordinator {
                                   fridgeMailCardId: String? = nil, clubToken: String? = nil,
                                   clubId: String? = nil, clubPostId: String? = nil,
                                   dogPostId: String? = nil, dailyDogId: String? = nil,
-                                  motivationVideoId: String? = nil, brewsRatingId: String? = nil) {
+                                  motivationVideoId: String? = nil, brewsRatingId: String? = nil,
+                                  careHealthPlanId: String? = nil) {
         guard AuthService.shared.isLoggedIn,
               let tabBar = window?.rootViewController as? CirclesTabBarController else {
             let motivationLine: String? = motivationSend ? motivationLineId.map { "motivation-send:\($0)" } : nil
@@ -741,6 +743,7 @@ final class DeepLinkCoordinator: SceneCoordinator {
                 club = dogPostId.map { "dog-post:\($0)" } ?? dailyDogId.map { "daily-dog:\($0)" }
             }
             if club == nil { club = brewsRatingId.map { "brews-rating:\($0)" } }
+            if club == nil { club = careHealthPlanId.map { "care-health:\($0)" } }
             let widgetTarget: String? = careAskId.map { "care-ask:\($0)" }
                 ?? fridgeMailCardId.map { "fridgemail-card:\($0)" }
                 ?? club
@@ -770,7 +773,7 @@ final class DeepLinkCoordinator: SceneCoordinator {
                             runId: runId, runToken: runToken, careAskId: careAskId, fridgeMailCardId: fridgeMailCardId,
                             clubToken: clubToken, clubId: clubId, clubPostId: clubPostId,
                             dogPostId: dogPostId, dailyDogId: dailyDogId, motivationVideoId: motivationVideoId,
-                            brewsRatingId: brewsRatingId)
+                            brewsRatingId: brewsRatingId, careHealthPlanId: careHealthPlanId)
     }
 
     /// A shared tab link: Home → that segment. Stashed like a widget link

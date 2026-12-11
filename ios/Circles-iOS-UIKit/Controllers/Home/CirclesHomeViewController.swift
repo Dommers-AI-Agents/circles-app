@@ -2241,7 +2241,7 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
                         fridgeMailCardId: String? = nil, clubToken: String? = nil,
                         clubId: String? = nil, clubPostId: String? = nil,
                         dogPostId: String? = nil, dailyDogId: String? = nil,
-                        motivationVideoId: String? = nil, brewsRatingId: String? = nil) {
+                        motivationVideoId: String? = nil, brewsRatingId: String? = nil, careHealthPlanId: String? = nil) {
         contentSegmentedControl.selectedSegmentIndex = HomeContentSegment.widgets.rawValue
         showContentTab(.widgets)
         if let widgetId {
@@ -2251,7 +2251,7 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
                             runId: runId, runToken: runToken, careAskId: careAskId, fridgeMailCardId: fridgeMailCardId,
                             clubToken: clubToken, clubId: clubId, clubPostId: clubPostId,
                             dogPostId: dogPostId, dailyDogId: dailyDogId, motivationVideoId: motivationVideoId,
-                            brewsRatingId: brewsRatingId)
+                            brewsRatingId: brewsRatingId, careHealthPlanId: careHealthPlanId)
         }
     }
 

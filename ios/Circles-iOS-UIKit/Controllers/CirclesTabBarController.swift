@@ -717,13 +717,15 @@ class CirclesTabBarController: UITabBarController, UITabBarControllerDelegate {
         let dogPostId = note.userInfo?["dogPostId"] as? String
         let dailyDogId = note.userInfo?["dailyDogId"] as? String
         let brewsRatingId = note.userInfo?["brewsRatingId"] as? String
+        let careHealthPlanId = note.userInfo?["careHealthPlanId"] as? String
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             circlesVC.showWidgetsTab(openingWidget: widgetId, postcardOrderId: orderId, quoteId: quoteId, workoutPostId: workoutPostId,
                                      drinkId: drinkId, motivationLineId: motivationLineId, motivationSend: motivationSend,
                                      eventToken: eventToken, eventId: eventId, runId: runId, runToken: runToken,
                                      careAskId: careAskId, fridgeMailCardId: fridgeMailCardId,
                                      clubToken: clubToken, clubId: clubId, clubPostId: clubPostId,
-                                     dogPostId: dogPostId, dailyDogId: dailyDogId, brewsRatingId: brewsRatingId)
+                                     dogPostId: dogPostId, dailyDogId: dailyDogId, brewsRatingId: brewsRatingId,
+                                     careHealthPlanId: careHealthPlanId)
         }
     }
 

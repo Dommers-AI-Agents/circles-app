@@ -25,6 +25,7 @@ struct PendingLinkParserTests {
         #expect(PendingLinkParser.parse("dog-post:p1") == .dogPost(id: "p1"))
         #expect(PendingLinkParser.parse("brews-rating:u_e1") == .brewsRating(id: "u_e1"))
         #expect(PendingLinkParser.parse("brews-rating:u_e1")?.opensInTabBar == true)
+        #expect(PendingLinkParser.parse("care-health:o_p") == .careHealth(planId: "o_p"))
         #expect(PendingLinkParser.parse("daily-dog:d1") == .dailyDog(id: "d1"))
         #expect(PendingLinkParser.parse("motivation-video:gym") == .motivationVideo(id: "gym"))
         #expect(PendingLinkParser.parse("tab:widgets") == .homeTab(.widgets))

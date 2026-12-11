@@ -89,6 +89,12 @@ struct NotificationTapRouterTests {
         #expect(route(["type": "brews_cheer"]) == .homeWidget(id: "brews"))
     }
 
+    /// How Are You health heads-up: the check-in's health dashboard.
+    @Test func careHealthAlertOpensTheDashboard() {
+        #expect(route(["type": "care_health_alert", "planId": "owner_parent"]) == .careHealth(planId: "owner_parent"))
+        #expect(route(["type": "care_health_alert"]) == .homeWidget(id: "howareyou"))
+    }
+
     @Test func fridgeMailCardsOpenTheirCard() {
         // Pushes from 2026-10-18 on
         #expect(route(["type": "fridgemail", "cardId": "fm_abc"]) == .fridgeMailCard(id: "fm_abc"))

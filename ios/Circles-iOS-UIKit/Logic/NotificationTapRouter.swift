@@ -28,6 +28,8 @@ enum NotificationDestination: Equatable {
     /// How Are You?: one answer (its push, a reaction or a comment on it) —
     /// the answer, reactions, comments and that question's history.
     case careAnswer(askId: String)
+    /// A How Are You health heads-up: that check-in's health dashboard.
+    case careHealth(planId: String)
     /// A club invite push: the Clubs join screen.
     case clubJoin(token: String)
     /// A club push (bulletin, new event, reply, someone joined): that club,
@@ -195,6 +197,9 @@ enum NotificationTapRouter {
             return .homeWidget(id: "quotes")
         // An answer, or something said about one: open that answer (Wes,
         // 2026-10-08: "Sal: Sleep 6/10" opened the front page)
+        case "care_health_alert":
+            if let planId = string("planId", in: userInfo) { return .careHealth(planId: planId) }
+            return .homeWidget(id: "howareyou")
         case "care_answer", "care_reaction", "care_comment", "care_alert_response", "care_alert_handled":
             if let askId = string("askId", in: userInfo) { return .careAnswer(askId: askId) }
             return .homeWidget(id: "howareyou")
