@@ -191,6 +191,8 @@ final class HomeWidgetsViewController: BaseViewController, HomeContentTab {
               dogPostId: String? = nil, dailyDogId: String? = nil,
               motivationVideoId: String? = nil, brewsRatingId: String? = nil, careHealthPlanId: String? = nil) {
         guard ensureModel(), let model else { return }
+        // A widget merged into another (Sleep Score / Heartbeat → Health & Body)
+        let widgetId = WidgetIdAliases.current(widgetId)
         guard let descriptor = model.descriptors.first(where: { $0.id == widgetId }),
               let widget = model.widget(for: descriptor) else {
             // A store widget this phone hasn't seen (its link, QR or page, or

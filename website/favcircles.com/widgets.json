@@ -86,16 +86,20 @@
      "page": "https://favcircles.com/widgets/habit-tracker-streaks.html"
     },
     {
-     "id": "heartbeat",
+     "id": "health",
      "emoji": "❤️",
-     "name": "Heartbeat",
-     "tagline": "Your pulse, from the camera or a strap.",
+     "name": "Health & Body",
+     "tagline": "Your Oura ring, Apple Health, sleep and heart in one place.",
      "features": [
-      "Measure your heart rate with your phone's camera, or connect a Bluetooth heart-rate strap",
-      "A lens guide shows when your finger is steady",
-      "A reading in under 20 seconds"
+      "Connect your Oura ring and Apple Health once: sleep score, readiness, resting heart rate, HRV, steps and blood oxygen",
+      "Last night at a glance, each number next to your own usual, with 30-day trends",
+      "Optional notes when something's off, like a rough night or resting heart rate up two nights; at most one a day",
+      "Sleep Score: a nightly score from Apple Health, or log a night by hand",
+      "Heartbeat: measure your pulse with the camera or a Bluetooth strap",
+      "Private: only you see it, unless you send a card of last night",
+      "Not a medical device"
      ],
-     "page": "https://favcircles.com/widgets/heart-rate-monitor-camera.html"
+     "page": "https://favcircles.com/widgets/oura-ring-apple-health-sleep-heart-app.html"
     },
     {
      "id": "meds",
@@ -119,19 +123,6 @@
   {
    "title": "Sleep",
    "widgets": [
-    {
-     "id": "sleep",
-     "emoji": "😴",
-     "name": "Sleep Score",
-     "tagline": "How well you slept, scored every morning from Apple Health.",
-     "features": [
-      "A nightly score out of 100 from how long you slept, time asleep in bed, consistency and sleep stages",
-      "Reads your sleep from Apple Health (your Apple Watch or any sleep app), or log a night by hand",
-      "Your recent nights at a glance, with 7-night averages",
-      "Private: your Health data stays on your phone"
-     ],
-     "page": "https://favcircles.com/widgets/sleep-score-apple-health.html"
-    },
     {
      "id": "sleepsounds",
      "emoji": "🌙",

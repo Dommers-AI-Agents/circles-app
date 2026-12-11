@@ -93,6 +93,7 @@ struct NotificationTapRouterTests {
     @Test func careHealthAlertOpensTheDashboard() {
         #expect(route(["type": "care_health_alert", "planId": "owner_parent"]) == .careHealth(planId: "owner_parent"))
         #expect(route(["type": "care_health_alert"]) == .homeWidget(id: "howareyou"))
+        #expect(route(["type": "health_note"]) == .homeWidget(id: "health"))
     }
 
     @Test func fridgeMailCardsOpenTheirCard() {

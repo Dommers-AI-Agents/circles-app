@@ -35,23 +35,17 @@
   "emoji": "✅",
   "page": "https://favcircles.com/widgets/habit-tracker-streaks.html"
  },
- "heartbeat": {
-  "title": "Heartbeat",
-  "blurb": "Your pulse, from the camera or a strap.",
+ "health": {
+  "title": "Health & Body",
+  "blurb": "Your Oura ring, Apple Health, sleep and heart in one place.",
   "emoji": "❤️",
-  "page": "https://favcircles.com/widgets/heart-rate-monitor-camera.html"
+  "page": "https://favcircles.com/widgets/oura-ring-apple-health-sleep-heart-app.html"
  },
  "meds": {
   "title": "Medications",
   "blurb": "A reminder for every dose, and one tap to log it.",
   "emoji": "💊",
   "page": "https://favcircles.com/widgets/medication-reminder-app.html"
- },
- "sleep": {
-  "title": "Sleep Score",
-  "blurb": "How well you slept, scored every morning from Apple Health.",
-  "emoji": "😴",
-  "page": "https://favcircles.com/widgets/sleep-score-apple-health.html"
  },
  "sleepsounds": {
   "title": "Sleep Sounds",

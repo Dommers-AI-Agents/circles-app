@@ -197,6 +197,8 @@ enum NotificationTapRouter {
             return .homeWidget(id: "quotes")
         // An answer, or something said about one: open that answer (Wes,
         // 2026-10-08: "Sal: Sleep 6/10" opened the front page)
+        // Health & Body: a note about your own numbers opens the widget (its Today tab)
+        case "health_note": return .homeWidget(id: "health")
         case "care_health_alert":
             if let planId = string("planId", in: userInfo) { return .careHealth(planId: planId) }
             return .homeWidget(id: "howareyou")
