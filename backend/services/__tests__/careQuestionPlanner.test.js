@@ -158,3 +158,13 @@ describe('question planner', () => {
     expect(anyDeviceAtLeast(undefined, min)).toBe(false);
   });
 });
+
+test('a rough night on the ring puts the sleep question first that morning (Wes, 2026-12-11)', () => {
+  const base = { profile: {}, capable: true, slot: '08:00', slots: ['08:00', '13:00', '18:00'], weekday: 3, dateKey: '2026-12-10' };
+  // Sleep was asked recently, so without the nudge something else wins
+  const recent = [{ questionId: 'sleep', dateKey: '2026-12-09' }];
+  expect(planner.pick({ ...base, recent }).id).not.toBe('sleep');
+  expect(planner.pick({ ...base, recent, boostIds: ['sleep'] }).id).toBe('sleep');
+  // Never twice in one day, nudge or not
+  expect(planner.pick({ ...base, recent: [{ questionId: 'sleep', dateKey: '2026-12-10' }], boostIds: ['sleep'] }).id).not.toBe('sleep');
+});

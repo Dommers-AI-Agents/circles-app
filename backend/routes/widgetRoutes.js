@@ -28,6 +28,7 @@ const widgetSuggestions = require('../controllers/widgets/widgetSuggestionContro
 const storeWidgets = require('../controllers/widgets/storeWidgetController');
 const garage = require('../controllers/widgets/riderGarageController');
 const brews = require('../controllers/widgets/brewsController');
+const health = require('../controllers/widgets/healthController');
 const appAttestMonitor = require('../middleware/appAttestMonitor');
 const { getMyInnerCircleLists } = require('../controllers/users/innerCircleController');
 
@@ -256,6 +257,15 @@ router.get('/quotes/settings', quotes.getSettings);
 router.get('/quotes/feed', quotes.getFeed);
 router.put('/quotes/settings', quotes.updateSettings);
 
+// Health for How Are You: the parent's Oura ring + Apple Health, shared with their team by their choice
+router.get('/health/status', health.status);
+router.get('/health/mine', health.mine);
+router.post('/health/oura/connect', messageLimiter, health.connectOura);
+router.delete('/health/oura', health.disconnectOura);
+router.post('/health/oura/sync', perUserLimit({ bucket: 'oura-sync', windowMs: 600000, max: 6 }), health.syncOura);
+router.post('/health/apple', perUserLimit({ bucket: 'apple-health', windowMs: 600000, max: 12 }), health.uploadAppleHealth);
+router.put('/care/plans/:id/health-sharing', health.setSharing);
+router.get('/care/plans/:id/health', health.planDashboard);
 router.get('/care/plans', care.listPlans);
 router.post('/care/plans', messageLimiter, care.createPlan);
 router.put('/care/plans/:id', care.updatePlan);

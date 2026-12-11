@@ -22,10 +22,10 @@ module.exports = {
    * app can answer anything beyond the three mood buttons. Pure inside
    * (questionPlanner.js); this only gathers the inputs.
    */
-  pickQuestion(plan, { slot, dateKey, weekday, recent = [], capable = false }) {
+  pickQuestion(plan, { slot, dateKey, weekday, recent = [], capable = false, boostIds = [] }) {
     return planner.pick({
       profile: plan.profile || {}, custom: plan.questions || [], muted: plan.mutedQuestionIds || [],
-      capable, slot, slots: plan.times || DEFAULT_TIMES, dateKey, weekday, recent
+      capable, slot, slots: plan.times || DEFAULT_TIMES, dateKey, weekday, recent, boostIds
     });
   },
 
@@ -83,7 +83,14 @@ module.exports = {
       const askId = this.constructor.askId(plan.id, dateKey, slot);
       if (!context) {
         const [recent, capable] = await Promise.all([this.recentAsks(plan.id, RECENT_FOR_PLANNING), this.parentCanAnswerRich(plan)]);
-        context = { recent: recent.map((a) => ({ questionId: a.questionId, dateKey: a.dateKey })), capable, weekday: clock.weekday };
+        // A rough night on the ring (shared health only): ask about sleep today
+        let boostIds = [];
+        if (plan.healthSharing && plan.healthSharing.enabled) {
+          try {
+            if (await require('../health/healthService').roughNight(plan.parentId, dateKey)) boostIds = ['sleep'];
+          } catch (e) { /* health is extra; the check-in goes out regardless */ }
+        }
+        context = { recent: recent.map((a) => ({ questionId: a.questionId, dateKey: a.dateKey })), capable, weekday: clock.weekday, boostIds };
       }
       const question = this.pickQuestion(plan, { slot, dateKey, ...context });
       if (!question) continue; // everything in rotation was already asked today

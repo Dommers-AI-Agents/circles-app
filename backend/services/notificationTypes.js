@@ -153,7 +153,9 @@ const TYPES = {
   favcoin_claim_settled:   { category: null,                      pref: null,                     badge: false, record: true },
   reengagement:            { category: 'ENGAGEMENT_REMINDER',     pref: 'reengagement',           badge: false },
   activity_notification:   { category: 'ACTIVITY_UPDATE',         pref: 'socialActivity',         badge: false },
-  care_silence:            { category: null,                      pref: 'careCheckins',           badge: false, record: true, urgent: true }
+  care_silence:            { category: null,                      pref: 'careCheckins',           badge: false, record: true, urgent: true },
+  // How Are You health heads-up from the parent's ring / Apple Health (at most once a day; opens the health dashboard)
+  care_health_alert:       { category: null,                      pref: 'careCheckins',           badge: false, record: true },
 };
 
 const row = (type) => TYPES[type] || {};

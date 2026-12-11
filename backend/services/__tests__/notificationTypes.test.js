@@ -35,6 +35,7 @@ const OLD_TYPE_MAP = {
   club_joined: 'socialActivity', club_invite: 'socialActivity', club_event: 'socialActivity', club_bulletin: 'socialActivity', club_reply: 'socialActivity',
   dog_pet: 'socialActivity', dog_comment: 'socialActivity', daily_dog: 'dailyDog',
   brews_cheer: 'socialActivity', brews_comment: 'socialActivity',
+  care_health_alert: 'careCheckins',
   store_alert: 'storeAlerts',
   store_nudge: 'storeAlerts',
   check_in_response: 'checkIns', reengagement: 'reengagement', activity_notification: 'socialActivity'
@@ -79,7 +80,7 @@ test('the rows a person can catch up on in Notifications (Wes, 2026-10-01)', () 
   const recorded = Object.keys(TYPES).filter(recordsRow).sort();
   expect(recorded).toEqual([
     'brews_cheer', 'brews_comment',
-    'care_accepted', 'care_alert_response', 'care_comment', 'care_invite', 'care_silence', 'care_watcher_accepted', 'care_watcher_declined',
+    'care_accepted', 'care_alert_response', 'care_comment', 'care_health_alert', 'care_invite', 'care_silence', 'care_watcher_accepted', 'care_watcher_declined',
     'care_watcher_invite', 'care_watcher_joined', 'care_watcher_removed', 'care_watcher_request',
     'check_in_response', 'club_bulletin', 'club_event', 'club_invite', 'club_joined', 'club_reply', 'dog_comment', 'dog_pet', 'event_invite', 'event_joined', 'event_message', 'event_rsvp', 'favcoin_claim_settled', 'follow_request', 'follow_request_accepted', 'fridgemail', 'milestone', 'nextbar_result',
     'nextbar_round', 'order_new', 'order_update', 'postcard_order', 'receipt_new', 'receipt_result', 'run_live_finished', 'run_live_invite', 'store_alert', 'store_feedback', 'store_nudge',

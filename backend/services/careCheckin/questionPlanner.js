@@ -50,8 +50,10 @@ function daysBetween(a, b) {
  * @param {Array}  [args.recent]         [{questionId, dateKey}] newest first
  * @returns {object|null} the question, or null when nothing fits (all asked today)
  */
-function pick({ profile = {}, custom = [], muted = [], capable = false, slot, slots, weekday, dateKey, recent = [] }) {
+function pick({ profile = {}, custom = [], muted = [], capable = false, slot, slots, weekday, dateKey, recent = [], boostIds = [] }) {
   const mutedSet = new Set(muted);
+  // Today's nudges from outside the bank (a rough night on the ring → sleep)
+  const boosted = new Set(boostIds || []);
   const daySlots = [...new Set([...(Array.isArray(slots) && slots.length ? slots : []), slot])].sort();
   const pool = [
     ...applicable(profile).filter((q) => !mutedSet.has(q.id)),
@@ -77,6 +79,7 @@ function pick({ profile = {}, custom = [], muted = [], capable = false, slot, sl
     let score = (q.weight || 1) * (since + 1);
     if (q.phases && !q.phases.includes(phase)) score *= OFF_PHASE_FACTOR;
     if (q.boost && profile[q.boost] === true) score *= BOOST_FACTOR;
+    if (boosted.has(q.id)) score *= 6;
     if (Number.isInteger(q.weekday)) score += 1000;            // its day: it goes first
     if (!best || score > best.score) best = { q, score, order };
   });

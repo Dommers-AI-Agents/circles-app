@@ -259,6 +259,16 @@ if [ ! -z "$MAX_LLM_PLACES" ]; then
     ENV_VARS="$ENV_VARS,MAX_LLM_PLACES=$MAX_LLM_PLACES"
 fi
 
+# Oura (How Are You health): the OAuth app Wes registered at
+# cloud.ouraring.com/oauth/applications. Without both, Connect Oura says
+# "not available yet" and nothing else changes (services/health/ouraClient).
+for var in OURA_CLIENT_ID OURA_CLIENT_SECRET; do
+    value="${!var}"
+    if [ ! -z "$value" ]; then
+        ENV_VARS="$ENV_VARS,$var=$value"
+    fi
+done
+
 # Store addresses, <slug>.favcircles.com (sites-worker/ + middleware/storeSiteHost).
 # SITE_PROXY_KEY is the key the Worker also holds; without it the server ignores
 # the Worker's headers. STORE_SITE_HOSTS=1 makes the store address the main one.

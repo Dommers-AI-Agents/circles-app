@@ -225,6 +225,14 @@ async function deleteAccount(uid, { db = getFirestore(), auth = getAuth(), stora
   await deleteAll('beerCheersOnTheirRatings', db.collection('beerCheers').where('ratingOwnerId', '==', uid));
   await deleteAll('beerCommentsOnTheirRatings', db.collection('beerComments').where('ratingOwnerId', '==', uid));
 
+  // 3g. Health (How Are You): the Oura connection (revoked at Oura), every
+  // stored day, and the heads-ups sent about them
+  try { await require('./health/healthService').disconnectOura(uid); } catch (e) { /* nothing connected */ }
+  await deleteAll('healthConnections', db.collection('healthConnections').where('userId', '==', uid));
+  await db.collection('healthConnections').doc(uid).delete().catch(() => {});
+  await deleteAll('healthDays', db.collection('healthDays').where('userId', '==', uid));
+  await deleteAll('healthAlerts', db.collection('healthAlerts').where('parentId', '==', uid));
+
   // 3e. Apple Wallet store cards (with the devices registered for their
   // updates) and this account's App Attest keys (2026-11-01)
   const passes = await db.collection('walletPasses').where('userId', '==', uid).get();
