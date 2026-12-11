@@ -77,3 +77,17 @@ describe('"Your first place" email', () => {
     expect(nudge.buildEmail({ user: { displayName: '' }, places: [], unsub: 'u' }).subject).toBe("What's the one place you love most?");
   });
 });
+
+describe('the circle saved into last (Add Place default, 2026-12-11)', () => {
+  const { newestCircle } = require('../../controllers/users/lastSaveCircleController');
+  test('the newest live save in a live circle', () => {
+    const saves = [
+      { circleId: 'a', createdAt: '2026-12-01T00:00:00Z' },
+      { circleId: 'b', createdAt: '2026-12-09T00:00:00Z' },
+      { circleId: 'c', createdAt: '2026-12-10T00:00:00Z', deletedAt: 'x' },
+      { circleId: 'gone', createdAt: '2026-12-11T00:00:00Z' }
+    ];
+    expect(newestCircle(saves, new Set(['a', 'b', 'c']))).toBe('b');
+    expect(newestCircle([], new Set())).toBeNull();
+  });
+});

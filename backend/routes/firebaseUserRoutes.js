@@ -234,6 +234,9 @@ router.route('/me/complete-tutorial')
 router.route('/me/complete-onboarding')
   .post(retryOnboarding);
 
+// The circle saved into last (Add Place's default, 2026-12-11)
+router.get('/me/last-save-circle', require('../controllers/users/lastSaveCircleController').get);
+
 // App-open tracking (launch / return to foreground)
 router.route('/me/app-open')
   .post(recordAppOpen);
