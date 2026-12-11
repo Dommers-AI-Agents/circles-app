@@ -20,8 +20,10 @@ enum ActivityRowStyle: Equatable {
         case placeAdded(photo: String, circleName: String?)
         /// One or more photos at a place: a fanned stack
         case photos([String])
-        /// A moment: its clip looping muted when the row knows the URL, else the thumbnail
-        case moment(thumb: String, clip: String?)
+        /// A moment: its clip looping muted when the row knows the URL, else the thumbnail.
+        /// A photo moment shows no play badge (Wes, 2026-12-10: "why does this
+        /// moment that's a picture have a play button")
+        case moment(thumb: String, clip: String?, isPhoto: Bool = false)
         /// A postcard or Fridge Mail picture
         case postcard(String)
         /// A posted run: its route map, with the distance · time · pace line
@@ -82,7 +84,8 @@ enum ActivityRowStyle: Equatable {
             return .hero(.photos([photo]))
         case .videoUploaded:
             guard let thumb = nonEmpty(meta?.videoThumbnail) ?? nonEmpty(meta?.placePhoto) else { return .hero(.poster(poster(for: activity))) }
-            return .hero(.moment(thumb: thumb, clip: meta?.contentType == "photo" ? nil : nonEmpty(meta?.videoUrl)))
+            let isPhoto = meta?.contentType == "photo"
+            return .hero(.moment(thumb: thumb, clip: isPhoto ? nil : nonEmpty(meta?.videoUrl), isPhoto: isPhoto))
         case .postcardSent, .postcardMailed, .fridgemailSent:
             guard let image = nonEmpty(meta?.imageUrl) else { return .hero(.poster(poster(for: activity))) }
             return .hero(.postcard(image))

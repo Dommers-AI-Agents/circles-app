@@ -45,7 +45,7 @@ struct ActivityRowStyleTests {
         #expect(ActivityRowStyle.style(single: activity(.photoUploaded, photo: "p.jpg")) == .hero(.photos(["p.jpg"])))
         #expect(ActivityRowStyle.style(single: activity(.videoUploaded, thumb: "t.jpg", clip: "c.mp4")) == .hero(.moment(thumb: "t.jpg", clip: "c.mp4")))
         // A photo moment never loops; an older row has no clip
-        #expect(ActivityRowStyle.style(single: activity(.videoUploaded, thumb: "t.jpg", clip: "c.mp4", contentType: "photo")) == .hero(.moment(thumb: "t.jpg", clip: nil)))
+        #expect(ActivityRowStyle.style(single: activity(.videoUploaded, thumb: "t.jpg", clip: "c.mp4", contentType: "photo")) == .hero(.moment(thumb: "t.jpg", clip: nil, isPhoto: true)))
         #expect(ActivityRowStyle.style(single: activity(.videoUploaded, thumb: "t.jpg")) == .hero(.moment(thumb: "t.jpg", clip: nil)))
         #expect(ActivityRowStyle.style(single: activity(.postcardSent, image: "card.jpg")) == .hero(.postcard("card.jpg")))
         // Likes, comments and circles with a picture are cards too, with a chip saying which (2026-11-17)

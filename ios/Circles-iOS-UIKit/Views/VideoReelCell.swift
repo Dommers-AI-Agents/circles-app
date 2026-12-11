@@ -15,6 +15,21 @@ protocol VideoReelCellDelegate: AnyObject {
     /// Owner-only "..." menu (delete / change privacy)
     func videoReelCellDidTapMoreOptions(_ cell: VideoReelCell)
     func videoReelCellDidTapFollow(_ cell: VideoReelCell)
+    /// Photo moments only: a tap on the photo opens it full screen to zoom
+    func videoReelCellDidTapPhoto(_ cell: VideoReelCell)
+}
+
+extension VideoReelCellDelegate where Self: UIViewController {
+    /// The full-screen viewer (pinch and double-tap zoom), from the photo
+    /// already on screen or else its URL (Wes, 2026-12-10: "why can't you
+    /// click on it so it opens to full screen and allows you to zoom in")
+    func videoReelCellDidTapPhoto(_ cell: VideoReelCell) {
+        if let photo = cell.currentPhoto {
+            ImageViewerService.shared.presentImage(photo, from: self)
+        } else if let url = cell.reel?.thumbnailUrl, !url.isEmpty {
+            ImageViewerService.shared.presentImageFromURL(url, from: self)
+        }
+    }
 }
 
 class VideoReelCell: UICollectionViewCell {
@@ -24,7 +39,7 @@ class VideoReelCell: UICollectionViewCell {
     private var playerLayer: AVPlayerLayer?
     private var embeddedPlayerView: EmbeddedVideoPlayerView?
     private var isLiked = false
-    private var reel: PlaceVideo?
+    private(set) var reel: PlaceVideo?
     private var playerItemObserver: NSKeyValueObservation?
     
     // MARK: - UI Elements
@@ -824,6 +839,10 @@ class VideoReelCell: UICollectionViewCell {
     }
     
     @objc private func singleTapped() {
+        if reel?.contentType == "photo" {
+            delegate?.videoReelCellDidTapPhoto(self)
+            return
+        }
         togglePlayPause()
     }
     

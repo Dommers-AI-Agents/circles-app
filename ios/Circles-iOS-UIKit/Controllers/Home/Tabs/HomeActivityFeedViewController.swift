@@ -1251,7 +1251,7 @@ extension HomeActivityFeedViewController: UITableViewDataSourcePrefetching {
             case .checkIn(let photo, _): if let photo { urls.append(photo) }
             case .placeAdded(let photo, _): urls.append(photo)
             case .photos(let list): urls.append(contentsOf: list.prefix(3))
-            case .moment(let thumb, _): urls.append(thumb)
+            case .moment(let thumb, _, _): urls.append(thumb)
             case .postcard(let image): urls.append(image)
             case .run(let snapshot, _): urls.append(snapshot)
             case .workout(let photo, _): urls.append(photo)

@@ -530,9 +530,9 @@ final class ActivityHeroCell: UITableViewCell {
             stackView.isHidden = false
             mediaContainer.backgroundColor = Constants.Colors.primary.withAlphaComponent(0.08)
             stackView.configure(urls: urls)
-        case .moment(let thumb, let clip):
+        case .moment(let thumb, let clip, let isPhoto):
             clipView.isHidden = false
-            clipView.configure(thumbnail: thumb, clip: clip)
+            clipView.configure(thumbnail: thumb, clip: clip, isPhoto: isPhoto)
         case .postcard(let image):
             photoView.isHidden = false
             load(image, into: photoView)

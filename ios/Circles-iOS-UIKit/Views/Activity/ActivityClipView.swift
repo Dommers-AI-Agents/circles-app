@@ -53,10 +53,11 @@ final class ActivityClipView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(thumbnail: String, clip: String?) {
+    func configure(thumbnail: String, clip: String?, isPhoto: Bool = false) {
         stop()
         clipURL = clip.flatMap(URL.init(string:))
-        badge.isHidden = false
+        // A photo moment is a still: no play badge
+        badge.isHidden = isPhoto
         thumbnailView.image = nil
         let loadId = UUID().uuidString
         thumbnailLoadId = loadId
