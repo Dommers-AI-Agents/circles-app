@@ -865,7 +865,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         guard !videoId.isEmpty, !isOpeningMoment else { return }
         isOpeningMoment = true
 
-        let loadingAlert = showsLoading ? AlertPresenter.showLoading(message: "Loading video...", from: self) : nil
+        let loadingAlert = showsLoading ? AlertPresenter.showLoading(message: "Loading moment...", from: self) : nil
 
         APIService.shared.request(
             endpoint: "videos/\(videoId)",
@@ -1082,6 +1082,8 @@ extension HomeActivityFeedViewController: UITableViewDelegate, UITableViewDataSo
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        // A tap on a card's picture is the picture's (see mediaWasJustTouched)
+        if (tableView.cellForRow(at: indexPath) as? ActivityHeroCell)?.mediaWasJustTouched == true { return }
         guard let item = feedItem(at: indexPath.row) else { return }
 
         // Group summary rows expand/collapse in place
@@ -1319,6 +1321,14 @@ extension HomeActivityFeedViewController: ActivityFeedCellDelegate {
              .venueAnnouncement, .venueOffer, .postcardSent, .postcardMailed, .fridgemailSent:
             // The thumbnail of these is not a saved place: route like the row
             openActivity(activity)
+        case .videoUploaded where activity.metadata?.contentType == "photo":
+            // A photo moment's picture opens full screen to zoom (Wes, 2026-12-10);
+            // the words under it open the moment
+            if let url = activity.metadata?.videoThumbnail ?? activity.metadata?.placePhoto, !url.isEmpty {
+                ImageViewerService.shared.presentImageFromURL(url, from: self)
+            } else {
+                navigateToVideo(withId: activity.targetId, showsLoading: false)
+            }
         case .videoUploaded, .videoLiked:
             // The thumbnail on a moment activity is the moment itself — open the
             // player, not a place lookup (which 404s: these have no place detail).

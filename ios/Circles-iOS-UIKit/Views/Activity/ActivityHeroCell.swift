@@ -10,6 +10,14 @@ final class ActivityHeroCell: UITableViewCell {
     weak var delegate: ActivityFeedCellDelegate?
 
     private(set) var currentActivity: Activity?
+    /// When a finger last came down on the picture. The table's row selection
+    /// fires on touch-up, before the picture's own tap is recognized (it waits
+    /// out a double-tap), so the row asks this and leaves the tap to the
+    /// picture: a photo moment opens full screen, a double-tap only likes
+    /// (Wes, 2026-12-10: "It still says loading video when you tap the photo")
+    private var mediaTouchedAt: Date?
+    private let mediaTouchStamp = TouchStamp()
+    var mediaWasJustTouched: Bool { mediaTouchedAt.map { Date().timeIntervalSince($0) < 1 } ?? false }
     private var currentGroup: [Activity]?
     private var hero: ActivityRowStyle.Hero?
     private var avatarLoadId: String?
@@ -280,6 +288,8 @@ final class ActivityHeroCell: UITableViewCell {
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(mediaDoubleTapped(_:)))
         doubleTap.numberOfTapsRequired = 2
         tap.require(toFail: doubleTap)
+        mediaTouchStamp.onTouch = { [weak self] in self?.mediaTouchedAt = Date() }
+        tap.delegate = mediaTouchStamp
         mediaContainer.addGestureRecognizer(tap)
         mediaContainer.addGestureRecognizer(doubleTap)
         containerView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(contentTapped)))
@@ -745,5 +755,14 @@ final class ActivityHeroCell: UITableViewCell {
         chip.alpha = 1
         containerView.transform = .identity
         containerView.alpha = 1
+    }
+}
+
+/// Notes when a finger comes down on the picture, without changing which taps it gets
+private final class TouchStamp: NSObject, UIGestureRecognizerDelegate {
+    var onTouch: (() -> Void)?
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        onTouch?()
+        return true
     }
 }
