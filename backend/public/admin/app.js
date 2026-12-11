@@ -335,6 +335,16 @@
     $('#funnel').innerHTML = d.funnel.map((f) => `<div class="row"><div>${esc(f.step)}</div>
       <div class="track"><div class="fill" style="width:${(f.count / top) * 100}%"></div></div>
       <div class="n">${fmt(f.count)}</div></div>`).join('') + (d.funnel[0].count === 0 ? '<div class="muted">Nobody signed up in this range.</div>' : '');
+    // First run in the app (2026-12-11)
+    const fr = d.firstRun || { signedUp: 0, reported: 0, rows: [], stoppedAt: [] };
+    const frTop = Math.max(1, fr.reported);
+    $('#firstRun').innerHTML = `<p class="muted" style="margin:0 0 8px">${fmt(fr.reported)} of ${fmt(fr.signedUp)} new people reported their first run (older app builds don't).</p>` +
+      fr.rows.map((f) => `<div class="row"><div>${esc(f.step)}</div>
+      <div class="track"><div class="fill" style="width:${(f.count / frTop) * 100}%"></div></div>
+      <div class="n">${fmt(f.count)}</div></div>`).join('');
+    $('#firstRunStops').innerHTML = fr.stoppedAt.length
+      ? `<table>${fr.stoppedAt.map((r) => `<tr><td>${esc(r.where)}</td><td class="num">${fmt(r.count)}</td></tr>`).join('')}</table>`
+      : '<p class="muted">Nobody without places has reported a first run in this range.</p>';
     const maxW = Math.max(0, ...d.retention.map((r) => r.weeks.length));
     $('#retention').innerHTML = `<thead><tr><th>Signup week</th><th class="num">People</th>${Array.from({ length: maxW }, (_, i) => `<th>W${i}</th>`).join('')}</tr></thead><tbody>` +
       d.retention.map((r) => `<tr><td style="text-align:left">${short(r.week)}</td><td class="num">${r.size}</td>${Array.from({ length: maxW }, (_, i) => {
@@ -395,6 +405,11 @@
         <p><span class="pill ${p.push}">Push: ${{ on: 'On', off: 'Off', unknown: 'Unknown', no_token: 'No token' }[p.push]}</span>
           <span class="pill plan-${p.plan}">${p.plan}</span> ${p.onboarded ? '<span class="pill on">Onboarded</span>' : '<span class="pill no_token">Not onboarded</span>'}
           ${p.emailStatus !== 'ok' ? `<span class="pill off">${esc(p.emailStatus)}</span>` : ''}</p>
+        <h2 style="margin-top:18px">First run in the app</h2>
+        ${p.firstRun && p.firstRun.last ? `<p class="muted" style="margin:4px 0 8px">Last: <b>${esc(p.firstRun.last.title)}</b> · ${esc(p.firstRun.last.action)} · ${ago(p.firstRun.last.at)}</p>` : ''}
+        ${p.firstRun && p.firstRun.steps.length ? `<table>${p.firstRun.steps.map((s) => `<tr><td>${esc(s.title)}</td><td class="num">shown ${fmt(s.shown)}</td><td>${esc(s.taps.join(', ') || '—')}</td></tr>`).join('')}</table>`
+    : '<p class="muted">Nothing reported (signed up before the app reported its first run, or in the App Clip).</p>'}
+        ${p.firstPlaceNudge && p.firstPlaceNudge.sentAt ? `<p class="muted">"Your first place" email sent ${ago(p.firstPlaceNudge.sentAt)}</p>` : ''}
         <h2 style="margin-top:18px">Home tour ${p.tour.completed ? '<span class="pill on">Finished</span>' : '<span class="pill no_token">Not finished</span>'}</h2>
         ${p.tour.last ? `<p class="muted" style="margin:4px 0 8px">Stopped at <b>${esc(p.tour.last.title)}</b> · tapped ${esc(p.tour.last.action)} · ${ago(p.tour.last.at)}</p>` : ''}
         ${p.tour.steps.length ? `<table>${p.tour.steps.map((s) => `<tr><td>${esc(s.title)}</td><td class="num">shown ${fmt(s.shown)}</td><td>${esc(s.taps.join(', ') || '—')}</td></tr>`).join('')}</table>`

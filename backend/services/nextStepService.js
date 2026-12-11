@@ -76,6 +76,14 @@ const TOUR_STEP_IDS = ['tour_add_places', 'tour_follow_users', 'tour_view_activi
   'tour_my_network', 'tour_messages', 'tour_profile', 'tour_keep_going'];
 const TOUR_ACTIONS = ['shown', 'next', 'back', 'skip', 'learn_more', 'video', 'keep_going', 'done'];
 
+// The first run after signing up in the app, screen by screen (Wes,
+// 2026-12-11: Lance Snipes downloaded the app, signed in and left with no
+// places, and nothing said whether he saw the "place you love most" screen).
+// `left` = the app went to the background while that screen was up.
+const FIRST_RUN_STEP_IDS = ['first_name', 'first_favorite', 'first_favorite_result', 'first_people', 'first_location',
+  'first_photos', 'first_more_places', 'first_notifications'];
+const FIRST_RUN_ACTIONS = ['shown', 'done', 'saved', 'saved_popular', 'searched', 'skipped', 'allowed', 'denied', 'followed', 'left'];
+
 /**
  * Pure: the Firestore update for a batch of step events — next-step chips
  * (`steps.<id>.shown|tapped`) and tour bubbles (`tour.<id>.<action>` plus
@@ -86,10 +94,18 @@ function eventUpdate(events, { now = new Date().toISOString(), increment = (n) =
   const update = {};
   let count = 0;
   let tourLast = null;
+  let firstRunLast = null;
+  const firstRun = {};
   for (const e of (events || []).slice(0, 50)) {
     const step = String(e.step || '');
     const kind = String(e.kind || '');
-    if (TOUR_STEP_IDS.includes(step)) {
+    if (FIRST_RUN_STEP_IDS.includes(step)) {
+      if (!FIRST_RUN_ACTIONS.includes(kind)) continue;
+      update[`firstRun.${step}.${kind}`] = increment(1);
+      firstRunLast = { step, action: kind, at: now };
+      firstRun[step] = kind;
+      count += 1;
+    } else if (TOUR_STEP_IDS.includes(step)) {
       if (!TOUR_ACTIONS.includes(kind)) continue;
       update[`tour.${step}.${kind}`] = increment(1);
       tourLast = { step, action: kind, at: now };
@@ -100,19 +116,26 @@ function eventUpdate(events, { now = new Date().toISOString(), increment = (n) =
     }
   }
   if (tourLast) update.tourLast = tourLast;
-  return { update, count };
+  if (firstRunLast) update.firstRunLast = firstRunLast;
+  // On the user doc too, so the dashboard's funnel can count everyone without
+  // reading each private doc: firstRun.<step> = the latest action there
+  const userUpdate = {};
+  Object.entries(firstRun).forEach(([step, kind]) => { userUpdate[`firstRun.${step}`] = kind; });
+  if (firstRunLast) userUpdate.firstRunLast = firstRunLast;
+  return { update, count, userUpdate };
 }
 
 /** Shown and tapped counts per step, tour bubble events (one doc per person) */
 async function record(uid, events, { db = getFirestore() } = {}) {
   const { FieldValue } = require('firebase-admin/firestore');
-  const { update, count } = eventUpdate(events, { increment: (n) => FieldValue.increment(n) });
+  const { update, count, userUpdate } = eventUpdate(events, { increment: (n) => FieldValue.increment(n) });
   if (count === 0) return 0;
   update.updatedAt = new Date().toISOString();
   const ref = db.collection(COLLECTIONS.USERS).doc(uid).collection('private').doc('nextSteps');
   await ref.set({}, { merge: true });
   await ref.update(update);
+  if (Object.keys(userUpdate).length) await db.collection(COLLECTIONS.USERS).doc(uid).update(userUpdate);
   return count;
 }
 
-module.exports = { rank, signals, record, eventUpdate, STEP_IDS, TOUR_STEP_IDS, TOUR_ACTIONS, SKIPPED_AFTER };
+module.exports = { rank, signals, record, eventUpdate, STEP_IDS, TOUR_STEP_IDS, TOUR_ACTIONS, FIRST_RUN_STEP_IDS, FIRST_RUN_ACTIONS, SKIPPED_AFTER };

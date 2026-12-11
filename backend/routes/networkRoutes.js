@@ -46,5 +46,6 @@ router.route('/user-circles/:userId')
 
 // Places two or more of your connections saved (My Network → Discover)
 router.get('/loved-places', protect, lovedPlaces.list);
+router.get('/loved-places/nearby', protect, lovedPlaces.nearby);
 
 module.exports = router;

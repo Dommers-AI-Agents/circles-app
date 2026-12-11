@@ -16,3 +16,20 @@ exports.list = async (req, res) => {
     sendServiceError(res, error, { log: '[loved-places] failed', fallbackMessage: 'Could not load places your people love' });
   }
 };
+
+// @route GET /api/network/loved-places/nearby?limit=&lat=&lng=
+// Places people near you love, most savers first (the first-run "place you
+// love most" screen, 2026-12-11). lat/lng = the phone's location when it has
+// one; else the account's, else Charlotte.
+exports.nearby = async (req, res) => {
+  try {
+    const limit = Math.max(1, Math.min(30, parseInt(req.query.limit, 10) || 12));
+    const lat = parseFloat(req.query.lat);
+    const lng = parseFloat(req.query.lng);
+    const near = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { latitude: lat, longitude: lng } : null;
+    const places = await lovedPlaces.nearbyForViewer(req.user.uid, { limit, near });
+    res.json({ success: true, places });
+  } catch (error) {
+    sendServiceError(res, error, { log: '[loved-places nearby] failed', fallbackMessage: 'Could not load places near you' });
+  }
+};

@@ -181,6 +181,63 @@ const tourSummary = (nextSteps) => {
   return { steps, last };
 };
 
+// The first run after signing up in the app (2026-12-11), screen by screen
+const FIRST_RUN_STEPS = [
+  ['first_name', 'Your name'], ['first_favorite', 'The place you love most'], ['first_favorite_result', 'Who else saved it'],
+  ['first_people', 'Your first people'], ['first_location', 'Location'], ['first_photos', 'Places from your photos'],
+  ['first_more_places', 'More places like it'], ['first_notifications', 'Notifications']
+];
+const FIRST_RUN_ACTION_LABELS = { shown: 'shown', done: 'Done', saved: 'Saved a place', saved_popular: 'Saved a popular place',
+  searched: 'Searched', skipped: 'Skipped', allowed: 'Allowed', denied: "Didn't allow", followed: 'Followed someone', left: 'Left the app' };
+
+/** @param nextSteps  users/{uid}/private/nextSteps data → the person's first run */
+const firstRunSummary = (nextSteps) => {
+  const run = (nextSteps && nextSteps.firstRun) || {};
+  const steps = FIRST_RUN_STEPS.filter(([id]) => run[id]).map(([id, title]) => {
+    const counts = run[id] || {};
+    const taps = Object.entries(counts).filter(([k, v]) => k !== 'shown' && v > 0).map(([k, v]) => `${FIRST_RUN_ACTION_LABELS[k] || k}${v > 1 ? ` ×${v}` : ''}`);
+    return { id, title, shown: counts.shown || 0, taps };
+  });
+  const l = nextSteps && nextSteps.firstRunLast;
+  const last = l ? { step: l.step, title: (FIRST_RUN_STEPS.find(([id]) => id === l.step) || [null, l.step])[1],
+    action: FIRST_RUN_ACTION_LABELS[l.action] || l.action, at: l.at || null } : null;
+  return { steps, last };
+};
+
+/**
+ * New people's first run, for everyone who signed up in [from, to]: how many
+ * reached each screen and what they did there. Reads the `firstRun` map on
+ * the user doc (latest action per screen). People who signed up before the
+ * app reported it have no map and count as "no report". Pure.
+ */
+const firstRunFunnel = (users, counts, from, to) => {
+  const cohort = users.filter((u) => { const c = toDate(u.createdAt); return c && c >= from && c <= to; });
+  const has = (u, step, actions) => u.firstRun && u.firstRun[step] && (!actions || actions.includes(u.firstRun[step]));
+  const reported = cohort.filter((u) => u.firstRun && Object.keys(u.firstRun).length);
+  const placesOf = (u) => (counts.get(u.id) || { places: 0 }).places;
+  return {
+    signedUp: cohort.length,
+    reported: reported.length,
+    rows: [
+      { step: 'Saw "the place you love most"', count: reported.filter((u) => has(u, 'first_favorite')).length },
+      { step: 'Saved their favorite there', count: reported.filter((u) => has(u, 'first_favorite', ['saved', 'saved_popular'])).length },
+      { step: 'Skipped it', count: reported.filter((u) => has(u, 'first_favorite', ['skipped'])).length },
+      { step: 'Left the app on that screen', count: reported.filter((u) => has(u, 'first_favorite', ['left'])).length },
+      { step: 'Allowed location', count: reported.filter((u) => has(u, 'first_location', ['allowed'])).length },
+      { step: 'Allowed notifications', count: reported.filter((u) => has(u, 'first_notifications', ['allowed'])).length },
+      { step: 'Have 1+ places now', count: reported.filter((u) => placesOf(u) >= 1).length },
+      { step: 'Have 3+ places now', count: reported.filter((u) => placesOf(u) >= 3).length }
+    ],
+    stoppedAt: Object.entries(reported.reduce((acc, u) => {
+      const l = u.firstRunLast;
+      if (!l || placesOf(u) > 0) return acc;
+      const title = (FIRST_RUN_STEPS.find(([id]) => id === l.step) || [null, l.step])[1];
+      const key = `${title} · ${FIRST_RUN_ACTION_LABELS[l.action] || l.action}`;
+      acc[key] = (acc[key] || 0) + 1; return acc;
+    }, {})).map(([where, count]) => ({ where, count })).sort((a, b) => b.count - a.count)
+  };
+};
+
 /** @param engagement  users/{uid}/private/emailEngagement data (or null) → rows per kind, latest first */
 const emailSummary = (engagement) => Object.entries(engagement || {})
   .filter(([k, v]) => k !== 'updatedAt' && v && typeof v === 'object')
@@ -189,5 +246,5 @@ const emailSummary = (engagement) => Object.entries(engagement || {})
 
 module.exports = {
   DAY, toDate, dayKey, daysBetween, perDay, lastSeen, activeCounts, funnel, weekKey, retention,
-  postcardMoney, coinSummary, pushState, tourSummary, emailSummary, TOUR_STEPS
+  postcardMoney, coinSummary, pushState, tourSummary, emailSummary, TOUR_STEPS, firstRunSummary, firstRunFunnel, FIRST_RUN_STEPS
 };

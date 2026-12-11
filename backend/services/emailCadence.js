@@ -24,7 +24,8 @@ const toMs = (value) => {
 const lastRecapTimes = (user) => [
   user && user.lastWeeklySummary,
   user && user.followSuggestionEmail && user.followSuggestionEmail.lastSentAt,
-  user && user.mapDigest && user.mapDigest.lastSentAt
+  user && user.mapDigest && user.mapDigest.lastSentAt,
+  user && user.firstPlaceNudge && user.firstPlaceNudge.sentAt
 ].map(toMs).filter((ms) => ms !== null);
 
 /** True when another recap email went to this user less than `days` ago. Pure. */

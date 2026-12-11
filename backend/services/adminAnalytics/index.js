@@ -26,7 +26,7 @@ const load = async ({ fresh = false } = {}) => {
     all('users', ['email', 'displayName', 'profilePicture', 'createdAt', 'lastActive', 'lastAppOpenAt', 'lastLogin',
       'onboardingCompleted', 'isPremium', 'subscriptionStatus', 'subscriptionTier', 'ownerSubscriptionStatus',
       'deviceTokens', 'pushStatus', 'emailPreferences', 'productUpdateEmails', 'followers', 'following', 'isSuperUser',
-      'isDeleted', 'deletedAt', 'hasCompletedTutorial']),
+      'isDeleted', 'deletedAt', 'hasCompletedTutorial', 'firstRun', 'firstRunLast', 'firstPlaceNudge']),
     all('places', ['addedBy', 'createdAt', 'deletedAt']),
     all('circles', ['owner', 'createdAt']),
     all('checkIns', ['userId', 'createdAt', 'startTime']),
@@ -118,6 +118,7 @@ const overview = async (query = {}) => {
       active: m.perDay([...activityByUser].flatMap(([, dates]) => [...new Set(dates.map(m.dayKey))].map((day) => ({ day: `${day}T12:00:00Z` }))), (x) => x.day, chartFrom, to)
     },
     funnel: m.funnel(d.users, counts, from, to),
+    firstRun: m.firstRunFunnel(d.users, counts, from, to),
     retention: m.retention(d.users, activityByUser, to)
   };
 };
@@ -186,7 +187,9 @@ const person = async (id, adminId) => {
     recent,
     // What they did with our email and with the home tour (2026-11-12)
     email: m.emailSummary(engagement),
-    tour: { ...m.tourSummary(nextSteps), completed: user.hasCompletedTutorial === true }
+    tour: { ...m.tourSummary(nextSteps), completed: user.hasCompletedTutorial === true },
+    firstRun: m.firstRunSummary(nextSteps),
+    firstPlaceNudge: user.firstPlaceNudge || null
   };
 };
 

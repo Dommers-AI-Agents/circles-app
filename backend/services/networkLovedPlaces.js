@@ -164,8 +164,11 @@ async function forViewer(viewerId, { limit = MAX_RESULTS, now = Date.now() } = {
  * own places are, else Charlotte): saves a stranger may see, from real
  * accounts, most savers first, places with a photo ahead of those without.
  */
-async function nearbyForViewer(viewerId, { limit = MAX_RESULTS, now = Date.now() } = {}) {
-  const key = `nearby:${normalizeUserId(viewerId)}`;
+async function nearbyForViewer(viewerId, { limit = MAX_RESULTS, now = Date.now(), near = null } = {}) {
+  // `near`: where the phone is right now (the first-run screen, 2026-12-11),
+  // before the account has any location of its own
+  const here = near && Number.isFinite(near.latitude) && Number.isFinite(near.longitude) ? near : null;
+  const key = `nearby:${normalizeUserId(viewerId)}${here ? `:${here.latitude.toFixed(2)},${here.longitude.toFixed(2)}` : ''}`;
   const hit = cache.get(key);
   if (hit && now - hit.at < CACHE_MS) return hit.value.slice(0, limit);
 
@@ -175,7 +178,7 @@ async function nearbyForViewer(viewerId, { limit = MAX_RESULTS, now = Date.now()
   ]);
   const viewer = viewerDoc.exists ? viewerDoc.data() : {};
   const blocked = excludedUserIds(viewer);
-  const at = (await effectiveCoords(viewerId, viewer)) || DEFAULT_LOCATION;
+  const at = here || (await effectiveCoords(viewerId, viewer)) || DEFAULT_LOCATION;
 
   const bounds = geofire.geohashQueryBounds([at.latitude, at.longitude], NEARBY_RADIUS_KM * 1000);
   const snaps = await Promise.all(bounds.map(([start, end]) => db.collection(COLLECTIONS.PLACES)

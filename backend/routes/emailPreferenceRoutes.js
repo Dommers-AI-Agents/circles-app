@@ -10,14 +10,15 @@ const { escapeHtml } = require('../utils/text');
 
 const router = express.Router();
 
-const KNOWN_KINDS = new Set([followSuggestions.PREFERENCE_KEY, 'weeklyMapDigest', 'productUpdates', 'activityEmails', 'storeNudges', 'messageEmails']);
+const KNOWN_KINDS = new Set([followSuggestions.PREFERENCE_KEY, 'weeklyMapDigest', 'productUpdates', 'activityEmails', 'storeNudges', 'messageEmails', 'startEmails']);
 const LABELS = {
   [followSuggestions.PREFERENCE_KEY]: '"People you may know" emails',
   weeklyMapDigest: 'the map email',
   productUpdates: 'product update emails',
   activityEmails: 'emails about followers and comments',
   messageEmails: 'emails about unread messages',
-  storeNudges: 'emails from stores'
+  storeNudges: 'emails from stores',
+  startEmails: 'getting-started emails'
 };
 
 const page = (title, body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
