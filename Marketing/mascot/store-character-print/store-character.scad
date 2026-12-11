@@ -935,60 +935,81 @@ K_ICONS_SAL = [["croissant", "cupcake", "coffee"], ["bread", "donut", "togo"]]; 
 // stands in profile, facing right: hind hooves on a big coffee bean, reared up, front hooves on the rim
 // of a steaming mug. The mug is what carries the raised front legs in printing; the belly and the space
 // under the front legs are open, and the head is held up and back from the mug (the rhino's lesson: a
-// prop must not look as if it is in the mouth). Swept horns, ears, a beard that runs down to the chest
-// (it carries the chin), a short tail. Eye, smile, nostril, thigh line and a map pin are engraved on
-// both sides; a bean on the mug.
-GG_S = 0.93;                               // the whole figure: 73 mm above the base
-GG_BEAN = [-14, 0]; GG_BEAN_R = [20, 13, 9];
-GG_HAUNCH = [-15, 0, 27]; GG_HAUNCH_R = 12;
-GG_CHEST = [2, 0, 44]; GG_CHEST_R = 10.5;
-GG_SKULL = [7, 0, 58.5]; GG_MUZZLE = [16, 0, 57.2];
+// prop must not look as if it is in the mouth).
+// Wes, same day: "That doesn't look great. Make it more realistic like the goat in the image". So it is
+// built like their goat: hind legs with hocks and cloven hooves, a slim arched neck, a long face with
+// big round eyes and a toothy grin, ears hanging beside the head, long ridged horns sweeping back, a
+// raised collar, a tufted tail held up. The beard runs from chin and throat to the chest (it carries the head).
+// Pupils, grin, nostrils, thigh line and a map pin are engraved on both sides; a bean on the mug.
+GG_S = 0.9;                                // the whole figure: 75 mm above the base
+GG_BEAN = [-14, 0]; GG_BEAN_R = [21, 13, 8.5];
+GG_RUMP = [-14, 0, 32.4]; GG_CHEST = [2.6, 0, 49.4];
 GG_MUG = [25, 0]; GG_MUG_H = 24;
 function gg_mug_r(z) = 6.8 + 3.4 * z / GG_MUG_H;      // a cup that opens toward the rim
+function gg_side(P, s) = [for (p = P) [p[0], s * p[1], p[2], p[3]]];
+module gg_ball(p, f = 40) { translate([p[0], p[1], p[2]]) sphere(p[3], $fn = f); }
+module gg_chain(P, f = 40) { for (i = [0:len(P) - 2]) hull() { gg_ball(P[i], f); gg_ball(P[i + 1], f); } }   // x, y, z, radius: a limb through its joints
 module gg_bean_solid(t = 0) { translate([GG_BEAN[0], GG_BEAN[1], 0]) intersection() { scale(GG_BEAN_R - [t, t, t]) sphere(1, $fn = 128); translate([-40, -40, 0]) cube(80); } }
 module gg_crease2d() {                      // the bean's crease: a slow S along its length
-  P = [for (i = [0:24]) [-17 + 34 * i / 24, 2.6 * sin(360 * i / 24)]];
+  P = [for (i = [0:24]) [-18 + 36 * i / 24, 2.6 * sin(360 * i / 24)]];
   for (i = [0:23]) hull() { translate(P[i]) circle(1.1, $fn = 16); translate(P[i + 1]) circle(1.1, $fn = 16); }
 }
 module gg_bean() { difference() { gg_bean_solid(); difference() { translate([GG_BEAN[0], GG_BEAN[1], 0]) linear_extrude(20) gg_crease2d(); gg_bean_solid(1.8); } } }
-module gg_hind() {                          // hind legs: hooves sunk into the bean, thighs blending into the haunch
-  for (s = [-1, 1]) {
-    hull() { translate([-16, s * 6, 5]) cylinder(r = 4, h = 8, $fn = 48); translate(GG_HAUNCH + [0, s * 3.5, 0]) sphere(9, $fn = 64); }
-    translate([-16, s * 6, 5]) cylinder(r1 = 4.9, r2 = 4, h = 5.5, $fn = 48);            // the hoof
-  }
+// hind legs: hoof on the bean, pastern, cannon back to the hock, then forward up into the thigh
+GG_HIND = [[-17, 5.6, 11, 3.2], [-18.6, 5.6, 19.5, 3.7], [-13.8, 2.5, 31, 8.5]];   // the thigh is as deep as the rump, so the rump rests on it
+module gg_hoof(x, y, z0, h, r) {            // a cloven hoof: longer toward the toe, narrower at the top
+  hull() { translate([x, y, z0]) linear_extrude(0.01) hull() { circle(r, $fn = 40); translate([1.8, 0]) circle(r - 0.5, $fn = 32); }
+           translate([x - 0.2, y, z0 + h]) linear_extrude(0.01) circle(r - 0.5, $fn = 32); }
 }
+module gg_hind() { for (s = [-1, 1]) { gg_hoof(-17, s * 5.6, 5, 6, 3.8); gg_chain(gg_side(GG_HIND, s), 72); } }
 module gg_trunk() {
-  hull() { translate(GG_HAUNCH) sphere(GG_HAUNCH_R, $fn = 96); translate(GG_CHEST) sphere(GG_CHEST_R, $fn = 96); }
+  hull() { gg_ball(concat(GG_RUMP, [9.6]), 96); gg_ball(concat(GG_CHEST, [9.8]), 96); }                 // rump to chest
+  hull() { gg_ball([0.5, 0, 53.5, 7.2], 64); gg_ball(concat(GG_CHEST, [9]), 64); }                      // the withers
+  for (s = [-1, 1]) gg_ball([6, s * 5, 47.6, 5.5], 64);                                                 // shoulders
   gg_hind();
 }
-GG_HOOF = [20.2, 4.4, 25.8];               // a front hoof, on the mug's rim
-module gg_fore() {                          // front legs: shoulder in the chest, hoof on the rim
+// front legs: shoulder, knee, fetlock, and the hoof hooked over the mug's rim
+GG_FORE = [[7.5, 6.2, 46, 4.4], [15.2, 5.4, 34.8, 3.3], [18.6, 4.8, 28.6, 2.8]];
+module gg_fore() {
   for (s = [-1, 1]) {
-    hull() { translate([6, s * 6.3, 42]) sphere(3.8, $fn = 40); translate([GG_HOOF[0], s * GG_HOOF[1], GG_HOOF[2]]) sphere(3.1, $fn = 40); }
-    hull() { translate([GG_HOOF[0], s * GG_HOOF[1], GG_HOOF[2]]) sphere(3.1, $fn = 40); translate([GG_HOOF[0] + 0.4, s * GG_HOOF[1], GG_MUG_H - 1.5]) cylinder(r = 3.1, h = 1, $fn = 40); }   // set into the rim
+    gg_chain(gg_side(GG_FORE, s));
+    hull() { gg_ball([18.6, s * 4.8, 28.6, 2.8]); gg_ball([19.6, s * 4.4, 25.8, 2.7]); translate([19.8, s * 4.4, GG_MUG_H - 1.5]) cylinder(r = 2.7, h = 1, $fn = 40); }
   }
 }
-module gg_head() {
-  hull() { translate(GG_CHEST + [1.5, 0, 3]) sphere(7.5, $fn = 64); translate(GG_SKULL) scale([1, 0.9, 1]) sphere(8, $fn = 64); }            // neck
-  hull() { translate(GG_SKULL) scale([1, 0.9, 1]) sphere(8, $fn = 64); translate(GG_MUZZLE) scale([1, 0.9, 1]) sphere(5, $fn = 48); }         // skull and a long muzzle
-  hull() { translate(GG_MUZZLE + [0.3, 0, -1.2]) scale([1, 0.9, 1]) sphere(4.3, $fn = 40); translate([11.3, 0, 45.4]) sphere(1.4, $fn = 24); }   // the beard, from under the whole chin down to the chest
+GG_NECK = [[4.5, 0, 51, 7.6], [8, 0, 56.5, 5.8], [8.4, 0, 61.5, 5.9]];
+module gg_skull() {                         // the long face: cranium, bridge of the nose, muzzle, lower jaw
+  hull() { translate([8.8, 0, 62.8]) scale([1, 0.92, 1]) sphere(6.2, $fn = 64); gg_ball([15.5, 0, 61.8, 4.3], 48); translate([20.6, 0, 60.2]) scale([1, 0.95, 1]) sphere(3.2, $fn = 48); gg_ball([19, 0, 58, 2.8]); }
 }
+module gg_beard() { hull() { gg_ball([18.4, 0, 57, 2.8]); gg_ball([13.6, 0, 55.2, 2.6]); gg_ball([9.5, 0, 44, 1], 24); } }   // from the chin and throat down to the chest: it carries the head
+module gg_eyes() { for (s = [-1, 1]) hull() { gg_ball([11.6, s * 4.4, 64.2, 2.25]); gg_ball([11.4, s * 4, 60.4, 0.5], 12); } }       // big round eyes
+module gg_ears() {                          // hanging beside the head, lying on the neck
+  for (s = [-1, 1]) hull() { gg_ball([5.6, s * 6, 65, 2]); translate([4.6, s * 6.9, 61.4]) scale([1.15, 0.6, 1.5]) sphere(2.4, $fn = 32); gg_ball([4.8, s * 5.4, 56.4, 1.5], 20); }
+}
+GG_HORN = [[7, 2.8, 67, 3.0], [6, 3.5, 71.5, 2.7], [3.6, 4.3, 75.3, 2.3], [0.4, 5, 78.7, 1.8], [-2.6, 5.5, 81.9, 1.0]];   // up, then sweeping back; never flatter than 45
 module gg_horns() {
-  P = [[6, 3.2, 64, 3.1], [4.6, 4.4, 69, 2.7], [1.8, 5.4, 73, 2.1], [-1.4, 6, 77, 1.1]];    // x, y, z, radius: up, then curving back, never flatter than 45
-  for (s = [-1, 1]) for (i = [0:len(P) - 2]) hull() for (j = [i, i + 1]) translate([P[j][0], s * P[j][1], P[j][2]]) sphere(P[j][3], $fn = 32);
+  for (s = [-1, 1]) { gg_chain(gg_side(GG_HORN, s));
+    for (i = [1:3]) let(a = GG_HORN[i - 1], b = GG_HORN[i]) for (t = [0.25, 0.75]) gg_ball([a[0] + t * (b[0] - a[0]), s * (a[1] + t * (b[1] - a[1])), a[2] + t * (b[2] - a[2]), a[3] + t * (b[3] - a[3]) + 0.35], 24); }   // the ridges
 }
-module gg_ears() { for (s = [-1, 1]) hull() { translate([3.5, s * 5.6, 54.6]) sphere(0.8, $fn = 12); translate([3.5, s * 6.3, 59]) sphere(2.8, $fn = 32); translate([1.5, s * 10.5, 65]) scale([1.6, 0.6, 1]) sphere(2, $fn = 24); } }
-module gg_tail() { hull() { translate([-24, 0, 33]) sphere(3, $fn = 32); translate([-29, 0, 40]) sphere(1.7, $fn = 24); } }
-module gg_goat() { gg_trunk(); gg_fore(); gg_head(); gg_horns(); gg_ears(); gg_tail(); }
+module gg_tail() { gg_chain([[-22.3, 0, 36.2, 3], [-26, 0, 41.2, 2.7], [-27.6, 0, 46.6, 1.5]]); }   // up, with a tuft
+// the collar: a band round the base of the neck, level, its edges bevelled at 45 degrees
+module gg_neck_cut(z, grow) { intersection() { gg_chain([for (p = GG_NECK) [p[0], p[1], p[2], p[3] + grow]], 72); translate([-30, -30, z]) cube([60, 60, 0.02]); } }
+module gg_collar() {
+  hull() { gg_neck_cut(51.3, 0); gg_neck_cut(52.5, 1.2); }
+  hull() { gg_neck_cut(52.5, 1.2); gg_neck_cut(54, 1.2); }
+  hull() { gg_neck_cut(54, 1.2); gg_neck_cut(55.2, 0); }
+}
+module gg_goat() { gg_trunk(); gg_fore(); gg_chain(GG_NECK, 72); gg_collar(); gg_skull(); gg_beard(); gg_eyes(); gg_ears(); gg_horns(); gg_tail(); }
+module gg_line2d(P, w) { for (i = [0:len(P) - 2]) hull() { translate(P[i]) circle(w / 2, $fn = 12); translate(P[i + 1]) circle(w / 2, $fn = 12); } }
 module gg_marks2d() {                       // engraved on both sides (x across, y up)
-  translate([9.6, 60.6]) circle(1.5, $fn = 28);                                        // eye
-  translate([9.6, 60.8]) arc2d(3.5, 40, 150, 1.0);                                     // its lid
-  translate([19.4, 58.6]) circle(0.85, $fn = 16);                                      // nostril
-  translate([15, 62.2]) arc2d(6.6, 240, 300, 1.0);                                     // a grin
-  translate([GG_HAUNCH[0], GG_HAUNCH[2]]) arc2d(9.8, -62, 58, 1.2);                    // the thigh
-  translate([-16.5, 5]) square([1, 4]);                                                // cloven hoof
+  translate([12, 64.2]) circle(1.05, $fn = 24);                                        // pupil
+  translate([22.6, 61]) circle(0.7, $fn = 16);                                       // nostril
+  gg_line2d([[13.6, 59.6], [16.4, 58.7], [20, 58.4], [22.8, 59.1]], 0.9);                // the grin
+  for (x = [16.2, 18.2, 20.2]) translate([x - 0.35, 58.5]) square([0.7, 1.7]);           // teeth
+  translate([-13.8, 31]) arc2d(8.2, -72, 48, 1.1);                                     // the thigh
+  translate([-21, 10.2]) square([8.4, 0.9]);                                           // top of the hind hoof
+  translate([-16.3, 4.6]) square([0.9, 3.6]);                                          // cloven
 }
-module gg_pin2d() { translate([-17, 28]) difference() { mini_pin2d(9.6); translate([0, 1.9]) circle(1.25, $fn = 32); } }
+module gg_pin2d() { translate([-13.8, 31.6]) difference() { mini_pin2d(8.6); translate([0, 1.7]) circle(1.1, $fn = 32); } }
 module gg_cuts() { front_cut(0.9) { gg_marks2d(); gg_goat(); } front_cut(1.5) { gg_pin2d(); gg_goat(); } }
 module gg_mug_body() { cylinder(r1 = gg_mug_r(0), r2 = gg_mug_r(GG_MUG_H), h = GG_MUG_H, $fn = 128); }
 module gg_steam(x, y, h, a, ph) {           // a wisp off the coffee: sideways at most 1 mm per mm up
@@ -1003,8 +1024,8 @@ module gg_mug() {
       front_cut(0.9) { translate([0, 12.5]) scale(1.5) k_icon("bean"); gg_mug_body(); }
     }
     rotate(-55) wr_handle([[7, 6], [13.5, 12.5], [14.5, 17], [12, 20.5], [8.5, 20.5]], [[7, 10.6], [11, 14.6], [11.6, 16.6], [10.6, 18], [8.5, 18]], 4.4);   // handle, toward the customer's right
-    gg_steam(2.2, 3, 14, 1.8, 0);
-    gg_steam(4.6, -2, 10, 1.5, 150);
+    gg_steam(2.4, 3, 14, 1.8, 0);
+    gg_steam(4.8, -2, 10, 1.5, 150);
   }
 }
 module giddygoat() {
