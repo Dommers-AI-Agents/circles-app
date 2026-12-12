@@ -21,7 +21,7 @@
 //   character="yume"       YUME Ramen Sushi & Bar: ramen lifted on chopsticks, two nigiri, the tree house in its hexagon (CVQXRN)
 //   character="sal"        Sal's Bakery: a round baker in his whites, toque, mustache, wooden spoon, baguette, cupcake (5GJRC2)
 //   character="giddygoat"  The Giddy Goat Coffee Roasters: the goat reared up on a coffee bean, holding a steaming cup, in their logo's pose (prints WITH supports)
-//   character="goldencow"  Golden Cow Creamery: the crowned cow's head from their logo, a cone on one side, a cup of ice cream on the other (prints WITH supports)
+//   character="goldencow"  Golden Cow Creamery: the crowned cow's head from their logo, a cone on one side, a cup of ice cream on the other (prints WITH supports; piece="scoops" is the ice cream, printed in white)
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -1112,26 +1112,53 @@ module gc_cow() {
   for (s = [-1, 1]) gc_ear(s);
   gc_neck(); gc_crown();
 }
+// The ice cream is white (Wes, 2026-12-12: "can we use white for the ice cream?"): the scoops are their own two
+// pieces, printed in white and pressed into a seat in the cone and in the cup (a drop of glue holds them), as
+// Fresh Monkee's smoothie is. In one print the white would cost two filament swaps on every layer of the scoops.
+GC_FIT = 0.2;
+GC_CONE_SEAT = [3.4, 5.6, 2.2]; GC_CUP_SEAT = [5, 7.2, 2.2];     // a 45 degree seat: radius at the bottom, at the top, depth
+module gc_seat(s, top, d = 0) { translate([0, 0, top - s[2]]) cylinder(r1 = s[0] + d, r2 = s[1] + d, h = s[2] + 0.01, $fn = 96); }
+module gc_above(z) { intersection() { children(); translate([-30, -30, z]) cube([60, 60, 60]); } }
 module gc_cone_solid() { cylinder(r1 = gc_cone_r(0), r2 = gc_cone_r(GC_CONE_H), h = GC_CONE_H, $fn = 96); }
 module gc_waffle2d() { for (s = [-1, 1]) for (i = [-6:6]) translate([i * 3.4, GC_CONE_H / 2]) rotate(s * 32) square([0.8, 40], center = true); }
 module gc_cone() {
-  translate([GC_CONE[0], GC_CONE[1], 0]) {
-    difference() { gc_cone_solid(); front_cut(0.6) { intersection() { gc_waffle2d(); translate([-9, 0.8]) square([18, GC_CONE_H - 3.6]); } gc_cone_solid(); } }
-    translate([0, 0, GC_CONE_H - 1.6]) cylinder(r1 = gc_cone_r(GC_CONE_H) - 0.2, r2 = gc_cone_r(GC_CONE_H) + 0.9, h = 1.6, $fn = 96);   // the rolled rim
+  translate([GC_CONE[0], GC_CONE[1], 0]) difference() {
+    union() {
+      difference() { gc_cone_solid(); front_cut(0.6) { intersection() { gc_waffle2d(); translate([-9, 0.8]) square([18, GC_CONE_H - 3.6]); } gc_cone_solid(); } }
+      translate([0, 0, GC_CONE_H - 1.6]) cylinder(r1 = gc_cone_r(GC_CONE_H) - 0.2, r2 = gc_cone_r(GC_CONE_H) + 0.9, h = 1.6, $fn = 96);   // the rolled rim
+    }
+    gc_seat(GC_CONE_SEAT, GC_CONE_H, GC_FIT);
+  }
+}
+module gc_cone_scoop() {                   // at the cone's own origin: the scoop, its skirt, a cherry, and the plug under it
+  gc_seat(GC_CONE_SEAT, GC_CONE_H);
+  gc_above(GC_CONE_H) {
     translate([0, 0, GC_CONE_H + 3.2]) sphere(GC_SCOOP, $fn = 96);
-    for (a = [0:40:359]) rotate(a) translate([6.2, 0, GC_CONE_H + 1.3]) sphere(2.1, $fn = 32);                // the scoop's skirt
-    translate([1.2, -0.6, GC_CONE_H + 3.2 + GC_SCOOP - 0.4]) sphere(2.3, $fn = 40);                            // a cherry
+    for (a = [0:40:359]) rotate(a) translate([6.2, 0, GC_CONE_H + 1.3]) sphere(2.1, $fn = 32);
+    translate([1.2, -0.6, GC_CONE_H + 3.2 + GC_SCOOP - 0.4]) sphere(2.3, $fn = 40);
   }
 }
 module gc_cup_solid() { cylinder(r1 = gc_cup_r(0), r2 = gc_cup_r(GC_CUP_H), h = GC_CUP_H, $fn = 96); }
-module gc_cup() {                          // a paper cup, a band round it, three scoops and a spoon
-  translate([GC_CUP[0], GC_CUP[1], 0]) {
-    difference() { gc_cup_solid(); front_cut(0.6) { for (z = [3.2, 7.4]) translate([-10, z]) square([20, 0.8]); gc_cup_solid(); } }
-    translate([0, 0, GC_CUP_H - 1.2]) cylinder(r1 = gc_cup_r(GC_CUP_H) - 0.1, r2 = gc_cup_r(GC_CUP_H) + 0.8, h = 1.2, $fn = 96);
+module gc_cup() {                          // a paper cup with two bands round it
+  translate([GC_CUP[0], GC_CUP[1], 0]) difference() {
+    union() {
+      difference() { gc_cup_solid(); front_cut(0.6) { for (z = [3.2, 7.4]) translate([-10, z]) square([20, 0.8]); gc_cup_solid(); } }
+      translate([0, 0, GC_CUP_H - 1.2]) cylinder(r1 = gc_cup_r(GC_CUP_H) - 0.1, r2 = gc_cup_r(GC_CUP_H) + 0.8, h = 1.2, $fn = 96);
+    }
+    gc_seat(GC_CUP_SEAT, GC_CUP_H, GC_FIT);
+  }
+}
+module gc_cup_scoops() {                   // three scoops and the spoon
+  gc_seat(GC_CUP_SEAT, GC_CUP_H);
+  gc_above(GC_CUP_H) {
     for (s = [-1, 1]) translate([s * 3.4, -0.6, GC_CUP_H + 1.6]) sphere(5.4, $fn = 64);
     translate([0, 1.6, GC_CUP_H + 6.6]) sphere(5.2, $fn = 64);
-    hull() { translate([4.6, 3.4, GC_CUP_H]) sphere(1.3, $fn = 24); translate([8.2, 5, GC_CUP_H + 12.5]) scale([1.6, 0.8, 1]) sphere(1.5, $fn = 24); }   // the spoon's handle
+    hull() { translate([4.6, 3.4, GC_CUP_H]) sphere(1.3, $fn = 24); translate([8.2, 5, GC_CUP_H + 12.5]) scale([1.6, 0.8, 1]) sphere(1.5, $fn = 24); }
   }
+}
+module gc_scoops() { translate([GC_CONE[0], GC_CONE[1], 0]) gc_cone_scoop(); translate([GC_CUP[0], GC_CUP[1], 0]) gc_cup_scoops(); }   // where they sit on the figure
+module gc_scoops_plate() {                 // the white print: both standing on their plugs
+  translate([-11, 0, -(GC_CONE_H - GC_CONE_SEAT[2])]) gc_cone_scoop(); translate([11, 0, -(GC_CUP_H - GC_CUP_SEAT[2])]) gc_cup_scoops();
 }
 module goldencow() { scale(GC_S) { gc_cow(); gc_cone(); gc_cup(); } }
 
@@ -1160,10 +1187,11 @@ else if (character == "woodenrobot_show") { color("#2c3a37") render() base("wood
 else if (character == "yume_show") { color("#26324f") render() base("yume"); color("#f4f1ea") render() figure("yume"); k_label(); }
 else if (character == "sal_show") { color("#6b4a2e") render() base("sal"); color("#f6f3ec") render() figure("sal"); k_label(); }
 else if (character == "giddygoat_show") { color("#4a3626") render() base("giddygoat"); color("#c8682e") render() figure("giddygoat"); k_label(); }
-else if (character == "goldencow_show") { color("#1c1c1e") render() base("goldencow"); color("#e0b03c") render() figure("goldencow"); k_label(); }
+else if (character == "goldencow_show") { color("#1c1c1e") render() base("goldencow"); color("#e0b03c") render() figure("goldencow"); color("#f6f3ec") render() on_base() scale(GC_S) gc_scoops(); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
 else if (piece == "cup") scale(MK_S) translate([-MK_CUP[0], -MK_CUP[1], MK_SOCKET]) mk_cup_piece();   // Fresh Monkee's smoothie, standing on the plate
+else if (piece == "scoops") scale(GC_S) gc_scoops_plate();   // Golden Cow's ice cream, standing on the plate (white)
 else if (piece == "cup_in_place") cup_in_place();
 else whole(character);
