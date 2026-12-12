@@ -211,3 +211,74 @@ describe('guide catalog', () => {
     }
   });
 });
+
+describe('store owner welcome (2026-12-12)', () => {
+  const staff = { uid: 'staff', email: 'staff@favcircles.com', isSuperUser: true };
+  const owner = { uid: 'maria', email: 'maria@example.com', displayName: 'Maria Lopez' };
+  const gallery = async () => ({ photoUrls: ['https://img/cover.jpg', 'https://img/2.jpg', 'http://insecure/3.jpg'] });
+
+  test('a code made for Maria greets her by name with her store, photo, benefits and website', async () => {
+    await put('users', 'staff', { displayName: 'Wes Sgroi' });
+    await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe', placeAddress: '2 Main St, Charlotte, NC 28202, USA', slug: 'sals-bakery', stats: { saves: 12 } });
+    const svc = makeService({ venueGallery: gallery });
+    const { code } = await svc.create(staff, { kind: 'storeSetup', venueId: 'v1', ownerName: '  Maria Lopez ' });
+    expect((await get('scanActions', code)).ownerName).toBe('Maria Lopez');
+    const seen = await svc.resolve(code, null);
+    expect(seen.ownerIntro).toMatchObject({
+      storeName: 'Sal’s Bakery',
+      ownerFirstName: 'Maria',
+      city: 'Charlotte',
+      coverPhotoUrl: 'https://img/cover.jpg',
+      hook: ['Maria,', 'this is for Sal’s Bakery.'],
+      fromLine: 'Wes from FavCircles set this up for you.'
+    });
+    expect(seen.ownerIntro.photoUrls).toEqual(['https://img/cover.jpg', 'https://img/2.jpg']);
+    expect(seen.ownerIntro.welcomeLine).toMatch(/^12 people already have Sal’s Bakery/);
+    expect(seen.ownerIntro.websiteUrl).toMatch(/sals-bakery/);
+    expect(seen.ownerIntro.benefits.map((b) => b.kind)).toEqual(['map', 'reach', 'rewards', 'website', 'ordering', 'insights']);
+    // The owner pitch: no price, no circles
+    const words = JSON.stringify(seen.ownerIntro);
+    expect(words).not.toMatch(/\$|49\.99|free for|(?<!fav)circle/i);
+  });
+
+  test('no name, few saves, no venue yet: still a welcome, no count, no website', async () => {
+    const svc = makeService({ venueGallery: async () => ({ photoUrls: [] }) });
+    const { code } = await svc.create(staff, { kind: 'storeSetup', globalPlaceId: 'gOver' });
+    const { ownerIntro } = await svc.resolve(code, null);
+    expect(ownerIntro).toMatchObject({ storeName: 'Over Easy', ownerFirstName: null, hook: ['Over Easy,', 'this is yours.'], websiteUrl: null, coverPhotoUrl: null });
+    expect(ownerIntro.welcomeLine).not.toMatch(/\d/);
+  });
+
+  test('redeeming answers with the store and its website', async () => {
+    await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe', slug: 'sals-bakery' });
+    const svc = makeService({ approveClaim: async () => ({ data: { venueId: 'v1' } }) });
+    const { code } = await svc.create(staff, { kind: 'storeSetup', venueId: 'v1', ownerName: 'Maria' });
+    const done = await svc.complete(code, owner, {});
+    expect(done).toMatchObject({ kind: 'storeSetup', venueId: 'v1', alreadyRedeemed: false, storeName: 'Sal’s Bakery' });
+    expect(done.websiteUrl).toMatch(/sals-bakery/);
+    expect(await svc.complete(code, owner, {})).toMatchObject({ alreadyRedeemed: true, storeName: 'Sal’s Bakery' });
+  });
+
+  test('STORE_OWNER_INTRO=0 leaves the old answer', async () => {
+    await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe' });
+    const svc = makeService({ venueGallery: gallery });
+    const { code } = await svc.create(staff, { kind: 'storeSetup', venueId: 'v1' });
+    process.env.STORE_OWNER_INTRO = '0';
+    try {
+      expect((await svc.resolve(code, null)).ownerIntro).toBeUndefined();
+    } finally {
+      delete process.env.STORE_OWNER_INTRO;
+    }
+  });
+});
+
+describe('storeOwnerIntro words', () => {
+  const { firstNameOf, cityOf } = require('../storeOwnerIntro');
+  test('first names and cities', () => {
+    expect(firstNameOf('José María')).toBe('José');
+    expect(firstNameOf('  ')).toBeNull();
+    expect(firstNameOf('X')).toBeNull();
+    expect(cityOf('123 Main St, Charlotte, NC 28202, USA')).toBe('Charlotte');
+    expect(cityOf('Somewhere')).toBeNull();
+  });
+});

@@ -39,6 +39,18 @@ enum ClipHandoff {
         /// their profile and tours it, then its own first run. Not connected
         /// = the app sends the connect again with the invite.
         var friendInvite: FriendInvite? = nil
+        /// A store owner's setup code made the store theirs in the clip
+        /// (2026-12-12): the app welcomes them by name and runs the owner tour
+        var storeOwner: StoreOwner? = nil
+    }
+
+    /// The app decodes the same JSON (its Models/StoreOwnerWelcome.swift)
+    struct StoreOwner: Codable {
+        let code: String
+        let venueId: String
+        let storeName: String
+        let ownerFirstName: String?
+        let websiteUrl: String?
     }
 
     /// The app decodes the same JSON (its Models/ClipFriendWelcome.swift)
@@ -115,6 +127,14 @@ enum ClipHandoff {
     static func markFriendInvite(_ invite: FriendInvite) {
         guard var payload = read() else { return }
         payload.friendInvite = invite
+        write(payload)
+    }
+
+    /// The store the clip handed to its owner, for the app's first launch
+    static func markStoreOwner(_ owner: StoreOwner) {
+        guard var payload = read() else { return }
+        payload.storeOwner = owner
+        payload.pendingScanCode = nil
         write(payload)
     }
 

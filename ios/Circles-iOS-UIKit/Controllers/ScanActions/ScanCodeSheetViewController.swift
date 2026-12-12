@@ -24,6 +24,9 @@ final class ScanCodeSheetViewController: BaseViewController {
     private let codeLabel = UILabel()
     private lazy var shareButton = UIButton.secondaryButton(title: "Send the Link")
     private lazy var doneButton = UIButton.primaryButton(title: "Done")
+    /// A store setup code: write it onto an NFC sticker too (2026-12-12)
+    var offersNFCWrite = false
+    private lazy var nfcButton = UIButton.secondaryButton(title: "Write to an NFC Sticker")
 
     init(title: String, explainer: String, maker: @escaping Maker) {
         self.headline = title
@@ -86,14 +89,30 @@ final class ScanCodeSheetViewController: BaseViewController {
 
     /// A store owner's setup, made for one store (super-users). Whoever
     /// redeems it first becomes the owner.
+    /// It asks first who the code is for: the App Clip greets them by name,
+    /// shows what FavCircles does for their store, makes it theirs, and the
+    /// app welcomes them into the owner tour (2026-12-12). The sheet can also
+    /// write the link onto an NFC sticker, so the owner just taps it.
     static func presentStoreSetup(venueId: String?, globalPlaceId: String?, storeName: String, from host: UIViewController) {
-        let sheet = ScanCodeSheetViewController(
-            title: "Set up \(storeName)",
-            explainer: "For the owner. They scan it, \(storeName) becomes theirs, and FavCircles walks them through points, a first reward and their window QR. One use; works for 14 days."
-        ) { done in
-            ScanActionService.shared.createStoreSetup(venueId: venueId, globalPlaceId: globalPlaceId, completion: done)
+        AlertPresenter.showTextInput(
+            title: "Who's it for?",
+            message: "The owner's first name. Their phone greets them by it when they scan or tap. Leave it empty for just the store's name.",
+            placeholder: "First name (optional)",
+            autocapitalization: .words,
+            confirmTitle: "Make the Code",
+            from: host
+        ) { name in
+            let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let owner: String? = trimmed.isEmpty ? nil : trimmed
+            let sheet = ScanCodeSheetViewController(
+                title: owner.map { "For \($0) at \(storeName)" } ?? "Set up \(storeName)",
+                explainer: "For the owner. They scan it or tap it, see what FavCircles does for \(storeName), sign up and it's theirs. Then the app welcomes them and walks them through everything. One use; works for 14 days."
+            ) { done in
+                ScanActionService.shared.createStoreSetup(venueId: venueId, globalPlaceId: globalPlaceId, ownerName: owner, completion: done)
+            }
+            sheet.offersNFCWrite = true
+            present(sheet, from: host)
         }
-        present(sheet, from: host)
     }
 
     // MARK: - Lifecycle
@@ -182,7 +201,11 @@ final class ScanCodeSheetViewController: BaseViewController {
         doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
         shareButton.isEnabled = false
 
-        let buttons = UIStackView(arrangedSubviews: [shareButton, doneButton])
+        nfcButton.addTarget(self, action: #selector(writeNFCTapped), for: .touchUpInside)
+        nfcButton.setImage(UIImage(systemName: "wave.3.right"), for: .normal)
+        nfcButton.isEnabled = false
+        nfcButton.isHidden = !(offersNFCWrite && NFCStickerSession.isAvailable)
+        let buttons = UIStackView(arrangedSubviews: [shareButton, nfcButton, doneButton])
         buttons.axis = .vertical
         buttons.spacing = 10
 
@@ -231,6 +254,7 @@ final class ScanCodeSheetViewController: BaseViewController {
         noteLabel.isHidden = leftOut == nil
         card.isHidden = false
         shareButton.isEnabled = true
+        nfcButton.isEnabled = true
         UIAccessibility.post(notification: .screenChanged, argument: qrView)
     }
 
@@ -256,6 +280,25 @@ final class ScanCodeSheetViewController: BaseViewController {
         let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = shareButton
         present(sheet, animated: true)
+    }
+
+    /// The same link on an NFC sticker: the owner taps it with their phone.
+    /// Left unlocked: the code is one use and runs out in 14 days.
+    @objc private func writeNFCTapped() {
+        guard let created, let url = URL(string: created.url) else { return }
+        NFCStickerSession.start(.write(url), prompt: "Hold the top of your iPhone to the sticker") { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                AlertPresenter.showSuccess(title: "Sticker written",
+                                           message: "Tap it with an iPhone to check it. The owner taps it, and it opens their welcome.",
+                                           from: self)
+            case .failure(.cancelled):
+                break
+            case .failure(let failure):
+                self.showError(failure)
+            }
+        }
     }
 
     @objc private func doneTapped() {

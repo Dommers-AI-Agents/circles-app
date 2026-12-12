@@ -50,7 +50,11 @@ function buildClientConfig() {
       // The friend's profile and its guide on the first launch after a
       // friend's card brought someone in through the App Clip (2026-12-03).
       // CLIP_FRIEND_WALK=false = the plain first run, no release.
-      friendWalk: process.env.CLIP_FRIEND_WALK !== 'false'
+      friendWalk: process.env.CLIP_FRIEND_WALK !== 'false',
+      // A store owner's welcome and owner tour after a store setup code made
+      // the store theirs (2026-12-12). STORE_OWNER_TOUR=false = the old
+      // four bubbles on Manage Store, no release.
+      ownerTour: process.env.STORE_OWNER_TOUR !== 'false'
     },
     // The Activity feed's look (Wes, 2026-11-16): hero cards and motion for
     // check-ins, places and photos. ACTIVITY_FEED_ALIVE=false puts every

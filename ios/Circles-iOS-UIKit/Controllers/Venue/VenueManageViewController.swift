@@ -61,6 +61,10 @@ class VenueManageViewController: BaseViewController {
     private var hoursSummary: String?
     /// How many photos the place has, once it has been read
     private var photoCount: Int?
+    /// The store as it came in: the owner tour opens with it (2026-12-12)
+    private let adminVenue: AdminVenue
+    /// How far the owner tour got (its row leads the screen until it's done)
+    private var ownerTourProgress: StoreOwnerTourProgress?
 
     /// The wash, the store's photo and its name over the tools (2026-12-08)
     private lazy var chrome = RichListChrome(compactTitle: venueName)
@@ -87,7 +91,8 @@ class VenueManageViewController: BaseViewController {
             announcementCount: announcements.count,
             orderingOn: storefront?.ordering?.enabled == true,
             waitlistOn: waitlist.enabled,
-            paymentsOffered: storefront?.ordering?.paymentsOffered == true
+            paymentsOffered: storefront?.ordering?.paymentsOffered == true,
+            ownerTourPending: ownerTourProgress.map { !$0.isComplete } ?? false
         ))
     }
 
@@ -235,6 +240,7 @@ class VenueManageViewController: BaseViewController {
     // MARK: - Init
 
     init(venue: AdminVenue) {
+        self.adminVenue = venue
         self.venueId = venue.venueId
         self.venueName = venue.venueName
         self.newOrders = venue.newOrders ?? 0
@@ -328,6 +334,7 @@ class VenueManageViewController: BaseViewController {
         refreshOwnerPremium()
         loadStorefront()
         loadHoursSummary()
+        loadOwnerTourProgress()
         ordersObserver = NotificationCenter.default.addObserver(
             forName: VenueOrdersViewController.ordersChanged, object: nil, queue: .main
         ) { [weak self] _ in self?.refreshNewOrders() }
@@ -1180,6 +1187,9 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
             set(line.title, line.detail, businessHeaderState == true ? "checkmark.seal.fill" : "sparkles")
             if businessHeaderState == true { config.imageProperties.tintColor = .systemGreen }
 
+        case .ownerTour:
+            let total = StoreOwnerChapter.allCases.count
+            set("Owner tour", StoreOwnerTourCopy.rowDetail(done: ownerTourProgress?.doneCount ?? 0, total: total), "list.bullet.rectangle.portrait")
         case .ownerGuide:
             set("Store owner guide", "A 4-minute video tour of everything here", "play.rectangle")
         case .brandStorefront:
@@ -1236,6 +1246,7 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         case .contactName, .contactEmail: return T.blue
         case .managers: return T.purple
         case .plan: return businessHeaderState == true ? T.green : T.yellow
+        case .ownerTour: return T.orange
         case .ownerGuide: return T.red
         case .brandStorefront: return T.indigo
         case .storeWidget: return T.blue
@@ -1395,6 +1406,8 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         case .plan:
             openPlan()
 
+        case .ownerTour:
+            openOwnerTour()
         case .ownerGuide:
             openOwnerGuide()
         case .brandStorefront:
@@ -1442,5 +1455,78 @@ extension VenueManageViewController: ScanGuideHost {
             ScreenGuide.Stop(copy: copy[2], target: { cell(.addOffer) }, prepare: { reveal(.addOffer) }),
             ScreenGuide.Stop(copy: copy[3], target: { cell(.showRegisterCard) }, prepare: { reveal(.showRegisterCard) })
         ], finish: ScreenGuideCopy.finish(.storeManage), in: self, onBack: {})
+    }
+}
+
+// MARK: - The owner tour (2026-12-12)
+
+extension VenueManageViewController {
+
+    /// The tour's progress for this store: its row leads until it's done
+    func loadOwnerTourProgress() {
+        guard StoreOwnerTourPreference.isOn else { return }
+        // Only stores whose tour was started (from a setup code, or the row
+        // in Help & more) show it leading the screen
+        guard let local = StoreOwnerTourStore.local(venueId: venueId) else {
+            ownerTourProgress = nil
+            return
+        }
+        ownerTourProgress = local
+        StoreOwnerTourStore.load(venueId: venueId, storeName: venueName) { [weak self] progress in
+            guard let self else { return }
+            self.ownerTourProgress = progress
+            self.reload()
+        }
+    }
+
+    private func openOwnerTour() {
+        StoreOwnerTour.shared.openOutline(venue: adminVenue, from: self)
+    }
+
+    /// One chapter of the owner tour over this screen: each bubble scrolls its
+    /// row into view and points at it. The last bubble's button (finished),
+    /// "Back to outline" on any bubble, or a bubble that can't show (not
+    /// finished) all call `then`, which takes them back to the outline.
+    func runOwnerTourChapter(_ chapter: StoreOwnerChapter, hasWebsite: Bool,
+                             onWebsite: @escaping () -> Void, then: @escaping (_ finished: Bool) -> Void) {
+        OnboardingManager.shared.endScanGuide()
+        let shown = layout.flatMap(\.rows)
+        let stops = StoreOwnerTourCopy.stops(chapter, storeName: venueName, rowsShown: shown)
+        let indexPath = { [weak self] (wanted: Row) -> IndexPath? in
+            guard let self else { return nil }
+            for (section, entry) in self.layout.enumerated() {
+                if let row = entry.rows.firstIndex(of: wanted) { return IndexPath(row: row, section: section) }
+            }
+            return nil
+        }
+        let top = { [weak self] in
+            guard let self else { return }
+            self.tableView.setContentOffset(CGPoint(x: 0, y: -self.tableView.adjustedContentInset.top), animated: false)
+        }
+        let guideStops = stops.map { stop -> ScreenGuide.Stop in
+            let copy = ScreenGuideCopy.Stop(title: stop.title, message: stop.message)
+            guard let row = stop.row else { return ScreenGuide.Stop(copy: copy, target: { nil }, prepare: top) }
+            return ScreenGuide.Stop(copy: copy, target: { [weak self] in
+                guard let self, let path = indexPath(row) else { return nil }
+                return self.tableView.cellForRow(at: path)
+            }, prepare: { [weak self] in
+                guard let self, let path = indexPath(row) else { return }
+                self.tableView.scrollToRow(at: path, at: .middle, animated: false)
+            })
+        }
+        var ended = false
+        let end = { (finished: Bool) in
+            guard !ended else { return }
+            ended = true
+            then(finished)
+        }
+        ScreenGuide.run(guideStops, finish: StoreOwnerTourCopy.finish(chapter, hasWebsite: hasWebsite), in: self,
+                        skipTitle: "Back to outline",
+                        onNext: {
+                            guard !ended else { return }
+                            ended = true
+                            onWebsite()
+                        },
+                        onBack: { end(true) }, onSkip: { end(false) }, onAbandon: { end(false) })
     }
 }

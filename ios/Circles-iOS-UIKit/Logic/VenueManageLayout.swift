@@ -100,6 +100,9 @@ enum VenueManageLayout {
         case managers
         case plan
         // Help & more
+        /// The owner tour (2026-12-12): its outline, chapter by chapter. Leads
+        /// the screen until every chapter is done, then sits in Help & more.
+        case ownerTour
         case ownerGuide
         case brandStorefront
         /// The store's own widget inside FavCircles (2026-11-30): free 3
@@ -125,6 +128,8 @@ enum VenueManageLayout {
         var waitlistOn = false
         /// Taking payment online is offered to this person (the server says)
         var paymentsOffered = false
+        /// The owner tour has chapters left: its row leads the screen
+        var ownerTourPending = false
     }
 
     /// Wes, 2026-11-06: the old screen mixed the menu, ordering and buttons in
@@ -134,6 +139,7 @@ enum VenueManageLayout {
         let physical = !facts.isVirtual
 
         var glance: [Row] = []
+        if facts.ownerTourPending { glance.append(.ownerTour) }
         if facts.hasStats { glance.append(.statTiles) }
         glance += [.fullStats, .insights, .activity]
 
@@ -186,7 +192,7 @@ enum VenueManageLayout {
             (.announcements, announcements),
             (.codes, codes),
             (.team, [.contactName, .contactEmail, .managers, .plan]),
-            (.more, [.ownerGuide, .brandStorefront, .addBusiness])
+            (.more, (facts.ownerTourPending ? [] : [.ownerTour]) + [.ownerGuide, .brandStorefront, .addBusiness])
         ]
         return result.map { (section: $0.0, rows: $0.1) }
     }

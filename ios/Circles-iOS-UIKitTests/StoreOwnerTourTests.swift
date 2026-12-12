@@ -1,0 +1,96 @@
+import Testing
+@testable import Circles_iOS
+
+/// The store owner tour (2026-12-12): its outline, progress, the words, and
+/// where its row sits on Manage Store.
+struct StoreOwnerTourTests {
+    typealias L = VenueManageLayout
+
+    @Test func chaptersInOrderEndingWithTheOwnerAsACustomer() {
+        #expect(StoreOwnerChapter.allCases.map(\.title) == [
+            "Your store page", "Your website", "Points & rewards", "Your QR codes & NFC",
+            "Reach your customers", "Menu & ordering", "Know your regulars", "FavCircles for you, too"
+        ])
+        #expect(StoreOwnerChapter.allCases.last == .customerSide)
+        #expect(!StoreOwnerChapter.customerSide.runsOnManageStore)
+        #expect(StoreOwnerChapter.allCases.dropLast().allSatisfy { $0.runsOnManageStore })
+    }
+
+    @Test func progressMovesToTheNextChapterAndMergesBothCopies() {
+        var progress = StoreOwnerTourProgress(venueId: "v1", storeName: "Sal's")
+        #expect(progress.next == .storePage)
+        #expect(progress.status(of: .storePage) == .next)
+        #expect(progress.status(of: .website) == .later)
+        progress.markDone(.storePage)
+        progress.markDone(.storePage)
+        #expect(progress.doneCount == 1)
+        #expect(progress.next == .website)
+        #expect(progress.status(of: .storePage) == .done)
+
+        // Done out of order: the next is the first one left
+        progress.markDone(.codes)
+        #expect(progress.next == .website)
+
+        var other = StoreOwnerTourProgress(venueId: "v1", storeName: "Sal's", ownerFirstName: "Maria")
+        other.markDone(.website)
+        other.welcomed = true
+        let merged = progress.merged(with: other)
+        #expect(merged.doneCount == 3)
+        #expect(merged.welcomed)
+        #expect(merged.ownerFirstName == "Maria")
+        #expect(merged.next == .rewards)
+        // Another store's copy never mixes in
+        #expect(progress.merged(with: StoreOwnerTourProgress(venueId: "v2", storeName: "x", done: [.menu])).doneCount == 2)
+
+        StoreOwnerChapter.allCases.forEach { progress.markDone($0) }
+        #expect(progress.isComplete)
+        #expect(progress.next == nil)
+    }
+
+    @Test func stopsPointAtRowsTheStoreShows() {
+        let all = StoreOwnerTourCopy.stops(.codes, storeName: "Sal's")
+        #expect(all.map(\.row) == [.showWindowSticker, .showRegisterCard, .nfcStickers, .clipWelcome])
+        // An online-only store has no window sticker or register card
+        let virtualRows = L.sections(L.Facts(isVirtual: true)).flatMap(\.rows)
+        let trimmed = StoreOwnerTourCopy.stops(.codes, storeName: "Sal's", rowsShown: virtualRows)
+        #expect(!trimmed.isEmpty)
+        let pointsAtShownRows = trimmed.allSatisfy { stop in stop.row.map { virtualRows.contains($0) } ?? true }
+        #expect(pointsAtShownRows)
+        // Every Manage Store chapter has a stop on a real store
+        let rows = L.sections(L.Facts()).flatMap(\.rows)
+        for chapter in StoreOwnerChapter.allCases where chapter.runsOnManageStore {
+            let stops = StoreOwnerTourCopy.stops(chapter, storeName: "Sal's", rowsShown: rows)
+            let pointsSomewhere = stops.contains { $0.row != nil }
+            #expect(pointsSomewhere, "\(chapter) has nothing to point at")
+        }
+    }
+
+    @Test func theWordsSpeakToTheOwner() {
+        let first = StoreOwnerTourCopy.welcome(ownerFirstName: "Maria", storeName: "Sal's Bakery", firstVisit: true)
+        #expect(first.title == "Welcome to FavCircles, Maria")
+        #expect(first.message.hasPrefix("Sal's Bakery is yours."))
+        #expect(StoreOwnerTourCopy.welcome(ownerFirstName: "  ", storeName: "Sal's", firstVisit: false).title == "Your owner tour")
+        #expect(StoreOwnerTourCopy.progressLine(done: 0, total: 8) == "8 short steps")
+        #expect(StoreOwnerTourCopy.progressLine(done: 3, total: 8) == "3 of 8 done")
+        #expect(StoreOwnerTourCopy.afterChapter(.storePage, next: .website) == "Your store page: done. Next up: Your website.")
+        #expect(StoreOwnerTourCopy.finishedMessage(storeName: "Sal's").contains("Manage Store → Owner tour"))
+        // Store-owner pitch rules: never "saves you", no circles pitch, no price
+        let words = StoreOwnerChapter.allCases.flatMap { StoreOwnerTourCopy.stops($0, storeName: "Sal's") }
+            .map { $0.title + " " + $0.message }.joined(separator: " ")
+        #expect(words.range(of: "saves you\\b", options: .regularExpression) == nil)
+        #expect(!words.contains("$"))
+        #expect(StoreOwnerTourCopy.finish(.website, hasWebsite: true).next == "See your website")
+        #expect(StoreOwnerTourCopy.finish(.website, hasWebsite: false).next == nil)
+        #expect(StoreOwnerTourCopy.finish(.rewards, hasWebsite: true).back == "Back to the outline")
+    }
+
+    @Test func tourRowLeadsUntilDoneThenSitsInHelp() {
+        let pending = L.sections(L.Facts(ownerTourPending: true))
+        #expect(pending.first { $0.section == .glance }?.rows.first == .ownerTour)
+        #expect(pending.first { $0.section == .more }?.rows.contains(.ownerTour) == false)
+        let done = L.sections(L.Facts())
+        #expect(done.first { $0.section == .glance }?.rows.contains(.ownerTour) == false)
+        #expect(done.first { $0.section == .more }?.rows.first == .ownerTour)
+        #expect(!L.isBusiness(.ownerTour))
+    }
+}

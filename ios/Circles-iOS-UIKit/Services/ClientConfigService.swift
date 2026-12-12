@@ -30,6 +30,9 @@ struct ClientConfig: Codable, Equatable {
         /// The friend's profile and its guide after a friend's card brought
         /// them in through the App Clip (2026-12-03). Missing = on.
         var friendWalk: Bool? = nil
+        /// A store owner's welcome and owner tour after a store setup code
+        /// made the store theirs (2026-12-12). Missing = on.
+        var ownerTour: Bool? = nil
     }
 
     /// The Activity feed's look (2026-11-16): `alive` off = the compact list
@@ -103,7 +106,7 @@ struct ClientConfig: Codable, Equatable {
                                eventVideoMaxSeconds: 15, eventVideosPerEvent: 5),
         storeRewardDefaults: StoreRewardDefaults(pointsPerPurchase: 25, pointsForSaving: 25),
         favCoins: FavCoins(firstPlaceAdded: 25, drinkReceived: 1, eventJoined: 1),
-        onboarding: Onboarding(firstFavorite: true, friendWalk: true),
+        onboarding: Onboarding(firstFavorite: true, friendWalk: true, ownerTour: true),
         tips: nil,
         activityFeed: ActivityFeed(alive: true, groupPages: true),
         chat: Chat(polished: true),

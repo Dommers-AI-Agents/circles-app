@@ -2305,7 +2305,7 @@ class PlaceDetailViewController: BaseViewController {
             }))
             // A QR for the owner: scanning it makes the store theirs and walks
             // them through points, a first reward and their codes (2026-11-11)
-            actions.append((title: "Store Setup QR for the Owner", style: .default, handler: { [weak self] in
+            actions.append((title: "Store Setup Code for the Owner (QR or NFC)", style: .default, handler: { [weak self] in
                 guard let self else { return }
                 ScanCodeSheetViewController.presentStoreSetup(venueId: self.placeVenueData?.venue?.venueId,
                                                               globalPlaceId: self.place.globalPlaceId,

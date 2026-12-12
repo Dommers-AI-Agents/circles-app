@@ -390,7 +390,38 @@ struct ClipScanAction: Decodable {
         let alreadySaved: Bool?
     }
     struct Guide: Decodable { let title: String; let blurb: String? }
-    struct Store: Decodable { let name: String? }
+    struct Store: Decodable {
+        let name: String?
+        let address: String?
+        let venueId: String?
+        let redeemed: Bool?
+        let redeemedByViewer: Bool?
+    }
+
+    /// A store owner's welcome (2026-12-12, backend services/storeOwnerIntro):
+    /// the store's photo, a line to the owner by name, what FavCircles does for
+    /// their store, their website
+    struct OwnerIntro: Decodable {
+        struct Benefit: Decodable {
+            let kind: String
+            let symbol: String?
+            let title: String
+            let detail: String
+        }
+        let storeName: String
+        let ownerFirstName: String?
+        let coverPhotoUrl: String?
+        let photoUrls: [String]?
+        let hook: [String]
+        let welcomeLine: String
+        let fromLine: String?
+        let benefits: [Benefit]
+        let websiteUrl: String?
+        let claimButton: String?
+        let afterLine: String?
+        /// What the app walks them through after install (the app's Logic/StoreOwnerTourPlan chapters)
+        let appTour: [String]?
+    }
 
     let code: String
     let kind: String
@@ -403,6 +434,8 @@ struct ClipScanAction: Decodable {
     let places: [Place]?
     /// A friend coin (2026-12-05): who it connects to
     let friend: Friend?
+    /// A store setup code's welcome for the owner (2026-12-12)
+    let ownerIntro: OwnerIntro?
 
     struct Friend: Decodable {
         let userId: String
@@ -411,6 +444,19 @@ struct ClipScanAction: Decodable {
 
     /// A place or a list the clip can save; guides and store setup need the app
     var isSaveable: Bool { kind == "place" || kind == "placeSet" }
+}
+
+/// A store setup code redeemed in the clip: the store is theirs (2026-12-12)
+struct ClipStoreSetupResult: Decodable {
+    let venueId: String?
+    let alreadyRedeemed: Bool?
+    let storeName: String?
+    let websiteUrl: String?
+}
+
+struct ClipStoreSetupResponse: Decodable {
+    let success: Bool
+    let data: ClipStoreSetupResult
 }
 
 struct ClipScanActionResponse: Decodable {

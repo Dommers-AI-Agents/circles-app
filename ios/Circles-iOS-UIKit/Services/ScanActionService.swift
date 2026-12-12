@@ -67,8 +67,11 @@ final class ScanActionService {
     }
 
     /// A store owner's setup QR for one store (super-users)
-    func createStoreSetup(venueId: String?, globalPlaceId: String?, completion: @escaping (Result<ScanActionCreated, Error>) -> Void) {
+    /// `ownerName`: who it's for; the App Clip greets them by name (2026-12-12)
+    func createStoreSetup(venueId: String?, globalPlaceId: String?, ownerName: String? = nil,
+                          completion: @escaping (Result<ScanActionCreated, Error>) -> Void) {
         var body: [String: Any] = ["kind": "storeSetup"]
+        if let ownerName = ownerName?.trimmingCharacters(in: .whitespacesAndNewlines), !ownerName.isEmpty { body["ownerName"] = ownerName }
         if let venueId { body["venueId"] = venueId }
         if let globalPlaceId { body["globalPlaceId"] = globalPlaceId }
         call("scan-actions", method: .post, body: body, completion: completion)

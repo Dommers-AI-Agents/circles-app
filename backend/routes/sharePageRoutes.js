@@ -203,6 +203,11 @@ router.get('/q/:code', async (req, res) => {
     heading = action.title || `${places.length} places`;
     blurb = `${from ? `${from} shared` : 'Here are'} ${places.length} place${places.length === 1 ? '' : 's'}. Save the ones you want on FavCircles.`;
     cta = 'Save them on FavCircles';
+  } else if (action && action.kind === 'storeSetup' && action.ownerIntro) {
+    // The owner's welcome (2026-12-12): by name, with their store's photo
+    heading = action.ownerIntro.hook.join(' ');
+    blurb = `${action.ownerIntro.welcomeLine} Get FavCircles and it walks you through your store, step by step.`;
+    cta = 'Get started';
   } else if (action && action.kind === 'storeSetup') {
     heading = action.store && action.store.name ? `Set up ${action.store.name}` : 'Set up your store';
     blurb = 'Claim your business on FavCircles, set your points and post your first reward. It takes a few minutes.';
@@ -218,7 +223,8 @@ router.get('/q/:code', async (req, res) => {
     blurb = `${action.guide.blurb || ''} Open FavCircles and it walks you through it.`.trim();
   }
   const code = action ? action.code : '';
-  const photo = places.find((p) => p.photoUrl);
+  const ownerPhoto = action && action.ownerIntro && action.ownerIntro.coverPhotoUrl;
+  const photo = places.find((p) => p.photoUrl) || (ownerPhoto ? { photoUrl: ownerPhoto } : null);
   const list = places.length > 1 ? `<ul style="list-style:none;padding:0;margin:0 0 20px;text-align:left;max-width:360px">${places.slice(0, 8).map((p) =>
     `<li style="background:rgba(255,255,255,.12);border-radius:10px;padding:10px 12px;margin-bottom:6px"><strong>${esc(p.name)}</strong>${p.address ? `<br><span style="opacity:.8;font-size:14px">${esc(p.address)}</span>` : ''}</li>`).join('')}${places.length > 8 ? `<li style="opacity:.85;padding:6px 12px">and ${places.length - 8} more</li>` : ''}</ul>` : '';
   const single = places.length === 1 && places[0].address ? `<p style="margin:0 0 16px;opacity:.85">${esc(places[0].address)}</p>` : '';
@@ -240,7 +246,7 @@ ${code && action && !action.expired ? `<meta name="fc-app-link" content="circles
 </head>
 <body style="font-family:-apple-system,Helvetica,Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#3182CE;color:#fff;text-align:center;padding:24px;box-sizing:border-box">
 <div style="max-width:420px;width:100%;display:flex;flex-direction:column;align-items:center">
-${photo && places.length === 1 ? `<img src="${esc(photo.photoUrl)}" alt="" style="width:120px;height:120px;border-radius:18px;object-fit:cover;margin-bottom:16px">` : '<div style="font-size:56px;line-height:1;margin-bottom:12px">&#128205;</div>'}
+${photo && (places.length === 1 || ownerPhoto) ? `<img src="${esc(photo.photoUrl)}" alt="" style="width:120px;height:120px;border-radius:18px;object-fit:cover;margin-bottom:16px">` : '<div style="font-size:56px;line-height:1;margin-bottom:12px">&#128205;</div>'}
 <h1 style="margin:0 0 6px">${esc(heading)}</h1>
 ${single}
 <p style="margin:0 0 20px;opacity:.92">${esc(blurb)}</p>

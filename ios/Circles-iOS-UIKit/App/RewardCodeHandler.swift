@@ -64,6 +64,16 @@ final class RewardCodeHandler: SceneCoordinator {
                 UserDefaults.standard.set(friend.userId, forKey: ClipFriendWelcome.handledConnectKey)
             }
         }
+        if let owner = result.storeOwner, result.adopted {
+            // A store setup code made the store theirs in the clip
+            // (2026-12-12): a welcome by name and the owner tour first
+            if StoreOwnerTour.isEnabled {
+                StoreOwnerWelcome.stash(owner)
+            } else {
+                // The old path: the code opens Manage Store with its four bubbles
+                UserDefaults.standard.set("scan:\(owner.code)", forKey: "pendingDeepLink")
+            }
+        }
         if let welcome = result.welcome {
             // Their first look at the app is that store's page with what they
             // earned and what the points buy (Wes, 2026-10-31)
@@ -73,6 +83,10 @@ final class RewardCodeHandler: SceneCoordinator {
             if result.adopted, result.isNewSignIn == true, welcome.isOnTheirMap {
                 host?.firstSession.holdForClipWalk()
             }
+        } else if result.adopted, result.isNewSignIn == true, StoreOwnerWelcome.hasStashed {
+            // Joined through their store's setup code: the owner tour first,
+            // then their own first run when they leave it (StoreOwnerTour)
+            host?.firstSession.holdForClipWalk()
         } else if result.adopted, result.isNewSignIn == true, ClipFriendWelcome.hasStashed {
             // Joined through a friend's card: their profile first
             // (FriendWelcomeWalk), then the first run below
@@ -268,6 +282,12 @@ final class RewardCodeHandler: SceneCoordinator {
         if let welcome = ClipWelcome.takeStashed() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 StickerRewardCoordinator.shared.showClipWelcome(welcome)
+            }
+        } else if let owner = StoreOwnerWelcome.takeStashed() {
+            // Their store, from its setup code (2026-12-12)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                StoreOwnerTour.shared.start(venueId: owner.venueId, storeName: owner.storeName,
+                                            ownerFirstName: owner.ownerFirstName, websiteUrl: owner.websiteUrl)
             }
         } else if let friend = ClipFriendWelcome.takeStashed() {
             // A friend's card brought them in through the clip (2026-12-03)

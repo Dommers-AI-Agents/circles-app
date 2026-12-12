@@ -122,7 +122,15 @@ final class ScanActionCoordinator {
         case .redeemStore(let name):
             confirmRedeem(action: action, storeName: name, from: host)
         case .manageStore(let venueId):
-            openManageStore(venueId: venueId, withGuide: true)
+            if StoreOwnerTour.isEnabled {
+                // Theirs already: the owner tour, where they left off
+                MainActor.assumeIsolated {
+                    StoreOwnerTour.shared.start(venueId: venueId, storeName: action.store?.name ?? "your store",
+                                                ownerFirstName: action.ownerIntro?.ownerFirstName, websiteUrl: action.ownerIntro?.websiteUrl)
+                }
+            } else {
+                openManageStore(venueId: venueId, withGuide: true)
+            }
         case .storeTaken(let name):
             AlertPresenter.showInfo(title: "Already set up",
                                     message: "Someone has already used this code\(name.map { " for \($0)" } ?? ""). If that wasn't you, contact FavCircles.",
@@ -237,11 +245,11 @@ final class ScanActionCoordinator {
             cancelTitle: "Not Now",
             from: host
         ) { [weak self] in
-            self?.redeem(code: action.code, storeName: storeName)
+            self?.redeem(code: action.code, storeName: storeName, ownerFirstName: action.ownerIntro?.ownerFirstName)
         }
     }
 
-    private func redeem(code: String, storeName: String) {
+    private func redeem(code: String, storeName: String, ownerFirstName: String? = nil) {
         guard let host = presenter else { return }
         let loading = AlertPresenter.showLoading(message: "Setting up \(storeName)…", from: host)
         let name = AuthService.shared.currentUser?.displayName
@@ -252,7 +260,15 @@ final class ScanActionCoordinator {
                 case .success(let done):
                     AnalyticsService.shared.logEvent("scan_action_store_redeemed")
                     guard let venueId = done.venueId else { return }
-                    self.openManageStore(venueId: venueId, withGuide: true)
+                    if StoreOwnerTour.isEnabled {
+                        // The welcome by name and the owner tour (2026-12-12)
+                        MainActor.assumeIsolated {
+                            StoreOwnerTour.shared.start(venueId: venueId, storeName: done.storeName ?? storeName,
+                                                        ownerFirstName: ownerFirstName, websiteUrl: done.websiteUrl)
+                        }
+                    } else {
+                        self.openManageStore(venueId: venueId, withGuide: true)
+                    }
                 case .failure(let error):
                     guard let host = self.presenter else { return }
                     AlertPresenter.showError(message: (error as? ScanActionService.Refusal)?.message ?? FriendlyError.message(for: error), from: host)

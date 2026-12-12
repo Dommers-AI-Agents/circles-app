@@ -152,6 +152,14 @@ final class ClipScanViewController: UIViewController, UITextFieldDelegate, SKOve
             return
         }
 
+        // A store owner's setup code with its welcome (2026-12-12): their
+        // store, what FavCircles does for it, sign in and make it theirs
+        if action.kind == "storeSetup", let intro = action.ownerIntro {
+            let owner = ClipStoreOwnerViewController(code: action.code, action: action, intro: intro)
+            navigationController?.setViewControllers([owner], animated: false)
+            return
+        }
+
         spinner.stopAnimating()
         contentStack.isHidden = false
         brandHeader.isHidden = false

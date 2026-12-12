@@ -1912,6 +1912,8 @@ struct AdminVenue: Codable {
     var waitlist: StoreWaitlist? = nil
     /// Bring a friend: the referral points (2026-11-09)
     var referrals: StoreReferralSettings? = nil
+    /// The store's own website (<slug>.favcircles.com or its own domain); nil until it has a slug
+    var websiteUrl: String? = nil
 }
 
 // MARK: - Super-user store page

@@ -34,6 +34,7 @@ const { STICKER_COLLECTIONS, createVenueClaimRequest, sanitizeKeyPart } = requir
 const { ServiceError } = require('../utils/serviceError');
 const { getDocsById } = require('../utils/batchGet');
 const { scanGuide } = require('../config/scanGuides');
+const { buildOwnerIntro } = require('./storeOwnerIntro');
 const visibility = require('./visibility');
 const { isHiddenVenue, needsApproval } = require('./placeApproval');
 
@@ -121,8 +122,9 @@ function placeCard(venueId, venue) {
 }
 
 class ScanActionService {
-  constructor({ db, savePlace, approveClaim, buildViewerContext, defaultCircle, now } = {}) {
+  constructor({ db, savePlace, approveClaim, buildViewerContext, defaultCircle, now, venueGallery } = {}) {
     this._db = db;
+    this._venueGallery = venueGallery;
     this._savePlace = savePlace;
     this._approveClaim = approveClaim;
     this._buildViewerContext = buildViewerContext;
@@ -136,6 +138,7 @@ class ScanActionService {
   approveClaim(...args) { return (this._approveClaim || require('./venueClaimApproval').approveClaimById)(...args); }
   viewerContext(uid) { return (this._buildViewerContext || require('./viewerContext').buildViewerContext)(uid); }
   defaultCircle(uid) { return (this._defaultCircle || defaultCircleFor)(uid); }
+  venueGallery(venue) { return (this._venueGallery || require('./placePhotoService').venueGallery)(venue); }
 
   async uniqueCode() {
     for (let i = 0; i < 6; i += 1) {
@@ -206,7 +209,7 @@ class ScanActionService {
    * Makes a QR. `user` is req.user.
    *   place:      { saveId and/or globalPlaceId (the venue, when the save isn't one), note? }
    *   placeSet:   { title, saveIds?: [], globalPlaceIds?: [], source?: {circleId?, category?, tag?, connectionId?} }
-   *   storeSetup: { venueId | globalPlaceId }   (super-users only)
+   *   storeSetup: { venueId | globalPlaceId, ownerName? }   (super-users only; ownerName = who it's for, "Maria")
    * @returns {{code, url, kind, expiresAt, places, leftOutPrivate, leftOutHidden}}
    */
   async create(user, { kind, ...input } = {}) {
@@ -269,6 +272,8 @@ class ScanActionService {
         expiresAt: new Date(nowMs + LIFETIME_DAYS.storeSetup * DAY_MS).toISOString(),
         title: store.name,
         store,
+        // Who it's for: the App Clip greets them by name (2026-12-12)
+        ownerName: clip(input.ownerName, 60) || null,
         createdByEmail: user.email || minter.email || null,
         redeemedBy: null,
         redeemedAt: null
@@ -281,6 +286,31 @@ class ScanActionService {
     const code = await this.uniqueCode();
     await this.col.doc(code).set(doc);
     return { code, url: urlFor(code), kind, title: doc.title, expiresAt: doc.expiresAt, ...result };
+  }
+
+  /** The welcome block for a storeSetup code (services/storeOwnerIntro). */
+  async ownerIntro(data) {
+    const store = data.store || {};
+    const venueId = data.redeemedVenueId || store.venueId || null;
+    let venue = null;
+    if (venueId) {
+      const doc = await this.db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(String(venueId)).get();
+      venue = doc.exists ? { venueId: doc.id, ...doc.data() } : null;
+    }
+    const globalPlaceId = (venue && venue.globalPlaceId) || store.globalPlaceId || null;
+    const [gallery, maker] = await Promise.all([
+      globalPlaceId ? this.venueGallery({ globalPlaceId }).catch(() => null) : null,
+      data.createdBy ? this.creatorProfile(data.createdBy) : null
+    ]);
+    const { venuePageUrl } = require('./venueSlugService');
+    return buildOwnerIntro({
+      store,
+      ownerName: data.ownerName || null,
+      venue,
+      gallery,
+      websiteUrl: venue && venue.slug ? venuePageUrl(venue) : null,
+      madeByName: maker ? maker.displayName : null
+    });
   }
 
   /** The store a storeSetup code is for: an unowned program venue, or a place to enroll. */
@@ -389,6 +419,18 @@ class ScanActionService {
     return require('./connectionRequestPolicy').signInviteToken(data.userId);
   }
 
+  /** The store's website once it has a venue row (the approval gives it a slug). */
+  async websiteFor(venueId) {
+    if (!venueId) return null;
+    try {
+      const doc = await this.db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(String(venueId)).get();
+      if (!doc.exists || !doc.data().slug) return null;
+      return require('./venueSlugService').venuePageUrl({ venueId: doc.id, ...doc.data() });
+    } catch (error) {
+      return null;
+    }
+  }
+
   async readDoc(code) {
     const doc = await this.col.doc(code).get();
     return doc.exists ? doc.data() : null;
@@ -474,6 +516,18 @@ class ScanActionService {
         venueId: data.redeemedVenueId || data.store.venueId || null
       };
       out.guide = { id: 'store-setup', appGuide: 'storeSetup', title: 'Set up your store', blurb: null };
+      // The owner's welcome (2026-12-12): the clip's first screen, and the
+      // app's welcome before the owner tour. STORE_OWNER_INTRO=0 = off.
+      if (process.env.STORE_OWNER_INTRO !== '0') {
+        out.ownerIntro = await this.ownerIntro(data).catch((error) => {
+          console.warn(`[scan-action] owner intro ${code}: ${error.message}`);
+          return null;
+        });
+      }
+      if (countScan && viewerId !== data.createdBy) {
+        this.col.doc(code).update({ scans: FieldValue.increment(1), lastScannedAt: new Date(this._now()).toISOString() })
+          .catch((error) => console.warn(`[scan-action] scan count ${code}: ${error.message}`));
+      }
       return out;
     }
 
@@ -590,7 +644,10 @@ class ScanActionService {
    */
   async redeemStoreSetup(code, data, user, input) {
     if (data.redeemedBy) {
-      if (data.redeemedBy === user.uid) return { kind: 'storeSetup', venueId: data.redeemedVenueId || null, alreadyRedeemed: true };
+      if (data.redeemedBy === user.uid) {
+        const venueId = data.redeemedVenueId || null;
+        return { kind: 'storeSetup', venueId, alreadyRedeemed: true, storeName: (data.store || {}).name || null, websiteUrl: await this.websiteFor(venueId) };
+      }
       throw new ServiceError(409, 'already_redeemed', 'Someone has already used this code');
     }
     if (this.isExpired(data)) throw new ServiceError(410, 'expired', 'This code has expired. Ask FavCircles for a new one.');
@@ -636,7 +693,7 @@ class ScanActionService {
       const approved = await this.approveClaim(claimId, { approverId: data.createdBy, approverEmail: data.createdByEmail || null });
       const venueId = (approved && approved.data && approved.data.venueId) || store.venueId || null;
       await ref.update({ redeemedVenueId: venueId, claimId });
-      return { kind: 'storeSetup', venueId, alreadyRedeemed: false };
+      return { kind: 'storeSetup', venueId, alreadyRedeemed: false, storeName: store.name || null, websiteUrl: await this.websiteFor(venueId) };
     } catch (error) {
       // Give the code back: it did nothing
       await ref.update({ redeemedBy: null, redeemedAt: null }).catch(() => {});

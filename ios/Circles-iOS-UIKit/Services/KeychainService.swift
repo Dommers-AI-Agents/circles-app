@@ -164,6 +164,7 @@ class KeychainService {
         var pendingScanCode: String?
         var onboarding: ClipOnboardingSummary?  // the clip's steps after the save, as far as they got (2026-11-24)
         var friendInvite: ClipFriendWelcome?    // a friend's card opened the clip (2026-12-03)
+        var storeOwner: StoreOwnerWelcome?      // a store setup code made the store theirs in the clip (2026-12-12)
     }
 
     struct ClipAdoptionResult {
@@ -176,6 +177,7 @@ class KeychainService {
         var pendingScanCode: String? = nil  // a Scan Action QR the clip opened: the app opens it too (2026-11-11)
         var onboarding: ClipOnboardingSummary? = nil  // the clip's steps after the save (2026-11-24)
         var friendInvite: ClipFriendWelcome? = nil    // a friend's card opened the clip: their profile first (2026-12-03)
+        var storeOwner: StoreOwnerWelcome? = nil      // their store, from its setup code: the owner welcome + tour (2026-12-12)
     }
 
     /// Set once this install has launched (UserDefaults is wiped with the app)
@@ -209,7 +211,8 @@ class KeychainService {
             return ClipAdoptionResult(adopted: false,
                                       handledStickerCode: nil,
                                       pendingStickerCode: payload.pendingStickerCode,
-                                      pendingScanCode: payload.pendingScanCode)
+                                      // The store's code runs again under this install's own account
+                                      pendingScanCode: payload.pendingScanCode ?? payload.storeOwner?.code)
         }
 
         save(payload.authToken, account: authTokenAccount)
@@ -231,7 +234,8 @@ class KeychainService {
                                   isNewSignIn: payload.isNewSignIn,
                                   pendingScanCode: payload.pendingScanCode,
                                   onboarding: payload.onboarding,
-                                  friendInvite: payload.friendInvite)
+                                  friendInvite: payload.friendInvite,
+                                  storeOwner: payload.storeOwner)
     }
 
     // MARK: - Private Helper Methods

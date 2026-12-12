@@ -73,6 +73,8 @@ class SettingsViewController: BaseTableViewController {
         case groupPages
         /// Order, the line, rewards and Check in as tiles under a place's photo (2026-12-04)
         case placeActionBar
+        /// A store owner's welcome + owner tour after a store setup code (2026-12-12)
+        case ownerTour
         /// One gold coin into a slot when FavCoins are earned (2026-12-08)
         case coinDeposit
         /// Lists on a color wash, as cards (2026-12-08)
@@ -89,6 +91,7 @@ class SettingsViewController: BaseTableViewController {
             case .chatLook: return ChatLookPreference.rowTitle
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
             case .placeActionBar: return PlaceActionBarPreference.rowTitle
+            case .ownerTour: return StoreOwnerTourPreference.rowTitle
             case .coinDeposit: return CoinDepositPreference.rowTitle
             case .richScreens: return RichScreensPreference.rowTitle
             }
@@ -301,6 +304,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func placeActionBarToggled(_ toggle: UISwitch) {
         PlaceActionBarPreference.onThisPhone = toggle.isOn
+    }
+
+    @objc private func ownerTourToggled(_ toggle: UISwitch) {
+        StoreOwnerTourPreference.onThisPhone = toggle.isOn
     }
 
     @objc private func coinDepositToggled(_ toggle: UISwitch) {
@@ -958,6 +965,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .ownerTour:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = StoreOwnerTourPreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "list.bullet.rectangle.portrait.fill")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = StoreOwnerTourPreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(ownerTourToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 case .coinDeposit:
                     var config = cell.defaultContentConfiguration()
                     config.text = row.title
@@ -1225,7 +1248,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .coinDeposit, .richScreens:
+                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .ownerTour, .coinDeposit, .richScreens:
                     break
                 }
             }
@@ -1361,6 +1384,7 @@ extension SettingsViewController {
             case .chatLook: return ("bubble.left.and.bubble.right.fill", RichStyle.Tint.blue)
             case .groupPages: return ("rectangle.stack.fill", RichStyle.Tint.indigo)
             case .placeActionBar: return ("square.grid.4x3.fill", RichStyle.Tint.teal)
+            case .ownerTour: return ("list.bullet.rectangle.portrait.fill", RichStyle.Tint.teal)
             case .coinDeposit: return ("centsign.circle.fill", RichStyle.Tint.yellow)
             case .richScreens: return ("paintpalette.fill", RichStyle.Tint.pink)
             case nil: return nil

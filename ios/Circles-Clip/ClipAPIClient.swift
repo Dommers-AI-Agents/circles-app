@@ -160,6 +160,16 @@ final class ClipAPIClient {
         return response.data
     }
 
+    /// A store setup code (2026-12-12): the store becomes theirs (the
+    /// server files the claim pre-approved by the staff member who made it)
+    func redeemStoreSetup(code: String, contactName: String?, bearer: String) async throws -> ClipStoreSetupResult {
+        var body: [String: Any] = [:]
+        if let contactName, !contactName.isEmpty { body["contactName"] = contactName }
+        let response: ClipStoreSetupResponse = try await request(path: "scan-actions/\(code)/complete", method: "POST",
+                                                                 body: body, bearerToken: bearer)
+        return response.data
+    }
+
     // MARK: - A friend's card or profile QR (2026-12-03)
 
     /// Who invited them (public): name, photo, counts, whether the invite is genuine

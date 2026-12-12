@@ -47,6 +47,14 @@ struct ScanAction: Decodable, Equatable {
         let inviteValid: Bool?
     }
 
+    /// A store setup code's welcome for its owner (2026-12-12; the app uses
+    /// the owner's name and the website, the clip shows the rest)
+    struct OwnerIntro: Decodable, Equatable {
+        let storeName: String?
+        let ownerFirstName: String?
+        let websiteUrl: String?
+    }
+
     struct Spot: Decodable, Equatable {
         let lat: Double
         let lng: Double
@@ -77,9 +85,10 @@ struct ScanAction: Decodable, Equatable {
     let store: Store?
     let places: [Place]
     let friend: Friend?
+    var ownerIntro: OwnerIntro? = nil
 
     enum CodingKeys: String, CodingKey {
-        case code, kind, url, title, note, expired, creator, guide, store, places, friend
+        case code, kind, url, title, note, expired, creator, guide, store, places, friend, ownerIntro
     }
 
     init(code: String, kind: Kind, url: String? = nil, title: String? = nil, note: String? = nil, expired: Bool = false,
@@ -102,6 +111,7 @@ struct ScanAction: Decodable, Equatable {
         store = try c.decodeIfPresent(Store.self, forKey: .store)
         places = (try c.decodeIfPresent([Place].self, forKey: .places)) ?? []
         friend = try c.decodeIfPresent(Friend.self, forKey: .friend)
+        ownerIntro = try? c.decodeIfPresent(OwnerIntro.self, forKey: .ownerIntro)
     }
 }
 
@@ -138,4 +148,7 @@ struct ScanActionSaveResult: Decodable, Equatable {
 struct ScanActionStoreResult: Decodable, Equatable {
     let venueId: String?
     let alreadyRedeemed: Bool?
+    /// The store and its website (2026-12-12): the owner tour's welcome
+    var storeName: String? = nil
+    var websiteUrl: String? = nil
 }
