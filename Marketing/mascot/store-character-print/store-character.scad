@@ -1116,6 +1116,7 @@ module gc_cow() {
 // pieces, printed in white and pressed into a seat in the cone and in the cup (a drop of glue holds them), as
 // Fresh Monkee's smoothie is. In one print the white would cost two filament swaps on every layer of the scoops.
 GC_FIT = 0.2;
+GC_WHITE = false;                          // false: the ice cream is part of the figure, one colour (Wes, 2026-12-12: "the one with all same color for now"); true: seats in the cone and cup for the white pieces
 GC_CONE_SEAT = [3.4, 5.6, 2.2]; GC_CUP_SEAT = [5, 7.2, 2.2];     // a 45 degree seat: radius at the bottom, at the top, depth
 module gc_seat(s, top, d = 0) { translate([0, 0, top - s[2]]) cylinder(r1 = s[0] + d, r2 = s[1] + d, h = s[2] + 0.01, $fn = 96); }
 module gc_above(z) { intersection() { children(); translate([-30, -30, z]) cube([60, 60, 60]); } }
@@ -1160,7 +1161,8 @@ module gc_scoops() { translate([GC_CONE[0], GC_CONE[1], 0]) gc_cone_scoop(); tra
 module gc_scoops_plate() {                 // the white print: both standing on their plugs
   translate([-11, 0, -(GC_CONE_H - GC_CONE_SEAT[2])]) gc_cone_scoop(); translate([11, 0, -(GC_CUP_H - GC_CUP_SEAT[2])]) gc_cup_scoops();
 }
-module goldencow() { scale(GC_S) { gc_cow(); gc_cone(); gc_cup(); } }
+module gc_seats_filled() { translate([GC_CONE[0], GC_CONE[1], 0]) gc_seat(GC_CONE_SEAT, GC_CONE_H, GC_FIT); translate([GC_CUP[0], GC_CUP[1], 0]) gc_seat(GC_CUP_SEAT, GC_CUP_H, GC_FIT); }
+module goldencow() { scale(GC_S) { gc_cow(); gc_cone(); gc_cup(); if (!GC_WHITE) { gc_scoops(); gc_seats_filled(); } } }
 
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
@@ -1187,7 +1189,7 @@ else if (character == "woodenrobot_show") { color("#2c3a37") render() base("wood
 else if (character == "yume_show") { color("#26324f") render() base("yume"); color("#f4f1ea") render() figure("yume"); k_label(); }
 else if (character == "sal_show") { color("#6b4a2e") render() base("sal"); color("#f6f3ec") render() figure("sal"); k_label(); }
 else if (character == "giddygoat_show") { color("#4a3626") render() base("giddygoat"); color("#c8682e") render() figure("giddygoat"); k_label(); }
-else if (character == "goldencow_show") { color("#1c1c1e") render() base("goldencow"); color("#e0b03c") render() figure("goldencow"); color("#f6f3ec") render() on_base() scale(GC_S) gc_scoops(); k_label(); }
+else if (character == "goldencow_show") { color("#1c1c1e") render() base("goldencow"); color("#e0b03c") render() figure("goldencow"); if (GC_WHITE) color("#f6f3ec") render() on_base() scale(GC_S) gc_scoops(); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
