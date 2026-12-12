@@ -135,7 +135,7 @@ enum StoreOwnerTourCopy {
     static func finish(_ chapter: StoreOwnerChapter, hasWebsite: Bool) -> ScreenGuideCopy.Finish {
         ScreenGuideCopy.Finish(title: nil, message: nil,
                                next: chapter == .website && hasWebsite ? "See your website" : nil,
-                               back: "Back to the outline")
+                               back: "Done: next step")
     }
 
     // MARK: Outline words

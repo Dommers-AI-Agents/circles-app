@@ -28,6 +28,9 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
     private var firstRunWaiting = false
     private var safariClosed: (() -> Void)?
     private var starting = false
+    /// A chapter's screen (or Home, for the last one) is up: the outline
+    /// going off screen then isn't them leaving it
+    private(set) var isRunningChapter = false
 
     private var sceneDelegate: SceneDelegate? {
         UIApplication.shared.connectedScenes.compactMap { $0.delegate as? SceneDelegate }.first
@@ -106,18 +109,22 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
 
     /// Opens the chapter's screen and walks it; `ended(finished)` is back on the outline
     func run(_ chapter: StoreOwnerChapter, from outline: StoreOwnerTourViewController) {
+        // (A chapter left by switching tabs never said it ended: a new one starts fresh)
+        isRunningChapter = true
         AnalyticsService.shared.logEvent("store_owner_tour_chapter", parameters: ["chapter": chapter.rawValue])
         if chapter == .customerSide {
             runCustomerSide(from: outline)
             return
         }
-        guard let nav = outline.navigationController else { return }
+        guard let nav = outline.navigationController else { isRunningChapter = false; return }
         let manage = VenueManageViewController(venue: outline.venue)
         nav.pushViewController(manage, animated: true)
         // A beat for the screen and its rows to load
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self, weak manage, weak outline] in
-            guard let self, let manage, let outline else { return }
-            let back = { [weak outline] (finished: Bool) in
+            guard let self else { return }
+            guard let manage, let outline else { self.isRunningChapter = false; return }
+            let back = { [weak self, weak outline] (finished: Bool) in
+                self?.isRunningChapter = false
                 guard let outline else { return }
                 outline.navigationController?.popToViewController(outline, animated: true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { outline.chapterEnded(chapter, finished: finished) }
@@ -134,10 +141,10 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
     /// "FavCircles for you, too": Home, pointing at Add Place and the Me tab
     private func runCustomerSide(from outline: StoreOwnerTourViewController) {
         guard let tabs = tabBar,
-              let homeNav = tabs.viewControllers?.first as? UINavigationController else { return }
+              let homeNav = tabs.viewControllers?.first as? UINavigationController,
+              let home = homeNav.viewControllers.first as? CirclesHomeViewController else { isRunningChapter = false; return }
         tabs.selectedIndex = 0
         homeNav.popToRootViewController(animated: false)
-        guard let home = homeNav.viewControllers.first as? CirclesHomeViewController else { return }
         let copy = StoreOwnerTourCopy.stops(.customerSide, storeName: outline.venue.venueName)
         let meTab = { [weak tabs] () -> UIView? in
             guard let tabs else { return nil }
@@ -153,9 +160,10 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
                              target: meTab, arrow: .bottom)
         ]
         var ended = false
-        let back = { [weak tabs, weak outline] (finished: Bool) in
+        let back = { [weak self, weak tabs, weak outline] (finished: Bool) in
             guard !ended else { return }
             ended = true
+            self?.isRunningChapter = false
             tabs?.selectedIndex = 3
             guard let outline else { return }
             outline.navigationController?.popToViewController(outline, animated: false)
@@ -202,6 +210,11 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
         guard firstRunWaiting, let delegate = sceneDelegate else { return }
         firstRunWaiting = false
         let firstSession = delegate.firstSession
+        // Their own first run starts on Home, like everyone's
+        if let tabs = tabBar, tabs.selectedIndex != 0 {
+            tabs.selectedIndex = 0
+            (tabs.viewControllers?.first as? UINavigationController)?.popToRootViewController(animated: false)
+        }
         let go = { firstSession.startFirstSessionWithoutStore() }
         if let email = AccountSafetyPrompt.stashedEmail, let tabs = tabBar {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

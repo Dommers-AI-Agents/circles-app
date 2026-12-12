@@ -52,6 +52,9 @@ final class ScanActionCoordinator {
         if UserDefaults.standard.string(forKey: "pendingDeepLink") == "scan:\(code)" {
             UserDefaults.standard.removeObject(forKey: "pendingDeepLink")
         }
+        // The store setup code the clip already redeemed: iOS replays its link
+        // on the app's first launch, and the owner tour is already open
+        if StoreOwnerWelcome.consumeHandledCode(code) { return }
         guard inFlight != code else { return }
         if let last = lastStarted, last.code == code, Date().timeIntervalSince(last.at) < 20 { return }
         lastStarted = (code, Date())
@@ -124,7 +127,7 @@ final class ScanActionCoordinator {
         case .manageStore(let venueId):
             if StoreOwnerTour.isEnabled {
                 // Theirs already: the owner tour, where they left off
-                MainActor.assumeIsolated {
+                Task { @MainActor in
                     StoreOwnerTour.shared.start(venueId: venueId, storeName: action.store?.name ?? "your store",
                                                 ownerFirstName: action.ownerIntro?.ownerFirstName, websiteUrl: action.ownerIntro?.websiteUrl)
                 }
@@ -262,7 +265,7 @@ final class ScanActionCoordinator {
                     guard let venueId = done.venueId else { return }
                     if StoreOwnerTour.isEnabled {
                         // The welcome by name and the owner tour (2026-12-12)
-                        MainActor.assumeIsolated {
+                        Task { @MainActor in
                             StoreOwnerTour.shared.start(venueId: venueId, storeName: done.storeName ?? storeName,
                                                         ownerFirstName: ownerFirstName, websiteUrl: done.websiteUrl)
                         }

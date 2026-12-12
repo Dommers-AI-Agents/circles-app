@@ -66,8 +66,11 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        // Popped off (not a chapter pushed on top): they left the tour for now
-        if isMovingFromParent { StoreOwnerTour.shared.leftOutline() }
+        // Popped off, or another tab chosen (not a chapter's screen, not the
+        // website sheet): they left the tour for now. A new account's own
+        // first run, which waited, starts then.
+        let coveredBySheet = presentedViewController != nil || navigationController?.presentedViewController != nil
+        if !StoreOwnerTour.shared.isRunningChapter && !coveredBySheet { StoreOwnerTour.shared.leftOutline() }
     }
 
     private func configureHero() {

@@ -282,6 +282,7 @@ class VenueManageViewController: BaseViewController {
         super.viewDidAppear(animated)
         refreshNewOrders()
         refreshWaitlistCount()
+        refreshOwnerTourRow()
         runStoreManageGuideIfSent()
         if let action = pendingQuickAction {
             pendingQuickAction = nil
@@ -1477,6 +1478,14 @@ extension VenueManageViewController {
             self.ownerTourProgress = progress
             self.reload()
         }
+    }
+
+    /// Back from the outline (or a chapter): the row's progress and place
+    private func refreshOwnerTourRow() {
+        guard StoreOwnerTourPreference.isOn, let local = StoreOwnerTourStore.local(venueId: venueId),
+              local != ownerTourProgress else { return }
+        ownerTourProgress = local
+        reload()
     }
 
     private func openOwnerTour() {
