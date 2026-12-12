@@ -21,7 +21,7 @@
 //   character="yume"       YUME Ramen Sushi & Bar: ramen lifted on chopsticks, two nigiri, the tree house in its hexagon (CVQXRN)
 //   character="sal"        Sal's Bakery: a round baker in his whites, toque, mustache, wooden spoon, baguette, cupcake (5GJRC2)
 //   character="giddygoat"  The Giddy Goat Coffee Roasters: the goat reared up on a coffee bean, holding a steaming cup, in their logo's pose (prints WITH supports)
-//   character="goldencow"  Golden Cow Creamery: the crowned cow from their logo, ears out, a scoop in a waffle cone beside her
+//   character="goldencow"  Golden Cow Creamery: the crowned cow's head from their logo, a cone on one side, a cup of ice cream on the other (prints WITH supports)
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -1048,71 +1048,69 @@ K_ICONS_GG = [["coffee", "bean", "croissant"], ["leaf", "togo", "beans"]];   // 
 
 
 
-// ---------- Golden Cow Creamery (Uptown, South End, SouthPark): the crowned cow and her cone ----------
-// After their logo: the cow's head seen from the front, ears out, the tall crown on top, the blaze
-// down her face standing proud of it (paint it white). She has a scoop in a waffle cone, because
-// they make ice cream. No horns, as in the logo. Prints without supports.
-GC_S = 0.82;                               // the whole figure: 68 mm above the base
-GC_HS = 1.22; GC_HZ = -9;                  // the head is drawn at one size, then enlarged and set down on the shoulders
-GC_CONE = [-20, -13]; GC_CONE_H = 20; GC_SCOOP = 7.6;
+// ---------- Golden Cow Creamery (Uptown, South End, SouthPark): the crowned cow, a cone and a cup ----------
+// After their logo (Wes, 2026-12-12: "make it look more like the cow in the picture. And a cone one
+// side, and a cup with ice cream on the other side"): the cow's long face seen from the front, the
+// big ears held out level, the wide crown, the blaze down her face standing proud of it (paint it
+// white). Head only, as in the logo, on its neck. Prints WITH tree supports, for the ears; the
+// first, support-free cow (ears up at 45 degrees, a body) is in git history.
+GC_S = 0.9;                                // the whole figure: 69 mm above the base, 63 mm ear to ear
+GC_CONE = [-22, -12]; GC_CONE_H = 20; GC_SCOOP = 7.4;
+GC_CUP = [22, -12]; GC_CUP_H = 11;
 GC_RELIEF = 0.9;
 K_ICONS_GC = [["icecream", "scoops", "icecream"], ["scoops", "icecream", "scoops"]];
-function gc_cone_r(z) = 3 + 3.6 * z / GC_CONE_H;
+function gc_cone_r(z) = 3.5 + 3.1 * z / GC_CONE_H;
+function gc_cup_r(z) = 6.4 + 2 * z / GC_CUP_H;
 module gc_ell(p, s, fn = 96) { translate(p) scale(s) sphere(1, $fn = fn); }
-module gc_head_place() { translate([0, 0, GC_HZ]) scale(GC_HS) children(); }
-module gc_body() {                         // chest and shoulders
-  intersection() { gc_ell([0, -1, 7], [21, 17, 18], 128); translate([-40, -40, 0]) cube([80, 80, 60]); }
+module gc_neck() {                         // the neck down to the base, a narrower throat under the chin
+  hull() { gc_ell([0, 3, 38], [8.5, 9, 9]); translate([0, 4, 0]) scale([11.5, 11, 1]) cylinder(r = 1, h = 0.1, $fn = 96); }
+  hull() { gc_ell([0, -7.5, 16.5], [7, 6.2, 5]); translate([0, -2, 0]) scale([8.5, 8.5, 1]) cylinder(r = 1, h = 0.1, $fn = 96); }
 }
-module gc_neck() {                         // a throat from the chin down into the chest, the neck behind it
-  hull() { gc_ell([0, -9, 29], [8.6, 7.4, 6.5]); translate([0, -7, 14]) sphere(8, $fn = 64); }
-  hull() { gc_ell([0, 0, 40], [10, 9, 8]); gc_ell([0, 0, 20], [13, 11, 8]); }
+module gc_head_solid() {                   // broad forehead, long face, wide muzzle
+  hull() { gc_ell([0, 0, 42.5], [14.5, 11, 10.5], 128); gc_ell([0, -5, 29], [8.6, 8.5, 9]); }
+  hull() { gc_ell([0, -5, 29], [8.6, 8.5, 9]); gc_ell([0, -8.5, 17.5], [11.6, 8.5, 8.2]); }
 }
-module gc_head_solid() {
-  hull() { gc_ell([0, 0, 45], [14.5, 12, 12], 128); translate([0, -6, 36]) sphere(9, $fn = 96); }
-  hull() { translate([0, -6, 36]) sphere(9, $fn = 96); gc_ell([0, -9, 29], [10.5, 8.5, 7.5]); }
-}
-module gc_blaze2d() { polygon([[-4.6, 56], [4.6, 56], [2.8, 45.5], [3, 40.5], [5.6, 36.4], [12, 33.6], [12, 18], [-12, 18], [-12, 33.6], [-5.6, 36.4], [-3, 40.5], [-2.8, 45.5]]); }
+module gc_blaze2d() { polygon([[-5.6, 56], [5.6, 56], [4.6, 42], [3, 32], [4.2, 27.5], [13, 24.4], [13, 5], [-13, 5], [-13, 24.4], [-4.2, 27.5], [-3, 32], [-4.6, 42]]); }
 module gc_blaze() {                        // the blaze and muzzle, raised; its lower edge steps back at 45 degrees
   intersection() {
     rotate([90, 0, 0]) linear_extrude(60) gc_blaze2d();
-    union() for (k = [0:3]) intersection() { translate([0, -GC_RELIEF * (1 - k / 4), 0]) gc_head_solid(); translate([-20, -40, 25.5 - k * GC_RELIEF / 4]) cube([40, 80, 40]); }
+    union() for (k = [0:3]) intersection() { translate([0, -GC_RELIEF * (1 - k / 4), 0]) gc_head_solid(); translate([-20, -40, 13.5 - k * GC_RELIEF / 4]) cube([40, 80, 50]); }
   }
 }
-module gc_ear(s) {                         // a broad leaf straight out of the side of the head, its underside at 45 degrees
+module gc_ear(s) {                         // a big leaf held out level, drooping a little to its point, cupped at the front
   difference() {
-    hull() { gc_ell([s * 11, 1.5, 43.5], [5, 3.2, 7.5], 48); gc_ell([s * 18, 1.5, 48.6], [4, 2.8, 4.6], 48); translate([s * 23.4, 1.5, 51.8]) sphere(2.2, $fn = 32); }
-    hull() { gc_ell([s * 15.4, -2.4, 46.6], [2.2, 1.7, 3], 32); gc_ell([s * 20.6, -1.6, 50.2], [1.5, 1.4, 1.7], 32); }
+    hull() { gc_ell([s * 11.5, 2, 44], [3, 2.6, 4], 48); gc_ell([s * 22, 2, 43.6], [5.5, 2.8, 6.6], 64); translate([s * 33.4, 2, 41]) sphere(1.6, $fn = 32); }
+    hull() { gc_ell([s * 17, -2.1, 44], [2, 1.6, 2.2], 32); gc_ell([s * 23, -2, 43.6], [3, 1.7, 3.8], 32); translate([s * 29.5, -1.4, 42]) sphere(1, $fn = 16); }
   }
 }
-module gc_eye(s) { translate([s * 9.3, -8.3, 43.8]) sphere(2.4, $fn = 48); }
-module gc_crown() {                        // band, cap, eight arches, pearls between them, orb and cross
-  translate([0, 0, 48.4]) cylinder(r1 = 7.8, r2 = 10.4, h = 2.61, $fn = 128);
-  translate([0, 0, 51]) cylinder(r1 = 10.4, r2 = 12.3, h = 5.5, $fn = 128);
-  gc_ell([0, 0, 55], [9.4, 9.4, 11], 128);
-  for (a = [0:45:179]) rotate(a) intersection() { gc_ell([0, 0, 55], [12.2, 12.2, 13], 128); translate([-15, -1.5, 55]) cube([30, 3, 20]); }
-  for (a = [22.5:45:359]) rotate(a) translate([10.9, 0, 57.6]) sphere(1.9, $fn = 32);
-  for (a = [0:45:359]) rotate(a) translate([11.6, 0, 53.9]) scale([0.5, 1, 1.25]) sphere(1.5, $fn = 32);     // jewels round the band
-  translate([0, 0, 69.2]) sphere(3.1, $fn = 64);
-  translate([0, 0, 71.2]) rotate([90, 0, 0]) linear_extrude(2.2, center = true) offset(r = 0.4)
+GC_CAP = [[0, 47], [8, 47], [12.5, 51], [13.5, 55], [16.4, 58.4], [18.3, 60.8], [19, 63], [18.4, 64.9], [16.6, 66.5], [13.6, 67.5], [10, 67.6], [5, 66.9], [0, 66.4]];
+GC_RIB = [[0, 55], [13.5, 55], [17.4, 58.6], [19.5, 61], [20.3, 63.2], [19.6, 65.4], [17.6, 67.4], [14, 68.7], [10, 68.8], [5, 68.1], [0, 67.6]];
+module gc_crown() {                        // wider than her head: band and jewels, a row of pearls, eight arches bowing out and dipping to the orb and cross
+  rotate_extrude($fn = 128) polygon(GC_CAP);
+  for (a = [0:45:179]) rotate(a) intersection() { rotate_extrude($fn = 128) polygon(GC_RIB); translate([-25, -1.6, 54]) cube([50, 3.2, 20]); }
+  for (a = [22.5:45:359]) rotate(a) {
+    translate([15.2, 0, 57.4]) sphere(1.9, $fn = 32);                                                      // pearls between the arches
+    translate([13.6, 0, 53]) scale([0.5, 1, 1.2]) sphere(1.5, $fn = 32);
+  }
+  for (a = [0:45:359]) rotate(a) translate([13.4, 0, 53]) rotate(45) scale([0.6, 1, 1]) cube(2.5, center = true);   // square jewels under the arches
+  translate([0, 0, 69.6]) sphere(3, $fn = 64);
+  translate([0, 0, 71.6]) rotate([90, 0, 0]) linear_extrude(2.2, center = true) offset(r = 0.4)
     polygon([[-0.7, 0], [0.7, 0], [0.9, 1.2], [2.6, 2.6], [2.6, 3.6], [0.9, 3.6], [1.1, 5.6], [-1.1, 5.6], [-0.9, 3.6], [-2.6, 3.6], [-2.6, 2.6], [-0.9, 1.2]]);
 }
 module gc_stroke(P, r = 0.55) { for (i = [0:len(P) - 2]) hull() { translate(P[i]) circle(r, $fn = 16); translate(P[i + 1]) circle(r, $fn = 16); } }
 module gc_muzzle2d() {                     // x across, y up: nostrils and the smile
-  for (s = [-1, 1]) translate([s * 4.7, 31]) rotate(-s * 30) scale([1, 1.55]) circle(1.9, $fn = 32);
-  gc_stroke([for (a = [-50:10:50]) [6.4 * sin(a), 32.2 - 6.4 * cos(a)]], 0.55);
+  for (s = [-1, 1]) translate([s * 5, 19.6]) rotate(-s * 32) scale([1, 1.6]) circle(2, $fn = 32);
+  gc_stroke([for (a = [-48:12:48]) [6.6 * sin(a), 19.4 - 6.6 * cos(a)]], 0.55);
 }
-module gc_pin2d() { translate([10.5, 8.5]) difference() { mini_pin2d(10); translate([0, 1.95]) circle(1.3, $fn = 32); } }
-module gc_head() {
+module gc_eyes2d() { for (s = [-1, 1]) translate([s * 9.4, 38.6]) rotate(s * 24) scale([1.9, 1]) circle(1.7, $fn = 32); }   // almond eyes, low on the sides as in the logo
+module gc_cow() {
   difference() {
     union() { gc_head_solid(); gc_blaze(); }
     front_cut(1.5) { gc_muzzle2d(); translate([0, -GC_RELIEF, 0]) gc_head_solid(); }
+    front_cut(1.4) { gc_eyes2d(); gc_head_solid(); }
   }
-  for (s = [-1, 1]) { gc_ear(s); gc_eye(s); }
+  for (s = [-1, 1]) gc_ear(s);
   gc_neck(); gc_crown();
-}
-module gc_cow() {
-  difference() { gc_body(); front_cut(0.8) { gc_pin2d(); gc_body(); } }
-  gc_head_place() gc_head();
 }
 module gc_cone_solid() { cylinder(r1 = gc_cone_r(0), r2 = gc_cone_r(GC_CONE_H), h = GC_CONE_H, $fn = 96); }
 module gc_waffle2d() { for (s = [-1, 1]) for (i = [-6:6]) translate([i * 3.4, GC_CONE_H / 2]) rotate(s * 32) square([0.8, 40], center = true); }
@@ -1125,7 +1123,17 @@ module gc_cone() {
     translate([1.2, -0.6, GC_CONE_H + 3.2 + GC_SCOOP - 0.4]) sphere(2.3, $fn = 40);                            // a cherry
   }
 }
-module goldencow() { scale(GC_S) { gc_cow(); gc_cone(); } }
+module gc_cup_solid() { cylinder(r1 = gc_cup_r(0), r2 = gc_cup_r(GC_CUP_H), h = GC_CUP_H, $fn = 96); }
+module gc_cup() {                          // a paper cup, a band round it, three scoops and a spoon
+  translate([GC_CUP[0], GC_CUP[1], 0]) {
+    difference() { gc_cup_solid(); front_cut(0.6) { for (z = [3.2, 7.4]) translate([-10, z]) square([20, 0.8]); gc_cup_solid(); } }
+    translate([0, 0, GC_CUP_H - 1.2]) cylinder(r1 = gc_cup_r(GC_CUP_H) - 0.1, r2 = gc_cup_r(GC_CUP_H) + 0.8, h = 1.2, $fn = 96);
+    for (s = [-1, 1]) translate([s * 3.4, -0.6, GC_CUP_H + 1.6]) sphere(5.4, $fn = 64);
+    translate([0, 1.6, GC_CUP_H + 6.6]) sphere(5.2, $fn = 64);
+    hull() { translate([4.6, 3.4, GC_CUP_H]) sphere(1.3, $fn = 24); translate([8.2, 5, GC_CUP_H + 12.5]) scale([1.6, 0.8, 1]) sphere(1.5, $fn = 24); }   // the spoon's handle
+  }
+}
+module goldencow() { scale(GC_S) { gc_cow(); gc_cone(); gc_cup(); } }
 
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
