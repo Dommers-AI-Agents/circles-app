@@ -9,7 +9,7 @@ struct StoreOwnerTourTests {
     @Test func chaptersInOrderEndingWithTheOwnerAsACustomer() {
         #expect(StoreOwnerChapter.allCases.map(\.title) == [
             "Your store page", "Your website", "Points & rewards", "Your QR codes & NFC",
-            "Reach your customers", "Menu & ordering", "Know your regulars", "FavCircles for you, too"
+            "Reach your customers", "Menu & ordering", "Know your regulars", "Turn on Business", "FavCircles for you, too"
         ])
         #expect(StoreOwnerChapter.allCases.last == .customerSide)
         #expect(!StoreOwnerChapter.customerSide.runsOnManageStore)
@@ -72,6 +72,9 @@ struct StoreOwnerTourTests {
         #expect(StoreOwnerTourCopy.welcome(ownerFirstName: "  ", storeName: "Sal's", firstVisit: false).title == "Your owner tour")
         #expect(StoreOwnerTourCopy.progressLine(done: 0, total: 8) == "8 short steps")
         #expect(StoreOwnerTourCopy.progressLine(done: 3, total: 8) == "3 of 8 done")
+        // The close: the plan screen, unless Business is already on
+        #expect(StoreOwnerTourCopy.finish(.business, hasWebsite: true).next == "Turn on Business")
+        #expect(StoreOwnerTourCopy.finish(.business, hasWebsite: true, businessOn: true).next == nil)
         #expect(StoreOwnerTourCopy.afterChapter(.storePage, next: .website) == "Your store page: done. Next up: Your website.")
         #expect(StoreOwnerTourCopy.finishedMessage(storeName: "Sal's").contains("Manage Store → Owner tour"))
         // Store-owner pitch rules: never "saves you", no circles pitch, no price

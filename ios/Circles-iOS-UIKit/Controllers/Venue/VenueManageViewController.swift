@@ -417,7 +417,7 @@ class VenueManageViewController: BaseViewController {
         reload()
     }
 
-    private func presentOwnerPaywall() {
+    func presentOwnerPaywall() {
         let paywallVC = OwnerPaywallViewController()
         paywallVC.venueId = venueId
         paywallVC.onSubscribed = { [weak self] in
@@ -1497,7 +1497,7 @@ extension VenueManageViewController {
     /// "Back to outline" on any bubble, or a bubble that can't show (not
     /// finished) all call `then`, which takes them back to the outline.
     func runOwnerTourChapter(_ chapter: StoreOwnerChapter, hasWebsite: Bool,
-                             onWebsite: @escaping () -> Void, then: @escaping (_ finished: Bool) -> Void) {
+                             onNextStep: @escaping () -> Void, then: @escaping (_ finished: Bool) -> Void) {
         OnboardingManager.shared.endScanGuide()
         let shown = layout.flatMap(\.rows)
         let stops = StoreOwnerTourCopy.stops(chapter, storeName: venueName, rowsShown: shown)
@@ -1529,12 +1529,12 @@ extension VenueManageViewController {
             ended = true
             then(finished)
         }
-        ScreenGuide.run(guideStops, finish: StoreOwnerTourCopy.finish(chapter, hasWebsite: hasWebsite), in: self,
+        ScreenGuide.run(guideStops, finish: StoreOwnerTourCopy.finish(chapter, hasWebsite: hasWebsite, businessOn: ownerPremium), in: self,
                         skipTitle: "Back to outline",
                         onNext: {
                             guard !ended else { return }
                             ended = true
-                            onWebsite()
+                            onNextStep()
                         },
                         onBack: { end(true) }, onSkip: { end(false) }, onAbandon: { end(false) })
     }

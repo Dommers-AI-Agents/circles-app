@@ -21,7 +21,8 @@ exports.createAction = async (req, res) => {
 exports.resolveAction = async (req, res) => {
   try {
     const viewerId = req.user ? req.user.uid : null;
-    const data = await scanActions.resolve(req.params.code, viewerId);
+    // ?tour=2: a clip whose app has the owner tour's Business step (2026-12-12)
+    const data = await scanActions.resolve(req.params.code, viewerId, { tourVersion: Number(req.query.tour) || 1 });
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data });
   } catch (error) {

@@ -148,7 +148,9 @@ final class ClipAPIClient {
 
     /// A Scan Action QR (/q/<code>, 2026-11-11): what it holds
     func scanAction(code: String, bearer: String?) async throws -> ClipScanAction {
-        let response: ClipScanActionResponse = try await request(path: "scan-actions/\(code)", method: "GET", bearerToken: bearer)
+        // tour=2: this build's app has the owner tour's "Turn on Business" step
+        let response: ClipScanActionResponse = try await request(path: "scan-actions/\(code)", method: "GET",
+                                                                 query: [URLQueryItem(name: "tour", value: "2")], bearerToken: bearer)
         return response.data
     }
 

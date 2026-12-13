@@ -351,6 +351,14 @@ final class ClipStoreOwnerViewController: UIViewController, UITextFieldDelegate,
             defer { self.working = false }
             do {
                 let result = try await ClipAPIClient.shared.redeemStoreSetup(code: code, contactName: session.displayName, bearer: session.token)
+                if result.pending == true {
+                    // Made for the owner's own email/phone: someone else asks first
+                    primaryButton.configuration?.showsActivityIndicator = false
+                    setButtons(enabled: true)
+                    showMessage(hook: ("Thanks.", "We'll check with you."),
+                                subtitle: "This code was made for the owner of \(intro.storeName). We've sent your request to FavCircles, and you'll hear back within a day. Get FavCircles to see your store once it's yours.")
+                    return
+                }
                 guard let venueId = result.venueId else { throw ClipAPIError.coded("no_venue", "Your store is almost ready. Open the app to finish.") }
                 ClipHandoff.markStoreOwner(ClipHandoff.StoreOwner(code: code, venueId: venueId,
                                                                   storeName: result.storeName ?? intro.storeName,

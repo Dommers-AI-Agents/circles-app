@@ -18,6 +18,8 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
     private let firstVisit: Bool
     /// "Your store page: done. Next up: Your website." after a chapter
     private var bannerLine: String?
+    /// The plan screen pushed on top: not them leaving the tour
+    private var showingPlan = false
 
     override var loadsDataOnViewDidLoad: Bool { false }
     override var showsLoadingIndicator: Bool { false }
@@ -57,6 +59,11 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
         if !chrome.isRich { title = "Owner tour" }
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Done", style: .done, target: self, action: #selector(doneTapped))
         if firstVisit { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        // Business already on: that step is done
+        if venue.ownerPremium == true && !progress.done.contains(.business) {
+            progress.markDone(.business)
+            StoreOwnerTourStore.save(progress)
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -70,7 +77,12 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
         // website sheet): they left the tour for now. A new account's own
         // first run, which waited, starts then.
         let coveredBySheet = presentedViewController != nil || navigationController?.presentedViewController != nil
-        if !StoreOwnerTour.shared.isRunningChapter && !coveredBySheet { StoreOwnerTour.shared.leftOutline() }
+        if !StoreOwnerTour.shared.isRunningChapter && !coveredBySheet && !showingPlan { StoreOwnerTour.shared.leftOutline() }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        showingPlan = false
     }
 
     private func configureHero() {
@@ -126,6 +138,15 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
     @objc private func websiteTapped() {
         guard let url = websiteUrl.flatMap(URL.init(string:)) else { return }
         StoreOwnerTour.shared.openWebsite(url, from: self)
+    }
+
+    /// "Turn on Business" from its chapter: the plan screen; Back lands here
+    func openBusinessPlan() {
+        let paywall = OwnerPaywallViewController()
+        paywall.venueId = venue.venueId
+        AnalyticsService.shared.logEvent("store_owner_tour_business")
+        showingPlan = true
+        navigationController?.pushViewController(paywall, animated: true)
     }
 
     @objc private func doneTapped() {

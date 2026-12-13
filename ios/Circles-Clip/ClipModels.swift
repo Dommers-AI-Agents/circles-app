@@ -452,6 +452,8 @@ struct ClipStoreSetupResult: Decodable {
     let alreadyRedeemed: Bool?
     let storeName: String?
     let websiteUrl: String?
+    /// Made for the owner's email/phone and this isn't that account: a claim waits for a person
+    let pending: Bool?
 }
 
 struct ClipStoreSetupResponse: Decodable {

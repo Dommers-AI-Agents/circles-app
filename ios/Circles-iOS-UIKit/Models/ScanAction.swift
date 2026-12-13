@@ -151,4 +151,6 @@ struct ScanActionStoreResult: Decodable, Equatable {
     /// The store and its website (2026-12-12): the owner tour's welcome
     var storeName: String? = nil
     var websiteUrl: String? = nil
+    /// The code was made for someone else's email/phone: a claim waits for a person to check
+    var pending: Bool? = nil
 }

@@ -236,6 +236,9 @@ describe('store owner welcome (2026-12-12)', () => {
     expect(seen.ownerIntro.welcomeLine).toMatch(/^12 people already have Sal’s Bakery/);
     expect(seen.ownerIntro.websiteUrl).toMatch(/sals-bakery/);
     expect(seen.ownerIntro.benefits.map((b) => b.kind)).toEqual(['map', 'reach', 'rewards', 'website', 'ordering', 'insights']);
+    // The outline the clip previews matches the app that will run it
+    expect(seen.ownerIntro.appTour).toHaveLength(8);
+    expect((await svc.resolve(code, null, { tourVersion: 2 })).ownerIntro.appTour).toContain('Turn on Business');
     // The owner pitch: no price, no circles
     const words = JSON.stringify(seen.ownerIntro);
     expect(words).not.toMatch(/\$|49\.99|free for|(?<!fav)circle/i);
@@ -280,5 +283,52 @@ describe('storeOwnerIntro words', () => {
     expect(firstNameOf('X')).toBeNull();
     expect(cityOf('123 Main St, Charlotte, NC 28202, USA')).toBe('Charlotte');
     expect(cityOf('Somewhere')).toBeNull();
+  });
+});
+
+describe('a code made for one owner (totems, 2026-12-12)', () => {
+  const staff = { uid: 'staff', email: 'staff@favcircles.com', isSuperUser: true };
+  const maria = { uid: 'maria', email: 'Maria@Example.com', displayName: 'Maria' };
+  const customer = { uid: 'cust', email: 'someone@else.com', displayName: 'Cust' };
+
+  test('never expires, never shows the email, and only Maria gets the store at once', async () => {
+    await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe' });
+    const svc = makeService({ approveClaim: async (claimId, approver) => { approvals.push({ claimId, approver }); return { data: { venueId: 'v1' } }; } });
+    const made = await svc.create(staff, { kind: 'storeSetup', venueId: 'v1', ownerName: 'Maria', ownerEmail: ' maria@example.com ' });
+    expect(made.ownerMatch).toBe(true);
+    expect(made.expiresAt).toBeNull();
+    const seen = await svc.resolve(made.code, null);
+    expect(JSON.stringify(seen)).not.toContain('maria@example.com');
+    const later = makeService({ now: () => NOW + 400 * 24 * 60 * 60 * 1000, approveClaim: async () => ({ data: { venueId: 'v1' } }) });
+    expect((await later.resolve(made.code, null)).expired).toBe(false);
+
+    // A customer taps the totem: a claim for a person to check, nothing approved, code still open
+    const theirs = await svc.complete(made.code, customer, {});
+    expect(theirs).toMatchObject({ pending: true, venueId: null });
+    expect(approvals).toHaveLength(0);
+    expect(await get('venueClaimRequests', 'v1_cust')).toMatchObject({ status: 'pending', ownerMismatch: true });
+    expect((await get('scanActions', made.code)).redeemedBy).toBeNull();
+
+    // Maria (any capitalization) gets it at once
+    const hers = await svc.complete(made.code, maria, {});
+    expect(hers).toMatchObject({ venueId: 'v1', alreadyRedeemed: false });
+    expect(approvals).toHaveLength(1);
+    await expect(svc.complete(made.code, customer, {})).rejects.toMatchObject({ status: 409 });
+  });
+
+  test('a phone match works on the last ten digits; a bad contact is refused', async () => {
+    await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe' });
+    await put('users', 'pat', { phoneNumber: '+1 (704) 555-0100' });
+    const svc = makeService({ approveClaim: async () => ({ data: { venueId: 'v1' } }) });
+    const { code } = await svc.create(staff, { kind: 'storeSetup', venueId: 'v1', ownerPhone: '704.555.0100' });
+    expect(await svc.complete(code, { uid: 'pat', email: 'pat@x.com' }, {})).toMatchObject({ venueId: 'v1' });
+    await expect(svc.create(staff, { kind: 'storeSetup', venueId: 'v1', ownerEmail: 'nope' })).rejects.toMatchObject({ code: 'invalid_email' });
+  });
+
+  test('without a contact it works as before: 14 days, first to redeem', async () => {
+    await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe' });
+    const made = await makeService().create(staff, { kind: 'storeSetup', venueId: 'v1' });
+    expect(made.ownerMatch).toBe(false);
+    expect(made.expiresAt).toBe('2026-11-25T18:00:00.000Z');
   });
 });

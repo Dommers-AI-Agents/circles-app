@@ -261,6 +261,15 @@ final class ScanActionCoordinator {
                 guard let self else { return }
                 switch result {
                 case .success(let done):
+                    if done.pending == true {
+                        // Made for the owner's email/phone, and this isn't that account
+                        if let host = self.presenter {
+                            AlertPresenter.showInfo(title: "We'll check with you",
+                                                    message: "This code was made for the owner of \(storeName). We've sent your request to FavCircles, and you'll hear back within a day.",
+                                                    from: host)
+                        }
+                        return
+                    }
                     AnalyticsService.shared.logEvent("scan_action_store_redeemed")
                     guard let venueId = done.venueId else { return }
                     if StoreOwnerTour.isEnabled {

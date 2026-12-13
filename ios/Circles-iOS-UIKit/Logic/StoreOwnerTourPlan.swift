@@ -9,7 +9,7 @@ import Foundation
 /// store owner is a FavCircles user too. Pure: the words and the order, tested.
 /// The App Clip previews the same titles (backend services/storeOwnerIntro APP_TOUR).
 enum StoreOwnerChapter: String, CaseIterable, Codable, Equatable {
-    case storePage, website, rewards, codes, reach, menu, insights, customerSide
+    case storePage, website, rewards, codes, reach, menu, insights, business, customerSide
 
     var title: String {
         switch self {
@@ -20,6 +20,7 @@ enum StoreOwnerChapter: String, CaseIterable, Codable, Equatable {
         case .reach: return "Reach your customers"
         case .menu: return "Menu & ordering"
         case .insights: return "Know your regulars"
+        case .business: return "Turn on Business"
         case .customerSide: return "FavCircles for you, too"
         }
     }
@@ -34,6 +35,7 @@ enum StoreOwnerChapter: String, CaseIterable, Codable, Equatable {
         case .reach: return "Announcements, coupons and bring-a-friend"
         case .menu: return "Your menu, order ahead and the waitlist"
         case .insights: return "Who's new, who came back, what they tell you"
+        case .business: return "Everything in this tour, switched on for your store"
         case .customerSide: return "Your own map, your friends, and how to switch"
         }
     }
@@ -47,6 +49,7 @@ enum StoreOwnerChapter: String, CaseIterable, Codable, Equatable {
         case .reach: return "megaphone.fill"
         case .menu: return "menucard.fill"
         case .insights: return "chart.bar.fill"
+        case .business: return "sparkles"
         case .customerSide: return "person.crop.circle.fill"
         }
     }
@@ -118,6 +121,11 @@ enum StoreOwnerTourCopy {
                 .init(title: "Your customers", message: "Everyone who earns with you: purchases, rewards and their last visit.", row: .customers),
                 .init(title: "Private feedback", message: "Stars and notes customers send only to your team, so you can fix it before it's a review.", row: .feedback)
             ]
+        case .business:
+            all = [
+                .init(title: "Turn it all on", message: "Points and rewards, announcements, your menu and order ahead, the waitlist and your insights are FavCircles Business. Turn it on for \(name) here, any time.", row: .plan),
+                .init(title: "Your page stays free", message: "Your store page, its photos and details, your website and your window sticker are yours either way.", row: .plan)
+            ]
         case .customerSide:
             all = [
                 .init(title: "You're a customer too", message: "FavCircles is yours as well: save the places you love, see your friends' maps, earn at other stores.", row: nil),
@@ -131,11 +139,16 @@ enum StoreOwnerTourCopy {
     }
 
     /// The buttons on a chapter's last bubble: back to the outline, and the
-    /// website chapter also opens the site (a sheet over the tour)
-    static func finish(_ chapter: StoreOwnerChapter, hasWebsite: Bool) -> ScreenGuideCopy.Finish {
-        ScreenGuideCopy.Finish(title: nil, message: nil,
-                               next: chapter == .website && hasWebsite ? "See your website" : nil,
-                               back: "Done: next step")
+    /// website chapter also opens the site (a sheet over the tour), the
+    /// Business chapter the plan screen
+    static func finish(_ chapter: StoreOwnerChapter, hasWebsite: Bool, businessOn: Bool = false) -> ScreenGuideCopy.Finish {
+        let next: String?
+        switch chapter {
+        case .website: next = hasWebsite ? "See your website" : nil
+        case .business: next = businessOn ? nil : "Turn on Business"
+        default: next = nil
+        }
+        return ScreenGuideCopy.Finish(title: nil, message: nil, next: next, back: "Done: next step")
     }
 
     // MARK: Outline words

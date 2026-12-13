@@ -29,8 +29,11 @@ const APP_TOUR = [
   'Reach your customers',
   'Menu & ordering',
   'Know your regulars',
+  'Turn on Business',
   'FavCircles for you, too'
 ];
+// Builds before the Business step (app 1.6.7) have no 'Turn on Business'
+const appTourFor = (version) => (Number(version) >= 2 ? APP_TOUR : APP_TOUR.filter((t) => t !== 'Turn on Business'));
 
 const str = (value, max = 120) => {
   if (typeof value !== 'string') return null;
@@ -108,7 +111,7 @@ function benefitRows(storeName, { websiteUrl } = {}) {
  * @param {string} [p.websiteUrl]
  * @param {string} [p.madeByName] the super-user's first name ("Wes")
  */
-function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery = null, websiteUrl = null, madeByName = null } = {}) {
+function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery = null, websiteUrl = null, madeByName = null, tourVersion = 1 } = {}) {
   const storeName = str(store.name, 80) || str(venue && venue.venueName, 80) || 'your store';
   const firstName = firstNameOf(ownerName);
   const photos = (gallery && Array.isArray(gallery.photoUrls) ? gallery.photoUrls : []).filter((u) => typeof u === 'string' && /^https:\/\//.test(u));
@@ -130,7 +133,7 @@ function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery =
     websiteUrl: websiteUrl || null,
     claimButton: `${storeName} is my store`,
     afterLine: 'Next, the app walks you through your store, step by step.',
-    appTour: APP_TOUR
+    appTour: appTourFor(tourVersion)
   };
 }
 

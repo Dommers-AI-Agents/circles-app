@@ -94,21 +94,28 @@ final class ScanCodeSheetViewController: BaseViewController {
     /// app welcomes them into the owner tour (2026-12-12). The sheet can also
     /// write the link onto an NFC sticker, so the owner just taps it.
     static func presentStoreSetup(venueId: String?, globalPlaceId: String?, storeName: String, from host: UIViewController) {
-        AlertPresenter.showTextInput(
+        AlertPresenter.showMultiFieldInput(
             title: "Who's it for?",
-            message: "The owner's first name. Their phone greets them by it when they scan or tap. Leave it empty for just the store's name.",
-            placeholder: "First name (optional)",
-            autocapitalization: .words,
+            message: "Their first name: the phone greets them by it. Their email or phone: only that account gets the store at once (anyone else who taps it asks, and you approve), and the code never expires, so it can live on a totem. All optional.",
+            fields: [(placeholder: "First name", keyboardType: .default, initialText: nil),
+                     (placeholder: "Owner's email", keyboardType: .emailAddress, initialText: nil),
+                     (placeholder: "Owner's mobile", keyboardType: .phonePad, initialText: nil)],
             confirmTitle: "Make the Code",
             from: host
-        ) { name in
-            let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let owner: String? = trimmed.isEmpty ? nil : trimmed
+        ) { values in
+            let clean = { (index: Int) -> String? in
+                let text = (values.indices.contains(index) ? values[index] : nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return text.isEmpty ? nil : text
+            }
+            let owner = clean(0), email = clean(1), phone = clean(2)
+            let matched = email != nil || phone != nil
             let sheet = ScanCodeSheetViewController(
                 title: owner.map { "For \($0) at \(storeName)" } ?? "Set up \(storeName)",
-                explainer: "For the owner. They scan it or tap it, see what FavCircles does for \(storeName), sign up and it's theirs. Then the app welcomes them and walks them through everything. One use; works for 14 days."
+                explainer: "For the owner. They scan it or tap it, see what FavCircles does for \(storeName), sign up and it's theirs. Then the app welcomes them and walks them through everything. "
+                    + (matched ? "Only \(email ?? phone ?? "their") account gets it at once; anyone else asks first. Never expires: fine for a totem." : "One use: the first person to sign up gets it. Works for 14 days.")
             ) { done in
-                ScanActionService.shared.createStoreSetup(venueId: venueId, globalPlaceId: globalPlaceId, ownerName: owner, completion: done)
+                ScanActionService.shared.createStoreSetup(venueId: venueId, globalPlaceId: globalPlaceId, ownerName: owner,
+                                                          ownerEmail: email, ownerPhone: phone, completion: done)
             }
             sheet.offersNFCWrite = true
             present(sheet, from: host)

@@ -209,7 +209,11 @@ class ScanActionService {
    * Makes a QR. `user` is req.user.
    *   place:      { saveId and/or globalPlaceId (the venue, when the save isn't one), note? }
    *   placeSet:   { title, saveIds?: [], globalPlaceIds?: [], source?: {circleId?, category?, tag?, connectionId?} }
-   *   storeSetup: { venueId | globalPlaceId, ownerName? }   (super-users only; ownerName = who it's for, "Maria")
+   *   storeSetup: { venueId | globalPlaceId, ownerName?, ownerEmail?, ownerPhone? }   (super-users only)
+   *     ownerName = who it's for ("Maria"). ownerEmail / ownerPhone (2026-12-12, totems: a code
+   *     on a store's counter that anyone can tap): only a sign-in with that email or phone is
+   *     approved at once; anyone else files an ordinary claim a person checks. A code with
+   *     either never expires (it can sit on a totem until the owner taps it).
    * @returns {{code, url, kind, expiresAt, places, leftOutPrivate, leftOutHidden}}
    */
   async create(user, { kind, ...input } = {}) {
@@ -267,9 +271,17 @@ class ScanActionService {
       if (user.isSuperUser !== true) throw new ServiceError(403, 'forbidden', 'Only FavCircles staff can make store setup codes');
       const store = await this.storeTarget(input);
       const minter = await this.creatorProfile(user.uid);
+      const ownerEmail = normalizeEmail(input.ownerEmail);
+      const ownerPhone = normalizePhone(input.ownerPhone);
+      if (input.ownerEmail && !ownerEmail) throw new ServiceError(400, 'invalid_email', 'That email doesn’t look right');
+      if (input.ownerPhone && !ownerPhone) throw new ServiceError(400, 'invalid_phone', 'That phone number doesn’t look right');
+      const matched = !!(ownerEmail || ownerPhone);
       doc = {
         ...base,
-        expiresAt: new Date(nowMs + LIFETIME_DAYS.storeSetup * DAY_MS).toISOString(),
+        expiresAt: matched ? null : new Date(nowMs + LIFETIME_DAYS.storeSetup * DAY_MS).toISOString(),
+        // Never sent to a scanner (resolve leaves these out)
+        ownerEmail,
+        ownerPhone,
         title: store.name,
         store,
         // Who it's for: the App Clip greets them by name (2026-12-12)
@@ -279,6 +291,7 @@ class ScanActionService {
         redeemedAt: null
       };
       result.places = store.globalPlaceId ? [{ globalPlaceId: store.globalPlaceId, name: store.name, address: store.address }] : [];
+      result.ownerMatch = matched;
     } else {
       throw new ServiceError(400, 'invalid_kind', 'Unknown QR type');
     }
@@ -289,7 +302,7 @@ class ScanActionService {
   }
 
   /** The welcome block for a storeSetup code (services/storeOwnerIntro). */
-  async ownerIntro(data) {
+  async ownerIntro(data, { tourVersion = 1 } = {}) {
     const store = data.store || {};
     const venueId = data.redeemedVenueId || store.venueId || null;
     let venue = null;
@@ -309,7 +322,8 @@ class ScanActionService {
       venue,
       gallery,
       websiteUrl: venue && venue.slug ? venuePageUrl(venue) : null,
-      madeByName: maker ? maker.displayName : null
+      madeByName: maker ? maker.displayName : null,
+      tourVersion
     });
   }
 
@@ -419,6 +433,47 @@ class ScanActionService {
     return require('./connectionRequestPolicy').signInviteToken(data.userId);
   }
 
+  /** Whether `user` signed in with the email or phone the code was made for. */
+  async isIntendedOwner(data, user) {
+    const doc = await this.db.collection(COLLECTIONS.USERS).doc(String(user.uid)).get();
+    const profile = doc.exists ? doc.data() : {};
+    const emails = [user.email, profile.email].map(normalizeEmail).filter(Boolean);
+    const phones = [user.phoneNumber, profile.phoneNumber, profile.phone].map(normalizePhone).filter(Boolean);
+    return (!!data.ownerEmail && emails.includes(data.ownerEmail)) || (!!data.ownerPhone && phones.includes(data.ownerPhone));
+  }
+
+  /** Someone other than the named owner: a pending claim, nothing approved, the code untouched. */
+  async fileUncheckedClaim(code, data, user, input) {
+    const store = data.store || {};
+    const claimId = sanitizeKeyPart(store.venueId
+      ? `${store.venueId}_${user.uid}`
+      : `place_${store.globalPlaceId || store.googlePlaceId}_${user.uid}`);
+    const claimRef = this.db.collection(STICKER_COLLECTIONS.VENUE_CLAIM_REQUESTS).doc(claimId);
+    const existing = await claimRef.get();
+    if (!existing.exists || existing.data().status !== 'pending') {
+      await claimRef.set({
+        ...createVenueClaimRequest({
+          venueId: store.venueId,
+          venueName: store.name,
+          userId: user.uid,
+          userEmail: user.email,
+          userDisplayName: user.displayName || user.name,
+          contactName: input.contactName,
+          contactEmail: input.contactEmail || user.email,
+          contactPhone: input.contactPhone,
+          message: 'Tapped a store setup code made for someone else (not the email/phone on the code)',
+          globalPlaceId: store.globalPlaceId,
+          googlePlaceId: store.googlePlaceId,
+          placeName: store.name,
+          placeAddress: store.address
+        }),
+        scanCode: code,
+        ownerMismatch: true
+      });
+    }
+    return { kind: 'storeSetup', venueId: null, alreadyRedeemed: false, pending: true, storeName: store.name || null, websiteUrl: null };
+  }
+
   /** The store's website once it has a venue row (the approval gives it a slug). */
   async websiteFor(venueId) {
     if (!venueId) return null;
@@ -462,7 +517,7 @@ class ScanActionService {
    * What a code does, for the app, the App Clip and the landing page.
    * `viewerId` null = anonymous (the page, a Clip before sign-in).
    */
-  async resolve(rawCode, viewerId = null, { countScan = true } = {}) {
+  async resolve(rawCode, viewerId = null, { countScan = true, tourVersion = 1 } = {}) {
     const code = normalizeCode(rawCode);
     if (!code) throw new ServiceError(404, 'not_found', 'This code isn’t one of ours');
 
@@ -509,6 +564,7 @@ class ScanActionService {
     }
 
     if (data.kind === 'storeSetup') {
+      out.expiresAt = data.expiresAt || null;
       out.store = {
         ...data.store,
         redeemed: !!data.redeemedBy,
@@ -519,7 +575,7 @@ class ScanActionService {
       // The owner's welcome (2026-12-12): the clip's first screen, and the
       // app's welcome before the owner tour. STORE_OWNER_INTRO=0 = off.
       if (process.env.STORE_OWNER_INTRO !== '0') {
-        out.ownerIntro = await this.ownerIntro(data).catch((error) => {
+        out.ownerIntro = await this.ownerIntro(data, { tourVersion }).catch((error) => {
           console.warn(`[scan-action] owner intro ${code}: ${error.message}`);
           return null;
         });
@@ -652,8 +708,14 @@ class ScanActionService {
     }
     if (this.isExpired(data)) throw new ServiceError(410, 'expired', 'This code has expired. Ask FavCircles for a new one.');
 
-    // Hold the code for this person first, so two scans can't both win
+    // A code made for one owner (email/phone): anyone else's tap files an
+    // ordinary claim for a person to check; the code stays open for the owner
     const ref = this.col.doc(code);
+    if ((data.ownerEmail || data.ownerPhone) && !(await this.isIntendedOwner(data, user))) {
+      return this.fileUncheckedClaim(code, data, user, input);
+    }
+
+    // Hold the code for this person first, so two scans can't both win
     await this.db.runTransaction(async (tx) => {
       const fresh = await tx.get(ref);
       const now = fresh.exists ? fresh.data() : null;
@@ -702,6 +764,18 @@ class ScanActionService {
   }
 }
 
+/** "maria@x.com" lower-cased, or null. */
+function normalizeEmail(value) {
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+}
+
+/** The last 10 digits ("(704) 555-0100" = "+1 704 555 0100"), or null. */
+function normalizePhone(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : null;
+}
+
 /** Want to Try, else Favorite Local Spots, waiting a few seconds for a new account's starter circles. */
 async function defaultCircleFor(uid, { tries = 12, gapMs = 500 } = {}) {
   const systemCircles = require('./systemCircles');
@@ -740,5 +814,7 @@ module.exports.shareVerdict = shareVerdict;
 module.exports.saveBodyFor = saveBodyFor;
 module.exports.isKnownVenue = isKnownVenue;
 module.exports.urlFor = urlFor;
+module.exports.normalizeEmail = normalizeEmail;
+module.exports.normalizePhone = normalizePhone;
 module.exports.COLLECTION = COLLECTION;
 module.exports.MAX_SET_PLACES = MAX_SET_PLACES;

@@ -68,9 +68,14 @@ final class ScanActionService {
 
     /// A store owner's setup QR for one store (super-users)
     /// `ownerName`: who it's for; the App Clip greets them by name (2026-12-12)
+    /// `ownerEmail` / `ownerPhone` (totems): only that sign-in gets the store
+    /// at once, anyone else's tap files a claim to check; the code never expires
     func createStoreSetup(venueId: String?, globalPlaceId: String?, ownerName: String? = nil,
+                          ownerEmail: String? = nil, ownerPhone: String? = nil,
                           completion: @escaping (Result<ScanActionCreated, Error>) -> Void) {
         var body: [String: Any] = ["kind": "storeSetup"]
+        if let ownerEmail = ownerEmail?.trimmingCharacters(in: .whitespacesAndNewlines), !ownerEmail.isEmpty { body["ownerEmail"] = ownerEmail }
+        if let ownerPhone = ownerPhone?.trimmingCharacters(in: .whitespacesAndNewlines), !ownerPhone.isEmpty { body["ownerPhone"] = ownerPhone }
         if let ownerName = ownerName?.trimmingCharacters(in: .whitespacesAndNewlines), !ownerName.isEmpty { body["ownerName"] = ownerName }
         if let venueId { body["venueId"] = venueId }
         if let globalPlaceId { body["globalPlaceId"] = globalPlaceId }

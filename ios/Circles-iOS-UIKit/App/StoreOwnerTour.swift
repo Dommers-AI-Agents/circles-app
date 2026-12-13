@@ -130,8 +130,15 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { outline.chapterEnded(chapter, finished: finished) }
             }
             manage.runOwnerTourChapter(chapter, hasWebsite: outline.websiteUrl != nil,
-                                       onWebsite: { [weak self, weak manage] in
-                                           guard let self, let manage, let url = outline.websiteUrl.flatMap(URL.init(string:)) else { return back(true) }
+                                       onNextStep: { [weak self, weak manage, weak outline] in
+                                           if chapter == .business {
+                                               // The close: ticked, then the plan screen over the outline
+                                               // (Back on it lands on the outline)
+                                               back(true)
+                                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { outline?.openBusinessPlan() }
+                                               return
+                                           }
+                                           guard let self, let manage, let url = outline?.websiteUrl.flatMap(URL.init(string:)) else { return back(true) }
                                            self.openWebsite(url, from: manage) { back(true) }
                                        },
                                        then: back)
