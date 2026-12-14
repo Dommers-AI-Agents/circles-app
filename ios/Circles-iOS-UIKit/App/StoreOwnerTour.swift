@@ -182,7 +182,7 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
         OnboardingManager.shared.endScanGuide()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             ScreenGuide.run(stops, finish: StoreOwnerTourCopy.finish(.customerSide, hasWebsite: false), in: home,
-                            skipTitle: "Back to outline",
+                            skipTitle: "Outline",
                             onBack: { back(true) }, onSkip: { back(false) }, onAbandon: { back(false) })
         }
     }

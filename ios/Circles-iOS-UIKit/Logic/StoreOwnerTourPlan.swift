@@ -180,7 +180,7 @@ enum StoreOwnerTourCopy {
         case .business: next = businessOn ? nil : "Turn on Business"
         default: next = nil
         }
-        return ScreenGuideCopy.Finish(title: nil, message: nil, next: next, back: "Done: next step")
+        return ScreenGuideCopy.Finish(title: nil, message: nil, next: next, back: "Done ✓")
     }
 
     // MARK: Outline words

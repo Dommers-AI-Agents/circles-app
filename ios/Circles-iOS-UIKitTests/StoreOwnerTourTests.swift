@@ -84,7 +84,7 @@ struct StoreOwnerTourTests {
         #expect(!words.contains("$"))
         #expect(StoreOwnerTourCopy.finish(.website, hasWebsite: true).next == "See your website")
         #expect(StoreOwnerTourCopy.finish(.website, hasWebsite: false).next == nil)
-        #expect(StoreOwnerTourCopy.finish(.rewards, hasWebsite: true).back == "Done: next step")
+        #expect(StoreOwnerTourCopy.finish(.rewards, hasWebsite: true).back == "Done ✓")
     }
 
     @Test func goalsMarkTheStepsThatServeThem() {

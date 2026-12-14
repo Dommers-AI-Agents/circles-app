@@ -1494,7 +1494,7 @@ extension VenueManageViewController {
 
     /// One chapter of the owner tour over this screen: each bubble scrolls its
     /// row into view and points at it. The last bubble's button (finished),
-    /// "Back to outline" on any bubble, or a bubble that can't show (not
+    /// "Outline" on any bubble, or a bubble that can't show (not
     /// finished) all call `then`, which takes them back to the outline.
     func runOwnerTourChapter(_ chapter: StoreOwnerChapter, hasWebsite: Bool,
                              onNextStep: @escaping () -> Void, then: @escaping (_ finished: Bool) -> Void) {
@@ -1530,7 +1530,7 @@ extension VenueManageViewController {
             then(finished)
         }
         ScreenGuide.run(guideStops, finish: StoreOwnerTourCopy.finish(chapter, hasWebsite: hasWebsite, businessOn: ownerPremium), in: self,
-                        skipTitle: "Back to outline",
+                        skipTitle: "Outline",
                         onNext: {
                             guard !ended else { return }
                             ended = true
