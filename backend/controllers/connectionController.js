@@ -865,7 +865,8 @@ const acceptConnection = async (req, res) => {
         const emailService = require('../services/emailService');
         await emailService.sendConnectionAcceptedEmail(
           requesterDoc.data().email,
-          acceptingUserName
+          acceptingUserName,
+          userId
         );
       }
     } catch (notifError) {

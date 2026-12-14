@@ -275,6 +275,14 @@ const sendAASA = (req, res) => {
         if (!detail.paths.includes('/q/*')) detail.paths.push('/q/*');
       });
     }
+    // Email links to the app's own pages (/e/a, services/emailTracking): only
+    // once the app build that opens them is out (EMAIL_APP_LINKS=1); an older
+    // app would open on its home screen instead of the page (2026-12-14)
+    if (process.env.EMAIL_APP_LINKS === '1') {
+      aasa.applinks.details.forEach((detail) => {
+        if (!detail.paths.includes('/e/a')) detail.paths.push('/e/a');
+      });
+    }
     res.send(JSON.stringify(aasa, null, 2));
   } catch (error) {
     console.error('AASA read failed:', error.message);

@@ -15,10 +15,15 @@ const recordQuietly = (event, params, req) =>
   engagement.record(event, params, { userAgent: req.get('user-agent') })
     .catch((e) => console.warn(`📧 email ${event} not recorded: ${e.message}`));
 
-router.get('/c', (req, res) => {
+// /e/a is the same click for a link to one of the app's own pages: the app
+// claims /e/a (AASA, EMAIL_APP_LINKS=1), opens the target itself and calls
+// here with app=1, which records and answers 204. Without the app (or a
+// browser that didn't hand it over) it forwards like /e/c.
+router.get(['/c', '/a'], (req, res) => {
   const params = tracking.readParams(req.query || {});
   if (!params || !params.url) return res.status(400).type('text/plain').send('That link is incomplete.');
-  res.redirect(302, params.url);
+  if (req.query.app === '1') res.status(204).end();
+  else res.redirect(302, params.url);
   recordQuietly('click', params, req);
 });
 

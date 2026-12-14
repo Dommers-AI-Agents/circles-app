@@ -89,6 +89,16 @@ final class DeepLinkCoordinator: SceneCoordinator {
     /// WHERE (unit tested); `route(_:)` decides HOW.
     func handleUniversalLink(_ url: URL) {
         Logger.debug("📱 SceneDelegate: Processing Universal Link with path: \(url.path)")
+        // A tracked email link for the app: count the click, open the target
+        if let link = EmailAppLink.unwrap(url) {
+            URLSession.shared.dataTask(with: link.ping) { _, _, _ in }.resume()
+            if DeepLinkRouter().destination(for: link.target) != nil {
+                handleUniversalLink(link.target)
+            } else {
+                UIApplication.shared.open(link.target)
+            }
+            return
+        }
         guard let destination = DeepLinkRouter().destination(for: url) else {
             Logger.debug("📱 SceneDelegate: Unknown universal link path: \(url.path)")
             return
@@ -175,6 +185,12 @@ final class DeepLinkCoordinator: SceneCoordinator {
             navigateToPlace(placeId: id)
         case .userProfile(let id):
             navigateToUserProfile(userId: id)
+        case .newConnection(let userId):
+            // The walk once; after that (or switched off) just their profile
+            let profile = { [weak self] in self?.navigateToUserProfile(userId: userId) }
+            if !NewConnectionWalk.shared.start(userId: userId, role: .theyAccepted, fallback: { profile() }) {
+                profile()
+            }
         case .connectionInvite(let userId, let referralCode, let inviteToken):
             host?.inviteLinks.stashInviteReferralCode(referralCode)
             host?.inviteLinks.handleConnectionInvite(from: userId, inviteToken: inviteToken)

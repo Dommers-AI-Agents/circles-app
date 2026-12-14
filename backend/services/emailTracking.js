@@ -53,9 +53,23 @@ function skips(url) {
   return false;
 }
 
+/**
+ * Is this link one of the app's own pages (on our host, a path the app
+ * claims)? Then its tracked link is /e/a, which the app opens itself; the
+ * app pings /e/a?…&app=1 so the click still counts. Links out stay /e/c.
+ */
+function appBound(url) {
+  let u;
+  try { u = new URL(url); } catch (e) { return false; }
+  let base;
+  try { base = new URL(BASE()); } catch (e) { return false; }
+  return u.host === base.host && require('./appLinkPaths').opensInApp(u.pathname);
+}
+
 function clickUrl({ sendId, to, kind, url }) {
   const sig = sign({ sendId, to, kind, url });
-  return `${BASE()}/e/c?i=${encodeURIComponent(sendId)}&t=${b64url(to)}&k=${encodeURIComponent(kind)}&u=${b64url(url)}&s=${sig}`;
+  const route = appBound(url) ? 'a' : 'c';
+  return `${BASE()}/e/${route}?i=${encodeURIComponent(sendId)}&t=${b64url(to)}&k=${encodeURIComponent(kind)}&u=${b64url(url)}&s=${sig}`;
 }
 
 function pixelUrl({ sendId, to, kind }) {
@@ -109,4 +123,4 @@ function readParams(query) {
   return verify(params) ? params : null;
 }
 
-module.exports = { instrumentHtml, instrumentMail, readParams, sign, verify, kindFromSubject, clickUrl, pixelUrl, skips };
+module.exports = { appBound, instrumentHtml, instrumentMail, readParams, sign, verify, kindFromSubject, clickUrl, pixelUrl, skips };

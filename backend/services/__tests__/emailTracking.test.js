@@ -17,7 +17,8 @@ describe('emailTracking', () => {
   test('rewrites http links to signed redirects, skips mailto/anchor/unsubscribe/src, appends the pixel', () => {
     const out = tracking.instrumentHtml(html, { sendId: 'abc', to: 'john@example.com', kind: 'welcome' });
     expect(out.links).toBe(2);
-    expect(out.html).toContain('href="https://api.favcircles.com/e/c?i=abc&amp;t=');
+    // The app's own page goes through /e/a (the app opens it), the site through /e/c
+    expect(out.html).toContain('href="https://api.favcircles.com/e/a?i=abc&amp;t=');
     expect(out.html).toContain("href='https://api.favcircles.com/e/c?i=abc&amp;t=");
     expect(out.html).toContain('href="mailto:hello@favcircles.com"');
     expect(out.html).toContain('href="#top"');
@@ -28,7 +29,7 @@ describe('emailTracking', () => {
 
   test('the click link round-trips through readParams with the original url, &amp; decoded', () => {
     const out = tracking.instrumentHtml(html, { sendId: 'abc', to: 'john@example.com', kind: 'welcome' });
-    const href = out.html.match(/href="(https:\/\/api\.favcircles\.com\/e\/c\?[^"]+)"/)[1].replace(/&amp;/g, '&');
+    const href = out.html.match(/href="(https:\/\/api\.favcircles\.com\/e\/a\?[^"]+)"/)[1].replace(/&amp;/g, '&');
     const query = Object.fromEntries(new URL(href).searchParams.entries());
     const params = tracking.readParams(query);
     expect(params).toEqual(expect.objectContaining({ sendId: 'abc', to: 'john@example.com', kind: 'welcome', url: 'https://api.favcircles.com/app/open?path=add-place&x=1' }));
@@ -65,5 +66,34 @@ describe('emailTracking', () => {
     delete process.env.JWT_SECRET; delete process.env.UNSUBSCRIBE_SECRET;
     const q = Object.fromEntries(new URL(tracking.pixelUrl({ sendId: 'p1', to: 'a@b.c', kind: 'k' })).searchParams.entries());
     expect(tracking.readParams(q)).toBeNull();
+  });
+});
+
+describe('links to the app go through /e/a (2026-12-14)', () => {
+  beforeEach(() => { process.env.JWT_SECRET = 'test-secret'; process.env.APP_LINK_BASE = 'https://api.favcircles.com'; });
+  const t = require('../emailTracking');
+  const { opensInApp } = require('../appLinkPaths');
+  const base = { sendId: 'x1', to: 'a@b.co', kind: 'connection_accepted' };
+
+  test('the app\'s own pages are /e/a, everything else /e/c', () => {
+    expect(t.clickUrl({ ...base, url: 'https://api.favcircles.com/user/abc?walk=accepted' })).toMatch(/\/e\/a\?/);
+    expect(t.clickUrl({ ...base, url: 'https://api.favcircles.com/app/open?path=network' })).toMatch(/\/e\/a\?/);
+    expect(t.clickUrl({ ...base, url: 'https://favcircles.com/widgets.html' })).toMatch(/\/e\/c\?/);
+    expect(t.clickUrl({ ...base, url: 'https://apps.apple.com/app/id1' })).toMatch(/\/e\/c\?/);
+    expect(t.clickUrl({ ...base, url: 'https://api.favcircles.com/order/caffeena' })).toMatch(/\/e\/c\?/);
+  });
+
+  test('the path list is the AASA file', () => {
+    expect(opensInApp('/user/abc')).toBe(true);
+    expect(opensInApp('/app/messages/x')).toBe(true);
+    expect(opensInApp('/daily-summary')).toBe(true);
+    expect(opensInApp('/order/x')).toBe(false);
+    expect(opensInApp('/userx')).toBe(false);
+  });
+
+  test('an /e/a link reads back with its target', () => {
+    const link = new URL(t.clickUrl({ ...base, url: 'https://api.favcircles.com/user/abc?walk=accepted' }));
+    const params = t.readParams(Object.fromEntries(link.searchParams));
+    expect(params && params.url).toBe('https://api.favcircles.com/user/abc?walk=accepted');
   });
 });

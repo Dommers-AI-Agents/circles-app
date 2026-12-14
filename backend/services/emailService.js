@@ -251,7 +251,7 @@ class EmailService {
     }
   }
 
-  async sendConnectionAcceptedEmail(toEmail, acceptedByName) {
+  async sendConnectionAcceptedEmail(toEmail, acceptedByName, acceptedByUserId) {
     try {
       const safeName = escapeHtml(acceptedByName);
       const mailOptions = {
@@ -286,7 +286,7 @@ class EmailService {
                   <li>Send messages and suggestions</li>
                 </ul>
                 <p style="text-align: center;">
-                  <a href="${process.env.APP_LINK_BASE || 'https://api.favcircles.com'}/app/open?path=network" class="button">View Connection</a>
+                  <a href="${process.env.APP_LINK_BASE || 'https://api.favcircles.com'}${acceptedByUserId ? `/user/${encodeURIComponent(acceptedByUserId)}?walk=accepted` : '/app/open?path=network'}" class="button">See ${safeName}&rsquo;s places</a>
                 </p>
               </div>
               <div class="footer">

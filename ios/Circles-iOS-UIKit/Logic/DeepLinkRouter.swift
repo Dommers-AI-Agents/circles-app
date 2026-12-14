@@ -20,6 +20,9 @@ enum DeepLinkDestination: Equatable {
     /// navigate a second time.
     case placeFromExtension(id: String)
     case userProfile(id: String)
+    /// /user/<id>?walk=accepted: their profile with the new-connection walk
+    /// (the "accepted your request" email, 2026-12-14)
+    case newConnection(userId: String)
     /// `referralCode` rides along on invite links (`?code=`); whether it is
     /// stashed depends on auth state, which the receiver checks.
     /// `inviteToken` (?t=) is the sharer's server-signed invite: with it the
@@ -172,7 +175,8 @@ struct DeepLinkRouter {
         case "place":
             return parts.count >= 2 ? .place(id: parts[1], refUserId: query(url, "ref")) : nil
         case "user":
-            return parts.count >= 2 ? .userProfile(id: parts[1]) : nil
+            guard parts.count >= 2 else { return nil }
+            return query(url, "walk") == "accepted" ? .newConnection(userId: parts[1]) : .userProfile(id: parts[1])
         case "connect":
             return parts.count >= 2 ? .connectionInvite(userId: parts[1], referralCode: query(url, "code"), inviteToken: query(url, "t")) : nil
         case "q":
