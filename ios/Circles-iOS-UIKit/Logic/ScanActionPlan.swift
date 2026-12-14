@@ -23,13 +23,18 @@ enum ScanActionPlan: Equatable {
     case manageStore(venueId: String)
     /// Someone else already used this store's QR
     case storeTaken(name: String?)
+    /// The store's own page instead (Wes, 2026-12-14): an owner's setup code
+    /// tapped by someone it isn't for (it's used, expired, or they made it)
+    /// still lands somewhere useful; `note` says why
+    case openStore(globalPlaceId: String, name: String?, note: String)
     /// A friend coin (2026-12-05): connect with its owner (the coin's code is
     /// the invite while the coin is on) and open their profile
     case connectFriend(userId: String, inviteToken: String)
     /// A kind this build doesn't know: update the app
     case updateApp
 
-    static func plan(for action: ScanAction) -> ScanActionPlan {
+    /// `viewerId`: who's scanning (the code's own maker gets the store's page, never a claim)
+    static func plan(for action: ScanAction, viewerId: String? = nil) -> ScanActionPlan {
         switch action.kind {
         case .place, .placeSet:
             if action.expired { return .expired(from: action.creator?.displayName) }
@@ -47,8 +52,13 @@ enum ScanActionPlan: Equatable {
             if store.redeemedByViewer == true {
                 return store.venueId.map(ScanActionPlan.manageStore) ?? .claimStore
             }
-            if store.redeemed == true { return .storeTaken(name: store.name) }
-            if action.expired { return .expired(from: nil) }
+            let name = store.name ?? "this store"
+            let page = { (note: String) in store.globalPlaceId.map { ScanActionPlan.openStore(globalPlaceId: $0, name: store.name, note: note) } }
+            if let viewerId, !viewerId.isEmpty, action.creator?.id == viewerId {
+                return page(ScanActionCopy.ownerCodeMaker(name)) ?? .storeTaken(name: store.name)
+            }
+            if store.redeemed == true { return page(ScanActionCopy.ownerCodeTaken(name)) ?? .storeTaken(name: store.name) }
+            if action.expired { return page(ScanActionCopy.ownerCodeExpired(name)) ?? .expired(from: nil) }
             return .redeemStore(name: store.name ?? "your store")
         case .friendCoin:
             guard let friend = action.friend else { return .nothingLeft }
@@ -77,6 +87,13 @@ enum ScanActionCopy {
         guard let circleName, !circleName.isEmpty else { return ("Choose a circle (a list) to save to", nil) }
         return ("Saving to \(circleName)", "Change list")
     }
+
+    /// An owner's setup code that isn't for the person scanning (2026-12-14)
+    static func ownerCodeMaker(_ name: String) -> String {
+        "This is \(name)'s owner code. On the owner's phone it opens their welcome and makes the store theirs. Here's the store."
+    }
+    static func ownerCodeTaken(_ name: String) -> String { "\(name) is already set up on FavCircles. Here's the store." }
+    static func ownerCodeExpired(_ name: String) -> String { "This owner code has run out. Here's \(name)." }
 
     /// The done alert's extra action after a save
     static let moveButton = "Move to another list"

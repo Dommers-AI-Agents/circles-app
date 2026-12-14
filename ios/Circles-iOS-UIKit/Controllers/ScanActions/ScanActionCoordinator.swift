@@ -67,7 +67,7 @@ final class ScanActionCoordinator {
                 self.inFlight = nil
                 switch result {
                 case .success(let action):
-                    self.perform(ScanActionPlan.plan(for: action), for: action)
+                    self.perform(ScanActionPlan.plan(for: action, viewerId: AuthService.shared.getUserId()), for: action)
                 case .failure(let error):
                     guard let host = self.presenter else { return }
                     AlertPresenter.showError(message: (error as? ScanActionService.Refusal)?.message ?? FriendlyError.message(for: error), from: host)
@@ -134,6 +134,8 @@ final class ScanActionCoordinator {
             } else {
                 openManageStore(venueId: venueId, withGuide: true)
             }
+        case .openStore(let globalPlaceId, _, let note):
+            openStorePage(globalPlaceId, note: note)
         case .storeTaken(let name):
             AlertPresenter.showInfo(title: "Already set up",
                                     message: "Someone has already used this code\(name.map { " for \($0)" } ?? ""). If that wasn't you, contact FavCircles.",
@@ -246,10 +248,14 @@ final class ScanActionCoordinator {
             message: "This code from FavCircles makes you the owner of \(storeName)\(action.store?.address.map { ", \($0)" } ?? ""). Next you'll set your points and a first reward.",
             confirmTitle: "It's My Store",
             cancelTitle: "Not Now",
-            from: host
-        ) { [weak self] in
-            self?.redeem(code: action.code, storeName: storeName, ownerFirstName: action.ownerIntro?.ownerFirstName)
-        }
+            from: host,
+            onConfirm: { [weak self] in
+                self?.redeem(code: action.code, storeName: storeName, ownerFirstName: action.ownerIntro?.ownerFirstName)
+            },
+            // Not theirs (a customer tapped the counter's code): the store's page
+            onCancel: { [weak self] in
+                if let globalPlaceId = action.store?.globalPlaceId { self?.openStorePage(globalPlaceId, note: nil) }
+            })
     }
 
     private func redeem(code: String, storeName: String, ownerFirstName: String? = nil) {
@@ -285,6 +291,20 @@ final class ScanActionCoordinator {
                     guard let host = self.presenter else { return }
                     AlertPresenter.showError(message: (error as? ScanActionService.Refusal)?.message ?? FriendlyError.message(for: error), from: host)
                 }
+            }
+        }
+    }
+
+    /// The store's own page (save it, see the menu, earn there), with a line
+    /// saying why the code opened it
+    private func openStorePage(_ globalPlaceId: String, note: String?) {
+        Task { @MainActor in
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0.delegate as? SceneDelegate }.first
+            scene?.deepLinks.route(.place(id: globalPlaceId, refUserId: nil))
+            guard let note else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let host = self?.presenter else { return }
+                AlertPresenter.showInfo(title: "Here's the store", message: note, from: host)
             }
         }
     }

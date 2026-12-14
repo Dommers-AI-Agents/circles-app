@@ -98,8 +98,18 @@ struct ScanActionPlanTests {
         #expect(ScanActionPlan.plan(for: ScanAction(code: "store-setup", kind: .storeSetup)) == .claimStore)
         #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .storeSetup, store: store(false, false))) == .redeemStore(name: "Sal's"))
         #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .storeSetup, store: store(true, true))) == .manageStore(venueId: "v1"))
-        #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .storeSetup, store: store(true, false))) == .storeTaken(name: "Sal's"))
-        #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .storeSetup, expired: true, store: store(false, false))) == .expired(from: nil))
+        // Not theirs: the store's page, never a dead end (2026-12-14)
+        #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .storeSetup, store: store(true, false)))
+                == .openStore(globalPlaceId: "g1", name: "Sal's", note: ScanActionCopy.ownerCodeTaken("Sal's")))
+        #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .storeSetup, expired: true, store: store(false, false)))
+                == .openStore(globalPlaceId: "g1", name: "Sal's", note: ScanActionCopy.ownerCodeExpired("Sal's")))
+        // The staff member who made it gets the store, never "Make it yours?"
+        let made = ScanAction(code: "AB7K2MQZ", kind: .storeSetup, creator: .init(id: "wes", displayName: "Wes", profilePicture: nil), store: store(false, false))
+        #expect(ScanActionPlan.plan(for: made, viewerId: "wes") == .openStore(globalPlaceId: "g1", name: "Sal's", note: ScanActionCopy.ownerCodeMaker("Sal's")))
+        #expect(ScanActionPlan.plan(for: made, viewerId: "someone") == .redeemStore(name: "Sal's"))
+        // No store page to fall back on: the old answers
+        let bare = ScanAction.Store(venueId: "v1", globalPlaceId: nil, googlePlaceId: nil, name: "Sal's", address: nil, redeemed: true, redeemedByViewer: false)
+        #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .storeSetup, store: bare)) == .storeTaken(name: "Sal's"))
     }
 
     @Test func theServersAnswerDecodes() throws {

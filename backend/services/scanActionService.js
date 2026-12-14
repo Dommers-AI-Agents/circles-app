@@ -572,6 +572,14 @@ class ScanActionService {
         venueId: data.redeemedVenueId || data.store.venueId || null
       };
       out.guide = { id: 'store-setup', appGuide: 'storeSetup', title: 'Set up your store', blurb: null };
+      // The store's own window code (2026-12-14): once the code is used or
+      // has run out, a customer who taps it gets the store's save-and-earn
+      // flow instead of a dead end
+      if (out.store.venueId) {
+        const venueDoc = await this.db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(String(out.store.venueId)).get().catch(() => null);
+        const venue = venueDoc && venueDoc.exists ? venueDoc.data() : null;
+        out.store.windowCode = venue && venue.active !== false && venue.windowCode ? venue.windowCode : null;
+      }
       // The owner's welcome (2026-12-12): the clip's first screen, and the
       // app's welcome before the owner tour. STORE_OWNER_INTRO=0 = off.
       if (process.env.STORE_OWNER_INTRO !== '0') {

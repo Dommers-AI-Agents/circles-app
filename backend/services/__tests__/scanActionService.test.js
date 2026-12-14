@@ -262,6 +262,15 @@ describe('store owner welcome (2026-12-12)', () => {
     expect(await svc.complete(code, owner, {})).toMatchObject({ alreadyRedeemed: true, storeName: 'Sal’s Bakery' });
   });
 
+  test('a used code still names the store\'s window code, so a customer\'s tap saves the store', async () => {
+    await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe', windowCode: 'SALS01' });
+    const svc = makeService({ approveClaim: async () => ({ data: { venueId: 'v1' } }), venueGallery: async () => ({ photoUrls: [] }) });
+    const { code } = await svc.create(staff, { kind: 'storeSetup', venueId: 'v1' });
+    await svc.complete(code, owner, {});
+    const seen = await svc.resolve(code, 'someone');
+    expect(seen.store).toMatchObject({ redeemed: true, redeemedByViewer: false, windowCode: 'SALS01', globalPlaceId: 'gCafe' });
+  });
+
   test('STORE_OWNER_INTRO=0 leaves the old answer', async () => {
     await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe' });
     const svc = makeService({ venueGallery: gallery });

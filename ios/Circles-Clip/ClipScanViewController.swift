@@ -154,6 +154,14 @@ final class ClipScanViewController: UIViewController, UITextFieldDelegate, SKOve
 
         // A store owner's setup code with its welcome (2026-12-12): their
         // store, what FavCircles does for it, sign in and make it theirs
+        // An owner's code that's used or has run out, tapped by someone else
+        // (a customer at the counter): the store's own save-and-earn flow
+        if action.kind == "storeSetup", let window = action.store?.windowCode, action.store?.redeemedByViewer != true,
+           action.store?.redeemed == true || action.expired == true {
+            let offer = ClipOfferViewController(invocation: ClipInvocation(code: window, payload: nil))
+            navigationController?.setViewControllers([offer], animated: false)
+            return
+        }
         if action.kind == "storeSetup", let intro = action.ownerIntro {
             let owner = ClipStoreOwnerViewController(code: action.code, action: action, intro: intro)
             navigationController?.setViewControllers([owner], animated: false)

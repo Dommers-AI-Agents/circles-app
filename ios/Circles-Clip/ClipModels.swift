@@ -396,6 +396,9 @@ struct ClipScanAction: Decodable {
         let venueId: String?
         let redeemed: Bool?
         let redeemedByViewer: Bool?
+        /// The store's window code: a used or expired owner code opens the
+        /// store's save-and-earn flow instead (2026-12-14)
+        let windowCode: String?
     }
 
     /// A store owner's welcome (2026-12-12, backend services/storeOwnerIntro):
