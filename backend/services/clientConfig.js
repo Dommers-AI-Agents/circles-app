@@ -54,7 +54,11 @@ function buildClientConfig() {
       // A store owner's welcome and owner tour after a store setup code made
       // the store theirs (2026-12-12). STORE_OWNER_TOUR=false = the old
       // four bubbles on Manage Store, no release.
-      ownerTour: process.env.STORE_OWNER_TOUR !== 'false'
+      ownerTour: process.env.STORE_OWNER_TOUR !== 'false',
+      // A walk through a new connection's profile for both people, when the
+      // request is accepted (2026-12-14). CONNECTION_WALK=false = the old
+      // plain alert / network list, no release.
+      connectionWalk: process.env.CONNECTION_WALK !== 'false'
     },
     // The Activity feed's look (Wes, 2026-11-16): hero cards and motion for
     // check-ins, places and photos. ACTIVITY_FEED_ALIVE=false puts every

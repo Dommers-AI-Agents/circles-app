@@ -447,7 +447,9 @@ class MyNetworkViewController: BaseViewController {
                     // Accepting a connection earns coins — play the deposit
                     PiggyBankDepositView.play(credit: credit)
                     let name = request.connectedUser?.displayName ?? "your new connection"
-                    if let user = request.connectedUser {
+                    if let user = request.connectedUser, NewConnectionWalk.shared.wouldRun(for: user.id) {
+                        // Their profile and its walk come next (NewConnectionWalk)
+                    } else if let user = request.connectedUser {
                         AlertPresenter.showDone(title: "You're now connected with \(name)!", message: nil,
                                                 steps: [(.seeTheirMap, { NextStepNavigator.profile(user) })],
                                                 surface: "connection_accepted", from: self)

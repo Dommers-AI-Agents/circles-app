@@ -33,6 +33,9 @@ struct ClientConfig: Codable, Equatable {
         /// A store owner's welcome and owner tour after a store setup code
         /// made the store theirs (2026-12-12). Missing = on.
         var ownerTour: Bool? = nil
+        /// The walk through a new connection's profile, for both people,
+        /// when a request is accepted (2026-12-14). Missing = on.
+        var connectionWalk: Bool? = nil
     }
 
     /// The Activity feed's look (2026-11-16): `alive` off = the compact list

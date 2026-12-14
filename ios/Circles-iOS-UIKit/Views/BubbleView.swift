@@ -62,6 +62,11 @@ class BubbleView: UIView {
         return stack
     }()
     
+    /// Back as wide as Skip. Off while Back is hidden: a hidden Back is zero
+    /// wide, and this pulled Skip down to nothing on every first bubble
+    /// (2026-12-14: "They can click skip" — the first bubble had no Skip).
+    private var backLikeSkip: NSLayoutConstraint?
+
     private let skipButton: UIButton = {
         let button = UIButton(type: .system)
         button.setTitle("Skip", for: .normal)
@@ -192,6 +197,7 @@ class BubbleView: UIView {
         let nextLikeSkip = nextButton.widthAnchor.constraint(equalTo: skipButton.widthAnchor)
         nextLikeSkip.priority = UILayoutPriority(740)
         NSLayoutConstraint.activate([sameAsSkip, nextLikeSkip])
+        backLikeSkip = sameAsSkip
         linksStack.addArrangedSubview(learnMoreButton)
         linksStack.addArrangedSubview(videoButton)
         let filler = UIView()
@@ -276,6 +282,7 @@ class BubbleView: UIView {
             : titleLabel.topAnchor.constraint(equalTo: stepLabel.bottomAnchor, constant: 4)
         titleTop.isActive = true
         backButton.isHidden = !canGoBack
+        backLikeSkip?.isActive = canGoBack
         learnMoreButton.isHidden = !learnMore
         // A screen guide's next step reads as itself ("Add a place you love ›")
         if let learnMoreTitle { learnMoreButton.setTitle("\(learnMoreTitle) \u{203A}", for: .normal) }

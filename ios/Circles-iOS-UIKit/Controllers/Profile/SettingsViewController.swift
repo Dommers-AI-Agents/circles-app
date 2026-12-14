@@ -81,6 +81,8 @@ class SettingsViewController: BaseTableViewController {
         case richScreens
         /// "Share a Moment" button, Photo / Video, tags up front (2026-12-14)
         case momentShare
+        /// A walk through a new connection's profile when a request is accepted (2026-12-14)
+        case connectionWalk
 
         var title: String {
             switch self {
@@ -97,6 +99,7 @@ class SettingsViewController: BaseTableViewController {
             case .coinDeposit: return CoinDepositPreference.rowTitle
             case .richScreens: return RichScreensPreference.rowTitle
             case .momentShare: return MomentSharePreference.rowTitle
+            case .connectionWalk: return ConnectionWalkPreference.rowTitle
             }
         }
     }
@@ -315,6 +318,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func coinDepositToggled(_ toggle: UISwitch) {
         CoinDepositPreference.onThisPhone = toggle.isOn
+    }
+
+    @objc private func connectionWalkToggled(_ toggle: UISwitch) {
+        ConnectionWalkPreference.onThisPhone = toggle.isOn
     }
 
     @objc private func momentShareToggled(_ toggle: UISwitch) {
@@ -1036,6 +1043,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .connectionWalk:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = ConnectionWalkPreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "person.2.fill")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = ConnectionWalkPreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(connectionWalkToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 }
             }
             
@@ -1271,7 +1294,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .ownerTour, .coinDeposit, .richScreens, .momentShare:
+                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .ownerTour, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
                     break
                 }
             }
@@ -1411,6 +1434,7 @@ extension SettingsViewController {
             case .coinDeposit: return ("centsign.circle.fill", RichStyle.Tint.yellow)
             case .richScreens: return ("paintpalette.fill", RichStyle.Tint.pink)
             case .momentShare: return ("camera.fill", RichStyle.Tint.orange)
+            case .connectionWalk: return ("person.2.fill", RichStyle.Tint.blue)
             case nil: return nil
             }
         case .account:

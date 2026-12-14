@@ -574,6 +574,10 @@ class NetworkManager {
                                 name: .connectionsChanged,
                                 object: nil
                             )
+                            // Whoever they are to me: NewConnectionWalk tours their profile
+                            let me = AuthService.shared.getUserId()
+                            let other = connection.userId == me ? connection.connectedUserId : connection.userId
+                            NotificationCenter.default.post(name: .connectionAcceptedByMe, object: nil, userInfo: ["userId": other])
 
                             completion(.success((connection, response.piggyBank)))
                         } else {

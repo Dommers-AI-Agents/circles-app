@@ -442,7 +442,12 @@ class NotificationsViewController: BaseViewController {
                 NotificationCenter.default.post(name: .showRequestsSegment, object: nil)
             }
         case "connection_accepted":
-            fromUserId.isEmpty ? routeToMyNetwork() : navigateToProfile(userId: fromUserId)
+            if fromUserId.isEmpty {
+                routeToMyNetwork()
+            } else if !NewConnectionWalk.shared.start(userId: fromUserId, role: .theyAccepted,
+                                                       fallback: { [weak self] in self?.navigateToProfile(userId: fromUserId) }) {
+                navigateToProfile(userId: fromUserId)
+            }
         case "new_follower":
             fromUserId.isEmpty ? routeToMyNetwork() : navigateToProfile(userId: fromUserId)
         case "store_claim":

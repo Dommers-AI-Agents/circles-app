@@ -48,6 +48,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         
         // Initialize Analytics Service
         AnalyticsService.shared.initialize(withConsent: true)
+        // A connection accepted on this phone walks through the new friend's profile
+        NewConnectionWalk.shared.observe()
         AnalyticsService.shared.startSession()
 
         // A Wake Up alarm's Stop opens its station once the app is in front
@@ -758,7 +760,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         case .connectionAccepted(let userId):
             UserDefaults.standard.set(userId, forKey: "newlyAcceptedConnectionId")
             UserDefaults.standard.set(Date(), forKey: "newlyAcceptedConnectionDate")
-            center.post(name: .navigateToNetwork, object: userId)
+            // Their profile with a short walk (once); else the network list as before
+            let toNetwork = { center.post(name: .navigateToNetwork, object: userId) }
+            if !NewConnectionWalk.shared.start(userId: userId, role: .theyAccepted, fallback: toNetwork) {
+                toNetwork()
+            }
         case .dailySummary:
             // Informational only: clear the badge, then open the summary (or
             // stash it for the scene on a cold start).
