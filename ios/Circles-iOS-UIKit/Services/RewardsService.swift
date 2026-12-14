@@ -1914,6 +1914,8 @@ struct AdminVenue: Codable {
     var referrals: StoreReferralSettings? = nil
     /// The store's own website (<slug>.favcircles.com or its own domain); nil until it has a slug
     var websiteUrl: String? = nil
+    /// What the owner said matters most (StoreOwnerGoal ids, 2026-12-12)
+    var ownerGoals: [String]? = nil
 }
 
 // MARK: - Super-user store page

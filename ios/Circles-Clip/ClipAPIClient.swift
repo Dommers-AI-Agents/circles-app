@@ -172,6 +172,12 @@ final class ClipAPIClient {
         return response.data
     }
 
+    /// What the owner said matters most (2026-12-12): saved on their store
+    func updateOwnerGoals(venueId: String, goals: [String], bearer: String) async throws {
+        let _: ClipSimpleResponse = try await request(path: "rewards/venues/\(venueId)/owner-goals", method: "PUT",
+                                                      body: ["goals": goals], bearerToken: bearer)
+    }
+
     // MARK: - A friend's card or profile QR (2026-12-03)
 
     /// Who invited them (public): name, photo, counts, whether the invite is genuine

@@ -234,7 +234,9 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
         let cell = tableView.dequeueReusableCell(withIdentifier: "Chapter", for: indexPath)
         var config = cell.defaultContentConfiguration()
         config.text = "\(number). \(chapter.title)"
-        config.secondaryText = chapter.summary
+        // The steps that serve what they said matters most say so
+        let goalLine = StoreOwnerTourCopy.goalLine(chapter, goals: StoreOwnerGoal.parse(progress.goals ?? venue.ownerGoals))
+        config.secondaryText = goalLine.map { "\(chapter.summary)\n\($0)" } ?? chapter.summary
         config.secondaryTextProperties.color = Constants.Colors.secondaryLabel
         config.secondaryTextProperties.numberOfLines = 0
         config.textProperties.font = .systemFont(ofSize: 16, weight: .semibold)

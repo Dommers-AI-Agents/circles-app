@@ -23,7 +23,8 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
     private var busy = false
 
     init(flow: ClipOnboardingFlow) {
-        super.init(flow: flow, step: .neighborhood, primary: flow.store?.coordinate != nil ? "Yes, I live near here" : "Continue")
+        super.init(flow: flow, step: .neighborhood,
+                   primary: flow.isOwner ? "Yes, that's our zip" : (flow.store?.coordinate != nil ? "Yes, I live near here" : "Continue"))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -31,7 +32,22 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
     override func viewDidLoad() {
         super.viewDidLoad()
         let storeName = flow.store?.name
-        if let spot = flow.store?.coordinate, let storeName {
+        if flow.isOwner, let storeName {
+            // A store owner (2026-12-12): confirm the store's own zip
+            hookLabel.attributedText = ClipTheme.hookText("Your store's", "neighborhood.", size: 42)
+            let zip = flow.owner?.intro.zipcode
+            detailLabel.text = Self.ownerLine(storeName, zip: zip, placemark: nil)
+            if let zip { setPrimaryTitle("Yes, we're in \(zip)") }
+            if let spot = flow.store?.coordinate {
+                Task { @MainActor in
+                    let placemark = try? await geocoder.reverseGeocodeLocation(CLLocation(latitude: spot.latitude, longitude: spot.longitude)).first
+                    guard let placemark, let found = placemark.postalCode, Self.isZip(found) else { return }
+                    storePlacemark = placemark
+                    detailLabel.text = Self.ownerLine(storeName, zip: found, placemark: placemark)
+                    if !zipFieldShown { setPrimaryTitle("Yes, we're in \(found)") }
+                }
+            }
+        } else if let spot = flow.store?.coordinate, let storeName {
             hookLabel.attributedText = ClipTheme.hookText("Is \(storeName) in", "your neighborhood?", size: 40)
             detailLabel.text = Self.storeLine(storeName, placemark: nil)
             Task { @MainActor in
@@ -45,7 +61,12 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
             hookLabel.attributedText = ClipTheme.hookText("Where's home?", "Your map starts there.", size: 44)
             detailLabel.text = "Your zip centers your map and finds people nearby who save the places you'd love."
         }
-        whyLabel.text = "Just a zip, never your address. It's what makes \"nearby\" mean your streets, not the whole city."
+        whyLabel.text = flow.isOwner
+            ? "Just the store's zip. It's what makes \"nearby\" mean your streets, not the whole city."
+            : "Just a zip, never your address. It's what makes \"nearby\" mean your streets, not the whole city."
+        if flow.isOwner {
+            zipButton.configuration?.attributedTitle = AttributedString("A different zip", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)]))
+        }
         ClipTheme.lift(whyLabel)
         ClipTheme.lift(doneLabel)
         doneLabel.isHidden = true
@@ -66,7 +87,9 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
         stack.setCustomSpacing(14, after: doneLabel)
         stack.setCustomSpacing(10, after: errorLabel)
 
-        if flow.store?.coordinate == nil {
+        // An owner whose store has a zip but no spot still just confirms it
+        let ownerZipKnown = flow.isOwner && flow.owner?.intro.zipcode != nil
+        if flow.store?.coordinate == nil && !ownerZipKnown {
             showZipField(animated: false)
             ClipTheme.animateIn([stepLabel, hookLabel, detailLabel, whyLabel, zipField, locationButton, primaryButton])
         } else {
@@ -133,6 +156,14 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
         setPrimaryEnabled(Self.isZip(zipField.text))
     }
 
+    /// "Finders' Coffee is in Dilworth, 28203. Your map and the people…"
+    static func ownerLine(_ storeName: String, zip: String?, placemark: CLPlacemark?) -> String {
+        let rest = "Your map starts there, and so do the customers and neighbors we show you."
+        guard let zip else { return "Is this where \(storeName) is? \(rest)" }
+        let area = [placemark?.subLocality, placemark?.locality].compactMap { $0 }.first
+        return "\(storeName) is in \(area.map { "\($0), \(zip)" } ?? zip). \(rest)"
+    }
+
     /// "Port Coffee is in Dilworth, 28203. Say yes and your map …"
     static func storeLine(_ storeName: String, placemark: CLPlacemark?) -> String {
         let rest = "Say yes and your map centers there, with people nearby who save places like it."
@@ -165,6 +196,13 @@ final class ClipNeighborhoodViewController: ClipStepViewController, UITextFieldD
             // Already looked up as the screen opened
             setBusy(true)
             Task { @MainActor in await apply(zip: zip, placemark: placemark) }
+        } else if flow.isOwner, flow.store?.coordinate == nil, let zip = flow.owner?.intro.zipcode {
+            // The store's zip from its address (no spot to look up)
+            setBusy(true)
+            Task { @MainActor in
+                let placemark = try? await geocoder.geocodeAddressString(zip).first
+                await apply(zip: zip, placemark: placemark)
+            }
         } else if let spot = flow.store?.coordinate {
             setBusy(true)
             Task { @MainActor in

@@ -52,9 +52,15 @@ final class ClipFavoritesViewController: ClipStepViewController, UITextFieldDele
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        hookLabel.attributedText = ClipTheme.hookText("Your first", "favorites.", size: 44)
-        detailLabel.text = flow.store.map { "Pick up to five places you love nearby. They go on your map right now, next to \($0.name)." }
-            ?? "Pick up to five places you love nearby. They go on your map right now."
+        if flow.isOwner, let store = flow.store {
+            // A store owner is a customer too (2026-12-12)
+            hookLabel.attributedText = ClipTheme.hookText("Your favorite", "spots nearby.", size: 44)
+            detailLabel.text = "Tap the places you love around \(store.name), up to five. They go on your own map: you're a FavCircles customer too."
+        } else {
+            hookLabel.attributedText = ClipTheme.hookText("Your first", "favorites.", size: 44)
+            detailLabel.text = flow.store.map { "Pick up to five places you love nearby. They go on your map right now, next to \($0.name)." }
+                ?? "Pick up to five places you love nearby. They go on your map right now."
+        }
 
         searchField.delegate = self
         searchField.returnKeyType = .search

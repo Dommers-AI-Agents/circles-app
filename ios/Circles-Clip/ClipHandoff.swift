@@ -51,6 +51,8 @@ enum ClipHandoff {
         let storeName: String
         let ownerFirstName: String?
         let websiteUrl: String?
+        /// What they said matters most (topCustomers, newCustomers…): the tour marks those steps
+        var goals: [String]? = nil
     }
 
     /// The app decodes the same JSON (its Models/ClipFriendWelcome.swift)
@@ -135,6 +137,13 @@ enum ClipHandoff {
         guard var payload = read() else { return }
         payload.storeOwner = owner
         payload.pendingScanCode = nil
+        write(payload)
+    }
+
+    /// The owner's picks, after the claim's steps
+    static func updateStoreOwnerGoals(_ goals: [String]) {
+        guard var payload = read(), payload.storeOwner != nil else { return }
+        payload.storeOwner?.goals = goals
         write(payload)
     }
 

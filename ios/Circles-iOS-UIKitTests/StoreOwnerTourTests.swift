@@ -87,6 +87,21 @@ struct StoreOwnerTourTests {
         #expect(StoreOwnerTourCopy.finish(.rewards, hasWebsite: true).back == "Done: next step")
     }
 
+    @Test func goalsMarkTheStepsThatServeThem() {
+        #expect(StoreOwnerGoal.parse(["wordOfMouth", "nope", "topCustomers"]) == [.topCustomers, .wordOfMouth])
+        #expect(StoreOwnerGoal.allCases.map(\.rawValue) == ["topCustomers", "newCustomers", "keepCustomers", "wordOfMouth"])
+        #expect(StoreOwnerTourCopy.goalLine(.insights, goals: [.topCustomers]) == "★ For: Know my top customers")
+        #expect(StoreOwnerTourCopy.goalLine(.reach, goals: [.newCustomers, .keepCustomers]) == "★ For: Bring in new customers · Keep the customers I have")
+        #expect(StoreOwnerTourCopy.goalLine(.menu, goals: StoreOwnerGoal.allCases) == nil)
+        // Every goal points somewhere in the tour
+        #expect(StoreOwnerGoal.allCases.allSatisfy { !$0.chapters.isEmpty })
+        var progress = StoreOwnerTourProgress(venueId: "v1", storeName: "x")
+        progress.goals = []
+        var other = StoreOwnerTourProgress(venueId: "v1", storeName: "x")
+        other.goals = ["topCustomers"]
+        #expect(progress.merged(with: other).goals == ["topCustomers"])
+    }
+
     @Test func tourRowLeadsUntilDoneThenSitsInHelp() {
         let pending = L.sections(L.Facts(ownerTourPending: true))
         #expect(pending.first { $0.section == .glance }?.rows.first == .ownerTour)

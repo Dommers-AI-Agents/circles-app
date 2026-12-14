@@ -129,6 +129,19 @@ final class ClipOnboardingFlow {
     let store: Store?
     /// nil unless a friend's card opened the clip
     private(set) var friend: Friend? = nil
+
+    /// A store setup code made the store theirs (2026-12-12): the steps are
+    /// their store's zip, favorites near it, then what matters most to them,
+    /// and the last page is the app's tour (ClipStoreOwnerReadyViewController)
+    struct Owner {
+        let venueId: String
+        let intro: ClipScanAction.OwnerIntro
+        let websiteUrl: String?
+    }
+    private(set) var owner: Owner? = nil
+    var isOwner: Bool { owner != nil }
+    /// The owner's picks (ids), once they've chosen
+    var ownerGoals: [String] = []
     /// The account was made just now: the steps run. A returning account
     /// goes from the friend's profile straight to the app.
     private(set) var isNewAccount = true
@@ -166,6 +179,32 @@ final class ClipOnboardingFlow {
         self.origin = nil
     }
 
+    /// A store owner after the claim: zip → favorites → goals for a new
+    /// account; an account that already had FavCircles goes to the goals
+    init(session: ClipSession, owner: Owner, code: String, isNewAccount: Bool) {
+        self.session = session
+        self.code = code
+        let spot = owner.intro.location.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
+        self.store = Store(name: owner.intro.storeName, coordinate: spot, awardedPoints: 0, saved: true)
+        self.owner = owner
+        self.isNewAccount = isNewAccount
+        self.coverURL = owner.intro.coverPhotoUrl.flatMap(URL.init(string:))
+        self.origin = spot
+    }
+
+    /// The owner's first screen after the claim
+    func ownerFirstScreen() -> UIViewController {
+        isNewAccount ? ClipNeighborhoodViewController(flow: self) : ClipOwnerGoalsViewController(flow: self)
+    }
+
+    /// The owner's last page: the app and the tour it runs
+    func ownerReadyScreen() -> UIViewController {
+        guard let owner else { return ClipAllSetViewController(flow: self) }
+        finish()
+        let picked = (owner.intro.goals ?? []).filter { ownerGoals.contains($0.id) }.map(\.title)
+        return ClipStoreOwnerReadyViewController(intro: owner.intro, websiteUrl: owner.websiteUrl, coverURL: coverURL, goals: picked)
+    }
+
     /// After the friend's profile: the steps, or (already had an account) the app
     func screenAfterFriend() -> UIViewController {
         isNewAccount ? screen(after: nil) : ClipAllSetViewController(flow: self)
@@ -177,6 +216,9 @@ final class ClipOnboardingFlow {
     var hasFavoritesStep: Bool { true }
     /// Always three on the label (the zip step can still produce an origin)
     let stepCount = 3
+
+    /// The owner's steps: their zip, favorites, goals (a returning account: goals only)
+    var ownerStepCount: Int { isNewAccount ? 3 : 1 }
 
     func stepNumber(_ step: ClipOnboardingSummary.Step) -> Int {
         switch step {
@@ -210,6 +252,8 @@ final class ClipOnboardingFlow {
         switch step {
         case nil: return ClipNeighborhoodViewController(flow: self)
         case .neighborhood?: return hasFavoritesStep ? ClipFavoritesViewController(flow: self) : ClipPeopleViewController(flow: self)
+        // A store owner: what matters most to them, instead of people to follow
+        case .favorites? where isOwner: return ClipOwnerGoalsViewController(flow: self)
         case .favorites?: return ClipPeopleViewController(flow: self)
         case .people?: return ClipAllSetViewController(flow: self)
         }

@@ -58,6 +58,38 @@ enum StoreOwnerChapter: String, CaseIterable, Codable, Equatable {
     var runsOnManageStore: Bool { self != .customerSide }
 }
 
+/// What an owner said matters most in the App Clip (Wes, 2026-12-12); the
+/// outline marks the steps that serve it. Raw values = the server's ids
+/// (backend services/storeOwnerGoals).
+enum StoreOwnerGoal: String, CaseIterable {
+    case topCustomers, newCustomers, keepCustomers, wordOfMouth
+
+    var title: String {
+        switch self {
+        case .topCustomers: return "Know my top customers"
+        case .newCustomers: return "Bring in new customers"
+        case .keepCustomers: return "Keep the customers I have"
+        case .wordOfMouth: return "Regulars & word of mouth"
+        }
+    }
+
+    /// The steps that serve it
+    var chapters: [StoreOwnerChapter] {
+        switch self {
+        case .topCustomers: return [.insights, .rewards]
+        case .newCustomers: return [.codes, .website, .reach]
+        case .keepCustomers: return [.rewards, .reach]
+        case .wordOfMouth: return [.codes, .reach]
+        }
+    }
+
+    /// Known ids only, in the list's order
+    static func parse(_ ids: [String]?) -> [StoreOwnerGoal] {
+        let wanted = Set(ids ?? [])
+        return allCases.filter { wanted.contains($0.rawValue) }
+    }
+}
+
 /// One bubble of a chapter: the words and the Manage Store row it points at
 /// (nil = the screen itself, or a Home stop the runner places)
 struct StoreOwnerTourStop: Equatable {
@@ -186,6 +218,13 @@ enum StoreOwnerTourCopy {
         "\(storeName) is ready for customers. \(whereToFindIt)"
     }
 
+    /// The line on a chapter that serves what they picked: "★ For: Know my top customers"
+    static func goalLine(_ chapter: StoreOwnerChapter, goals: [StoreOwnerGoal]) -> String? {
+        let serving = goals.filter { $0.chapters.contains(chapter) }
+        guard !serving.isEmpty else { return nil }
+        return "★ For: " + serving.map(\.title).joined(separator: " · ")
+    }
+
     /// The Manage Store row's detail
     static func rowDetail(done: Int, total: Int) -> String {
         done == 0 ? "A step-by-step look at everything here" : progressLine(done: done, total: total)
@@ -200,6 +239,8 @@ struct StoreOwnerTourProgress: Codable, Equatable {
     var ownerFirstName: String?
     var done: [StoreOwnerChapter] = []
     var welcomed = false
+    /// What they said matters most (StoreOwnerGoal ids), from the App Clip
+    var goals: [String]? = nil
 
     enum Status: Equatable { case done, next, later }
 
@@ -224,6 +265,7 @@ struct StoreOwnerTourProgress: Codable, Equatable {
         other.done.forEach { out.markDone($0) }
         out.welcomed = welcomed || other.welcomed
         out.ownerFirstName = ownerFirstName ?? other.ownerFirstName
+        if (out.goals ?? []).isEmpty { out.goals = other.goals }
         return out
     }
 }

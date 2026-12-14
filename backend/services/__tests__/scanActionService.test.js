@@ -276,7 +276,17 @@ describe('store owner welcome (2026-12-12)', () => {
 });
 
 describe('storeOwnerIntro words', () => {
-  const { firstNameOf, cityOf } = require('../storeOwnerIntro');
+  const { firstNameOf, cityOf, zipOf, spotOf } = require('../storeOwnerIntro');
+  const { cleanGoals } = require('../storeOwnerGoals');
+  test('the store\'s zip and spot for the clip\'s neighborhood step; goals are known ids only', () => {
+    expect(zipOf('1617, S Tryon St, Charlotte, NC, 28203, United States')).toBe('28203');
+    expect(zipOf('12345 Main St, Charlotte, NC 28202-1234, USA')).toBe('28202');
+    expect(zipOf('Somewhere')).toBeNull();
+    expect(spotOf({ location: { coordinates: [-80.86, 35.21] } })).toEqual({ lat: 35.21, lng: -80.86 });
+    expect(spotOf({ location: { coordinates: [0, 0] } })).toBeNull();
+    expect(cleanGoals(['wordOfMouth', 'x', 'topCustomers', 'topCustomers'])).toEqual(['topCustomers', 'wordOfMouth']);
+    expect(cleanGoals('nope')).toEqual([]);
+  });
   test('first names and cities', () => {
     expect(firstNameOf('José María')).toBe('José');
     expect(firstNameOf('  ')).toBeNull();

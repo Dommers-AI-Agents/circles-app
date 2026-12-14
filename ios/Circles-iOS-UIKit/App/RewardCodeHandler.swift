@@ -287,7 +287,8 @@ final class RewardCodeHandler: SceneCoordinator {
             // Their store, from its setup code (2026-12-12)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 StoreOwnerTour.shared.start(venueId: owner.venueId, storeName: owner.storeName,
-                                            ownerFirstName: owner.ownerFirstName, websiteUrl: owner.websiteUrl)
+                                            ownerFirstName: owner.ownerFirstName, websiteUrl: owner.websiteUrl,
+                                            goals: owner.goals)
             }
         } else if let friend = ClipFriendWelcome.takeStashed() {
             // A friend's card brought them in through the clip (2026-12-03)

@@ -45,7 +45,8 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
     /// The store is theirs (the clip's hand-off, or a code redeemed in the
     /// app): the welcome and the outline. The claim's approval can take a
     /// moment to show the store in their list, so it asks a few times.
-    func start(venueId: String, storeName: String, ownerFirstName: String?, websiteUrl: String?, attempt: Int = 0) {
+    func start(venueId: String, storeName: String, ownerFirstName: String?, websiteUrl: String?,
+               goals: [String]? = nil, attempt: Int = 0) {
         guard attempt > 0 || !starting else { return }
         starting = true
         if attempt == 0, sceneDelegate?.firstSession.clipWalkPending == true { firstRunWaiting = true }
@@ -55,11 +56,11 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
                 if let venue = (try? result.get())?.first(where: { $0.venueId == venueId }) {
                     self.starting = false
                     self.showWelcome(venue: venue, storeName: storeName, ownerFirstName: ownerFirstName,
-                                     websiteUrl: websiteUrl ?? venue.websiteUrl)
+                                     websiteUrl: websiteUrl ?? venue.websiteUrl, goals: goals ?? venue.ownerGoals)
                 } else if attempt < 6 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                         self.start(venueId: venueId, storeName: storeName, ownerFirstName: ownerFirstName,
-                                   websiteUrl: websiteUrl, attempt: attempt + 1)
+                                   websiteUrl: websiteUrl, goals: goals, attempt: attempt + 1)
                     }
                 } else {
                     self.starting = false
@@ -74,13 +75,14 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
         }
     }
 
-    private func showWelcome(venue: AdminVenue, storeName: String, ownerFirstName: String?, websiteUrl: String?) {
+    private func showWelcome(venue: AdminVenue, storeName: String, ownerFirstName: String?, websiteUrl: String?, goals: [String]?) {
         guard let tabs = tabBar else { return }
         waitUntilNothingPresented(over: tabs) { [weak self] in
             guard let self else { return }
             StoreOwnerTourStore.load(venueId: venue.venueId, storeName: storeName) { progress in
                 var progress = progress
                 if progress.ownerFirstName == nil { progress.ownerFirstName = ownerFirstName }
+                if let goals, !goals.isEmpty { progress.goals = goals }
                 let firstVisit = !progress.welcomed
                 progress.welcomed = true
                 StoreOwnerTourStore.save(progress)
@@ -99,6 +101,7 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
         StoreOwnerTourStore.load(venueId: venue.venueId, storeName: venue.venueName) { progress in
             var progress = progress
             progress.welcomed = true
+            if (progress.goals ?? []).isEmpty, let goals = venue.ownerGoals, !goals.isEmpty { progress.goals = goals }
             StoreOwnerTourStore.save(progress)
             let outline = StoreOwnerTourViewController(venue: venue, progress: progress, websiteUrl: venue.websiteUrl, firstVisit: false)
             host.navigationController?.pushViewController(outline, animated: true)

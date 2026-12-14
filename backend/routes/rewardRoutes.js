@@ -187,6 +187,8 @@ router.put('/venues/:venueId/cover-photo', requireVenueOwner, setVenueCoverPhoto
 const clipWelcome = require('../controllers/venues/venueClipWelcomeController');
 router.get('/venues/:venueId/clip-welcome', requireVenueOwner, clipWelcome.getClipWelcome);
 router.put('/venues/:venueId/clip-welcome', requireVenueOwner, clipWelcome.updateClipWelcome);
+// What the owner said matters most, from the App Clip after a store setup code (2026-12-12)
+router.put('/venues/:venueId/owner-goals', requireVenueOwner, require('../controllers/venues/venueOwnerGoalsController').updateOwnerGoals);
 // The store's own widget in FavCircles (2026-11-30): free 90 days, then Business to edit
 const storeWidgetOwner = require('../controllers/venues/storeWidgetOwnerController');
 router.get('/venues/:venueId/store-widget', requireVenueOwner, storeWidgetOwner.getStoreWidget);

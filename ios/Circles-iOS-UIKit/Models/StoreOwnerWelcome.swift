@@ -10,6 +10,8 @@ struct StoreOwnerWelcome: Codable, Equatable {
     let storeName: String
     let ownerFirstName: String?
     let websiteUrl: String?
+    /// What they said matters most in the clip (StoreOwnerGoal ids)
+    var goals: [String]? = nil
 
     private static let stashKey = "clipStoreOwnerWelcome"
     /// The code's /q link iOS replays on the first launch after the clip: already handled

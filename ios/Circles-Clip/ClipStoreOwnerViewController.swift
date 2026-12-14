@@ -38,6 +38,8 @@ final class ClipStoreOwnerViewController: UIViewController, UITextFieldDelegate,
     private let statusLabel = ClipTheme.label(.systemFont(ofSize: 14), color: UIColor.white.withAlphaComponent(0.7))
     private var working = false
     private var isNewAccount = false
+    /// Kept alive while its steps run (each step holds it too)
+    private var ownerFlow: ClipOnboardingFlow?
 
     init(code: String, action: ClipScanAction, intro: ClipScanAction.OwnerIntro) {
         self.code = code
@@ -194,7 +196,6 @@ final class ClipStoreOwnerViewController: UIViewController, UITextFieldDelegate,
         fromLabel.isHidden = intro.fromLine == nil
         intro.benefits.forEach { benefitsStack.addArrangedSubview(benefitRow($0)) }
         websiteButton.isHidden = intro.websiteUrl == nil
-        websiteButton.setTitle("See your website", for: .normal)
 
         if action.store?.redeemed == true && action.store?.redeemedByViewer != true {
             // Someone else already used this store's code
@@ -365,9 +366,12 @@ final class ClipStoreOwnerViewController: UIViewController, UITextFieldDelegate,
                                                                   ownerFirstName: intro.ownerFirstName ?? session.displayName?.split(separator: " ").first.map(String.init),
                                                                   websiteUrl: result.websiteUrl ?? intro.websiteUrl))
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                let ready = ClipStoreOwnerReadyViewController(intro: intro, websiteUrl: result.websiteUrl ?? intro.websiteUrl,
-                                                              coverURL: intro.coverPhotoUrl.flatMap(URL.init(string:)))
-                navigationController?.setViewControllers([ready], animated: true)
+                // Their store's zip, favorites near it, what matters most, then the app (2026-12-12)
+                let flow = ClipOnboardingFlow(session: session,
+                                              owner: .init(venueId: venueId, intro: intro, websiteUrl: result.websiteUrl ?? intro.websiteUrl),
+                                              code: code, isNewAccount: isNewAccount)
+                ownerFlow = flow
+                navigationController?.setViewControllers([flow.ownerFirstScreen()], animated: true)
             } catch {
                 // The app runs the code again on its first launch (it asks, then redeems)
                 if ClipHandoff.read() != nil { ClipHandoff.markScanPending(code) }
@@ -421,6 +425,8 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
     private let intro: ClipScanAction.OwnerIntro
     private let websiteUrl: String?
     private let coverURL: URL?
+    /// What they said matters most (titles): the app starts there
+    private let goals: [String]
     private let backdrop = ClipBackdropView()
     private let scrim = CAGradientLayer()
     private let brandMark = ClipTheme.brandMarkView(side: 40)
@@ -429,10 +435,11 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
     private var stackBottom: NSLayoutConstraint?
     private var overlayPresented = false
 
-    init(intro: ClipScanAction.OwnerIntro, websiteUrl: String?, coverURL: URL?) {
+    init(intro: ClipScanAction.OwnerIntro, websiteUrl: String?, coverURL: URL?, goals: [String] = []) {
         self.intro = intro
         self.websiteUrl = websiteUrl
         self.coverURL = coverURL
+        self.goals = goals
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -453,17 +460,18 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         let hook = ClipTheme.label(ClipTheme.serif(40))
         hook.adjustsFontSizeToFitWidth = true
         hook.minimumScaleFactor = 0.6
-        hook.attributedText = ClipTheme.hookText("It's yours.", "\(intro.storeName) is on FavCircles.", size: 40)
+        hook.attributedText = ClipTheme.hookText("It's yours.", "\(intro.storeName) is on FavCircles.", size: 36)
         let line = ClipTheme.label(.systemFont(ofSize: 17), color: UIColor.white.withAlphaComponent(0.9))
-        line.text = "\(intro.ownerFirstName.map { "\($0), get" } ?? "Get") the app and it walks you through your store, one step at a time:"
+        line.text = "\(intro.ownerFirstName.map { "\($0), get" } ?? "Get") the app and it walks you through your store, one step at a time"
+            + (goals.isEmpty ? ":" : ", starting with what you said matters most:")
 
         let outline = UIStackView()
         outline.axis = .vertical
-        outline.spacing = 6
+        outline.spacing = 4
         for (index, title) in (intro.appTour ?? []).enumerated() {
-            let row = ClipTheme.label(.systemFont(ofSize: 15, weight: .medium), color: .white)
+            let row = ClipTheme.label(.systemFont(ofSize: 14, weight: .medium), color: .white)
             let text = NSMutableAttributedString(string: "\(index + 1)  ", attributes: [.foregroundColor: ClipTheme.gold,
-                                                                                    .font: UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .bold)])
+                                                                                    .font: UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)])
             text.append(NSAttributedString(string: title))
             row.attributedText = text
             outline.addArrangedSubview(row)
@@ -479,6 +487,12 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         note.text = "The tour is in Manage Store whenever you want it again."
 
         [hook, line, outline, getApp, website, note].forEach { stack.addArrangedSubview($0) }
+        if !goals.isEmpty {
+            let picked = ClipTheme.label(.systemFont(ofSize: 14, weight: .semibold), color: ClipTheme.gold)
+            picked.text = goals.map { "★ \($0)" }.joined(separator: "\n")
+            ClipTheme.lift(picked)
+            stack.insertArrangedSubview(picked, at: 2)
+        }
         [hook, line, note].forEach(ClipTheme.lift)
         stack.axis = .vertical
         stack.spacing = 12

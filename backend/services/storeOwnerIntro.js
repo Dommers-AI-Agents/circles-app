@@ -111,6 +111,20 @@ function benefitRows(storeName, { websiteUrl } = {}) {
  * @param {string} [p.websiteUrl]
  * @param {string} [p.madeByName] the super-user's first name ("Wes")
  */
+/** The store's spot {lat, lng} from its venue record, or null. */
+function spotOf(globalPlace) {
+  const coords = globalPlace && globalPlace.location && globalPlace.location.coordinates;
+  if (!Array.isArray(coords) || coords.length < 2) return null;
+  const [lng, lat] = coords.map(Number);
+  return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0) ? { lat, lng } : null;
+}
+
+/** "28203" from "1617 S Tryon St, Charlotte, NC 28203, USA". */
+function zipOf(address) {
+  const match = String(address || '').match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
+  return match ? match[1] : null;
+}
+
 function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery = null, websiteUrl = null, madeByName = null, tourVersion = 1 } = {}) {
   const storeName = str(store.name, 80) || str(venue && venue.venueName, 80) || 'your store';
   const firstName = firstNameOf(ownerName);
@@ -133,8 +147,13 @@ function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery =
     websiteUrl: websiteUrl || null,
     claimButton: `${storeName} is my store`,
     afterLine: 'Next, the app walks you through your store, step by step.',
-    appTour: appTourFor(tourVersion)
+    appTour: appTourFor(tourVersion),
+    // The clip's steps after the claim (2026-12-12): confirm the store's zip,
+    // favorites near it, then what matters most to them
+    location: spotOf(gallery && gallery.globalPlace),
+    zipcode: zipOf(store.address || (venue && venue.placeAddress)),
+    goals: require('./storeOwnerGoals').OWNER_GOALS
   };
 }
 
-module.exports = { buildOwnerIntro, benefitRows, firstNameOf, cityOf, MIN_SAVES_TO_SAY, APP_TOUR };
+module.exports = { buildOwnerIntro, benefitRows, firstNameOf, cityOf, zipOf, spotOf, MIN_SAVES_TO_SAY, APP_TOUR };

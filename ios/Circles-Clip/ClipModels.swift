@@ -421,6 +421,14 @@ struct ClipScanAction: Decodable {
         let afterLine: String?
         /// What the app walks them through after install (the app's Logic/StoreOwnerTourPlan chapters)
         let appTour: [String]?
+        /// The store's spot and zip: the neighborhood step after the claim
+        let location: Spot?
+        let zipcode: String?
+        /// "Know my top customers"…: what they pick after the favorites
+        let goals: [Goal]?
+
+        struct Spot: Decodable { let lat: Double; let lng: Double }
+        struct Goal: Decodable, Equatable { let id: String; let title: String }
     }
 
     let code: String
