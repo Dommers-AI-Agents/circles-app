@@ -197,6 +197,13 @@ class PlaceDetailViewController: BaseViewController {
     // Venue rewards section (offers + owner announcements); collapsed until
     // the by-place lookup finds an enrolled venue
     private let venueRewardsView = PlaceVenueRewardsView()
+    /// The same store card at the top of the page, for the store's own team
+    /// (Wes, 2026-12-14: "move the Your Store box to the top of the store view
+    /// page for the owner to easily see upon arrival"). The lower one hides
+    /// while this shows; "View as customer" puts it back where customers see it.
+    private let ownerTopCardView = PlaceVenueRewardsView()
+    private var ownerTopCardGap: NSLayoutConstraint?
+    private var ownerTopCardHeight: NSLayoutConstraint?
     private var venueRewardsHeightConstraint: NSLayoutConstraint?
     private var venueRewardsTopConstraint: NSLayoutConstraint?
 
@@ -818,6 +825,9 @@ class PlaceDetailViewController: BaseViewController {
         // the place.
         // An order in progress comes before everything else on the page
         contentView.addSubview(orderBannerView)
+        contentView.addSubview(ownerTopCardView)
+        ownerTopCardView.translatesAutoresizingMaskIntoConstraints = false
+        ownerTopCardView.delegate = self
         orderBannerView.onTap = { [weak self] order in self?.openMyOrder(order) }
         orderBannerView.onTicketTap = { [weak self] ticket in
             guard let self else { return }
@@ -1007,7 +1017,18 @@ class PlaceDetailViewController: BaseViewController {
         navigationItem.rightBarButtonItems = [moreButton, navigationItem.rightBarButtonItem!, checkInBarButton]
         
         // Layout constraints
-        let bannerGap = topActionsStack.topAnchor.constraint(equalTo: orderBannerView.bottomAnchor, constant: 0)
+        let bannerGap = topActionsStack.topAnchor.constraint(equalTo: ownerTopCardView.bottomAnchor, constant: 0)
+        // The owner's store card: under the order banner, zero height unless it's their store
+        let ownerGap = ownerTopCardView.topAnchor.constraint(equalTo: orderBannerView.bottomAnchor, constant: 0)
+        let ownerHeight = ownerTopCardView.heightAnchor.constraint(equalToConstant: 0)
+        NSLayoutConstraint.activate([
+            ownerGap, ownerHeight,
+            ownerTopCardView.leadingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leadingAnchor, constant: Constants.Spacing.medium),
+            ownerTopCardView.trailingAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.trailingAnchor, constant: -Constants.Spacing.medium)
+        ])
+        ownerTopCardView.clipsToBounds = true
+        ownerTopCardGap = ownerGap
+        ownerTopCardHeight = ownerHeight
         let ratingTop = ratingView.topAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor, constant: Constants.Spacing.small)
         let ratingHeight = ratingView.heightAnchor.constraint(equalToConstant: Self.ratingRowHeight)
         ratingTopConstraint = ratingTop
@@ -4162,7 +4183,12 @@ extension PlaceDetailViewController: PlaceOwnerPreviewDelegate {
     /// always visible; the store card re-renders for the chosen audience.
     func ownerPreviewDidToggle(_ viewingAsCustomer: Bool) {
         venueRewardsView.viewAsCustomer = viewingAsCustomer
-        venueRewardsView.configure(with: placeVenueData)
+        if let data = placeVenueData {
+            layoutStoreCards(data)
+            UIView.animate(withDuration: 0.25) { self.view.layoutIfNeeded() }
+        } else {
+            venueRewardsView.configure(with: placeVenueData)
+        }
         refreshActionBar()
         ownerPreviewNavButton?.image = UIImage(systemName: viewingAsCustomer ? "eye.slash" : "eye")
     }
@@ -4231,21 +4257,13 @@ extension PlaceDetailViewController: VenueRewardsLoaderDelegate {
         orderBannerView.configure(orders: data.isOwner == true ? [] : (data.myOrders ?? [data.myOrder].compactMap { $0 }),
                                   ticket: ticket)
         orderBannerGap?.constant = orderBannerView.isHidden ? 0 : Constants.Spacing.small
-        venueRewardsView.configure(with: data)
-        // The card shows for enrolled venues AND for the venue-less
-        // "Is this your store?" claim states — collapsing on
-        // !hasVenue alone clipped the claim card to zero height
         let hasVenue = data.venue != nil
-        let showsClaimCard = (data.claim?.canClaim == true) || (data.claim?.myClaimStatus != nil)
-        let showCard = hasVenue || showsClaimCard
-        venueRewardsHeightConstraint?.isActive = !showCard
-        // Docks tight under the map — the claim card and the map
-        // both describe the physical location, so they read as one
-        venueRewardsTopConstraint?.constant = showCard ? Constants.Spacing.small : 0
+        let showCard = layoutStoreCards(data)
         view.layoutIfNeeded()
         if scrollsToStoreRewards && showCard {
             scrollsToStoreRewards = false
-            let card = venueRewardsView.convert(venueRewardsView.bounds, to: scrollView)
+            let shown = ownerTopCardView.isHidden ? venueRewardsView : ownerTopCardView
+            let card = shown.convert(shown.bounds, to: scrollView)
             let top = scrollView.adjustedContentInset.top
             let maxY = max(-top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
             scrollView.setContentOffset(CGPoint(x: 0, y: min(maxY, card.minY - top - Constants.Spacing.small)), animated: true)
@@ -4483,5 +4501,41 @@ extension PlaceDetailViewController {
         }
         ScreenGuide.run(stops, finish: StoreWelcomeGuideCopy.finish, in: self, skipTitle: "Skip",
                         onBack: carryOn, onSkip: carryOn, onAbandon: carryOn)
+    }
+}
+
+// MARK: - Where the store card goes (2026-12-14)
+
+extension PlaceDetailViewController {
+    /// The store's own team sees its card first, under the photo; everyone
+    /// else (and the team in "View as customer") sees it under the map.
+    /// Returns whether the store card shows at all.
+    @discardableResult
+    fileprivate func layoutStoreCards(_ data: PlaceVenueData) -> Bool {
+        // The card shows for enrolled venues AND for the venue-less
+        // "Is this your store?" claim states — collapsing on
+        // !hasVenue alone clipped the claim card to zero height
+        let hasVenue = data.venue != nil
+        let showsClaimCard = (data.claim?.canClaim == true) || (data.claim?.myClaimStatus != nil)
+        let showCard = hasVenue || showsClaimCard
+        let onTop = showCard && hasVenue && data.isOwner == true && !venueRewardsView.viewAsCustomer
+            && (ClientConfigService.shared.config.placePage?.ownerCardTop ?? true)
+
+        if onTop {
+            ownerTopCardView.viewAsCustomer = false
+            ownerTopCardView.configure(with: data)
+        }
+        ownerTopCardHeight?.isActive = !onTop
+        ownerTopCardGap?.constant = onTop ? Constants.Spacing.small : 0
+        ownerTopCardView.isHidden = !onTop
+
+        venueRewardsView.configure(with: data)
+        let lowerShows = showCard && !onTop
+        venueRewardsView.isHidden = !lowerShows
+        venueRewardsHeightConstraint?.isActive = !lowerShows
+        // Docks tight under the map — the claim card and the map
+        // both describe the physical location, so they read as one
+        venueRewardsTopConstraint?.constant = lowerShows ? Constants.Spacing.small : 0
+        return showCard
     }
 }

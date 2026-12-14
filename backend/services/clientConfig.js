@@ -77,7 +77,13 @@ function buildClientConfig() {
     // Order, the line, rewards and Check in. PLACE_ACTION_BAR=false puts
     // every phone back on the old check-in strip at its next launch.
     placePage: {
-      actionBar: process.env.PLACE_ACTION_BAR !== 'false'
+      actionBar: process.env.PLACE_ACTION_BAR !== 'false',
+      // The store card leads the page for the store's own team (Wes,
+      // 2026-12-14). PLACE_OWNER_CARD_TOP=false = back under the map.
+      ownerCardTop: process.env.PLACE_OWNER_CARD_TOP !== 'false',
+      // A store's team gets "Your store" on Home (Wes, 2026-12-14).
+      // HOME_STORE_CARD=false = gone from every phone, no release.
+      homeStoreCard: process.env.HOME_STORE_CARD !== 'false'
     },
     chat: {
       polished: process.env.CHAT_POLISHED !== 'false'

@@ -75,6 +75,8 @@ class SettingsViewController: BaseTableViewController {
         case placeActionBar
         /// A store owner's welcome + owner tour after a store setup code (2026-12-12)
         case ownerTour
+        /// "Your store" on Home for a store's team (2026-12-14)
+        case homeStoreCard
         /// One gold coin into a slot when FavCoins are earned (2026-12-08)
         case coinDeposit
         /// Lists on a color wash, as cards (2026-12-08)
@@ -96,6 +98,7 @@ class SettingsViewController: BaseTableViewController {
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
             case .placeActionBar: return PlaceActionBarPreference.rowTitle
             case .ownerTour: return StoreOwnerTourPreference.rowTitle
+            case .homeStoreCard: return HomeStoreCardPreference.rowTitle
             case .coinDeposit: return CoinDepositPreference.rowTitle
             case .richScreens: return RichScreensPreference.rowTitle
             case .momentShare: return MomentSharePreference.rowTitle
@@ -314,6 +317,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func ownerTourToggled(_ toggle: UISwitch) {
         StoreOwnerTourPreference.onThisPhone = toggle.isOn
+    }
+
+    @objc private func homeStoreCardToggled(_ toggle: UISwitch) {
+        HomeStoreCardPreference.onThisPhone = toggle.isOn
     }
 
     @objc private func coinDepositToggled(_ toggle: UISwitch) {
@@ -995,6 +1002,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .homeStoreCard:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = HomeStoreCardPreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "storefront.fill")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = HomeStoreCardPreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(homeStoreCardToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 case .coinDeposit:
                     var config = cell.defaultContentConfiguration()
                     config.text = row.title
@@ -1294,7 +1317,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .ownerTour, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
+                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
                     break
                 }
             }
@@ -1431,6 +1454,7 @@ extension SettingsViewController {
             case .groupPages: return ("rectangle.stack.fill", RichStyle.Tint.indigo)
             case .placeActionBar: return ("square.grid.4x3.fill", RichStyle.Tint.teal)
             case .ownerTour: return ("list.bullet.rectangle.portrait.fill", RichStyle.Tint.teal)
+            case .homeStoreCard: return ("storefront.fill", RichStyle.Tint.teal)
             case .coinDeposit: return ("centsign.circle.fill", RichStyle.Tint.yellow)
             case .richScreens: return ("paintpalette.fill", RichStyle.Tint.pink)
             case .momentShare: return ("camera.fill", RichStyle.Tint.orange)

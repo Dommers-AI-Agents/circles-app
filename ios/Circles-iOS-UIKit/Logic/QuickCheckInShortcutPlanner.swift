@@ -65,6 +65,11 @@ struct QuickCheckInShortcutPlanner {
     /// The `pendingDeepLink` string for a tapped item, or nil when the item
     /// isn't one of ours (or a per-place item lost its place id).
     static func pendingLink(forShortcutType type: String, userInfo: [String: Any]?) -> String? {
+        // The app icon's "Manage <store>" for the store's team (2026-12-14)
+        if type == StoreOwnerShortcut.type {
+            guard let venueId = userInfo?[StoreOwnerShortcut.venueIdKey] as? String, !venueId.isEmpty else { return nil }
+            return StoreOwnerShortcut.pendingLink(venueId: venueId)
+        }
         if type == checkInAtPlaceType {
             guard let placeId = userInfo?[placeIdKey] as? String,
                   !placeId.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }

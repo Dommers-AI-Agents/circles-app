@@ -112,3 +112,28 @@ struct StoreOwnerTourTests {
         #expect(!L.isBusiness(.ownerTour))
     }
 }
+
+/// The store on Home and on the app icon (2026-12-14)
+struct HomeStoreCardTests {
+    @Test func theLineLeadsWithOrdersAndNeverShowsZeros() {
+        #expect(HomeStoreCardCopy.line(newOrders: 2, saves: 9, visits: 1, followers: 0) == "2 new orders waiting")
+        #expect(HomeStoreCardCopy.line(newOrders: 1, saves: 0, visits: 0, followers: 0) == "1 new order waiting")
+        #expect(HomeStoreCardCopy.line(newOrders: 0, saves: 12, visits: 0, followers: 1) == "12 saves · 1 follower")
+        #expect(HomeStoreCardCopy.line(newOrders: 0, saves: 0, visits: 0, followers: 0) == "Put up your window QR to get your first saves")
+    }
+
+    @Test func theAppIconShortcut() {
+        #expect(StoreOwnerShortcut.title(storeName: "Finders' Coffee") == "Manage Finders' Coffee")
+        #expect(StoreOwnerShortcut.title(storeName: " ") == "Manage Store")
+        let link = QuickCheckInShortcutPlanner.pendingLink(forShortcutType: StoreOwnerShortcut.type,
+                                                           userInfo: [StoreOwnerShortcut.venueIdKey: "v1"])
+        #expect(link == "manage-store:v1")
+        #expect(PendingLinkParser.parse("manage-store:v1") == .manageStore(venueId: "v1"))
+        #expect(QuickCheckInShortcutPlanner.pendingLink(forShortcutType: StoreOwnerShortcut.type, userInfo: nil) == nil)
+        // Four in all: the store takes one of the check-in slots
+        #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 3, hasStore: true) == 0)
+        #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 2, hasStore: true) == 1)
+        #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 4, hasStore: true) == 0)
+        #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 2, hasStore: false) == 2)
+    }
+}

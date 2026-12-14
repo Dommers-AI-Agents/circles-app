@@ -669,6 +669,18 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
     }()
     var dailyCardCollapsedHeight: NSLayoutConstraint?
     var dailyCardView: HomePromptCardView?
+
+    // "Your store" for a store's team (2026-12-14): between the map and the
+    // Activity header, zero height for everyone else (+StoreCard)
+    let storeCardContainer: UIView = {
+        let view = UIView()
+        view.clipsToBounds = true
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }()
+    var storeCardCollapsedHeight: NSLayoutConstraint?
+    var storeCardView: HomeStoreCardView?
+    var storeCardObserver: NSObjectProtocol?
     /// The scheduled card currently shown over the home screen, held so its
     /// answer can be acked after the overlay dismisses itself.
     var overlayCard: HomePromptCard?
@@ -896,6 +908,8 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
     // MARK: - Lifecycle (continued)
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // A store's team: "Your store" (and the app icon's "Manage <store>")
+        refreshStoreCard()
         
         Logger.debug("🟢 CirclesHomeViewController viewWillAppear called")
         Logger.debug("🟢 Instance: \(ObjectIdentifier(self))")
@@ -1658,6 +1672,7 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         
         // Add activity feed section
         contentView.addSubview(activityFeedSection)
+        activityFeedSection.addSubview(storeCardContainer)
         activityFeedSection.addSubview(activityHeaderLabel)
         activityFeedSection.addSubview(contentSegmentedControl)
         activityFeedSection.addSubview(momentsCameraButton)
@@ -1860,7 +1875,10 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
             activityFeedSection.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Constants.Spacing.large),
             
             // Activity header
-            activityHeaderLabel.topAnchor.constraint(equalTo: activityFeedSection.topAnchor, constant: Constants.Spacing.tiny),
+            storeCardContainer.topAnchor.constraint(equalTo: activityFeedSection.topAnchor),
+            storeCardContainer.leadingAnchor.constraint(equalTo: activityFeedSection.leadingAnchor, constant: Constants.Spacing.medium),
+            storeCardContainer.trailingAnchor.constraint(equalTo: activityFeedSection.trailingAnchor, constant: -Constants.Spacing.medium),
+            activityHeaderLabel.topAnchor.constraint(equalTo: storeCardContainer.bottomAnchor, constant: Constants.Spacing.tiny),
             activityHeaderLabel.leadingAnchor.constraint(equalTo: activityFeedSection.leadingAnchor, constant: Constants.Spacing.medium),
             activityHeaderLabel.trailingAnchor.constraint(equalTo: activityFeedSection.trailingAnchor, constant: -Constants.Spacing.medium),
             
@@ -1912,6 +1930,9 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
 
         dailyCardCollapsedHeight = dailyCardContainer.heightAnchor.constraint(equalToConstant: 0)
         dailyCardCollapsedHeight?.isActive = true
+        storeCardCollapsedHeight = storeCardContainer.heightAnchor.constraint(equalToConstant: 0)
+        storeCardCollapsedHeight?.isActive = true
+        installStoreCard()
         
         installSearchResultsSheet()
         

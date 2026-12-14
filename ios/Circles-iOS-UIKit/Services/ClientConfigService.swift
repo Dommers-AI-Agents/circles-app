@@ -49,6 +49,10 @@ struct ClientConfig: Codable, Equatable {
     /// The place page's row of tiles under the photo (2026-12-04). Missing = on.
     struct PlacePage: Codable, Equatable {
         var actionBar: Bool?
+        /// The store card leads the page for the store's own team (2026-12-14). Missing = on.
+        var ownerCardTop: Bool? = nil
+        /// "Your store" on Home for a store's team (2026-12-14). Missing = on.
+        var homeStoreCard: Bool? = nil
     }
 
     /// Sharing a Moment (2026-12-14): `simple` on = the labeled button, the

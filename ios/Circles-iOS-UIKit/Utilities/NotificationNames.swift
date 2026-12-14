@@ -151,6 +151,8 @@ extension Notification.Name {
     /// Settings → Data "Store buttons under the photo" flipped (2026-12-04)
     static let placeActionBarPreferenceChanged = Notification.Name("PlaceActionBarPreferenceChanged")
     static let momentSharePreferenceChanged = Notification.Name("MomentSharePreferenceChanged")
+    /// The store this person runs changed, or Settings → Data "Your store on Home" flipped (2026-12-14)
+    static let ownedStoreChanged = Notification.Name("OwnedStoreChanged")
     /// This phone accepted a connection request; userInfo["userId"] = the other person (NewConnectionWalk)
     static let connectionAcceptedByMe = Notification.Name("ConnectionAcceptedByMe")
     static let navigateToHome = Notification.Name("NavigateToHome")

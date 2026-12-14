@@ -24,9 +24,20 @@ enum QuickCheckInShortcuts {
                     userInfo: nil
                 )
             }
+            // The store they run leads the menu (2026-12-14)
+            let store = OwnedStoreCache.current
+            let storeItems = store.map { store in
+                [UIApplicationShortcutItem(
+                    type: StoreOwnerShortcut.type,
+                    localizedTitle: StoreOwnerShortcut.title(storeName: store.name),
+                    localizedSubtitle: store.newOrders > 0 ? HomeStoreCardCopy.line(newOrders: store.newOrders, saves: 0, visits: 0, followers: 0) : nil,
+                    icon: UIApplicationShortcutIcon.appSymbol(StoreOwnerShortcut.symbolName),
+                    userInfo: [StoreOwnerShortcut.venueIdKey: store.venueId as NSSecureCoding]
+                )]
+            } ?? []
             let planned = QuickCheckInShortcutPlanner.plan(
                 places: places, around: around,
-                limit: HomeShortcutCatalog.nearbySlots(selectedCount: chosen.count)
+                limit: StoreOwnerShortcut.nearbySlots(selectedCount: chosen.count, hasStore: store != nil)
             )
             let nearbyItems = planned.map { shortcut in
                 UIApplicationShortcutItem(
@@ -37,7 +48,7 @@ enum QuickCheckInShortcuts {
                     userInfo: [QuickCheckInShortcutPlanner.placeIdKey: shortcut.placeId as NSSecureCoding]
                 )
             }
-            UIApplication.shared.shortcutItems = chosenItems + nearbyItems
+            UIApplication.shared.shortcutItems = Array((storeItems + chosenItems + nearbyItems).prefix(HomeShortcutCatalog.maxSelected))
         }
     }
 
