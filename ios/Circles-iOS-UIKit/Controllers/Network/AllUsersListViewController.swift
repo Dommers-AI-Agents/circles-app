@@ -117,6 +117,46 @@ class AllUsersListViewController: UIViewController {
         return button
     }()
 
+    /// "Sort: Recently active" under Connections | Following (2026-12-14).
+    /// Each tab remembers its own order on this phone.
+    private lazy var sortButton: UIButton = {
+        let button = UIButton.capsuleButton(title: "", systemName: "arrow.up.arrow.down", filled: false)
+        button.showsMenuAsPrimaryAction = true
+        button.isHidden = true // shown for .people mode in setupView
+        return button
+    }()
+
+    private static func sortKey(_ scope: PeopleScope) -> String { "myPeople.sort.\(scope.rawValue)" }
+
+    private var sortOrder: PeopleSortOrder {
+        get {
+            UserDefaults.standard.string(forKey: Self.sortKey(peopleScope)).flatMap(PeopleSortOrder.init(rawValue:)) ?? .recentActivity
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.sortKey(peopleScope)) }
+    }
+
+    private func refreshSortButton() {
+        sortButton.isHidden = listMode != .people || peopleScope == .innerCircles
+        let current = sortOrder
+        if var config = sortButton.configuration {
+            config.attributedTitle = AttributedString("Sort: \(current.title)", attributes: AttributeContainer([
+                .font: UIFont.systemFont(ofSize: 14, weight: .semibold)
+            ]))
+            config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 12, bottom: 7, trailing: 12)
+            sortButton.configuration = config
+        }
+        sortButton.accessibilityLabel = "Sort by \(current.title)"
+        sortButton.menu = UIMenu(title: "Sort by", children: PeopleSortOrder.allCases.map { order in
+            UIAction(title: order.title, image: UIImage(systemName: order.symbol), state: order == current ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                self.sortOrder = order
+                self.refreshSortButton()
+                self.sortAndFilterUsers()
+                self.tableView.reloadData()
+            }
+        })
+    }
+
     @objc private func scopeInfoTapped() {
         if peopleScope == .innerCircles {
             InnerCirclesVisualViewController.presentExplainer(from: self)
@@ -132,6 +172,8 @@ class AllUsersListViewController: UIViewController {
         scopeInfoButton.accessibilityLabel = peopleScope == .innerCircles
             ? "What are Inner Circles?"
             : "What are Connections and Following?"
+        refreshSortButton()
+        sortAndFilterUsers()
         tableView.reloadData()
         updateInnerCirclesVisibility(refresh: true)
         // The rings have their own states; the list's don't apply under them
@@ -287,6 +329,7 @@ class AllUsersListViewController: UIViewController {
         
         view.addSubview(scopeControl)
         view.addSubview(scopeInfoButton)
+        view.addSubview(sortButton)
         view.addSubview(tableView)
         view.addSubview(emptyStateView)
         view.addSubview(loadingIndicator)
@@ -308,7 +351,12 @@ class AllUsersListViewController: UIViewController {
                 scopeInfoButton.widthAnchor.constraint(equalToConstant: 28),
                 scopeInfoButton.heightAnchor.constraint(equalToConstant: 28)
             ])
-            tableTop = tableView.topAnchor.constraint(equalTo: scopeControl.bottomAnchor, constant: 8)
+            NSLayoutConstraint.activate([
+                sortButton.topAnchor.constraint(equalTo: scopeControl.bottomAnchor, constant: 8),
+                sortButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16)
+            ])
+            refreshSortButton()
+            tableTop = tableView.topAnchor.constraint(equalTo: sortButton.bottomAnchor, constant: 4)
             NSLayoutConstraint.activate([
                 innerCirclesContainer.topAnchor.constraint(equalTo: scopeControl.bottomAnchor, constant: 8),
                 innerCirclesContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -480,10 +528,14 @@ class AllUsersListViewController: UIViewController {
             }
             for user in connectionUsers {
                 let prior = merged[user.id]
-                merged[user.id] = user.copy(
+                var combined = user.copy(
                     isFollowing: (user.isFollowing ?? false) || (prior?.isFollowing ?? false),
                     followsYou: (user.followsYou ?? false) || (prior?.followsYou ?? false)
                 )
+                // The sort button's dates from whichever list had them
+                combined.followRank = combined.followRank ?? prior?.followRank
+                combined.lastActive = combined.lastActive ?? prior?.lastActive
+                merged[user.id] = combined
             }
 
             self.allUsers = Array(merged.values)
@@ -553,30 +605,17 @@ class AllUsersListViewController: UIViewController {
         followingUsers = allUsers.filter { $0.isFollowing ?? false }
         // The follow-back list: they follow you, you haven't followed back
         followsYouUsers = allUsers.filter { RelationshipTier(user: $0) == .followsYou }
-        followsYouUsers.sort {
-            $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
-        }
-
-        // Mutual follows first inside Following — those are the rows offering
-        // Connect, which is the action worth surfacing.
-        followingUsers.sort { lhs, rhs in
-            let lhsMutual = RelationshipTier(user: lhs) == .mutualFollow
-            let rhsMutual = RelationshipTier(user: rhs) == .mutualFollow
-            if lhsMutual != rhsMutual { return lhsMutual }
-            return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
-        }
-
         let byName: (User, User) -> Bool = {
             $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
-        // Connections: most places first — the size of someone's collection is
-        // what makes their profile worth opening. Names break ties.
-        connectedUsers.sort { lhs, rhs in
-            let lhsPlaces = lhs.placesCount ?? 0
-            let rhsPlaces = rhs.placesCount ?? 0
-            if lhsPlaces != rhsPlaces { return lhsPlaces > rhsPlaces }
-            return byName(lhs, rhs)
-        }
+        // My People's sort button (Recently active / Newest / A–Z), each
+        // tab its own choice. Was: connections by most places, following
+        // with mutual follows first, both fixed.
+        let connectionsOrder = UserDefaults.standard.string(forKey: Self.sortKey(.connections)).flatMap(PeopleSortOrder.init(rawValue:)) ?? .recentActivity
+        let followingOrder = UserDefaults.standard.string(forKey: Self.sortKey(.following)).flatMap(PeopleSortOrder.init(rawValue:)) ?? .recentActivity
+        connectedUsers = PeopleSort.sorted(connectedUsers, by: connectionsOrder)
+        followingUsers = PeopleSort.sorted(followingUsers, by: followingOrder, newestBy: .followed)
+        followsYouUsers = PeopleSort.sorted(followsYouUsers, by: followingOrder, newestBy: .followed)
         pendingIncomingUsers.sort(by: byName)
         pendingOutgoingUsers.sort(by: byName)
 

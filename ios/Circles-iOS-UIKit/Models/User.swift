@@ -198,6 +198,13 @@ struct User: Codable, Identifiable {
     /// up to three, and how many in all: "Followed by Ann, Bob + 2 you know"
     var knownBy: [KnownPerson]? = nil
     var knownByCount: Int? = nil
+    /// When they last used the app (public card field), for "Recently active"
+    var lastActive: Date? = nil
+    /// Following list only: position in the follow order, higher = followed
+    /// more recently (the server's `following` array is in follow order)
+    var followRank: Int? = nil
+    /// Connections only, set on this phone: when the connection was accepted
+    var connectedAt: Date? = nil
     /// Account-level "who can see my activity" grid. Own profile only (the
     /// server strips it from everyone else's view); nil means all allowed.
     let activityPrivacy: ActivityPrivacy?
@@ -213,6 +220,7 @@ struct User: Codable, Identifiable {
         case isBusiness, storefront
         case lastKnownLocation, assumedLocation
         case knownBy, knownByCount
+        case lastActive, followRank
         case activityPrivacy
     }
     
@@ -351,6 +359,8 @@ struct User: Codable, Identifiable {
         // Tolerant: a social-proof line must never sink the whole list
         knownBy = try? container.decodeIfPresent([KnownPerson].self, forKey: .knownBy)
         knownByCount = try? container.decodeIfPresent(Int.self, forKey: .knownByCount)
+        lastActive = container.flexibleDate(forKey: .lastActive)
+        followRank = try? container.decodeIfPresent(Int.self, forKey: .followRank)
         
         // Fake profile flag
         isFakeProfile = try container.decodeIfPresent(Bool.self, forKey: .isFakeProfile)

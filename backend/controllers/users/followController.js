@@ -641,7 +641,7 @@ exports.unfollowUser = async (req, res, next) => {
 
 // What a follow-list card reads from each person's user doc
 const FOLLOW_CARD_FIELDS = ['email', 'displayName', 'profilePicture', 'bio', 'location', 'firstName', 'lastName',
-  'assumedLocation', 'preferences', ...HIDDEN_ACCOUNT_FIELDS.filter(f => f !== 'email')];
+  'lastActive', 'assumedLocation', 'preferences', ...HIDDEN_ACCOUNT_FIELDS.filter(f => f !== 'email')];
 
 // A follow list's cards, finished: a missing city filled from their places
 // (none when they turned "show my city" off), then the fields that decided it
@@ -738,6 +738,8 @@ exports.getUserFollowers = async (req, res, next) => {
 
           followers.push({
             id: normalizedFollowerId, // Always return normalized ID
+            // My People's "Recently active" sort (public card field, 2026-12-14)
+            lastActive: follower.lastActive || null,
             email: follower.email || '', // Include email field for iOS decoding
             displayName: follower.displayName,
             profilePicture: follower.profilePicture || null,
@@ -844,6 +846,7 @@ exports.getUserFollowing = async (req, res, next) => {
     if (followingIds.length > 0) {
       // Normalize all following IDs
       const normalizedFollowingIds = followingIds.map(id => normalizeUserId(id));
+      const followRankById = new Map(normalizedFollowingIds.map((id, i) => [id, i]));
       
       // One batched read of just the card fields (was a serial 'in' query
       // per 10 people reading whole user docs, follower arrays and all: 8
@@ -868,6 +871,11 @@ exports.getUserFollowing = async (req, res, next) => {
 
           following.push({
             id: normalizedFollowingUserId, // Always return normalized ID
+            // My People's sort (2026-12-14): when they last used the app, and
+            // where they sit in the follow order (the array is append-on-follow,
+            // so a higher rank = followed more recently)
+            lastActive: followingUser.lastActive || null,
+            followRank: followRankById.get(normalizedFollowingUserId) ?? null,
             email: followingUser.email || '', // Include email field for iOS decoding
             displayName: followingUser.displayName,
             profilePicture: followingUser.profilePicture || null,

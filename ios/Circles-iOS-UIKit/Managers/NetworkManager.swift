@@ -149,11 +149,14 @@ class NetworkManager {
                         // initiated it — i.e. we are the connected-to party.
                         let direction = connection.connectedUserId == currentUserId ? "incoming" : "outgoing"
 
-                        return user.copy(
+                        var copied = user.copy(
                             connectionStatus: status,
                             connectionDirection: status == "pending" ? direction : nil,
                             connectionId: connection.id
                         )
+                        // For "Newest" in My People: when you two connected
+                        copied.connectedAt = connection.acceptedAt ?? connection.createdAt
+                        return copied
                     }
 
                     self?.connections = response.connections.filter { $0.status == .accepted }

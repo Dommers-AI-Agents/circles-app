@@ -117,6 +117,9 @@ extension User {
         copied.knownByCount = knownByCount
         copied.lastKnownLocation = lastKnownLocation
         copied.assumedLocation = assumedLocation
+        copied.lastActive = lastActive
+        copied.followRank = followRank
+        copied.connectedAt = connectedAt
         return copied
     }
     
