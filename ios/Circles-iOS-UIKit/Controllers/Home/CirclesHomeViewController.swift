@@ -643,6 +643,9 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         button.layer.shadowRadius = 3
         return button
     }()
+    /// The camera button's fixed 40-point width: let go when the button wears
+    /// its "Share a Moment" label (MomentSharePreference).
+    var momentsCameraButtonWidth: NSLayoutConstraint?
     
     // MARK: - Content tabs
     // The segment bar switches between child view controllers whose views
@@ -1678,6 +1681,10 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         
         // Add action to camera button
         momentsCameraButton.addTarget(self, action: #selector(recordReelTapped), for: .touchUpInside)
+        momentsCameraButtonWidth = momentsCameraButton.widthAnchor.constraint(equalToConstant: 40)
+        styleMomentsShareButton()
+        NotificationCenter.default.addObserver(self, selector: #selector(momentSharePreferenceChanged),
+                                               name: MomentSharePreference.changed, object: nil)
         homeTabShareButton.addTarget(self, action: #selector(shareCurrentTabTapped), for: .touchUpInside)
         
         // Bring elements to proper z-order - filters and expand button above map
@@ -1867,7 +1874,6 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
             // four segments it would otherwise cover the last one's tap area.
             momentsCameraButton.centerYAnchor.constraint(equalTo: activityHeaderLabel.centerYAnchor),
             momentsCameraButton.trailingAnchor.constraint(equalTo: activityFeedSection.trailingAnchor, constant: -Constants.Spacing.medium),
-            momentsCameraButton.widthAnchor.constraint(equalToConstant: 40),
             momentsCameraButton.heightAnchor.constraint(equalToConstant: 40),
 
             // Share button: same slot as the camera button (never both visible)
@@ -4035,6 +4041,44 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         }
     }
     
+    /// The Moments tab's create button: a labeled "Share a Moment" pill
+    /// (Wes, 2026-12-14: the bare camera icon didn't read as "make a
+    /// Moment"), or the old 40-point camera circle when the switch is off.
+    func styleMomentsShareButton() {
+        if MomentSharePreference.isOn {
+            momentsCameraButtonWidth?.isActive = false
+            var config = UIButton.Configuration.filled()
+            config.title = "Share a Moment"
+            config.image = UIImage(systemName: "plus.circle.fill")
+            config.imagePadding = 6
+            config.cornerStyle = .capsule
+            config.baseBackgroundColor = Constants.Colors.primary
+            config.baseForegroundColor = .white
+            config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 16)
+            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
+                var a = attrs
+                a.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+                return a
+            }
+            config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+            momentsCameraButton.configuration = config
+            momentsCameraButton.backgroundColor = .clear
+            momentsCameraButton.accessibilityLabel = "Share a Moment"
+        } else {
+            momentsCameraButton.configuration = nil
+            momentsCameraButton.backgroundColor = Constants.Colors.primary
+            momentsCameraButton.tintColor = .white
+            momentsCameraButton.setTitle(nil, for: .normal)
+            momentsCameraButton.setImage(UIImage(systemName: "video.fill"), for: .normal)
+            momentsCameraButtonWidth?.isActive = true
+            momentsCameraButton.accessibilityLabel = "Share a Moment"
+        }
+    }
+
+    @objc func momentSharePreferenceChanged() {
+        styleMomentsShareButton()
+    }
+
     @objc func recordReelTapped() {
         let contentUploadVC = ContentUploadViewController()
         contentUploadVC.delegate = self

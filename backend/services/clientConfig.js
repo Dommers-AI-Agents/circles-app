@@ -78,6 +78,14 @@ function buildClientConfig() {
     chat: {
       polished: process.env.CHAT_POLISHED !== 'false'
     },
+    // Sharing a Moment (Wes, 2026-12-14): a labeled "Share a Moment" button on
+    // the Moments tab, a Photo / Video screen with the social link as its own
+    // smaller way in, and tagging friends up front on the place step.
+    // MOMENT_SHARE_SIMPLE=false puts every phone back on the old four-card
+    // screen and the camera icon at its next launch, no release.
+    momentShare: {
+      simple: process.env.MOMENT_SHARE_SIMPLE !== 'false'
+    },
     // How earning FavCoins looks (Wes, 2026-12-08: the dancing leprechaun
     // read as tacky; coins should feel like real money). One gold coin drops
     // into a slot, for every amount. COIN_DEPOSIT_SLOT=false puts every phone

@@ -77,6 +77,19 @@ class MomentPlacePickerViewController: BaseViewController {
         return b
     }()
 
+    /// Simple sharing (MomentSharePreference): says that picking the place
+    /// is what posts, so tags and the audience come first.
+    private let pickHint: UILabel = {
+        let l = UILabel()
+        l.font = .systemFont(ofSize: 13, weight: .semibold)
+        l.textColor = Constants.Colors.secondaryLabel
+        l.numberOfLines = 0
+        l.translatesAutoresizingMaskIntoConstraints = false
+        return l
+    }()
+    private var tagButtonHeight: NSLayoutConstraint?
+    private let simple = MomentSharePreference.isOn
+
     private let sourceControl: UISegmentedControl = {
         let c = UISegmentedControl(items: ["My Places", "Nearby"])
         c.selectedSegmentIndex = 0
@@ -99,7 +112,7 @@ class MomentPlacePickerViewController: BaseViewController {
         t.register(RichRowCardCell.self, forCellReuseIdentifier: RichRowCardCell.reuseId)
         return t
     }()
-    private let chrome = RichListChrome(compactTitle: "Tag a place", showsHero: false)
+    private let chrome = RichListChrome(compactTitle: MomentSharePreference.isOn ? "Where was this?" : "Tag a place", showsHero: false)
     private let loadingIndicator: UIActivityIndicatorView = {
         let i = UIActivityIndicatorView(style: .medium)
         i.hidesWhenStopped = true
@@ -111,7 +124,7 @@ class MomentPlacePickerViewController: BaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Tag a place"
+        title = simple ? "Where was this?" : "Tag a place"
         view.backgroundColor = Constants.Colors.background
         navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancelTapped))
 
@@ -121,7 +134,8 @@ class MomentPlacePickerViewController: BaseViewController {
         tableView.dataSource = self
         nearbySearch.delegate = self
 
-        [privacyLabel, privacyControl, tagPeopleButton, disappearRow, sourceControl, searchBar, tableView, loadingIndicator].forEach { view.addSubview($0) }
+        [privacyLabel, privacyControl, tagPeopleButton, disappearRow, pickHint, sourceControl, searchBar, tableView, loadingIndicator].forEach { view.addSubview($0) }
+        if simple { pickHint.text = "Last step: tap the place and it posts." }
         refreshTagButton()
         setupConstraints()
         chrome.install(in: self, tableView: tableView)
@@ -154,6 +168,8 @@ class MomentPlacePickerViewController: BaseViewController {
 
     private func setupConstraints() {
         let g = view.safeAreaLayoutGuide
+        tagButtonHeight = tagPeopleButton.heightAnchor.constraint(equalToConstant: simple ? 56 : 30)
+        tagButtonHeight?.isActive = true
         NSLayoutConstraint.activate([
             privacyLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 12),
             privacyLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
@@ -166,13 +182,16 @@ class MomentPlacePickerViewController: BaseViewController {
             tagPeopleButton.topAnchor.constraint(equalTo: privacyControl.bottomAnchor, constant: 8),
             tagPeopleButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             tagPeopleButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            tagPeopleButton.heightAnchor.constraint(equalToConstant: 30),
 
             disappearRow.topAnchor.constraint(equalTo: tagPeopleButton.bottomAnchor, constant: 8),
             disappearRow.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             disappearRow.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
 
-            sourceControl.topAnchor.constraint(equalTo: disappearRow.bottomAnchor, constant: 10),
+            pickHint.topAnchor.constraint(equalTo: disappearRow.bottomAnchor, constant: simple ? 14 : 0),
+            pickHint.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            pickHint.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+
+            sourceControl.topAnchor.constraint(equalTo: pickHint.bottomAnchor, constant: 10),
             sourceControl.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             sourceControl.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
 
@@ -193,6 +212,7 @@ class MomentPlacePickerViewController: BaseViewController {
     // MARK: - Tag people
 
     private func refreshTagButton() {
+        if simple { refreshTagCard(); return }
         if visibility == .private {
             tagPeopleButton.setTitle("  Tags are off for Only Me moments", for: .normal)
             tagPeopleButton.isEnabled = false
@@ -208,6 +228,45 @@ class MomentPlacePickerViewController: BaseViewController {
             let summary = taggedUsers.count == 1 ? first : "\(first) +\(taggedUsers.count - 1)"
             tagPeopleButton.setTitle("  With \(summary)", for: .normal)
         }
+    }
+
+    /// Simple sharing: tagging is a full-width card ("Tag friends who were
+    /// there", with who's tagged under it) so it can't be missed.
+    private func refreshTagCard() {
+        var config = UIButton.Configuration.filled()
+        config.cornerStyle = .large
+        config.baseBackgroundColor = Constants.Colors.secondaryBackground
+        config.image = UIImage(systemName: taggedUsers.isEmpty ? "person.2.fill" : "person.2.circle.fill",
+                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
+        config.imagePadding = 12
+        config.titleAlignment = .leading
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
+            var a = a; a.font = UIFont.systemFont(ofSize: 16, weight: .semibold); return a
+        }
+        config.subtitleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
+            var a = a; a.font = UIFont.systemFont(ofSize: 13); a.foregroundColor = Constants.Colors.secondaryLabel; return a
+        }
+        if visibility == .private {
+            config.title = "Tag friends"
+            config.subtitle = "Off for Only Me moments"
+            config.baseForegroundColor = Constants.Colors.secondaryLabel
+            tagPeopleButton.isEnabled = false
+        } else {
+            tagPeopleButton.isEnabled = true
+            config.baseForegroundColor = Constants.Colors.primary
+            if taggedUsers.isEmpty {
+                config.title = "Tag friends who were there"
+                config.subtitle = "They'll get a note that you tagged them"
+            } else {
+                let names = taggedUsers.map(\.displayName)
+                config.title = taggedUsers.count == 1 ? "With \(names[0])" : "With \(names[0]) +\(names.count - 1)"
+                config.subtitle = "Tap to change who's tagged"
+            }
+        }
+        tagPeopleButton.configuration = config
+        tagPeopleButton.contentHorizontalAlignment = .leading
+        tagPeopleButton.accessibilityLabel = [config.title, config.subtitle].compactMap { $0 }.joined(separator: ", ")
     }
 
     @objc private func tagPeopleTapped() {

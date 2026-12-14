@@ -79,6 +79,8 @@ class SettingsViewController: BaseTableViewController {
         case coinDeposit
         /// Lists on a color wash, as cards (2026-12-08)
         case richScreens
+        /// "Share a Moment" button, Photo / Video, tags up front (2026-12-14)
+        case momentShare
 
         var title: String {
             switch self {
@@ -94,6 +96,7 @@ class SettingsViewController: BaseTableViewController {
             case .ownerTour: return StoreOwnerTourPreference.rowTitle
             case .coinDeposit: return CoinDepositPreference.rowTitle
             case .richScreens: return RichScreensPreference.rowTitle
+            case .momentShare: return MomentSharePreference.rowTitle
             }
         }
     }
@@ -312,6 +315,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func coinDepositToggled(_ toggle: UISwitch) {
         CoinDepositPreference.onThisPhone = toggle.isOn
+    }
+
+    @objc private func momentShareToggled(_ toggle: UISwitch) {
+        MomentSharePreference.onThisPhone = toggle.isOn
     }
 
     @objc private func richScreensToggled(_ toggle: UISwitch) {
@@ -1013,6 +1020,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .momentShare:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = MomentSharePreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "camera.fill")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = MomentSharePreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(momentShareToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 }
             }
             
@@ -1248,7 +1271,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .ownerTour, .coinDeposit, .richScreens:
+                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .ownerTour, .coinDeposit, .richScreens, .momentShare:
                     break
                 }
             }
@@ -1387,6 +1410,7 @@ extension SettingsViewController {
             case .ownerTour: return ("list.bullet.rectangle.portrait.fill", RichStyle.Tint.teal)
             case .coinDeposit: return ("centsign.circle.fill", RichStyle.Tint.yellow)
             case .richScreens: return ("paintpalette.fill", RichStyle.Tint.pink)
+            case .momentShare: return ("camera.fill", RichStyle.Tint.orange)
             case nil: return nil
             }
         case .account:

@@ -150,6 +150,7 @@ extension Notification.Name {
     static let activityFeedPreferenceChanged = Notification.Name("ActivityFeedPreferenceChanged")
     /// Settings → Data "Store buttons under the photo" flipped (2026-12-04)
     static let placeActionBarPreferenceChanged = Notification.Name("PlaceActionBarPreferenceChanged")
+    static let momentSharePreferenceChanged = Notification.Name("MomentSharePreferenceChanged")
     static let navigateToHome = Notification.Name("NavigateToHome")
     static let navigateToPiggyBank = Notification.Name("NavigateToPiggyBank")
     static let newMessagesReceived = Notification.Name("NewMessagesReceived")

@@ -575,16 +575,13 @@ class HelpContentProvider {
                 Share photos and videos from places you visit:
                 
                 **To create a moment:**
-                1. Tap the **+** button on Home screen
-                2. Select "Share a Moment"
-                3. Choose type:
-                   • **Record** - Take a video (15 sec max)
-                   • **Photo** - Take or select a photo
-                   • **Link** - Share social media video
-                4. Select the associated place
-                5. Add optional caption
-                6. Post
-                
+                1. On Home, open the **Moments** tab and tap **Share a Moment**
+                2. Pick **Photo** or **Video**: take one now or choose one from your library
+                3. Choose who can see it and **tag friends who were there**
+                4. Tap the place, and it posts
+
+                Already posted it on TikTok, Instagram or YouTube? Tap **Share a link instead** at the bottom.
+
                 **Moment tips:**
                 • Show the atmosphere or your experience
                 • Tag the correct place for discovery

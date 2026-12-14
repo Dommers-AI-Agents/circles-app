@@ -88,8 +88,12 @@ class ContentUploadViewController: UIViewController {
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
-        setupUI()
-        createOptionButtons()
+        if MomentSharePreference.isOn {
+            setupSimpleUI()
+        } else {
+            setupUI()
+            createOptionButtons()
+        }
         restoreLastAudience()
     }
 
@@ -338,6 +342,16 @@ class ContentUploadViewController: UIViewController {
         mediaCaptureService.delegate = self
         mediaCaptureService.presentPhotoLibrary(from: self, for: .both) // Allow both photos and videos
     }
+
+    @objc private func choosePhotoTapped() {
+        mediaCaptureService.delegate = self
+        mediaCaptureService.presentPhotoLibrary(from: self, for: .photo)
+    }
+
+    @objc private func chooseVideoTapped() {
+        mediaCaptureService.delegate = self
+        mediaCaptureService.presentPhotoLibrary(from: self, for: .video)
+    }
     
     // MARK: - Legacy Methods Removed
     // presentPhotoPicker() and checkPhotoLibraryPermission() methods removed
@@ -422,6 +436,200 @@ class ContentUploadViewController: UIViewController {
         
         alert.addAction(UIAlertAction(title: "OK", style: .cancel))
         present(alert, animated: true)
+    }
+}
+
+// MARK: - Simple layout (MomentSharePreference, Wes 2026-12-14)
+//
+// "It's hard to read what the user should do. Maybe just photo or video for
+// the buttons with social media link being a different entry point."
+// The three steps are spelled out at the top; two cards, Photo and Video,
+// each with its two ways in (camera or library); the social link sits apart
+// at the bottom as its own smaller way in. The old four cards stay as the
+// fallback when the switch is off.
+extension ContentUploadViewController {
+    fileprivate func setupSimpleUI() {
+        view.backgroundColor = .systemBackground
+        title = "Share a Moment"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancelTapped))
+
+        let scroll = UIScrollView()
+        scroll.alwaysBounceVertical = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scroll)
+
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+
+        let heading = UILabel()
+        heading.text = "What are you sharing?"
+        heading.font = .systemFont(ofSize: 26, weight: .bold)
+        heading.numberOfLines = 0
+        stack.addArrangedSubview(heading)
+        stack.setCustomSpacing(10, after: heading)
+
+        let steps = Self.stepsRow()
+        stack.addArrangedSubview(steps)
+        stack.setCustomSpacing(24, after: steps)
+
+        stack.addArrangedSubview(simpleCard(
+            symbol: "camera.fill", tint: .systemBlue, title: "Photo", detail: "A picture from the place",
+            actions: [("Take Photo", "camera", true, #selector(takePhotoTapped)),
+                      ("Choose Photo", "photo.on.rectangle", false, #selector(choosePhotoTapped))]))
+        stack.addArrangedSubview(simpleCard(
+            symbol: "video.fill", tint: .systemRed, title: "Video", detail: "Up to 15 seconds",
+            actions: [("Record Video", "record.circle", true, #selector(recordVideoTapped)),
+                      ("Choose Video", "film", false, #selector(chooseVideoTapped))]))
+
+        // The social link: a different way in, set apart below the two cards
+        let divider = Self.orDivider()
+        stack.setCustomSpacing(28, after: stack.arrangedSubviews.last!)
+        stack.addArrangedSubview(divider)
+        stack.setCustomSpacing(12, after: divider)
+        let link = UIButton.cardButton(title: "Share a link instead",
+                                       subtitle: "Already posted it on TikTok, Instagram or YouTube?",
+                                       systemName: "link")
+        link.addTarget(self, action: #selector(linkFromSocialTapped), for: .touchUpInside)
+        link.accessibilityLabel = "Share a link from TikTok, Instagram or YouTube"
+        stack.addArrangedSubview(link)
+
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
+            stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -20),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -32)
+        ])
+    }
+
+    /// "1 Photo or video  ›  2 The place  ›  3 Tag friends, post": step 1 lit.
+    fileprivate static func stepsRow() -> UIView {
+        let row = UIStackView()
+        row.axis = .horizontal
+        row.spacing = 6
+        row.alignment = .center
+        let steps = ["Photo or video", "The place", "Tag friends, post"]
+        for (i, text) in steps.enumerated() {
+            let current = i == 0
+            let number = UILabel()
+            number.text = "\(i + 1)"
+            number.font = .systemFont(ofSize: 12, weight: .bold)
+            number.textAlignment = .center
+            number.textColor = current ? .white : .secondaryLabel
+            number.backgroundColor = current ? Constants.Colors.primary : .tertiarySystemFill
+            number.layer.cornerRadius = 10
+            number.clipsToBounds = true
+            number.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([number.widthAnchor.constraint(equalToConstant: 20), number.heightAnchor.constraint(equalToConstant: 20)])
+            let label = UILabel()
+            label.text = text
+            label.font = .systemFont(ofSize: 13, weight: current ? .semibold : .regular)
+            label.textColor = current ? .label : .secondaryLabel
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.8
+            label.setContentHuggingPriority(.required, for: .horizontal)
+            row.addArrangedSubview(number)
+            row.addArrangedSubview(label)
+            row.setCustomSpacing(4, after: number)
+            if i < steps.count - 1 {
+                let arrow = UIImageView(image: UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)))
+                arrow.tintColor = .tertiaryLabel
+                arrow.setContentHuggingPriority(.required, for: .horizontal)
+                row.addArrangedSubview(arrow)
+            }
+        }
+        // Packed to the left: the spacer takes whatever width is left over
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        row.addArrangedSubview(spacer)
+        row.isAccessibilityElement = true
+        row.accessibilityLabel = "Step 1 of 3: pick a photo or video. Then the place, then tag friends and post."
+        return row
+    }
+
+    /// A Photo or Video card: icon, title, one line, and its two buttons.
+    fileprivate func simpleCard(symbol: String, tint: UIColor, title: String, detail: String,
+                                actions: [(String, String, Bool, Selector)]) -> UIView {
+        let card = UIView()
+        card.backgroundColor = .secondarySystemBackground
+        card.layer.cornerRadius = 18
+        card.layer.cornerCurve = .continuous
+
+        let icon = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)))
+        icon.tintColor = tint
+        icon.contentMode = .center
+        icon.backgroundColor = tint.withAlphaComponent(0.15)
+        icon.layer.cornerRadius = 12
+        icon.translatesAutoresizingMaskIntoConstraints = false
+
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        titleLabel.font = .systemFont(ofSize: 20, weight: .bold)
+        let detailLabel = UILabel()
+        detailLabel.text = detail
+        detailLabel.font = .systemFont(ofSize: 14)
+        detailLabel.textColor = .secondaryLabel
+        let words = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
+        words.axis = .vertical
+        words.spacing = 2
+        words.translatesAutoresizingMaskIntoConstraints = false
+
+        let buttons = UIStackView()
+        buttons.axis = .horizontal
+        buttons.spacing = 10
+        buttons.distribution = .fillEqually
+        buttons.translatesAutoresizingMaskIntoConstraints = false
+        for (label, symbol, filled, action) in actions {
+            let b = UIButton.capsuleButton(title: label, systemName: symbol, filled: filled)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            b.addTarget(self, action: action, for: .touchUpInside)
+            buttons.addArrangedSubview(b)
+        }
+
+        [icon, words, buttons].forEach { card.addSubview($0) }
+        NSLayoutConstraint.activate([
+            icon.topAnchor.constraint(equalTo: card.topAnchor, constant: 16),
+            icon.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+            icon.widthAnchor.constraint(equalToConstant: 48),
+            icon.heightAnchor.constraint(equalToConstant: 48),
+            words.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
+            words.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 14),
+            words.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            buttons.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 16),
+            buttons.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+            buttons.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            buttons.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16)
+        ])
+        return card
+    }
+
+    /// A thin line with "or" in the middle.
+    fileprivate static func orDivider() -> UIView {
+        let left = UIView(); left.backgroundColor = .separator
+        let right = UIView(); right.backgroundColor = .separator
+        let word = UILabel()
+        word.text = "or"
+        word.font = .systemFont(ofSize: 13, weight: .medium)
+        word.textColor = .secondaryLabel
+        word.setContentHuggingPriority(.required, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [left, word, right])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 10
+        left.translatesAutoresizingMaskIntoConstraints = false
+        right.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            left.heightAnchor.constraint(equalToConstant: 1),
+            right.heightAnchor.constraint(equalToConstant: 1),
+            left.widthAnchor.constraint(equalTo: right.widthAnchor)
+        ])
+        return row
     }
 }
 

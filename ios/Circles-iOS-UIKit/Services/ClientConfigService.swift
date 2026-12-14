@@ -48,6 +48,12 @@ struct ClientConfig: Codable, Equatable {
         var actionBar: Bool?
     }
 
+    /// Sharing a Moment (2026-12-14): `simple` on = the labeled button, the
+    /// Photo / Video screen and tags up front. Missing = on.
+    struct MomentShare: Codable, Equatable {
+        var simple: Bool?
+    }
+
     /// How earning FavCoins looks (2026-12-08): `slot` on = one gold coin
     /// drops into a slot; off = the piggy bank and the leprechaun. Missing = on.
     struct CoinDeposit: Codable, Equatable {
@@ -97,6 +103,7 @@ struct ClientConfig: Codable, Equatable {
     var coinDeposit: CoinDeposit? = nil
     var screens: Screens? = nil
     var realtime: Realtime? = nil
+    var momentShare: MomentShare? = nil
 
     /// Offline fallback only — the server is the source.
     static let builtIn = ClientConfig(
@@ -112,7 +119,8 @@ struct ClientConfig: Codable, Equatable {
         chat: Chat(polished: true),
         placePage: PlacePage(actionBar: true),
         coinDeposit: CoinDeposit(slot: true),
-        screens: Screens(rich: true))
+        screens: Screens(rich: true),
+        momentShare: MomentShare(simple: true))
 }
 
 final class ClientConfigService {
