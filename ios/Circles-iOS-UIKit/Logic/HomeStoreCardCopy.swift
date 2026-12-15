@@ -34,8 +34,16 @@ enum StoreOwnerShortcut {
 
     static func pendingLink(venueId: String) -> String { "manage-store:\(venueId)" }
 
+    /// The store goes on the menu only into a free slot: what the person
+    /// pinned themselves always stays (Wes, 2026-12-15: pinned Sleep Sounds,
+    /// and the store had pushed it off)
+    static func showsStore(selectedCount: Int, hasStore: Bool) -> Bool {
+        hasStore && selectedCount < HomeShortcutCatalog.maxSelected
+    }
+
     /// How many check-in rows fit beside the user's chosen actions and the store
     static func nearbySlots(selectedCount: Int, hasStore: Bool) -> Int {
-        max(0, HomeShortcutCatalog.maxSelected - selectedCount - (hasStore ? 1 : 0))
+        let store = showsStore(selectedCount: selectedCount, hasStore: hasStore) ? 1 : 0
+        return max(0, HomeShortcutCatalog.maxSelected - selectedCount - store)
     }
 }

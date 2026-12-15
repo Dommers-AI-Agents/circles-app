@@ -134,6 +134,10 @@ struct HomeStoreCardTests {
         #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 3, hasStore: true) == 0)
         #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 2, hasStore: true) == 1)
         #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 4, hasStore: true) == 0)
+        // Four pinned: the store never pushes one of them off
+        #expect(!StoreOwnerShortcut.showsStore(selectedCount: 4, hasStore: true))
+        #expect(StoreOwnerShortcut.showsStore(selectedCount: 3, hasStore: true))
+        #expect(!StoreOwnerShortcut.showsStore(selectedCount: 0, hasStore: false))
         #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 2, hasStore: false) == 2)
     }
 }

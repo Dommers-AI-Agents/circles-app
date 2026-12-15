@@ -24,8 +24,11 @@ enum QuickCheckInShortcuts {
                     userInfo: nil
                 )
             }
-            // The store they run leads the menu (2026-12-14)
-            let store = OwnedStoreCache.current
+            // The store they run leads the menu (2026-12-14), only into a free
+            // slot: their own pins always stay
+            let store = OwnedStoreCache.current.flatMap {
+                StoreOwnerShortcut.showsStore(selectedCount: chosen.count, hasStore: true) ? $0 : nil
+            }
             let storeItems = store.map { store in
                 [UIApplicationShortcutItem(
                     type: StoreOwnerShortcut.type,
