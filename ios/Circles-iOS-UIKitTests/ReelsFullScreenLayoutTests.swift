@@ -80,4 +80,47 @@ struct ReelsFullScreenLayoutTests {
         let backOffset = reels.scrollOffsetForTesting
         #expect(backOffset == 940, "offset \(backOffset) view \(reels.view.frame) cv \(reels.collectionBoundsForTesting)")
     }
+
+    /// The real path: presented as a full-screen cover (cross-dissolve, the
+    /// safe area arriving late), then dismissed — after the animations every
+    /// reel fills its frame and the view sits exactly on the reel that was
+    /// current, not between two.
+    @Test func presentedCoverLandsOnOneReel() async throws {
+        let window = try window()
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        let reels = ReelsForYouViewController()
+        host.addChild(reels)
+        reels.view.frame = CGRect(x: 8, y: 100, width: 386, height: 470)
+        host.view.addSubview(reels.view)
+        reels.didMove(toParent: host)
+        reels.showItemsForTesting(try items(6))
+        reels.view.layoutIfNeeded()
+        reels.scrollToPageForTesting(3)
+        reels.view.layoutIfNeeded()
+
+        reels.willMove(toParent: nil)
+        reels.view.removeFromSuperview()
+        reels.removeFromParent()
+        let full = ReelsFullScreenViewController(reels: reels)
+        let nav = UINavigationController(rootViewController: full)
+        nav.modalPresentationStyle = .fullScreen
+        nav.modalTransitionStyle = .crossDissolve
+        host.present(nav, animated: true)
+        try await Task.sleep(for: .seconds(1.5))
+
+        let height = reels.view.bounds.height
+        #expect(height > 470)
+        let frames = reels.pageFramesForTesting
+        let offset = reels.scrollOffsetForTesting
+        #expect(offset == 3 * height, "offset \(offset), page \(height)")
+        #expect(!frames.isEmpty && frames.allSatisfy { $0.height == height })
+        // Exactly one reel on screen
+        let onScreen = frames.filter { $0.maxY > offset + 1 && $0.minY < offset + height - 1 }
+        #expect(onScreen.count == 1, "\(onScreen)")
+        host.dismiss(animated: false)
+    }
 }

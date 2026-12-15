@@ -27,14 +27,14 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
     override var reloadsDataOnAppear: Bool { false }
     override var showsLoadingIndicator: Bool { false }
 
-    private let collectionView: UICollectionView = {
+    private let collectionView: ReelPagesCollectionView = {
         // One reel = exactly the collection view, whatever its frame (the
         // Activity card or full screen): fractional sizes follow the bounds,
         // so a resize never leaves old-sized cells behind
         let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .fractionalHeight(1))
         let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)])
         let layout = UICollectionViewCompositionalLayout(section: NSCollectionLayoutSection(group: group))
-        let view = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        let view = ReelPagesCollectionView(frame: .zero, collectionViewLayout: layout)
         view.backgroundColor = .black
         view.isPagingEnabled = true
         view.showsVerticalScrollIndicator = false
@@ -88,6 +88,10 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         collectionView.register(YouTubeReelCell.self, forCellWithReuseIdentifier: YouTubeReelCell.reuseId)
         collectionView.register(MomentReelCell.self, forCellWithReuseIdentifier: MomentReelCell.reuseId)
         collectionView.dataSource = self
+        collectionView.currentPage = { [weak self] in
+            guard let self, !self.items.isEmpty else { return nil }
+            return max(0, min(self.items.count - 1, self.currentIndex))
+        }
         collectionView.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(appWillResignActive),
                                                name: UIApplication.willResignActiveNotification, object: nil)
@@ -97,29 +101,17 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    /// The page size the cells were last laid out for
-    private var pageSize: CGSize = .zero
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         relayoutPages()
     }
 
-    /// One reel = one page, whatever the frame (the Activity card or full
-    /// screen). On a size change every cell is resized AND the scroll position
-    /// moves to the same reel at the new page height; otherwise the old-sized
-    /// cells stay on screen and a swipe lands between reels, playing the wrong
-    /// one (Wes, 2026-12-15: "Each reel is not taking up the full screen … the
-    /// previous video played and further they stopped playing").
+    /// One reel = one page, whatever the frame. The collection view itself
+    /// snaps to the current reel after every layout (ReelPagesCollectionView);
+    /// this just asks for that pass.
     func relayoutPages() {
-        let size = collectionView.bounds.size
-        guard size.width > 0, size.height > 0, size != pageSize else { return }
-        pageSize = size
-        collectionView.collectionViewLayout.invalidateLayout()
+        collectionView.setNeedsLayout()
         collectionView.layoutIfNeeded()
-        guard !items.isEmpty else { return }
-        let index = max(0, min(items.count - 1, currentIndex))
-        collectionView.setContentOffset(CGPoint(x: 0, y: CGFloat(index) * size.height), animated: false)
     }
 
     /// Full screen has square corners; inside Activity it's a rounded card.
@@ -582,4 +574,40 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
         if !decelerate { settle() }
     }
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { settle() }
+}
+
+/// The reels' pager. When its size changes (card ↔ full screen) it lands
+/// exactly on the current reel, so one reel shows at a time and it is the one
+/// playing (Wes, 2026-12-15: "Only one video should show at a time and
+/// play"). It keeps re-landing on later layout passes until it is there (the
+/// layout may still be settling), and a finger on the screen ends that.
+final class ReelPagesCollectionView: UICollectionView {
+    /// The reel that should be in view (nil = nothing loaded)
+    var currentPage: (() -> Int?)?
+    private var laidOutSize: CGSize = .zero
+    private var needsLanding = false
+
+    override func layoutSubviews() {
+        let size = bounds.size
+        if size != laidOutSize, size.width > 0, size.height > 0 {
+            laidOutSize = size
+            needsLanding = true
+            collectionViewLayout.invalidateLayout()
+        }
+        super.layoutSubviews()
+        landIfNeeded()
+    }
+
+    private func landIfNeeded() {
+        guard needsLanding else { return }
+        if isTracking || isDragging || isDecelerating { needsLanding = false; return }
+        guard bounds.height > 0, let page = currentPage?() else { return }
+        let target = CGFloat(page) * bounds.height
+        // The page must exist in the content first
+        guard contentSize.height >= target + bounds.height - 0.5 else { return }
+        if abs(contentOffset.y - target) > 0.5 {
+            contentOffset = CGPoint(x: 0, y: target)
+        }
+        needsLanding = false
+    }
 }
