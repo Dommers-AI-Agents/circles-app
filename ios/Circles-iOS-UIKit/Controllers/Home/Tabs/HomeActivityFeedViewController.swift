@@ -1262,8 +1262,10 @@ extension HomeActivityFeedViewController: UITableViewDelegate, UITableViewDataSo
         case .globalPlaceLiked:
             // A photo like: targetId is the PHOTO id — the venue is
             // metadata.globalPlaceId (backfilled onto older activities)
+            // A liked photo opens the place on THAT photo (Wes, 2026-12-15:
+            // "I liked the photo … tap the photo it's not bringing me to the photo")
             if let globalPlaceId = activity.metadata?.globalPlaceId {
-                host?.navigateToGlobalPlace(withId: globalPlaceId, showComments: false)
+                host?.navigateToPlacePhoto(globalPlaceId: globalPlaceId, photoUrl: activity.metadata?.placePhoto)
             }
         case .runShared:
             // The run (route map, splits) in FavRun
@@ -1406,8 +1408,10 @@ extension HomeActivityFeedViewController: ActivityFeedCellDelegate {
         case .globalPlaceLiked:
             // A photo like: targetId is the PHOTO id, not a place — the venue
             // is metadata.globalPlaceId (backfilled onto older activities)
+            // A liked photo opens the place on THAT photo (Wes, 2026-12-15:
+            // "I liked the photo … tap the photo it's not bringing me to the photo")
             if let globalPlaceId = activity.metadata?.globalPlaceId {
-                host?.navigateToGlobalPlace(withId: globalPlaceId, showComments: false)
+                host?.navigateToPlacePhoto(globalPlaceId: globalPlaceId, photoUrl: activity.metadata?.placePhoto)
             }
         default:
             // Everything else goes where the row goes
@@ -1451,8 +1455,10 @@ extension HomeActivityFeedViewController: ActivityFeedCellDelegate {
             }
         case .globalPlaceLiked:
             // targetId is the photo id, not a place — lookup would 404
+            // A liked photo opens the place on THAT photo (Wes, 2026-12-15:
+            // "I liked the photo … tap the photo it's not bringing me to the photo")
             if let globalPlaceId = activity.metadata?.globalPlaceId {
-                host?.navigateToGlobalPlace(withId: globalPlaceId, showComments: false)
+                host?.navigateToPlacePhoto(globalPlaceId: globalPlaceId, photoUrl: activity.metadata?.placePhoto)
             }
         default:
             navigateToPlaceFromActivity(activity)
