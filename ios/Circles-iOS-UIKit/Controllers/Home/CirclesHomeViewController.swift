@@ -4471,6 +4471,8 @@ extension CirclesHomeViewController: HomeDataLoaderDelegate {
 
 // MARK: - HomeContentTabHost
 extension CirclesHomeViewController: HomeContentTabHost {
+    func pinContentTabToTop() { anchorContentTab(animated: true) }
+
     func endRefreshing() {
         scrollView.refreshControl?.endRefreshing()
     }

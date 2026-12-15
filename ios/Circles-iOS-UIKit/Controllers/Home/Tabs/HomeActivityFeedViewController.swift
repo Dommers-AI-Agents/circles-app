@@ -343,7 +343,11 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         guard show != showingReels else { return }
         showingReels = show
         applyReelsBar()
-        if show { pauseAllClips() }
+        if show {
+            pauseAllClips()
+            // The whole video in view: the page scrolls up to the tab area (Wes, 2026-12-15)
+            host?.pinContentTabToTop()
+        }
         tableView.isHidden = show
         newActivityPill.alpha = show ? 0 : 1
         reelsViewController.view.isHidden = !show

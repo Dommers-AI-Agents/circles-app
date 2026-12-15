@@ -45,6 +45,9 @@ protocol HomeContentTabHost: AnyObject {
     /// Pin `overlay` over the whole home screen (pickers that dim and capture
     /// everything, not just the tab's slot).
     func attachFullScreenOverlay(_ overlay: UIView)
+    /// Scroll the home so the tab area (segment bar and everything under it)
+    /// fills the screen — Reels for You opens with the whole video in view.
+    func pinContentTabToTop()
 
     // Destinations shared with deep links; they depend on the home's loaded
     // circles/places, so the home resolves them.
