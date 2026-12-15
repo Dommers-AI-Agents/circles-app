@@ -28,11 +28,12 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
     override var showsLoadingIndicator: Bool { false }
 
     private let collectionView: UICollectionView = {
-        let layout = UICollectionViewFlowLayout()
-        layout.scrollDirection = .vertical
-        layout.minimumLineSpacing = 0
-        layout.minimumInteritemSpacing = 0
-        layout.sectionInset = .zero
+        // One reel = exactly the collection view, whatever its frame (the
+        // Activity card or full screen): fractional sizes follow the bounds,
+        // so a resize never leaves old-sized cells behind
+        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .fractionalHeight(1))
+        let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)])
+        let layout = UICollectionViewCompositionalLayout(section: NSCollectionLayoutSection(group: group))
         let view = UICollectionView(frame: .zero, collectionViewLayout: layout)
         view.backgroundColor = .black
         view.isPagingEnabled = true
@@ -114,10 +115,7 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         let size = collectionView.bounds.size
         guard size.width > 0, size.height > 0, size != pageSize else { return }
         pageSize = size
-        let context = UICollectionViewFlowLayoutInvalidationContext()
-        context.invalidateFlowLayoutDelegateMetrics = true
-        context.invalidateFlowLayoutAttributes = true
-        collectionView.collectionViewLayout.invalidateLayout(with: context)
+        collectionView.collectionViewLayout.invalidateLayout()
         collectionView.layoutIfNeeded()
         guard !items.isEmpty else { return }
         let index = max(0, min(items.count - 1, currentIndex))
@@ -130,6 +128,27 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         view.layer.cornerRadius = fullScreen ? 0 : 16
         view.setNeedsLayout()
     }
+
+    #if DEBUG
+    /// Tests: a fixed page of reels with no network
+    func showItemsForTesting(_ testItems: [ReelItem]) {
+        loadViewIfNeeded()
+        hasLoadedOnce = true
+        items = testItems
+        collectionView.reloadData()
+    }
+    var pageFramesForTesting: [CGRect] {
+        collectionView.layoutIfNeeded()
+        return collectionView.visibleCells.map { $0.frame }.sorted { $0.minY < $1.minY }
+    }
+    var scrollOffsetForTesting: CGFloat { collectionView.contentOffset.y }
+    var collectionBoundsForTesting: CGRect { collectionView.bounds }
+    var contentSizeForTesting: CGSize { collectionView.contentSize }
+    func scrollToPageForTesting(_ index: Int) {
+        currentIndex = index
+        collectionView.setContentOffset(CGPoint(x: 0, y: CGFloat(index) * collectionView.bounds.height), animated: false)
+    }
+    #endif
 
     // MARK: - Interests
 
@@ -551,11 +570,6 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
             }
             return cell
         }
-    }
-
-    func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout,
-                        sizeForItemAt indexPath: IndexPath) -> CGSize {
-        collectionView.bounds.size
     }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
