@@ -24,6 +24,8 @@ const JOBS = {
   scanBeerLabel: { env: 'SCAN_BEER_MODEL', model: 'claude-haiku-5-5' },
   // A store website's About: the store's story in its own words, from its own site (once per store)
   storeAbout: { env: 'STORE_ABOUT_MODEL', model: 'claude-haiku-5-5' },
+  // Reels for You: a new clip's interests, family-friendly, and places it names (once per clip, nightly)
+  reelTagger: { env: 'REELS_LLM_MODEL', model: 'claude-haiku-5-5' },
   // Place categories the rules couldn't decide
   categoryClassifier: { env: 'CATEGORY_LLM_MODEL', model: 'claude-haiku-5-5', previous: 'claude-haiku-4-5' },
   // Circle advisor: labels a person's circles and spots overlaps

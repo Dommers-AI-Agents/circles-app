@@ -24,6 +24,7 @@ const farmersMarketsTask = require('../controllers/tasks/farmersMarketsControlle
 const localCoverageTask = require('../controllers/tasks/localCoverageController');
 const instagramTask = require('../controllers/tasks/instagramController');
 const tapListsTask = require('../controllers/tasks/tapListsController');
+const reelsTask = require('../controllers/tasks/reelsTasksController');
 const healthSyncTask = require('../controllers/tasks/healthSyncController');
 const activityCleanupTask = require('../controllers/tasks/activityCleanupController');
 
@@ -112,6 +113,9 @@ router.post('/event-reminders', verifyCloudScheduler, eventRemindersTask.send);
 router.post('/farmers-markets-sync', verifyCloudScheduler, farmersMarketsTask.sync);
 // Fridays 8:23 AM ET: venue tap lists (Brew Journal); unchanged pages write nothing
 router.post('/tap-lists-sync', verifyCloudScheduler, tapListsTask.sync);
+// Reels for You: nightly YouTube import, weekly 30-day recheck (2026-12-15)
+router.post('/reels-ingest', verifyCloudScheduler, reelsTask.ingest);
+router.post('/reels-recheck', verifyCloudScheduler, reelsTask.recheck);
 // Hourly: Oura rings for How Are You (heads-ups at most once a day per check-in)
 router.post('/health-sync', verifyCloudScheduler, healthSyncTask.sync);
 // Daily: old "recent activity" entries off connection records (was a start-up scan in every instance)
