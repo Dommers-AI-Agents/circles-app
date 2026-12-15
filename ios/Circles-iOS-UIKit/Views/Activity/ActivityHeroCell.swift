@@ -75,7 +75,8 @@ final class ActivityHeroCell: UITableViewCell {
         return view
     }()
     private let photoView: UIImageView = {
-        let view = UIImageView()
+        // The whole photo, never cropped (FittedImageView, 2026-12-15)
+        let view: UIImageView = FittedImageView()
         view.contentMode = .scaleAspectFill
         view.clipsToBounds = true
         view.translatesAutoresizingMaskIntoConstraints = false

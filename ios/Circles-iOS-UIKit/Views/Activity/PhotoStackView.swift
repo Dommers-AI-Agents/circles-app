@@ -19,7 +19,8 @@ final class PhotoStackView: UIView {
         super.init(frame: frame)
         clipsToBounds = false
         for _ in 0..<3 {
-            let card = UIImageView()
+            // The whole photo, never cropped (FittedImageView, 2026-12-15)
+            let card: UIImageView = FittedImageView()
             card.contentMode = .scaleAspectFill
             card.clipsToBounds = true
             card.layer.cornerRadius = 14

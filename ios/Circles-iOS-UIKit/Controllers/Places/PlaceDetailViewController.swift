@@ -146,10 +146,10 @@ class PlaceDetailViewController: BaseViewController {
         } else {
             photosMomentsView.setPhotos(urls: attributed.map(\.url), privateFlags: attributed.map { $0.isPrivate == true })
         }
-        openPendingPhotoIfReady()
-
         Logger.debug("📸 [PlaceDetailViewController] Configuring MediaCarouselView with \(mediaItems.count) items")
         mediaCarouselView.configure(with: mediaItems)
+        // After configure (it returns to page 1): land on the photo an activity pointed at
+        openPendingPhotoIfReady()
     }
     
     private let streetViewToggleButton: UIButton = PlaceDetailViewFactory.streetViewToggleButton()
@@ -496,23 +496,20 @@ class PlaceDetailViewController: BaseViewController {
     /// comments instead of at the top of the place page.
     var showCommentsOnAppear = false
 
-    /// Set before pushing from a "added a photo" activity: opens the photo
-    /// viewer on that photo (empty = the first) once the page is up and the
-    /// venue's photos have loaded. Closing it leaves you on the place.
+    /// Set before pushing from an "added a photo" activity: the page's photos
+    /// land on that photo (Wes, 2026-12-15: "brought me to the store home page,
+    /// not the new image within the store view"). It used to pop the full-screen
+    /// viewer over the page, which waited on the venue's photos and gave up if
+    /// anything else was on screen; a tap on the photo still opens it full size.
     var photoToOpenOnAppear: String?
     private var hasAppeared = false
 
     private func openPendingPhotoIfReady() {
-        guard let target = photoToOpenOnAppear, hasAppeared, presentedViewController == nil else { return }
-        let venuePhotos = globalPlace?.photos?.map(\.url) ?? []
-        let urls = venuePhotos.isEmpty ? (place.photos ?? []) : venuePhotos
-        // Wait for the venue's library unless the photo is already here
-        let strip: (String) -> String = { $0.components(separatedBy: "?").first ?? $0 }
-        let index = urls.firstIndex { $0 == target || strip($0) == strip(target) }
-        guard index != nil || globalPlace != nil else { return }
-        photoToOpenOnAppear = nil
-        guard !urls.isEmpty else { return }   // removed since: the place page is the answer
-        presentPhotoViewer(urls: urls, startingAt: index ?? 0)
+        guard let target = photoToOpenOnAppear else { return }
+        if target.isEmpty { photoToOpenOnAppear = nil; return }
+        if mediaCarouselView.show(photoURL: target) { photoToOpenOnAppear = nil; return }
+        // The venue's photos are in and it isn't among them (removed since): the first photo it is
+        if globalPlace != nil { photoToOpenOnAppear = nil }
     }
 
     @objc private func handleStoreDetailsChanged(_ note: Notification) {

@@ -230,7 +230,7 @@ class MediaCarouselView: UIView {
         
         switch item {
         case .photo(let url):
-            let imageView = UIImageView()
+            let imageView: UIImageView = FittedImageView()   // whole photo, never cropped (2026-12-15)
             imageView.contentMode = .scaleAspectFill
             imageView.clipsToBounds = true
             imageView.backgroundColor = Constants.Colors.lightGray
@@ -254,7 +254,7 @@ class MediaCarouselView: UIView {
             ])
             
         case .photoImage(let image):
-            let imageView = UIImageView()
+            let imageView: UIImageView = FittedImageView()   // whole photo, never cropped (2026-12-15)
             imageView.contentMode = .scaleAspectFill
             imageView.clipsToBounds = true
             imageView.backgroundColor = Constants.Colors.lightGray
@@ -270,7 +270,7 @@ class MediaCarouselView: UIView {
             ])
             
         case .video(let thumbnailUrl, let videoUrl):
-            let imageView = UIImageView()
+            let imageView: UIImageView = FittedImageView()   // whole photo, never cropped (2026-12-15)
             imageView.contentMode = .scaleAspectFill
             imageView.clipsToBounds = true
             imageView.backgroundColor = Constants.Colors.lightGray
@@ -540,6 +540,43 @@ class MediaCarouselView: UIView {
         }
     }
     
+    /// Lands on the photo with this address (an "added a photo" activity
+    /// opens the place on that photo, Wes 2026-12-15). Returns whether it's here.
+    @discardableResult
+    func show(photoURL: String) -> Bool {
+        let strip: (String) -> String = { $0.components(separatedBy: "?").first ?? $0 }
+        let target = strip(photoURL)
+        guard let index = mediaItems.firstIndex(where: { item in
+            switch item {
+            case .photo(let url): return url.map(strip) == target
+            case .attributedPhoto(let photo): return strip(photo.url) == target
+            default: return false
+            }
+        }) else { return false }
+        pendingPage = index
+        layoutIfNeeded()
+        applyPendingPage()
+        return true
+    }
+
+    /// A page asked for before the carousel had its width
+    private var pendingPage: Int?
+
+    private func applyPendingPage() {
+        guard let page = pendingPage, bounds.width > 0 else { return }
+        pendingPage = nil
+        scrollView.setContentOffset(CGPoint(x: CGFloat(page) * bounds.width, y: 0), animated: false)
+        currentIndex = page
+        pageControl.currentPage = page
+        updateNavigationButtons()
+        updateClipPlayback()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyPendingPage()
+    }
+
     private func scrollToPage(_ page: Int) {
         let xOffset = CGFloat(page) * bounds.width
         scrollView.setContentOffset(CGPoint(x: xOffset, y: 0), animated: true)
