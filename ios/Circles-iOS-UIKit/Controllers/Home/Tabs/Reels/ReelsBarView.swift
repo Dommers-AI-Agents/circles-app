@@ -23,6 +23,15 @@ final class ReelsBarView: UIView {
     }()
     private let gradient = CAGradientLayer()
     private(set) var state: ReelBarState = .off
+    /// Activity: one slim line (Wes, 2026-12-15: "make the reels for you bar
+    /// half the size"); the reels' Back bar keeps room for Modify.
+    static let slimHeight: CGFloat = 28
+    static let fullHeight: CGFloat = 52
+    private let text = UIStackView()
+    private var iconWidth: NSLayoutConstraint!
+    private var iconHeight: NSLayoutConstraint!
+    private var rowTop: NSLayoutConstraint!
+    private var rowBottom: NSLayoutConstraint!
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -42,21 +51,26 @@ final class ReelsBarView: UIView {
         chevron.tintColor = .secondaryLabel
         chevron.contentMode = .scaleAspectFit
 
-        let text = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        text.addArrangedSubview(titleLabel)
+        text.addArrangedSubview(subtitleLabel)
         text.axis = .vertical
         text.spacing = 1
+        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let row = UIStackView(arrangedSubviews: [icon, text, UIView(), modifyButton, chevron])
         row.alignment = .center
         row.spacing = 10
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
+        iconWidth = icon.widthAnchor.constraint(equalToConstant: 30)
+        iconHeight = icon.heightAnchor.constraint(equalToConstant: 30)
+        rowTop = row.topAnchor.constraint(equalTo: topAnchor, constant: 8)
+        rowBottom = row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
         NSLayoutConstraint.activate([
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            rowTop, rowBottom,
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            icon.widthAnchor.constraint(equalToConstant: 30),
-            icon.heightAnchor.constraint(equalToConstant: 30),
+            iconWidth, iconHeight,
             chevron.widthAnchor.constraint(equalToConstant: 12)
         ])
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(barTapped)))
@@ -70,6 +84,30 @@ final class ReelsBarView: UIView {
         gradient.frame = bounds
     }
 
+    /// Slim = one line: "▶ Reels for You · Food & recipes · …"
+    private func setSlim(_ slim: Bool) {
+        text.axis = slim ? .horizontal : .vertical
+        text.spacing = slim ? 6 : 1
+        text.alignment = slim ? .firstBaseline : .fill
+        titleLabel.font = .systemFont(ofSize: slim ? 13 : 15, weight: .bold)
+        subtitleLabel.font = .systemFont(ofSize: slim ? 11 : 12)
+        iconWidth.constant = slim ? 20 : 30
+        iconHeight.constant = slim ? 20 : 30
+        icon.layer.cornerRadius = slim ? 5 : 8
+        rowTop.constant = slim ? 4 : 8
+        rowBottom.constant = slim ? -4 : -8
+        layer.cornerRadius = slim ? 10 : 14
+    }
+
+    /// The height the feed gives the bar for a state.
+    static func height(for state: ReelBarState) -> CGFloat {
+        switch state {
+        case .off: return 0
+        case .activity: return slimHeight
+        case .reels: return fullHeight
+        }
+    }
+
     func apply(_ next: ReelBarState) {
         state = next
         switch next {
@@ -77,7 +115,8 @@ final class ReelsBarView: UIView {
             isHidden = true
         case .activity(let subtitle):
             isHidden = false
-            icon.image = UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold))
+            setSlim(true)
+            icon.image = UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .bold))
             icon.tintColor = .white
             icon.backgroundColor = Constants.Colors.primary
             titleLabel.text = "Reels for You"
@@ -92,6 +131,7 @@ final class ReelsBarView: UIView {
             accessibilityLabel = "Reels for You. \(subtitle)"
         case .reels:
             isHidden = false
+            setSlim(false)
             icon.image = UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
             icon.tintColor = Constants.Colors.primary
             icon.backgroundColor = .clear

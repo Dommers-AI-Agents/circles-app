@@ -162,6 +162,8 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     /// Bar row height: 0 when the switch is off, so Activity is exactly as before
     private var reelsBarHeight: NSLayoutConstraint?
     private var reelsBarTop: NSLayoutConstraint?
+    /// Room between the reels bar and the first card
+    private var reelsBarGap: NSLayoutConstraint?
     /// The bar's subtitle ("Coffee · Fishing · Comedy · and 3 more")
     private var reelInterestTitles: [String] = []
 
@@ -178,7 +180,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
             reelsBarTop!, reelsBarHeight!,
             reelsBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             reelsBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            tableView.topAnchor.constraint(equalTo: reelsBar.bottomAnchor, constant: 0),
+            reelsBarGapConstraint(),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -320,13 +322,21 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         applyReelsBar()
     }
 
+    private func reelsBarGapConstraint() -> NSLayoutConstraint {
+        let gap = tableView.topAnchor.constraint(equalTo: reelsBar.bottomAnchor, constant: 0)
+        reelsBarGap = gap
+        return gap
+    }
+
     private func applyReelsBar() {
         let state = ReelBarState.make(isOn: ReelsForYouPreference.isOn, showingReels: showingReels,
                                       interestTitles: reelInterestTitles)
         reelsBar.apply(state)
         let on = state != .off
-        reelsBarHeight?.constant = on ? 52 : 0
-        reelsBarTop?.constant = on ? 8 : 0
+        reelsBarHeight?.constant = ReelsBarView.height(for: state)
+        // A little more room under the Activity / Moments / Locals / Widgets bar (Wes, 2026-12-15)
+        reelsBarTop?.constant = on ? 16 : 8
+        reelsBarGap?.constant = on ? 10 : 0
     }
 
     private func showReels(_ show: Bool) {
