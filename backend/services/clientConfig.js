@@ -96,6 +96,15 @@ function buildClientConfig() {
     momentShare: {
       simple: process.env.MOMENT_SHARE_SIMPLE !== 'false'
     },
+    // Reels for You (Wes, 2026-12-15: "make it easy to turn this off if the
+    // feedback is poor"): the bar at the top of Activity that opens a stream
+    // of YouTube Shorts and friends' Moments, near you first. REELS_FOR_YOU=false
+    // removes the bar from every phone within the 30-minute config refresh,
+    // no release; Activity is then exactly as before. (Release builds treat a
+    // missing switch as off, so an older server never shows the bar.)
+    reels: {
+      forYou: process.env.REELS_FOR_YOU !== 'false'
+    },
     // How earning FavCoins looks (Wes, 2026-12-08: the dancing leprechaun
     // read as tacky; coins should feel like real money). One gold coin drops
     // into a slot, for every amount. COIN_DEPOSIT_SLOT=false puts every phone

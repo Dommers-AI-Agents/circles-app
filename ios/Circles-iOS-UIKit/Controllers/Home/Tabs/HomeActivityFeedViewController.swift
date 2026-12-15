@@ -162,6 +162,8 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     /// Bar row height: 0 when the switch is off, so Activity is exactly as before
     private var reelsBarHeight: NSLayoutConstraint?
     private var reelsBarTop: NSLayoutConstraint?
+    /// The bar's subtitle ("Coffee · Fishing · Comedy · and 3 more")
+    private var reelInterestTitles: [String] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -269,6 +271,17 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         reelsViewController.setActive(false)
     }
 
+    // Back from a place opened from a reel (a push, not a tab switch)
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if showingReels && isActiveTab { reelsViewController.setActive(true) }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        reelsViewController.setActive(false)
+    }
+
     /// The host's own pause (leaving Home, a full-screen cover)
     func pauseReels() {
         reelsViewController.setActive(false)
@@ -290,13 +303,16 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         reelsViewController.didMove(toParent: self)
         reelsBar.onOpen = { [weak self] in self?.showReels(true) }
         reelsBar.onBack = { [weak self] in self?.showReels(false) }
-        reelsBar.onModify = { [weak self] in
-            // The interests sheet arrives in step 3
-            self?.showSuccess("Interests are coming next")
+        reelsBar.onModify = { [weak self] in self?.reelsViewController.presentInterestsSheet() }
+        reelsViewController.onInterestsChanged = { [weak self] interests in
+            self?.reelInterestTitles = interests.pickedTitles
+            self?.applyReelsBar()
         }
         NotificationCenter.default.addObserver(self, selector: #selector(reelsSwitchChanged),
                                                name: ReelsForYouPreference.changed, object: nil)
         applyReelsBar()
+        // The bar names your interests; fetch them quietly (no reels load yet)
+        if ReelsForYouPreference.isOn { reelsViewController.loadInterests() }
     }
 
     @objc private func reelsSwitchChanged() {
@@ -306,7 +322,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
 
     private func applyReelsBar() {
         let state = ReelBarState.make(isOn: ReelsForYouPreference.isOn, showingReels: showingReels,
-                                      interestTitles: ["Coffee", "Outdoors & fishing", "Comedy", "Food & recipes"])
+                                      interestTitles: reelInterestTitles)
         reelsBar.apply(state)
         let on = state != .off
         reelsBarHeight?.constant = on ? 52 : 0

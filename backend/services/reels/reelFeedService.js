@@ -95,7 +95,9 @@ const youtubeCandidates = (catalog) => catalog.map((c) => ({
  */
 async function momentCandidates(userId) {
   const { videos, userDoc } = await visibleNetworkMoments(userId, { need: MOMENT_POOL });
-  const pool = videos.filter((v) => v.userId !== userId).slice(0, MOMENT_POOL);
+  // Your own Moments aren't news to you; a pasted TikTok/Instagram link would
+  // need a second web player inside a YouTube stream, so those stay in Moments
+  const pool = videos.filter((v) => v.userId !== userId && v.videoType !== 'embedded').slice(0, MOMENT_POOL);
   const placeIds = [...new Set(pool.map((v) => v.placeId).filter(Boolean))];
   const saves = new Map();
   for (let i = 0; i < placeIds.length; i += 300) {
