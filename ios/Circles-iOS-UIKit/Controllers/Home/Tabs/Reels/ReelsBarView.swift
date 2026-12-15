@@ -7,6 +7,8 @@ final class ReelsBarView: UIView {
     var onOpen: (() -> Void)?
     var onBack: (() -> Void)?
     var onModify: (() -> Void)?
+    /// Full screen (Wes, 2026-12-15: "scroll for a while … and x out when ready")
+    var onExpand: (() -> Void)?
 
     private let icon = UIImageView()
     private let titleLabel = UILabel()
@@ -19,6 +21,13 @@ final class ReelsBarView: UIView {
         button.contentEdgeInsets = UIEdgeInsets(top: 6, left: 14, bottom: 6, right: 12)
         button.addTarget(self, action: #selector(modifyTapped), for: .touchUpInside)
         button.accessibilityLabel = "Modify your reel interests"
+        return button
+    }()
+    private lazy var expandButton: UIButton = {
+        let button = UIButton.iconButton(systemName: "arrow.up.left.and.arrow.down.right", pointSize: 15)
+        button.tintColor = Constants.Colors.primary
+        button.addAction(UIAction { [weak self] _ in self?.onExpand?() }, for: .touchUpInside)
+        button.accessibilityLabel = "Full screen"
         return button
     }()
     private let gradient = CAGradientLayer()
@@ -57,7 +66,7 @@ final class ReelsBarView: UIView {
         text.spacing = 1
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [icon, text, UIView(), modifyButton, chevron])
+        let row = UIStackView(arrangedSubviews: [icon, text, UIView(), expandButton, modifyButton, chevron])
         row.alignment = .center
         row.spacing = 10
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -71,7 +80,9 @@ final class ReelsBarView: UIView {
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             iconWidth, iconHeight,
-            chevron.widthAnchor.constraint(equalToConstant: 12)
+            chevron.widthAnchor.constraint(equalToConstant: 12),
+            expandButton.widthAnchor.constraint(equalToConstant: 34),
+            expandButton.heightAnchor.constraint(equalToConstant: 34)
         ])
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(barTapped)))
         isAccessibilityElement = false
@@ -124,6 +135,7 @@ final class ReelsBarView: UIView {
             subtitleLabel.isHidden = false
             subtitleLabel.textColor = .secondaryLabel
             modifyButton.isHidden = true
+            expandButton.isHidden = true
             chevron.isHidden = false
             gradient.colors = [Constants.Colors.primary.withAlphaComponent(0.22).cgColor,
                                UIColor.systemPurple.withAlphaComponent(0.18).cgColor]
@@ -138,6 +150,7 @@ final class ReelsBarView: UIView {
             titleLabel.text = "Back to Activity"
             subtitleLabel.isHidden = true
             modifyButton.isHidden = false
+            expandButton.isHidden = false
             chevron.isHidden = true
             gradient.colors = nil
             backgroundColor = Constants.Colors.secondaryBackground
@@ -162,7 +175,7 @@ final class ReelsBarView: UIView {
             bar.accessibilityLabel = accessibilityLabel
             bar.accessibilityTraits = .button
             bar.accessibilityFrameInContainerSpace = bounds
-            return modifyButton.isHidden ? [bar] : [bar, modifyButton]
+            return modifyButton.isHidden ? [bar] : [bar, expandButton, modifyButton]
         }
         set { }
     }

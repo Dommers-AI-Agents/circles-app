@@ -159,6 +159,11 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     private let reelsBar = ReelsBarView()
     private lazy var reelsViewController = ReelsForYouViewController()
     private var showingReels = false
+    /// The reels are borrowed by the full-screen view: Activity's own
+    /// appearance hooks leave them alone until they come back
+    private weak var reelsFullScreen: ReelsFullScreenViewController?
+    private var reelsAreFullScreen: Bool { reelsFullScreen != nil }
+    private var reelsSetUp = false
     /// Bar row height: 0 when the switch is off, so Activity is exactly as before
     private var reelsBarHeight: NSLayoutConstraint?
     private var reelsBarTop: NSLayoutConstraint?
@@ -256,10 +261,11 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     // MARK: - HomeContentTab
 
     func tabDidBecomeVisible() {
+        reclaimOrphanedReels()
         // The server's switch may have changed since (config refreshes every 30 min)
         reelsSwitchChanged()
         tableView.isHidden = showingReels
-        reelsViewController.setActive(showingReels)
+        if !reelsAreFullScreen { reelsViewController.setActive(showingReels) }
         // Load activities if needed
         if activities.isEmpty {
             fetchActivities()
@@ -270,42 +276,35 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
 
     func tabWillHide() {
         pauseAllClips()
-        reelsViewController.setActive(false)
+        if !reelsAreFullScreen { reelsViewController.setActive(false) }
     }
 
     // Back from a place opened from a reel (a push, not a tab switch)
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if showingReels && isActiveTab { reelsViewController.setActive(true) }
+        reclaimOrphanedReels()
+        if showingReels && isActiveTab && !reelsAreFullScreen { reelsViewController.setActive(true) }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        reelsViewController.setActive(false)
+        if !reelsAreFullScreen { reelsViewController.setActive(false) }
     }
 
     /// The host's own pause (leaving Home, a full-screen cover)
     func pauseReels() {
-        reelsViewController.setActive(false)
+        if !reelsAreFullScreen { reelsViewController.setActive(false) }
     }
 
     // MARK: - Reels for You
 
     private func setUpReels() {
-        addChild(reelsViewController)
-        reelsViewController.view.translatesAutoresizingMaskIntoConstraints = false
-        reelsViewController.view.isHidden = true
-        view.addSubview(reelsViewController.view)
-        NSLayoutConstraint.activate([
-            reelsViewController.view.topAnchor.constraint(equalTo: reelsBar.bottomAnchor, constant: 8),
-            reelsViewController.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
-            reelsViewController.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
-            reelsViewController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
-        ])
-        reelsViewController.didMove(toParent: self)
+        reelsSetUp = true
+        embedReels(hidden: true)
         reelsBar.onOpen = { [weak self] in self?.showReels(true) }
         reelsBar.onBack = { [weak self] in self?.showReels(false) }
         reelsBar.onModify = { [weak self] in self?.reelsViewController.presentInterestsSheet() }
+        reelsBar.onExpand = { [weak self] in self?.expandReels() }
         reelsViewController.onInterestsChanged = { [weak self] interests in
             self?.reelInterestTitles = interests.pickedTitles
             self?.applyReelsBar()
@@ -315,6 +314,58 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         applyReelsBar()
         // The bar names your interests; fetch them quietly (no reels load yet)
         if ReelsForYouPreference.isOn { reelsViewController.loadInterests() }
+    }
+
+    /// The reels as a rounded card under the bar (Activity's own slot)
+    private func embedReels(hidden: Bool) {
+        addChild(reelsViewController)
+        reelsViewController.view.translatesAutoresizingMaskIntoConstraints = false
+        reelsViewController.view.isHidden = hidden
+        view.addSubview(reelsViewController.view)
+        NSLayoutConstraint.activate([
+            reelsViewController.view.topAnchor.constraint(equalTo: reelsBar.bottomAnchor, constant: 8),
+            reelsViewController.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
+            reelsViewController.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+            reelsViewController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
+        ])
+        reelsViewController.didMove(toParent: self)
+    }
+
+    /// The full-screen cover went away without its X (something else
+    /// dismissed it): take the reels back so Activity never shows a hole.
+    private func reclaimOrphanedReels() {
+        guard reelsSetUp, !reelsAreFullScreen, reelsViewController.parent !== self else { return }
+        reelsViewController.setFullScreen(false)
+        reelsViewController.willMove(toParent: nil)
+        reelsViewController.view.removeFromSuperview()
+        reelsViewController.removeFromParent()
+        embedReels(hidden: !showingReels)
+    }
+
+    /// Full screen (Wes, 2026-12-15): the same reels, same clip, move into a
+    /// full-screen cover; X hands them back here, still on the clip they
+    /// reached.
+    private func expandReels() {
+        guard showingReels, !reelsAreFullScreen, presentedViewController == nil else { return }
+        reelsViewController.setActive(false)
+        reelsViewController.willMove(toParent: nil)
+        reelsViewController.view.removeFromSuperview()
+        reelsViewController.removeFromParent()
+        let fullScreen = ReelsFullScreenViewController(reels: reelsViewController)
+        reelsFullScreen = fullScreen
+        fullScreen.onClose = { [weak self, weak fullScreen] in
+            guard let self else { return }
+            fullScreen?.releaseReels()
+            self.reelsFullScreen = nil
+            self.embedReels(hidden: !self.showingReels)
+            self.reelsViewController.setActive(self.showingReels && self.isActiveTab)
+        }
+        let nav = UINavigationController(rootViewController: fullScreen)
+        nav.modalPresentationStyle = .fullScreen
+        nav.modalTransitionStyle = .crossDissolve
+        let presenter = parent ?? self
+        presenter.present(nav, animated: true)
+        AnalyticsService.shared.logEvent("reels_fullscreen_opened", parameters: [:])
     }
 
     @objc private func reelsSwitchChanged() {

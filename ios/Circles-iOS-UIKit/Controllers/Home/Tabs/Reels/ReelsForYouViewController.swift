@@ -101,6 +101,12 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         collectionView.collectionViewLayout.invalidateLayout()
     }
 
+    /// Full screen has square corners; inside Activity it's a rounded card.
+    func setFullScreen(_ fullScreen: Bool) {
+        loadViewIfNeeded()
+        view.layer.cornerRadius = fullScreen ? 0 : 16
+    }
+
     // MARK: - Interests
 
     /// Loads the person's interests (for the bar) without opening anything.
