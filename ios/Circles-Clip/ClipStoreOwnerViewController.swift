@@ -484,7 +484,7 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         website.isHidden = websiteUrl == nil
         let note = ClipTheme.label(.systemFont(ofSize: 13), color: UIColor.white.withAlphaComponent(0.65))
         note.textAlignment = .center
-        note.text = "The tour is in Manage Store whenever you want it again."
+        note.text = "The tour is in Manage Store whenever you want it again. You can also set it all up by chatting with Claude or ChatGPT."
 
         [hook, line, outline, getApp, website, note].forEach { stack.addArrangedSubview($0) }
         if !goals.isEmpty {

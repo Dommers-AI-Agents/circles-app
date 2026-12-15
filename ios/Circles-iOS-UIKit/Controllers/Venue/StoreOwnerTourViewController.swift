@@ -24,7 +24,7 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
     override var loadsDataOnViewDidLoad: Bool { false }
     override var showsLoadingIndicator: Bool { false }
 
-    private enum Section: Int, CaseIterable { case start, chapters, footer }
+    private enum Section: Int, CaseIterable { case start, aiSetup, chapters, footer }
 
     private lazy var chrome = RichListChrome(compactTitle: "Owner tour")
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
@@ -160,6 +160,7 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch Section(rawValue: section) {
         case .start: return 1
+        case .aiSetup: return 1
         case .chapters: return StoreOwnerChapter.allCases.count
         case .footer: return 1
         case .none: return 0
@@ -177,6 +178,7 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         switch Section(rawValue: indexPath.section) {
         case .start: return startCell()
+        case .aiSetup: return aiSetupCell()
         case .chapters: return chapterCell(StoreOwnerChapter.allCases[indexPath.row], number: indexPath.row + 1, at: indexPath)
         default: return footerCell()
         }
@@ -228,6 +230,50 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
             stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16)
         ])
         return cell
+    }
+
+    /// "Prefer to talk it through?": the store set up by chatting with Claude or ChatGPT (2026-12-15)
+    private func aiSetupCell() -> UITableViewCell {
+        let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.selectionStyle = .none
+        VenueRichRows.card(cell)
+        let tile = UIImageView(image: RichStyle.iconTile(symbol: "bubble.left.and.text.bubble.right.fill", tint: RichStyle.Tint.purple, size: 40))
+        tile.setContentHuggingPriority(.required, for: .horizontal)
+        let title = UILabel()
+        title.text = StoreAISetupCopy.cardTitle
+        title.font = .systemFont(ofSize: 16, weight: .bold)
+        title.textColor = Constants.Colors.label
+        let message = UILabel()
+        message.text = StoreAISetupCopy.cardMessage(storeName: venue.venueName)
+        message.font = .systemFont(ofSize: 14)
+        message.textColor = Constants.Colors.secondaryLabel
+        message.numberOfLines = 0
+        let words = UIStackView(arrangedSubviews: [title, message])
+        words.axis = .vertical
+        words.spacing = 3
+        let top = UIStackView(arrangedSubviews: [tile, words])
+        top.alignment = .top
+        top.spacing = 12
+        let button = UIButton.secondaryButton(title: "Set up with Claude or ChatGPT")
+        button.addTarget(self, action: #selector(aiSetupTapped), for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [top, button])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        cell.contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            tile.widthAnchor.constraint(equalToConstant: 40),
+            tile.heightAnchor.constraint(equalToConstant: 40),
+            stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -14),
+            stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16)
+        ])
+        return cell
+    }
+
+    @objc private func aiSetupTapped() {
+        StoreAISetupViewController.present(venue: venue, goals: StoreOwnerGoal.parse(progress.goals ?? venue.ownerGoals), from: self)
     }
 
     private func chapterCell(_ chapter: StoreOwnerChapter, number: Int, at indexPath: IndexPath) -> UITableViewCell {

@@ -223,6 +223,10 @@ router.get('/q/:code', async (req, res) => {
     blurb = `${action.guide.blurb || ''} Open FavCircles and it walks you through it.`.trim();
   }
   const code = action ? action.code : '';
+  // An owner's code: set it up by chatting with Claude or ChatGPT too (2026-12-15)
+  const aiLinks = action && action.kind === 'storeSetup' && action.ownerIntro && !action.expired
+    ? require('../services/storeAISetup').links(action.ownerIntro)
+    : null;
   const ownerPhoto = action && action.ownerIntro && action.ownerIntro.coverPhotoUrl;
   const photo = places.find((p) => p.photoUrl) || (ownerPhoto ? { photoUrl: ownerPhoto } : null);
   const list = places.length > 1 ? `<ul style="list-style:none;padding:0;margin:0 0 20px;text-align:left;max-width:360px">${places.slice(0, 8).map((p) =>
@@ -253,6 +257,13 @@ ${single}
 ${list}
 <a id="get-app" href="${appStoreUrl}"${code && !(action && action.expired) ? ` data-clipboard="favcircles-scan:${esc(code)}"` : ''} style="background:#fff;color:#3182CE;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">${esc(cta)}</a>
 ${code && !(action && action.expired) ? '<p style="margin:18px 0 0;font-size:14px;opacity:.85">Already have FavCircles? Scan the code with your Camera and it opens right in the app.</p>' : ''}
+${aiLinks ? `<div style="margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,.25);width:100%;max-width:360px">
+<p style="margin:0 0 12px;font-weight:600">Prefer to talk it through?</p>
+<p style="margin:0 0 14px;font-size:14px;opacity:.9">Set up your store by chatting with Claude or ChatGPT: your menu, your website and your rewards.</p>
+<a href="${esc(aiLinks.claude)}" style="display:block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;padding:11px;border-radius:8px;text-decoration:none;font-weight:600;margin-bottom:8px">Set up with Claude</a>
+<a href="${esc(aiLinks.chatgpt)}" style="display:block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;padding:11px;border-radius:8px;text-decoration:none;font-weight:600">Set up with ChatGPT</a>
+<p style="margin:12px 0 0;font-size:13px;opacity:.8">First time: add FavCircles in that app's Connectors (Claude) or Apps (ChatGPT) and sign in. <a href="https://favcircles.com/connect-claude.html" style="color:#fff">How to connect</a></p>
+</div>` : ''}
 </div>
 <script src="/public/landing.js"></script>
 </body></html>`);

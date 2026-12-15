@@ -141,3 +141,27 @@ struct HomeStoreCardTests {
         #expect(StoreOwnerShortcut.nearbySlots(selectedCount: 2, hasStore: false) == 2)
     }
 }
+
+/// Set it up by chatting with Claude or ChatGPT (2026-12-15)
+struct StoreAISetupTests {
+    @Test func theFirstMessageSaysWhoTheyAreAndAsksFirst() {
+        let text = StoreAISetupCopy.prompt(storeName: "Finders' Coffee", city: "Charlotte", goals: [.topCustomers, .wordOfMouth])
+        #expect(text.hasPrefix("I own Finders' Coffee in Charlotte and I just joined FavCircles."))
+        #expect(text.contains("What matters most to me: know my top customers, regulars & word of mouth."))
+        #expect(text.hasSuffix("before you change anything."))
+        #expect(!StoreAISetupCopy.prompt(storeName: "X", city: nil, goals: []).contains("What matters most"))
+    }
+
+    @Test func linksOpenEachAppWithTheMessage() {
+        let claude = StoreAIApp.claude.openURL(prompt: "Hi & bye")?.absoluteString
+        #expect(claude == "https://claude.ai/new?q=Hi%20%26%20bye")
+        #expect(StoreAIApp.chatgpt.openURL(prompt: "Hi")?.absoluteString == "https://chatgpt.com/?q=Hi")
+    }
+
+    @Test func theCityComesFromTheAddress() {
+        #expect(StoreAISetupCopy.city(fromAddress: "1617, S Tryon St, Charlotte, NC, 28203, United States") == "Charlotte")
+        #expect(StoreAISetupCopy.city(fromAddress: "123 Main St, Charlotte, NC 28202, USA") == "Charlotte")
+        #expect(StoreAISetupCopy.city(fromAddress: "Somewhere") == nil)
+        #expect(StoreAISetupCopy.city(fromAddress: nil) == nil)
+    }
+}

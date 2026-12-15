@@ -50,6 +50,7 @@ interface Env {
   APPLE_SERVICES_ID?: string; // Sign in with Apple for the web (a Services ID); the Apple button is hidden without it
   FAVCIRCLES_JWT_SECRET: string; // tx signing key is derived from it (auth-tx.ts)
   FACEBOOK_LOGIN_MODE?: string; // "redirect" once mcp.favcircles.com/authorize/social/return is a Valid OAuth Redirect URI in the Facebook app; otherwise popup
+  MCP_CONNECT_KEY?: string; // shared with the backend: redeems a code from the FavCircles app (2026-12-15); unset = no code box
 }
 
 const FIREBASE_AUTH_DOMAIN = "circles-app-83b67.firebaseapp.com";
@@ -109,12 +110,26 @@ function loginPage(tx: string, client: ClientInfo | null, env: Env, error?: stri
   .switch{margin-top:16px;text-align:center;font-size:14px;color:#555}
   .switch a{color:#4A90D9;font-weight:600;text-decoration:none;cursor:pointer}
   .hint{color:#8a8f98;font-size:12px;margin-top:6px}
+  .codebox{background:#f0f6fd;border:1px solid #cfe2f6;border-radius:12px;padding:14px 14px 10px;margin:0 0 18px}
+  .codebox label{margin:0 0 8px}
+  .coderow{display:flex;gap:8px}
+  .coderow input{flex:1;font-size:20px;letter-spacing:4px;text-transform:uppercase;font-weight:600}
+  .coderow button{width:auto;margin-top:0;padding:0 16px}
   [hidden]{display:none!important}
 </style></head><body>
 <div class="card">
   <h1>Connect to FavCircles</h1>
   <p class="sub"><strong>${clientName}</strong> is requesting access to your circles and places.</p>
   ${error ? `<div class="err">${esc(error)}</div>` : ""}
+  ${env.MCP_CONNECT_KEY ? `<form class="codebox" method="POST" action="/authorize">
+    <input type="hidden" name="tx" value="${esc(tx)}">
+    <label for="connectCode">Have a code from the FavCircles app?</label>
+    <div class="coderow">
+      <input id="connectCode" name="connectCode" type="text" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="8" placeholder="K7P2QX">
+      <button type="submit">Use code</button>
+    </div>
+    <p class="hint">Paste the code the app copied for you. It works once, for 15 minutes.</p>
+  </form>` : ""}
   <div class="social">
     ${appleId ? `<button type="button" class="a" onclick="appleSignIn()">
       <svg width="16" height="18" viewBox="0 0 17 20" fill="#fff"><path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3-.1 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8 1.4 0 2.2-1.2 3-2.5 1-1.4 1.4-2.8 1.4-2.8 0-.1-2.4-1-2.4-4.1zM11.6 3c.7-.9 1.2-2 1-3.2-1 0-2.2.7-3 1.6-.6.7-1.2 1.9-1 3 1.1.1 2.3-.6 3-1.4z"/></svg>
@@ -328,6 +343,25 @@ async function handleAuthorizePost(request: Request, env: Env): Promise<Response
   if (loaded instanceof Response) return loaded;
   const { tx: { req: oauthReq }, client } = loaded;
   const again = (message: string, signup?: SignupState) => renderLogin(request, oauthReq, client, env, message, signup);
+
+  // A code from the FavCircles app (Manage Store → Set up with AI, 2026-12-15):
+  // the backend trades it, once, for the account that made it
+  const connectCode = String(form.get("connectCode") || "").trim();
+  if (connectCode) {
+    if (!env.MCP_CONNECT_KEY) return again("Codes aren't available right now. Sign in below instead.");
+    const codeApi = env.FAVCIRCLES_API || DEFAULT_API_BASE;
+    const codeRes = await fetch(`${codeApi}/mcp-connect/redeem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Fc-Mcp-Key": env.MCP_CONNECT_KEY },
+      body: JSON.stringify({ code: connectCode }),
+    });
+    const codeLogin: any = await codeRes.json().catch(() => ({}));
+    if (!codeRes.ok || !codeLogin?.success || !codeLogin?.user?._id) {
+      logAuth("signin_failed", { method: "app_code", client: oauthReq.clientId, status: codeRes.status });
+      return again(codeLogin?.message || "That code didn't work. Get a new one in the FavCircles app, or sign in below.");
+    }
+    return completeFor(oauthReq, codeLogin, "", env, "app_code");
+  }
 
   // Bridge to existing FavCircles auth. A social token posted from this page
   // (the Facebook popup, or Apple) goes to /auth/firebase — the same endpoint

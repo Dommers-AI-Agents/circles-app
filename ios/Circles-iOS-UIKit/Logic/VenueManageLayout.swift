@@ -103,6 +103,8 @@ enum VenueManageLayout {
         /// The owner tour (2026-12-12): its outline, chapter by chapter. Leads
         /// the screen until every chapter is done, then sits in Help & more.
         case ownerTour
+        /// Set it up by chatting with Claude or ChatGPT (2026-12-15): beside the owner tour
+        case aiSetup
         case ownerGuide
         case brandStorefront
         /// The store's own widget inside FavCircles (2026-11-30): free 3
@@ -139,7 +141,7 @@ enum VenueManageLayout {
         let physical = !facts.isVirtual
 
         var glance: [Row] = []
-        if facts.ownerTourPending { glance.append(.ownerTour) }
+        if facts.ownerTourPending { glance += [.ownerTour, .aiSetup] }
         if facts.hasStats { glance.append(.statTiles) }
         glance += [.fullStats, .insights, .activity]
 
@@ -192,7 +194,7 @@ enum VenueManageLayout {
             (.announcements, announcements),
             (.codes, codes),
             (.team, [.contactName, .contactEmail, .managers, .plan]),
-            (.more, (facts.ownerTourPending ? [] : [.ownerTour]) + [.ownerGuide, .brandStorefront, .addBusiness])
+            (.more, (facts.ownerTourPending ? [] : [.ownerTour, .aiSetup]) + [.ownerGuide, .brandStorefront, .addBusiness])
         ]
         return result.map { (section: $0.0, rows: $0.1) }
     }

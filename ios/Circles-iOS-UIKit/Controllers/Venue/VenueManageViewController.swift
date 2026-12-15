@@ -1191,6 +1191,8 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         case .ownerTour:
             let total = StoreOwnerChapter.allCases.count
             set("Owner tour", StoreOwnerTourCopy.rowDetail(done: ownerTourProgress?.doneCount ?? 0, total: total), "list.bullet.rectangle.portrait")
+        case .aiSetup:
+            set(StoreAISetupCopy.rowTitle, StoreAISetupCopy.rowDetail, "bubble.left.and.text.bubble.right")
         case .ownerGuide:
             set("Store owner guide", "A 4-minute video tour of everything here", "play.rectangle")
         case .brandStorefront:
@@ -1248,6 +1250,7 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
         case .managers: return T.purple
         case .plan: return businessHeaderState == true ? T.green : T.yellow
         case .ownerTour: return T.orange
+        case .aiSetup: return T.purple
         case .ownerGuide: return T.red
         case .brandStorefront: return T.indigo
         case .storeWidget: return T.blue
@@ -1409,6 +1412,9 @@ extension VenueManageViewController: UITableViewDataSource, UITableViewDelegate 
 
         case .ownerTour:
             openOwnerTour()
+        case .aiSetup:
+            StoreAISetupViewController.present(venue: adminVenue,
+                                               goals: StoreOwnerGoal.parse(ownerTourProgress?.goals ?? adminVenue.ownerGoals), from: self)
         case .ownerGuide:
             openOwnerGuide()
         case .brandStorefront:
