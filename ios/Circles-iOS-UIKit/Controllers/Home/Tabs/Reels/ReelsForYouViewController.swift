@@ -483,7 +483,10 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
                 let now = Date()
                 switch state {
                 case .ready: self.playCurrent()
-                case .playing: self.session?.didStartPlaying(at: now)
+                case .playing:
+                    // A clip that plays after an error is playable after all
+                    self.session?.unplayable = false
+                    self.session?.didStartPlaying(at: now)
                 case .paused, .buffering: self.session?.didPause(at: now)
                 case .ended: self.session?.didReachEnd()
                 case .failed: self.session?.unplayable = true

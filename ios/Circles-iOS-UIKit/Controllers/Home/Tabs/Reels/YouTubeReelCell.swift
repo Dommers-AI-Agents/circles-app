@@ -75,12 +75,21 @@ final class YouTubeReelCell: UICollectionViewCell {
 
         player.onStateChange = { [weak self] state in
             guard let self else { return }
-            if state == .playing {
+            switch state {
+            case .playing:
+                // YouTube sometimes reports an error and then plays anyway
+                // (Wes, 2026-12-15: "saying clip unavailable and still playing
+                // video"): playing always wins, so the notice and the dimmed
+                // thumbnail never sit over a clip that is running.
+                self.unavailableLabel.isHidden = true
                 UIView.animate(withDuration: 0.15) { self.thumbnail.alpha = 0 }
-            }
-            if case .failed = state {
+            case .failed:
+                // The dimmed thumbnail stands in for the clip until (if ever)
+                // it starts playing
                 self.unavailableLabel.isHidden = false
                 self.thumbnail.alpha = 0.35
+            default:
+                break
             }
             self.onStateChange?(state)
         }
@@ -115,6 +124,7 @@ final class YouTubeReelCell: UICollectionViewCell {
         placeChip.show(placeName: item.place?.name)
         rail.setMuted(muted)
         thumbnail.alpha = 1
+        unavailableLabel.isHidden = true
         thumbnail.image = nil
         ImageService.shared.loadImage(from: "https://img.youtube.com/vi/\(videoId)/hqdefault.jpg") { [weak self] image in
             DispatchQueue.main.async {
