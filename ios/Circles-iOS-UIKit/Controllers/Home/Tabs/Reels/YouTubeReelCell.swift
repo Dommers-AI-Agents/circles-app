@@ -4,10 +4,14 @@ import UIKit
 /// thumbnail on top until the clip is really playing (no black flash), the
 /// title, channel and place chip at the bottom, the buttons down the right.
 /// Nothing sits over the middle of the video (YouTube's terms: no overlays).
-final class YouTubeReelCell: UICollectionViewCell {
+final class YouTubeReelCell: UICollectionViewCell, ReelPlayerHost {
     static let reuseId = "YouTubeReelCell"
 
-    let player = YouTubeShortPlayerView()
+    /// Borrowed from the reels' pool (ReelPlayerPool): already holding this
+    /// clip cued when the plan saw it coming, so a swipe just plays.
+    private(set) var player: YouTubeShortPlayerView?
+    /// Where the player goes back when this cell is reused
+    weak var pool: ReelPlayerPool?
     let rail = ReelRailView()
     let placeChip = ReelPlaceChip()
     private let thumbnail = UIImageView()
@@ -23,8 +27,6 @@ final class YouTubeReelCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentView.backgroundColor = .black
-        player.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(player)
 
         thumbnail.contentMode = .scaleAspectFill
         thumbnail.clipsToBounds = true
@@ -55,10 +57,6 @@ final class YouTubeReelCell: UICollectionViewCell {
         contentView.addSubview(unavailableLabel)
 
         NSLayoutConstraint.activate([
-            player.topAnchor.constraint(equalTo: contentView.topAnchor),
-            player.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            player.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            player.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             thumbnail.topAnchor.constraint(equalTo: contentView.topAnchor),
             thumbnail.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             thumbnail.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -73,27 +71,6 @@ final class YouTubeReelCell: UICollectionViewCell {
             unavailableLabel.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
         ])
 
-        player.onStateChange = { [weak self] state in
-            guard let self else { return }
-            switch state {
-            case .playing:
-                // YouTube sometimes reports an error and then plays anyway
-                // (Wes, 2026-12-15: "saying clip unavailable and still playing
-                // video"): playing always wins, so the notice and the dimmed
-                // thumbnail never sit over a clip that is running.
-                self.unavailableLabel.isHidden = true
-                UIView.animate(withDuration: 0.15) { self.thumbnail.alpha = 0 }
-            case .failed:
-                // The dimmed thumbnail stands in for the clip until (if ever)
-                // it starts playing
-                self.unavailableLabel.isHidden = false
-                self.thumbnail.alpha = 0.35
-            default:
-                break
-            }
-            self.onStateChange?(state)
-        }
-        player.onProgress = { [weak self] time, duration in self?.onProgress?(time, duration) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -106,7 +83,7 @@ final class YouTubeReelCell: UICollectionViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        player.pause()
+        returnPlayer()
         onStateChange = nil
         onProgress = nil
         rail.onAction = nil
@@ -132,7 +109,55 @@ final class YouTubeReelCell: UICollectionViewCell {
                 self?.thumbnail.image = image
             }
         }
-        player.cue(videoId: videoId)
         accessibilityLabel = "\(item.title ?? "Clip"), by \(item.channel ?? "YouTube"), on YouTube"
+    }
+
+    /// Puts a pooled player (holding this cell's clip) under the thumbnail.
+    func attach(_ next: YouTubeShortPlayerView) {
+        if player === next, next.superview === contentView { return }
+        if let current = player, current !== next { returnPlayer() }
+        next.host?.playerWasTaken()
+        next.removeFromSuperview()
+        next.translatesAutoresizingMaskIntoConstraints = true
+        next.frame = contentView.bounds
+        next.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        contentView.insertSubview(next, at: 0)
+        next.host = self
+        player = next
+        next.onStateChange = { [weak self] state in self?.playerStateChanged(state) }
+        next.onProgress = { [weak self] time, duration in self?.onProgress?(time, duration) }
+        thumbnail.alpha = next.state == .playing ? 0 : 1
+    }
+
+    /// The pool gave this cell's player to another reel
+    func playerWasTaken() {
+        player?.onStateChange = nil
+        player?.onProgress = nil
+        player?.host = nil
+        player = nil
+        thumbnail.alpha = 1
+    }
+
+    private func returnPlayer() {
+        guard let player else { return }
+        playerWasTaken()
+        if let pool { pool.park(player) } else { player.pause(); player.removeFromSuperview() }
+    }
+
+    private func playerStateChanged(_ state: YouTubeShortPlayerView.State) {
+        if state == .playing {
+            // YouTube sometimes reports an error and then plays anyway
+            // (Wes, 2026-12-15): playing always wins
+            unavailableLabel.isHidden = true
+            UIView.animate(withDuration: 0.15) { self.thumbnail.alpha = 0 }
+        }
+        onStateChange?(state)
+    }
+
+    /// Several clips in a row wouldn't play: say so on this one (the reels
+    /// skip a single bad clip silently; ReelSkipPolicy).
+    func showUnavailable() {
+        unavailableLabel.isHidden = false
+        thumbnail.alpha = 0.35
     }
 }

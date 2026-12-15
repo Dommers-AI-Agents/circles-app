@@ -262,6 +262,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
 
     func tabDidBecomeVisible() {
         reclaimOrphanedReels()
+        scheduleReelsPrewarm()
         // The server's switch may have changed since (config refreshes every 30 min)
         reelsSwitchChanged()
         tableView.isHidden = showingReels
@@ -314,6 +315,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         applyReelsBar()
         // The bar names your interests; fetch them quietly (no reels load yet)
         if ReelsForYouPreference.isOn { reelsViewController.loadInterests() }
+        scheduleReelsPrewarm()
     }
 
     /// The reels as a rounded card under the bar (Activity's own slot)
@@ -366,6 +368,17 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         let presenter = parent ?? self
         presenter.present(nav, animated: true)
         AnalyticsService.shared.logEvent("reels_fullscreen_opened", parameters: [:])
+    }
+
+    /// The reels get their first clips ready a moment after Activity shows
+    /// (after the feed's own load), so tapping Reels for You plays at once
+    /// (Wes, 2026-12-15: "keep a buffer … even before the user ever taps").
+    private func scheduleReelsPrewarm() {
+        guard reelsSetUp, ReelsForYouPreference.isOn, !showingReels else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, self.isActiveTab, ReelsForYouPreference.isOn, !self.showingReels else { return }
+            self.reelsViewController.prewarm()
+        }
     }
 
     @objc private func reelsSwitchChanged() {

@@ -22,6 +22,14 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
     private var session: ReelWatchSession?
     private var sessionTokens: [String] = []
     private var liked: Set<String> = []
+    /// Players kept loaded and cued ahead (ReelPlayerPool); idle ones wait
+    /// behind the reels in `parking`
+    private let parking = UIView()
+    private lazy var pool = ReelPlayerPool(parking: parking)
+    /// Clips in a row that wouldn't play (ReelSkipPolicy)
+    private var consecutiveFailures = 0
+    /// The reel a pending skip is for (a skip waits a moment for YouTube to recover)
+    private var pendingSkipKey: String?
 
     override var loadsDataOnViewDidLoad: Bool { false }
     override var reloadsDataOnAppear: Bool { false }
@@ -66,6 +74,10 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         view.layer.cornerRadius = 16
         view.layer.cornerCurve = .continuous
         view.clipsToBounds = true
+        parking.isUserInteractionEnabled = false
+        parking.frame = view.bounds
+        parking.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(parking)
         view.addSubview(collectionView)
         spinner.color = .white
         spinner.translatesAutoresizingMaskIntoConstraints = false
@@ -230,6 +242,8 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         cursor = nil
         hasMore = true
         currentIndex = 0
+        consecutiveFailures = 0
+        pendingSkipKey = nil
         collectionView.reloadData()
         collectionView.setContentOffset(.zero, animated: false)
         showLoading()
@@ -238,9 +252,10 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
 
     private func pauseAll() {
         for cell in collectionView.visibleCells {
-            (cell as? YouTubeReelCell)?.player.pause()
+            (cell as? YouTubeReelCell)?.player?.pause()
             (cell as? MomentReelCell)?.pause()
         }
+        pool.pauseAll()
     }
 
     @objc private func appWillResignActive() {
@@ -281,12 +296,15 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
                             if self.items.isEmpty {
                                 self.showStatus("No reels near you yet. Check back tomorrow, or add interests with Modify.")
                             } else {
-                                self.startSession()
+                                // Loaded ahead of time (prewarm): just get the first clips ready
+                                if self.isActive { self.startSession() }
+                                self.prepareAhead()
                                 self.playCurrent()
                             }
                         } else if !fresh.isEmpty {
                             let start = self.items.count - fresh.count
                             self.collectionView.insertItems(at: (start..<self.items.count).map { IndexPath(item: $0, section: 0) })
+                            self.prepareAhead()
                         }
                     case .failure(let error):
                         if self.items.isEmpty {
@@ -332,10 +350,12 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
             if let yt = cell as? YouTubeReelCell {
                 if isCurrent {
                     AudioSessionManager.shared.beginPlayback()
-                    muted ? yt.player.mute() : yt.player.unmute()
-                    yt.player.play()
+                    attachPlayer(to: yt)
+                    muted ? yt.player?.mute() : yt.player?.unmute()
+                    yt.player?.play()
+                    if case .failed = yt.player?.state, let item = yt.item { clipFailed(item) }
                 } else {
-                    yt.player.pause()
+                    yt.player?.pause()
                 }
             } else if let moment = cell as? MomentReelCell {
                 if isCurrent {
@@ -355,9 +375,66 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         guard index != currentIndex else { return }
         endSession()
         currentIndex = index
+        pendingSkipKey = nil
         startSession()
+        prepareAhead()
         playCurrent()
         if currentIndex >= items.count - 3 { loadMore() }
+    }
+
+    // MARK: - Ready ahead (Wes, 2026-12-15: "the videos run immediately")
+
+    /// Loads the first page and cues the first clips while the person is
+    /// still on Activity, so tapping Reels for You starts a clip at once.
+    /// Nothing plays and nothing is recorded until the reels are opened.
+    /// Someone who never chose interests gets the sheet on first open instead.
+    func prewarm() {
+        loadViewIfNeeded()
+        pool.warmUp()
+        loadInterests { [weak self] interests in
+            guard let self, let interests, interests.chosen, !self.hasLoadedOnce, !self.isActive else { return }
+            self.hasLoadedOnce = true
+            self.reload()
+        }
+    }
+
+    /// Players cued for the reels around the current one; Moments buffered.
+    private func prepareAhead() {
+        let entries = items.map { ReelPrefetchPlan.Entry(videoId: $0.kind == .youtube ? $0.videoId : nil,
+                                                         momentVideoURL: $0.kind == .moment && $0.moment?.contentType != "photo" ? $0.moment?.videoUrl : nil) }
+        let plan = ReelPrefetchPlan.make(entries: entries, current: currentIndex)
+        pool.prepare(plan.youtubeIds)
+        MomentPreloader.shared.prepare(plan.momentURLs)
+    }
+
+    /// The cell's clip in a pooled player (already cued when it was planned).
+    private func attachPlayer(to cell: YouTubeReelCell) {
+        guard let videoId = cell.item?.videoId else { return }
+        if cell.player?.videoId == videoId { return }
+        cell.attach(pool.player(for: videoId))
+    }
+
+    /// The current clip won't play: give YouTube a moment, then move on
+    /// quietly; the notice only after several in a row (ReelSkipPolicy).
+    private func clipFailed(_ item: ReelItem) {
+        guard isCurrent(item), pendingSkipKey != item.key else { return }
+        session?.unplayable = true
+        pendingSkipKey = item.key
+        DispatchQueue.main.asyncAfter(deadline: .now() + ReelSkipPolicy.graceSeconds) { [weak self] in
+            guard let self, self.pendingSkipKey == item.key, self.isCurrent(item) else { return }
+            let cell = self.currentCell() as? YouTubeReelCell
+            if cell?.player?.state == .playing { self.pendingSkipKey = nil; return }
+            self.consecutiveFailures += 1
+            let hasNext = self.currentIndex + 1 < self.items.count
+            switch ReelSkipPolicy.action(consecutiveFailures: self.consecutiveFailures, hasNext: hasNext) {
+            case .skip:
+                let height = self.collectionView.bounds.height
+                guard height > 0, !self.collectionView.isTracking, !self.collectionView.isDecelerating else { return }
+                self.collectionView.setContentOffset(CGPoint(x: 0, y: CGFloat(self.currentIndex + 1) * height), animated: true)
+            case .showNotice:
+                cell?.showUnavailable()
+            }
+        }
     }
 
     // MARK: - Watch sessions
@@ -400,7 +477,7 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         case .sound:
             muted.toggle()
             if let yt = cell as? YouTubeReelCell {
-                muted ? yt.player.mute() : yt.player.unmute()
+                muted ? yt.player?.mute() : yt.player?.unmute()
                 yt.rail.setMuted(muted)
             }
             (cell as? MomentReelCell)?.setMuted(muted)
@@ -512,7 +589,9 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
         switch item.kind {
         case .youtube:
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: YouTubeReelCell.reuseId, for: indexPath) as! YouTubeReelCell
+            cell.pool = pool
             cell.configure(item, muted: muted)
+            attachPlayer(to: cell)
             cell.rail.setLiked(liked.contains(item.key))
             cell.rail.onAction = { [weak self, weak cell] action in
                 guard let self, let cell else { return }
@@ -527,10 +606,12 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
                 case .playing:
                     // A clip that plays after an error is playable after all
                     self.session?.unplayable = false
+                    self.consecutiveFailures = 0
+                    self.pendingSkipKey = nil
                     self.session?.didStartPlaying(at: now)
                 case .paused, .buffering: self.session?.didPause(at: now)
                 case .ended: self.session?.didReachEnd()
-                case .failed: self.session?.unplayable = true
+                case .failed: self.clipFailed(item)
                 case .idle: break
                 }
             }
@@ -565,6 +646,7 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
     }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        if let yt = cell as? YouTubeReelCell { attachPlayer(to: yt) }
         // The first cell of a fresh page appears after reloadData: start it
         if indexPath.item == currentIndex { DispatchQueue.main.async { [weak self] in self?.playCurrent() } }
     }

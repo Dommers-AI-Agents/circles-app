@@ -22,6 +22,8 @@ final class YouTubeShortPlayerView: UIView {
     /// About every 250 ms while playing: (seconds played, duration).
     var onProgress: ((Double, Double) -> Void)?
 
+    /// The reel cell showing this player right now (nil = parked in the pool)
+    weak var host: ReelPlayerHost?
     private(set) var state: State = .idle
     private(set) var videoId: String?
     private var isPlayerReady = false

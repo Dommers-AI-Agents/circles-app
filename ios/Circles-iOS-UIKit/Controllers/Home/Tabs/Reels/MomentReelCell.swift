@@ -124,7 +124,8 @@ final class MomentReelCell: UICollectionViewCell {
             return
         }
         if player == nil {
-            let player = AVPlayer(url: url)
+            // Buffered ahead when the plan saw it coming (MomentPreloader)
+            let player = MomentPreloader.shared.take(urlString) ?? AVPlayer(url: url)
             player.actionAtItemEnd = .none
             playerLayer.player = player
             self.player = player
