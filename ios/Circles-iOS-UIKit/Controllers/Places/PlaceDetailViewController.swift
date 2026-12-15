@@ -507,9 +507,14 @@ class PlaceDetailViewController: BaseViewController {
     private func openPendingPhotoIfReady() {
         guard let target = photoToOpenOnAppear else { return }
         if target.isEmpty { photoToOpenOnAppear = nil; return }
+        // The strip keeps landing on it through every later rebuild, until they swipe
+        mediaCarouselView.landOnPhotoURL = target
         if mediaCarouselView.show(photoURL: target) { photoToOpenOnAppear = nil; return }
         // The venue's photos are in and it isn't among them (removed since): the first photo it is
-        if globalPlace != nil { photoToOpenOnAppear = nil }
+        if globalPlace != nil {
+            photoToOpenOnAppear = nil
+            mediaCarouselView.landOnPhotoURL = nil
+        }
     }
 
     @objc private func handleStoreDetailsChanged(_ note: Notification) {

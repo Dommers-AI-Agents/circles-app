@@ -214,6 +214,8 @@ class MediaCarouselView: UIView {
         // start the clip if that page is one
         scrollView.setContentOffset(.zero, animated: false)
         updateClipPlayback()
+        // Opened for one photo: every rebuild lands on it again
+        if let target = landOnPhotoURL { show(photoURL: target) }
         Logger.debug("📸 MediaCarouselView: Configuration complete - \(contentStackView.arrangedSubviews.count) views in stack")
     }
     
@@ -464,11 +466,13 @@ class MediaCarouselView: UIView {
     
     @objc private func previousButtonTapped() {
         guard currentIndex > 0 else { return }
+        landOnPhotoURL = nil
         scrollToPage(currentIndex - 1)
     }
     
     @objc private func nextButtonTapped() {
         guard currentIndex < mediaItems.count - 1 else { return }
+        landOnPhotoURL = nil
         scrollToPage(currentIndex + 1)
     }
     
@@ -562,6 +566,13 @@ class MediaCarouselView: UIView {
     /// A page asked for before the carousel had its width
     private var pendingPage: Int?
 
+    /// The photo the page was opened for ("uploaded a photo at…"). The place
+    /// page rebuilds the strip several times as its data arrives (the save,
+    /// the venue's library, its moments), and each rebuild returned to page 1
+    /// (Wes, 2026-12-15: "still not bringing us to the new photo"). Kept until
+    /// the person swipes or taps the arrows themselves.
+    var landOnPhotoURL: String?
+
     private func applyPendingPage() {
         guard let page = pendingPage, bounds.width > 0 else { return }
         pendingPage = nil
@@ -586,6 +597,11 @@ class MediaCarouselView: UIView {
 // MARK: - UIScrollViewDelegate
 
 extension MediaCarouselView: UIScrollViewDelegate {
+    /// A swipe of their own: stop pulling them back to the opened photo
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        landOnPhotoURL = nil
+    }
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         let pageWidth = scrollView.bounds.width
         guard pageWidth > 0 else { return }
