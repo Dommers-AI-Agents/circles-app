@@ -236,6 +236,17 @@ fi
 if [ ! -z "$ANTHROPIC_API_KEY" ]; then
     ENV_VARS="$ENV_VARS,ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY"
 fi
+# Reels for You (2026-12-15): the YouTube Data API key (restricted to that
+# API) for the nightly import, and the switches. REELS_FOR_YOU=false hides the
+# bar on every phone; REELS_INGEST_ENABLED=0 stops the import.
+if [ ! -z "$YOUTUBE_API_KEY" ]; then
+    ENV_VARS="$ENV_VARS,YOUTUBE_API_KEY=$YOUTUBE_API_KEY"
+fi
+for REELS_VAR in REELS_FOR_YOU REELS_INGEST_ENABLED REELS_LLM_ENABLED REELS_LLM_MODEL; do
+    if [ ! -z "${!REELS_VAR}" ]; then
+        ENV_VARS="$ENV_VARS,$REELS_VAR=${!REELS_VAR}"
+    fi
+done
 if [ ! -z "$CIRCLE_ADVISOR_ENABLED" ]; then
     ENV_VARS="$ENV_VARS,CIRCLE_ADVISOR_ENABLED=$CIRCLE_ADVISOR_ENABLED"
 fi

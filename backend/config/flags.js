@@ -28,6 +28,10 @@ const flags = {
   circleCategorySuggestions: () => process.env.CIRCLE_CATEGORY_SUGGESTIONS_ENABLED !== '0',
   /** Sending photos/videos in chat (on unless explicitly '0'): the kill switch. */
   chatMedia: () => process.env.CHAT_MEDIA_ENABLED !== '0',
+  /** Reels for You's nightly YouTube import (on unless explicitly '0'; needs the key). */
+  reelsIngest: () => process.env.REELS_INGEST_ENABLED !== '0' && Boolean(process.env.YOUTUBE_API_KEY),
+  /** Claude tags new reel clips at import (on unless '0'; needs the key). */
+  reelsTagging: () => process.env.REELS_LLM_ENABLED !== '0' && Boolean(process.env.ANTHROPIC_API_KEY),
   /** Paid LLM tiers need the flag AND a key. */
   categoryLlm: () => on('CATEGORY_LLM_ENABLED', 'true') && Boolean(process.env.ANTHROPIC_API_KEY),
   circleAdvisor: () => on('CIRCLE_ADVISOR_ENABLED', 'true') && Boolean(process.env.ANTHROPIC_API_KEY)

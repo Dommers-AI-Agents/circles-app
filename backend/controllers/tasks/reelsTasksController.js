@@ -1,0 +1,34 @@
+// Reels for You upkeep (2026-12-15). Nightly 2:17 AM ET: the YouTube import
+// (services/reels/reelIngestService). Sundays 3:41 AM ET: the 30-day
+// recheck YouTube's terms require. ?dryRun=1 reports without writing;
+// ?maxSearches=N caps tonight's searches (default 40 = ~4,000 of the free
+// 10,000 daily units). Off with REELS_INGEST_ENABLED=0 or no key.
+const { scheduledTask } = require('../../middleware/scheduledTask');
+const flags = require('../../config/flags');
+
+const bounded = (value, fallback, max) => {
+  const n = parseInt(value, 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, max) : fallback;
+};
+
+exports.ingest = scheduledTask({
+  name: 'reels-ingest',
+  log: '🎬 Importing Reels for You clips',
+  failure: 'Reels import failed',
+  run: async (req) => {
+    if (!flags.reelsIngest()) return { skipped: 'disabled' };
+    const { ingest } = require('../../services/reels/reelIngestService');
+    return { report: await ingest({ dryRun: req.query.dryRun === '1', maxSearches: bounded(req.query.maxSearches, 40, 60) }) };
+  }
+});
+
+exports.recheck = scheduledTask({
+  name: 'reels-recheck',
+  log: '🎬 Rechecking Reels for You clips',
+  failure: 'Reels recheck failed',
+  run: async (req) => {
+    if (!flags.reelsIngest()) return { skipped: 'disabled' };
+    const { recheck } = require('../../services/reels/reelRecheckService');
+    return { report: await recheck({ dryRun: req.query.dryRun === '1' }) };
+  }
+});

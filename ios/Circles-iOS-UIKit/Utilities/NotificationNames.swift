@@ -148,6 +148,8 @@ extension Notification.Name {
     static let momentUploaded = Notification.Name("MomentUploaded")
     /// The lively Activity feed toggle flipped in Settings (2026-11-16)
     static let activityFeedPreferenceChanged = Notification.Name("ActivityFeedPreferenceChanged")
+    /// Reels for You turned on or off (server or this phone), 2026-12-15
+    static let reelsForYouPreferenceChanged = Notification.Name("ReelsForYouPreferenceChanged")
     /// Settings → Data "Store buttons under the photo" flipped (2026-12-04)
     static let placeActionBarPreferenceChanged = Notification.Name("PlaceActionBarPreferenceChanged")
     static let momentSharePreferenceChanged = Notification.Name("MomentSharePreferenceChanged")

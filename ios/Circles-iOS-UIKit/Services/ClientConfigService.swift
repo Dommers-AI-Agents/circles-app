@@ -46,6 +46,13 @@ struct ClientConfig: Codable, Equatable {
         var groupPages: Bool?
     }
 
+    /// Reels for You inside Activity (Wes, 2026-12-15: "make it easy to turn
+    /// this off if the feedback is poor"). Missing = OFF: the bar shows only
+    /// once a server that serves reels says so.
+    struct Reels: Codable, Equatable {
+        var forYou: Bool?
+    }
+
     /// The place page's row of tiles under the photo (2026-12-04). Missing = on.
     struct PlacePage: Codable, Equatable {
         var actionBar: Bool?
@@ -111,6 +118,7 @@ struct ClientConfig: Codable, Equatable {
     var screens: Screens? = nil
     var realtime: Realtime? = nil
     var momentShare: MomentShare? = nil
+    var reels: Reels? = nil
 
     /// Offline fallback only — the server is the source.
     static let builtIn = ClientConfig(

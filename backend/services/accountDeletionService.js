@@ -111,6 +111,8 @@ async function deleteAccount(uid, { db = getFirestore(), auth = getAuth(), stora
   await deleteAll('widgetDocs', db.collection(COLLECTIONS.WIDGET_DATA).where(docId, '>=', `${uid}_`).where(docId, '<', `${uid}_`));
   // Store widgets they added (`${venueId}_${uid}` rows; one equality, no index)
   await deleteAll('storeWidgetMembers', db.collection(COLLECTIONS.STORE_WIDGET_MEMBERS).where('userId', '==', uid));
+  // Reels for You: interests, learning and watch history (2026-12-15)
+  counts.reelEvents = (counts.reelEvents || 0) + await require('./reels/reelFeedService').deleteReelData(uid);
 
   // 2. Their traces in other people's documents
   await updateAll('conversations', db.collection('conversations').where('participants', 'array-contains', uid),

@@ -2345,6 +2345,7 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
     /// Stops any playing moment and hands the audio session back.
     func pauseAllVideos() {
         momentsTab.pauseAllVideos()
+        activityTab.pauseReels()
     }
 
     /// Switch the home content to the Moments tab and land on a specific moment.

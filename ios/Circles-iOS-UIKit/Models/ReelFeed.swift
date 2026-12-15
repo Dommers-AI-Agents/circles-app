@@ -1,0 +1,62 @@
+import Foundation
+
+/// One page of Reels for You (GET /api/reels/feed, 2026-12-15).
+struct ReelFeedPage: Decodable {
+    let items: [ReelItem]
+    let cursor: String?
+    let hasMore: Bool
+    let sound: Bool?
+}
+
+/// A YouTube Short, or a friend's Moment, in the stream.
+struct ReelItem: Decodable, Equatable {
+    enum Kind: String, Decodable { case youtube, moment }
+
+    struct Place: Decodable, Equatable {
+        let globalPlaceId: String
+        let name: String
+    }
+
+    let key: String
+    let kind: Kind
+    let interests: [String]
+    let distanceKm: Double?
+    // YouTube
+    let videoId: String?
+    let title: String?
+    let channel: String?
+    let durationSec: Int?
+    let place: Place?
+    // A friend's Moment
+    let moment: PlaceVideo?
+
+    /// The channel (or friend) the ranker spaces apart and the learning tracks
+    var channelKey: String? {
+        switch kind {
+        case .youtube: return channel
+        case .moment: return moment.map { "user:\($0.userId)" }
+        }
+    }
+
+    static func == (lhs: ReelItem, rhs: ReelItem) -> Bool { lhs.key == rhs.key }
+}
+
+/// The Modify sheet (GET/PUT /api/reels/interests).
+struct ReelInterests: Codable, Equatable {
+    struct Option: Codable, Equatable {
+        let id: String
+        let title: String
+    }
+    /// false = never saved; `interests` is then a suggestion from their saves
+    var chosen: Bool
+    var interests: [String]
+    var nearMe: Bool
+    var familyOnly: Bool
+    var sound: Bool
+    var options: [Option]
+
+    /// Titles of the picked interests, in list order (the bar's subtitle)
+    var pickedTitles: [String] {
+        options.filter { interests.contains($0.id) }.map(\.title)
+    }
+}

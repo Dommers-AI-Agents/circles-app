@@ -71,6 +71,8 @@ class SettingsViewController: BaseTableViewController {
         case chatLook
         /// Grouped activities as one swipeable card, on this phone (2026-11-24)
         case groupPages
+        /// The Reels for You bar at the top of Activity, on this phone (2026-12-15)
+        case reelsForYou
         /// Order, the line, rewards and Check in as tiles under a place's photo (2026-12-04)
         case placeActionBar
         /// A store owner's welcome + owner tour after a store setup code (2026-12-12)
@@ -96,6 +98,7 @@ class SettingsViewController: BaseTableViewController {
             case .livelyFeed: return ActivityFeedPreference.rowTitle
             case .chatLook: return ChatLookPreference.rowTitle
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
+            case .reelsForYou: return ReelsForYouPreference.rowTitle
             case .placeActionBar: return PlaceActionBarPreference.rowTitle
             case .ownerTour: return StoreOwnerTourPreference.rowTitle
             case .homeStoreCard: return HomeStoreCardPreference.rowTitle
@@ -309,6 +312,11 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func groupPagesToggled(_ toggle: UISwitch) {
         ActivityFeedPreference.groupPagesOnThisPhone = toggle.isOn
+    }
+
+    @objc private func reelsForYouToggled(_ toggle: UISwitch) {
+        ReelsForYouPreference.onThisPhone = toggle.isOn
+        AnalyticsService.shared.logEvent("reels_switch", parameters: ["on": toggle.isOn ? "1" : "0"])
     }
 
     @objc private func placeActionBarToggled(_ toggle: UISwitch) {
@@ -970,6 +978,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .reelsForYou:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = ReelsForYouPreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "play.rectangle.on.rectangle")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = ReelsForYouPreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(reelsForYouToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 case .placeActionBar:
                     var config = cell.defaultContentConfiguration()
                     config.text = row.title
@@ -1317,7 +1341,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
+                case .livelyFeed, .chatLook, .groupPages, .reelsForYou, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
                     break
                 }
             }
@@ -1452,6 +1476,7 @@ extension SettingsViewController {
             case .livelyFeed: return ("sparkles", RichStyle.Tint.purple)
             case .chatLook: return ("bubble.left.and.bubble.right.fill", RichStyle.Tint.blue)
             case .groupPages: return ("rectangle.stack.fill", RichStyle.Tint.indigo)
+            case .reelsForYou: return ("play.rectangle.on.rectangle.fill", RichStyle.Tint.indigo)
             case .placeActionBar: return ("square.grid.4x3.fill", RichStyle.Tint.teal)
             case .ownerTour: return ("list.bullet.rectangle.portrait.fill", RichStyle.Tint.teal)
             case .homeStoreCard: return ("storefront.fill", RichStyle.Tint.teal)

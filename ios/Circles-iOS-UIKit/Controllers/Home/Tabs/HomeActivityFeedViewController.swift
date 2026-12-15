@@ -152,13 +152,33 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     override var reloadsDataOnAppear: Bool { false }
     override var showsLoadingIndicator: Bool { false }
 
+    // MARK: Reels for You (Wes, 2026-12-15)
+
+    /// The bar at the top: "Reels for You" in Activity, "Back to Activity"
+    /// in the reels. Hidden (and its space gone) when switched off.
+    private let reelsBar = ReelsBarView()
+    private lazy var reelsViewController = ReelsForYouViewController()
+    private var showingReels = false
+    /// Bar row height: 0 when the switch is off, so Activity is exactly as before
+    private var reelsBarHeight: NSLayoutConstraint?
+    private var reelsBarTop: NSLayoutConstraint?
+    /// The bar's subtitle ("Coffee · Fishing · Comedy · and 3 more")
+    private var reelInterestTitles: [String] = []
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Constants.Colors.background
         view.addSubview(tableView)
         view.addSubview(statusView)
+        reelsBar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(reelsBar)
+        reelsBarTop = reelsBar.topAnchor.constraint(equalTo: view.topAnchor, constant: 8)
+        reelsBarHeight = reelsBar.heightAnchor.constraint(equalToConstant: 52)
         NSLayoutConstraint.activate([
-            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            reelsBarTop!, reelsBarHeight!,
+            reelsBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            reelsBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            tableView.topAnchor.constraint(equalTo: reelsBar.bottomAnchor, constant: 0),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -174,12 +194,13 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         tableView.prefetchDataSource = self
         view.addSubview(newActivityPill)
         NSLayoutConstraint.activate([
-            newActivityPill.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
+            newActivityPill.topAnchor.constraint(equalTo: tableView.topAnchor, constant: 10),
             newActivityPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             newActivityPill.heightAnchor.constraint(equalToConstant: 36)
         ])
         // The phone's toggle flipped in Settings: the rows change shape at once
         NotificationCenter.default.addObserver(self, selector: #selector(livelinessChanged), name: ActivityFeedPreference.changed, object: nil)
+        setUpReels()
 
         // Listen for moment deletion to drop its activity rows
         NotificationCenter.default.addObserver(
@@ -233,7 +254,10 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     // MARK: - HomeContentTab
 
     func tabDidBecomeVisible() {
-        tableView.isHidden = false
+        // The server's switch may have changed since (config refreshes every 30 min)
+        reelsSwitchChanged()
+        tableView.isHidden = showingReels
+        reelsViewController.setActive(showingReels)
         // Load activities if needed
         if activities.isEmpty {
             fetchActivities()
@@ -244,6 +268,77 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
 
     func tabWillHide() {
         pauseAllClips()
+        reelsViewController.setActive(false)
+    }
+
+    // Back from a place opened from a reel (a push, not a tab switch)
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if showingReels && isActiveTab { reelsViewController.setActive(true) }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        reelsViewController.setActive(false)
+    }
+
+    /// The host's own pause (leaving Home, a full-screen cover)
+    func pauseReels() {
+        reelsViewController.setActive(false)
+    }
+
+    // MARK: - Reels for You
+
+    private func setUpReels() {
+        addChild(reelsViewController)
+        reelsViewController.view.translatesAutoresizingMaskIntoConstraints = false
+        reelsViewController.view.isHidden = true
+        view.addSubview(reelsViewController.view)
+        NSLayoutConstraint.activate([
+            reelsViewController.view.topAnchor.constraint(equalTo: reelsBar.bottomAnchor, constant: 8),
+            reelsViewController.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
+            reelsViewController.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+            reelsViewController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
+        ])
+        reelsViewController.didMove(toParent: self)
+        reelsBar.onOpen = { [weak self] in self?.showReels(true) }
+        reelsBar.onBack = { [weak self] in self?.showReels(false) }
+        reelsBar.onModify = { [weak self] in self?.reelsViewController.presentInterestsSheet() }
+        reelsViewController.onInterestsChanged = { [weak self] interests in
+            self?.reelInterestTitles = interests.pickedTitles
+            self?.applyReelsBar()
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(reelsSwitchChanged),
+                                               name: ReelsForYouPreference.changed, object: nil)
+        applyReelsBar()
+        // The bar names your interests; fetch them quietly (no reels load yet)
+        if ReelsForYouPreference.isOn { reelsViewController.loadInterests() }
+    }
+
+    @objc private func reelsSwitchChanged() {
+        if !ReelsForYouPreference.isOn && showingReels { showReels(false) }
+        applyReelsBar()
+    }
+
+    private func applyReelsBar() {
+        let state = ReelBarState.make(isOn: ReelsForYouPreference.isOn, showingReels: showingReels,
+                                      interestTitles: reelInterestTitles)
+        reelsBar.apply(state)
+        let on = state != .off
+        reelsBarHeight?.constant = on ? 52 : 0
+        reelsBarTop?.constant = on ? 8 : 0
+    }
+
+    private func showReels(_ show: Bool) {
+        guard show != showingReels else { return }
+        showingReels = show
+        applyReelsBar()
+        if show { pauseAllClips() }
+        tableView.isHidden = show
+        newActivityPill.alpha = show ? 0 : 1
+        reelsViewController.view.isHidden = !show
+        reelsViewController.setActive(show && isActiveTab)
+        AnalyticsService.shared.logEvent(show ? "reels_opened" : "reels_closed", parameters: [:])
     }
 
     func refreshTab() {
