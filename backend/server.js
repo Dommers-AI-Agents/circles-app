@@ -364,6 +364,7 @@ app.use('/api/reports', require('./routes/reportRoutes'));
 app.use('/api/visits', visitRoutes);
 app.use('/api/check-ins', checkInRoutes);
 app.use('/api/videos', videoRoutes);
+app.use('/api/reels', require('./routes/reelRoutes')); // Reels for You in Activity (2026-12-15)
 
 // Shared moment: the page (per-moment link-card tags) and its preview image
 const videoShare = require('./controllers/video/videoShareController');

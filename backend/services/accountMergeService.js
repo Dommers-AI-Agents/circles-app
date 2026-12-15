@@ -194,6 +194,8 @@ async function mergeAccounts({ primaryId, secondaryId, dryRun = false, mergedBy 
   if (dryRun) return { ...plan, primaryUser: { ...primary, ...mergedData } };
 
   await applyOps(ops);
+  // Reels for You: watch history moves to the survivor (2026-12-15)
+  counts.reelEvents = await require('./reels/reelFeedService').mergeReelData(S, P);
 
   // User docs last, so a crash mid-remap leaves the merge re-runnable rather
   // than half-marked

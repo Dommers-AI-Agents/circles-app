@@ -1,0 +1,271 @@
+// backend/services/reels/reelFeedService.js — Reels for You for one person
+// (2026-12-15): their interests, the next page (YouTube catalog + friends'
+// Moments, ranked near-first), and what their watching teaches the ranker.
+const { getFirestore, FieldValue } = require('../../config/firebase');
+const { COLLECTIONS } = require('../../models/FirestoreModels');
+const { ServiceError } = require('../../utils/serviceError');
+const { REEL_INTERESTS, INTEREST_IDS, cleanInterests, interestForPlaceCategory } = require('../../config/reelInterests');
+const { loadCatalog } = require('./reelCatalog');
+const { rankPage, parseSession } = require('./reelRanker');
+const { foldEvents } = require('./reelEventFolder');
+const { visibleNetworkMoments, decorateMoments } = require('../momentFeedService');
+
+const PROFILES = 'reelProfiles';
+const EVENTS = 'reelEvents';
+const PAGE = 10;
+const MAX_EVENTS = 100;
+const MOMENT_POOL = 60;
+const db = () => getFirestore();
+
+// MARK: - Interests
+
+/**
+ * First-time interests from the person's own saves: the kinds of places they
+ * keep most (a cafe person gets Coffee), plus Local and Comedy. Never empty.
+ */
+async function defaultInterests(userId) {
+  const snap = await db().collection(COLLECTIONS.PLACES).where('addedBy', '==', userId).select('category', 'deletedAt').limit(500).get();
+  const counts = {};
+  snap.docs.forEach((d) => {
+    const data = d.data();
+    if (data.deletedAt) return;
+    const interest = interestForPlaceCategory(data.category);
+    if (interest) counts[interest] = (counts[interest] || 0) + 1;
+  });
+  const fromSaves = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => id);
+  return cleanInterests([...fromSaves, 'local', 'comedy', ...(fromSaves.length < 2 ? ['food', 'coffee', 'outdoors'] : [])]);
+}
+
+async function readProfile(userId) {
+  const doc = await db().collection(PROFILES).doc(userId).get();
+  return doc.exists ? doc.data() : null;
+}
+
+/** The Modify sheet: the list, what's picked (suggested the first time), the toggles. */
+async function getInterests(userId) {
+  const profile = await readProfile(userId);
+  const chosen = !!(profile && Array.isArray(profile.interests));
+  return {
+    chosen,
+    interests: chosen ? profile.interests : await defaultInterests(userId),
+    nearMe: profile ? profile.nearMe !== false : true,
+    familyOnly: profile ? profile.familyOnly === true : false,
+    sound: profile ? profile.sound !== false : true,
+    options: REEL_INTERESTS.map((i) => ({ id: i.id, title: i.title }))
+  };
+}
+
+async function setInterests(userId, body = {}) {
+  const interests = cleanInterests(body.interests);
+  if (!Array.isArray(body.interests)) throw new ServiceError(400, 'interests_required', 'Pick at least one interest.');
+  if (interests.length === 0) throw new ServiceError(400, 'interests_empty', 'Pick at least one interest.');
+  const update = { interests, updatedAt: new Date().toISOString() };
+  for (const key of ['nearMe', 'familyOnly', 'sound']) {
+    if (typeof body[key] === 'boolean') update[key] = body[key];
+  }
+  await db().collection(PROFILES).doc(userId).set(update, { merge: true });
+  return getInterests(userId);
+}
+
+// MARK: - Feed
+
+/** Cursor: the keys already served this session (so pages never repeat). */
+const encodeCursor = (keys) => Buffer.from(JSON.stringify({ x: keys.slice(-120) })).toString('base64url');
+function decodeCursor(text) {
+  if (!text) return [];
+  try {
+    const parsed = JSON.parse(Buffer.from(String(text), 'base64url').toString('utf8'));
+    return Array.isArray(parsed.x) ? parsed.x.filter((k) => typeof k === 'string').slice(-120) : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+/** Catalog entries → ranker candidates. */
+const youtubeCandidates = (catalog) => catalog.map((c) => ({
+  key: `yt:${c.id}`, kind: 'youtube', videoId: c.id, title: c.t, channel: c.ci || c.ch, channelTitle: c.ch,
+  durationSec: c.s, interests: c.i || [], familySafe: c.f, quality: c.q || 0, publishedAt: c.p,
+  lat: c.la, lng: c.lo, place: c.g ? { globalPlaceId: c.g, name: c.gn } : null
+}));
+
+/**
+ * Friends' Moments → candidates, each placed where its save is (location and
+ * kind of place from the save's cache), so a friend's cafe clip counts as
+ * Coffee and as near you.
+ */
+async function momentCandidates(userId) {
+  const { videos, userDoc } = await visibleNetworkMoments(userId, { need: MOMENT_POOL });
+  const pool = videos.filter((v) => v.userId !== userId).slice(0, MOMENT_POOL);
+  const placeIds = [...new Set(pool.map((v) => v.placeId).filter(Boolean))];
+  const saves = new Map();
+  for (let i = 0; i < placeIds.length; i += 300) {
+    const docs = await db().getAll(...placeIds.slice(i, i + 300).map((id) => db().collection(COLLECTIONS.PLACES).doc(id)));
+    docs.forEach((d) => { if (d.exists) saves.set(d.id, d.data()); });
+  }
+  const candidates = pool.map((v) => {
+    const save = saves.get(v.placeId) || {};
+    const coords = save.location && save.location.coordinates;
+    const interest = interestForPlaceCategory(save.category);
+    return {
+      key: `m:${v.id}`, kind: 'moment', momentId: v.id, channel: `user:${v.userId}`,
+      interests: interest ? [interest, 'local'] : ['local'],
+      quality: Math.min(1, 0.5 + Math.log10((v.viewCount || 0) + 1) / 8),
+      publishedAt: v.createdAt, familySafe: true,
+      lat: Array.isArray(coords) ? coords[1] : undefined, lng: Array.isArray(coords) ? coords[0] : undefined,
+      video: v
+    };
+  });
+  return { candidates, userDoc };
+}
+
+const validOrigin = (lat, lng) => {
+  const la = Number(lat);
+  const lo = Number(lng);
+  return Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0)
+    ? { lat: la, lng: lo } : null;
+};
+
+async function getFeed(userId, { lat, lng, cursor, session, limit = PAGE, rng = Math.random, now = Date.now() } = {}) {
+  const pageSize = Math.max(1, Math.min(20, Number(limit) || PAGE));
+  const [stored, catalog, moments] = await Promise.all([
+    readProfile(userId), loadCatalog(), momentCandidates(userId)
+  ]);
+  const profile = stored && Array.isArray(stored.interests) ? stored : { ...(stored || {}), interests: await defaultInterests(userId) };
+  const excluded = decodeCursor(cursor);
+  const page = rankPage({
+    candidates: [...youtubeCandidates(catalog), ...moments.candidates],
+    profile, origin: validOrigin(lat, lng), now, limit: pageSize, rng,
+    session: parseSession(session), excluded
+  });
+
+  const pageMoments = page.filter((c) => c.kind === 'moment').map((c) => c.video);
+  const decorated = pageMoments.length ? await decorateMoments(pageMoments, userId, moments.userDoc) : [];
+  const momentById = new Map(decorated.map((m) => [m.id, m]));
+  const items = page.map((c) => {
+    const common = { key: c.key, kind: c.kind, interests: c.interests, distanceKm: c.distanceKm, why: c.why };
+    if (c.kind === 'moment') return { ...common, moment: momentById.get(c.momentId) || null };
+    return { ...common, videoId: c.videoId, title: c.title, channel: c.channelTitle, durationSec: c.durationSec, place: c.place };
+  }).filter((i) => i.kind !== 'moment' || i.moment);
+
+  return {
+    items,
+    cursor: encodeCursor([...excluded, ...items.map((i) => i.key)]),
+    hasMore: items.length > 0,
+    sound: profile.sound !== false
+  };
+}
+
+// MARK: - Events
+
+const bool = (v) => v === true;
+const num = (v, max) => Math.max(0, Math.min(max, Number(v) || 0));
+
+/** Client events → the folder's shape (clamped; nothing trusted beyond its range). Pure. */
+function cleanEvents(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_EVENTS).filter((e) => e && typeof e.key === 'string' && /^(yt:[A-Za-z0-9_-]{11}|m:[A-Za-z0-9_-]{1,64})$/.test(e.key))
+    .map((e) => ({
+      key: e.key,
+      kind: e.key.startsWith('yt:') ? 'youtube' : 'moment',
+      interests: cleanInterests(e.interests).slice(0, 3),
+      channel: typeof e.channel === 'string' ? e.channel.slice(0, 80) : null,
+      dwellMs: num(e.dwellMs, 3600000), watchedMs: num(e.watchedMs, 3600000), durationMs: num(e.durationMs, 600000),
+      completed: bool(e.completed), replays: num(e.replays, 20),
+      liked: bool(e.liked), notForMe: bool(e.notForMe), hidden: bool(e.hidden), hideChannel: bool(e.hideChannel),
+      reported: bool(e.reported), unplayable: bool(e.unplayable)
+    }));
+}
+
+/**
+ * Records a batch once (its id makes a retried send a no-op), folds it into
+ * the person's learning, and adds to each clip's counters. The batch itself
+ * is kept forever, by month.
+ */
+async function recordEvents(userId, { batchId, events } = {}, now = new Date()) {
+  if (typeof batchId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(batchId)) {
+    throw new ServiceError(400, 'batch_id_required', 'A batch id is required.');
+  }
+  const clean = cleanEvents(events);
+  if (!clean.length) return { recorded: 0, duplicate: false };
+  const month = now.toISOString().slice(0, 7);
+  const batchRef = db().collection(EVENTS).doc(userId).collection('months').doc(month).collection('batches').doc(batchId);
+  try {
+    await batchRef.create({ events: clean, createdAt: now.toISOString() });
+  } catch (error) {
+    if (/already exists/i.test(error.message)) return { recorded: 0, duplicate: true };
+    throw error;
+  }
+
+  const profileRef = db().collection(PROFILES).doc(userId);
+  let folded;
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(profileRef);
+    folded = foldEvents(snap.exists ? snap.data() : {}, clean, now);
+    tx.set(profileRef, folded.profile, { merge: true });
+  });
+
+  const writes = db().batch();
+  let n = 0;
+  for (const [videoId, d] of folded.clipDeltas) {
+    const inc = {};
+    for (const [k, v] of Object.entries(d)) if (v) inc[`stats.${k}`] = FieldValue.increment(v);
+    if (Object.keys(inc).length) { writes.update(db().collection('reelClips').doc(videoId), inc); n++; }
+  }
+  for (const momentId of folded.momentViews) {
+    writes.update(db().collection(COLLECTIONS.PLACE_VIDEOS).doc(momentId), { viewCount: FieldValue.increment(1) });
+    n++;
+  }
+  if (n) await writes.commit().catch((e) => console.warn(`⚠️ [reels] counters: ${e.message}`));
+  return { recorded: clean.length, duplicate: false };
+}
+
+// MARK: - Account deletion and merge
+
+/** A deleted account's interests, learning and watch history go with it. */
+async function deleteReelData(uid) {
+  const months = await db().collection(EVENTS).doc(uid).collection('months').get();
+  let removed = 0;
+  for (const month of months.docs) {
+    const batches = await month.ref.collection('batches').get();
+    for (let i = 0; i < batches.docs.length; i += 400) {
+      const batch = db().batch();
+      batches.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+    removed += batches.size;
+    await month.ref.delete();
+  }
+  await db().collection(EVENTS).doc(uid).delete().catch(() => {});
+  await db().collection(PROFILES).doc(uid).delete().catch(() => {});
+  return removed;
+}
+
+/**
+ * Two accounts become one: the secondary's watch history moves under the
+ * survivor (never dropped), and its interests are kept only if the survivor
+ * never chose any.
+ */
+async function mergeReelData(secondaryId, primaryId) {
+  let moved = 0;
+  const months = await db().collection(EVENTS).doc(secondaryId).collection('months').get();
+  for (const month of months.docs) {
+    const batches = await month.ref.collection('batches').get();
+    for (const doc of batches.docs) {
+      const target = db().collection(EVENTS).doc(primaryId).collection('months').doc(month.id).collection('batches').doc(doc.id);
+      await target.create(doc.data()).catch((e) => { if (!/already exists/i.test(e.message)) throw e; });
+      moved++;
+    }
+  }
+  const [mine, theirs] = await Promise.all([readProfile(primaryId), readProfile(secondaryId)]);
+  if (theirs && !(mine && Array.isArray(mine.interests))) {
+    await db().collection(PROFILES).doc(primaryId).set(theirs, { merge: true });
+  }
+  await deleteReelData(secondaryId);
+  return moved;
+}
+
+module.exports = {
+  deleteReelData, mergeReelData,
+  getInterests, setInterests, defaultInterests, getFeed, recordEvents, cleanEvents,
+  encodeCursor, decodeCursor, youtubeCandidates, PROFILES, EVENTS, INTEREST_IDS
+};

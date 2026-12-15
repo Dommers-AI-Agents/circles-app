@@ -77,6 +77,9 @@ function contentRef(contentType, contentId) {
       return db.collection('videoComments').doc(contentId);
     case 'dog_post':
       return db.collection(COLLECTIONS.DOG_POSTS).doc(contentId);
+    case 'reel':
+      // A Reels for You YouTube clip (services/reels); hidden ones leave the catalog
+      return db.collection('reelClips').doc(contentId);
     case 'rider_build':
       // A vehicle shared to a store's Rider Builds wall (riderGarageService)
       return db.collection(COLLECTIONS.RIDER_VEHICLES).doc(contentId);

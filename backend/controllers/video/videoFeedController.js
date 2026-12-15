@@ -16,6 +16,7 @@ const { getInnerCircleGrantorIds, getInnerCircleGrantorLists } = require('../../
 const { isModerationHidden, isPubliclyViewableMoment } = require('../../services/publicProjection');
 const { clampPagination } = require('../../utils/pagination');
 const { withCurrentMomentPlaces } = require('../../services/placeLookup');
+const { visibleNetworkMoments, decorateMoments, fetchActivityDataForVideos } = require('../../services/momentFeedService');
 
 // Uncapped ?limit / ?offset let one request read (and bill) a whole feed;
 // Firestore charges for every doc an offset skips (security audit 2026-10-01).
@@ -411,181 +412,18 @@ exports.getVideoDetails = async (req, res) => {
 
 // MARK: - Reels Specific Endpoints
 
-// Helper function to fetch activity data for videos
-const fetchActivityDataForVideos = async (videos, userId) => {
-  const videoIds = videos.map(v => v.id);
-  if (videoIds.length === 0) return {};
-
-  // Each moment's activity row, in parallel chunks (Firestore 'in' caps)
-  const activityDocs = await queryInChunks(videoIds, ids => db.collection(COLLECTIONS.ACTIVITIES)
-    .where('targetType', '==', 'place_video')
-    .where('targetId', 'in', ids)
-    .get());
-  const activitiesMap = {};
-  activityDocs.forEach(doc => {
-    const activity = serializeDoc(doc);
-    activitiesMap[activity.targetId] = activity;
-  });
-
-  // The viewer's reaction on every one of them (this used to check only the
-  // first 10, so reactions on later moments in a page showed as none)
-  const activityIds = Object.values(activitiesMap).map(a => a.id);
-  if (activityIds.length > 0) {
-    const reactionDocs = await queryInChunks(activityIds, ids => db.collection(COLLECTIONS.ACTIVITY_REACTIONS)
-      .where('activityId', 'in', ids)
-      .where('userId', '==', userId)
-      .get());
-    const userReactions = {};
-    reactionDocs.forEach(doc => {
-      const reaction = doc.data();
-      userReactions[reaction.activityId] = reaction.emoji;
-    });
-    Object.values(activitiesMap).forEach(activity => {
-      activity.userReaction = userReactions[activity.id] || null;
-    });
-  }
-
-  return activitiesMap;
-};
-
 // Get reels feed with algorithm
 exports.getReelsFeed = async (req, res) => {
   try {
     const userId = req.user.uid;
     const { limit, offset } = clampPagination(req.query, FEED_PAGINATION); // security audit 2026-10-01
-    
-    // Everything that depends only on the viewer, in one round trip
-    // (2026-10-12: the feed made ~9 sequential trips, 1-2 s and 5+ s on a
-    // cold instance; it now makes 3)
-    const [connections1, connections2, userDoc, innerCircleLists] = await Promise.all([
-      db.collection(COLLECTIONS.CONNECTIONS)
-        .where('userId', '==', userId)
-        .where('status', '==', 'accepted')
-        .get(),
-      db.collection(COLLECTIONS.CONNECTIONS)
-        .where('connectedUserId', '==', userId)
-        .where('status', '==', 'accepted')
-        .get(),
-      db.collection(COLLECTIONS.USERS).doc(userId).get(),
-      getInnerCircleGrantorLists(userId)
-    ]);
-    
-    // Separate connections from following for proper visibility filtering
-    const connectionIds = new Set([userId]);
-    connections1.docs.forEach(doc => connectionIds.add(doc.data().connectedUserId));
-    connections2.docs.forEach(doc => connectionIds.add(doc.data().userId));
-    
-    const following = userDoc.data()?.following || [];
-    const followingIds = new Set(following);
-    
-    // Combine for user content discovery
-    const allUserIds = new Set([...connectionIds, ...followingIds]);
-    // Only people you follow or are connected to (Wes, 2026-11-02)
-    
-    // A viewer may see a moment by its visibility + their relationship to the
-    // owner. This query already fetches the viewer's whole graph, so the tier
-    // check is a predicate over rows in hand.
-    const viewerCtx = makeViewerContext({
-      viewerId: userId,
-      connections: connectionIds,
-      following: followingIds,
-      innerCircleLists
-    });
-    const canView = (v) => canViewMoment(v, userId, viewerCtx);
-
-    // Fetch recent ready moments from everyone in the viewer's graph, batched for
-    // Firestore's 30-value IN limit. Visibility is filtered in JS (Firestore
-    // allows only one IN per query, so userId-IN can't be combined with a
-    // visibility filter) — over-fetch a little to cover filtered-out items.
-    const graphIds = Array.from(allUserIds);
-    const idBatches = [];
-    for (let i = 0; i < graphIds.length; i += 30) idBatches.push(graphIds.slice(i, i + 30));
-    const need = offset + limit;
-
-    const snaps = graphIds.length > 0 ? await Promise.all(idBatches.map(batch =>
-      db.collection(COLLECTIONS.PLACE_VIDEOS)
-        .where('userId', 'in', batch)
-        .where('uploadStatus', '==', 'ready')
-        .where('deletedAt', '==', null)
-        .orderBy('createdAt', 'desc')
-        .limit(need + 20)
-        .get()
-    )) : [];
-
-    // Blocked users vanish in both directions, and reported content that hit
-    // the auto-hide threshold ('under_review'/'removed') never surfaces.
-    const { excludedUserIds } = require('../../services/moderationService');
-    const excluded = excludedUserIds(userDoc.data() || {});
-
-    const seenVideoIds = new Set();
-    const videos = [];
-    snaps.flatMap(s => s.docs).forEach(doc => {
-      if (seenVideoIds.has(doc.id)) return;
-      const v = serializeDoc(doc);
-      if (isExpired(v)) return;
-      if (excluded.has(v.userId)) return;
-      if (v.moderationStatus === 'under_review' || v.moderationStatus === 'removed') return;
-      if (!canView(v)) return;
-      seenVideoIds.add(doc.id);
-      videos.push(v);
-    });
-    videos.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
-    // Apply pagination
+    // The network moments the viewer may see (services/momentFeedService,
+    // shared with Reels for You), then the page's owners, likes and activity
+    const { videos, userDoc } = await visibleNetworkMoments(userId, { need: offset + limit });
     const paginatedVideos = videos.slice(offset, offset + limit);
-    
-    // Owners, the viewer's likes and the activity rows, all at once
-    const userIds = [...new Set(paginatedVideos.map(v => v.userId))];
-    const videoIds = paginatedVideos.map(v => v.id);
-    const [userDocs, likeDocs, activitiesMap] = await Promise.all([
-      userIds.length ? db.getAll(...userIds.map(id => db.collection(COLLECTIONS.USERS).doc(id))) : [],
-      queryInChunks(videoIds, ids => db.collection(COLLECTIONS.VIDEO_LIKES)
-        .where('userId', '==', userId)
-        .where('videoId', 'in', ids)
-        .get()),
-      fetchActivityDataForVideos(paginatedVideos, userId)
-    ]);
-
-    // Viewer's follow state rides along so the reel cell can render
-    // Follow vs already-following without a second request
-    const viewerFollowing = new Set((userDoc.data() || {}).following || []);
-    const usersMap = {};
-    userDocs.forEach(doc => {
-      if (doc.exists) {
-        const userData = doc.data();
-        usersMap[doc.id] = {
-          id: doc.id,
-          displayName: userData.displayName,
-          profilePicture: userData.profilePicture,
-          isVerified: userData.isVerified || false,
-          isFollowing: viewerFollowing.has(doc.id)
-        };
-      }
-    });
-
-    const likedVideoIds = new Set();
-    likeDocs.forEach(doc => {
-      const [_, videoId] = doc.id.split('_');
-      likedVideoIds.add(videoId);
-    });
-
-    // Add user details, like status, and activity data to videos
-    const videosWithUsers = (await withCurrentMomentPlaces(paginatedVideos)).map(video => {
-      const activity = activitiesMap[video.id];
-      return {
-        ...video,
-        user: usersMap[video.userId] || null,
-        likedByCurrentUser: likedVideoIds.has(video.id),
-        activityId: activity?.id || null,
-        activityReactionCount: activity?.reactionCount || 0,
-        activityCommentCount: activity?.commentCount || 0,
-        userActivityReaction: activity?.userReaction || null
-      };
-    });
-    
     res.json({
       success: true,
-      data: videosWithUsers,
+      data: await decorateMoments(paginatedVideos, userId, userDoc),
       hasMore: videos.length > offset + limit
     });
   } catch (error) {

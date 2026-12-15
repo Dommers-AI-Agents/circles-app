@@ -1,0 +1,37 @@
+// Reels for You (2026-12-15): the person's interests, the next page, and
+// their watch events. services/reels/reelFeedService does the work.
+const { sendServiceError } = require('../../utils/serviceError');
+const reels = require('../../services/reels/reelFeedService');
+
+exports.getInterests = async (req, res) => {
+  try {
+    res.json({ success: true, data: await reels.getInterests(req.user.uid) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'reels interests read failed', fallbackMessage: 'Could not load your interests.' });
+  }
+};
+
+exports.setInterests = async (req, res) => {
+  try {
+    res.json({ success: true, data: await reels.setInterests(req.user.uid, req.body || {}) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'reels interests save failed', fallbackMessage: 'Could not save your interests.' });
+  }
+};
+
+exports.getFeed = async (req, res) => {
+  try {
+    const { lat, lng, cursor, session, limit } = req.query;
+    res.json({ success: true, data: await reels.getFeed(req.user.uid, { lat, lng, cursor, session, limit }) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'reels feed failed', fallbackMessage: 'Could not load reels.' });
+  }
+};
+
+exports.recordEvents = async (req, res) => {
+  try {
+    res.json({ success: true, data: await reels.recordEvents(req.user.uid, req.body || {}) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'reels events failed', fallbackMessage: 'Could not save what you watched.' });
+  }
+};

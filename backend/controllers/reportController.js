@@ -84,7 +84,7 @@ const reportContent = async (req, res) => {
     }
 
     // Validate content type
-    const validContentTypes = ['place', 'circle', 'comment', 'video_comment', 'message', 'moment', 'video', 'activity', 'place_photo', 'venue_image'];
+    const validContentTypes = ['place', 'circle', 'comment', 'video_comment', 'message', 'moment', 'video', 'activity', 'place_photo', 'venue_image', 'reel'];
     if (!validContentTypes.includes(contentType)) {
       return res.status(400).json({
         success: false,

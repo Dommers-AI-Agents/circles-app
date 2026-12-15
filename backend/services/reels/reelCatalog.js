@@ -33,7 +33,9 @@ function selectForCatalog(entries, max = MAX_CLIPS) {
 
 async function rebuildCatalog({ db = getFirestore(), now = new Date() } = {}) {
   const snap = await db.collection('reelClips').where('status', '==', 'active').get();
-  const entries = selectForCatalog(snap.docs.map((d) => catalogEntry(d.id, d.data())));
+  // A clip reports hid for review (moderationService 'reel') stays out
+  const live = snap.docs.filter((d) => !['under_review', 'removed'].includes(d.data().moderationStatus));
+  const entries = selectForCatalog(live.map((d) => catalogEntry(d.id, d.data())));
   const chunks = [];
   for (let i = 0; i < entries.length; i += CHUNK) chunks.push(entries.slice(i, i + CHUNK));
   const batch = db.batch();
