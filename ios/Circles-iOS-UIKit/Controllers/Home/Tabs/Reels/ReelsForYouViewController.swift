@@ -96,15 +96,39 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
+    /// The page size the cells were last laid out for
+    private var pageSize: CGSize = .zero
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        collectionView.collectionViewLayout.invalidateLayout()
+        relayoutPages()
+    }
+
+    /// One reel = one page, whatever the frame (the Activity card or full
+    /// screen). On a size change every cell is resized AND the scroll position
+    /// moves to the same reel at the new page height; otherwise the old-sized
+    /// cells stay on screen and a swipe lands between reels, playing the wrong
+    /// one (Wes, 2026-12-15: "Each reel is not taking up the full screen … the
+    /// previous video played and further they stopped playing").
+    func relayoutPages() {
+        let size = collectionView.bounds.size
+        guard size.width > 0, size.height > 0, size != pageSize else { return }
+        pageSize = size
+        let context = UICollectionViewFlowLayoutInvalidationContext()
+        context.invalidateFlowLayoutDelegateMetrics = true
+        context.invalidateFlowLayoutAttributes = true
+        collectionView.collectionViewLayout.invalidateLayout(with: context)
+        collectionView.layoutIfNeeded()
+        guard !items.isEmpty else { return }
+        let index = max(0, min(items.count - 1, currentIndex))
+        collectionView.setContentOffset(CGPoint(x: 0, y: CGFloat(index) * size.height), animated: false)
     }
 
     /// Full screen has square corners; inside Activity it's a rounded card.
     func setFullScreen(_ fullScreen: Bool) {
         loadViewIfNeeded()
         view.layer.cornerRadius = fullScreen ? 0 : 16
+        view.setNeedsLayout()
     }
 
     // MARK: - Interests
