@@ -270,7 +270,7 @@ class MediaCarouselView: UIView {
             ])
             
         case .video(let thumbnailUrl, let videoUrl):
-            let imageView: UIImageView = FittedImageView()   // whole photo, never cropped (2026-12-15)
+            let imageView = UIImageView()
             imageView.contentMode = .scaleAspectFill
             imageView.clipsToBounds = true
             imageView.backgroundColor = Constants.Colors.lightGray
@@ -313,7 +313,7 @@ class MediaCarouselView: UIView {
             break // made above, as its own view
 
         case .attributedPhoto(let photo):
-            let imageView = UIImageView()
+            let imageView: UIImageView = FittedImageView()   // whole photo, never cropped (2026-12-15)
             imageView.contentMode = .scaleAspectFill
             imageView.clipsToBounds = true
             imageView.backgroundColor = Constants.Colors.lightGray
