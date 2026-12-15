@@ -503,6 +503,10 @@ class PlaceDetailViewController: BaseViewController {
     /// anything else was on screen; a tap on the photo still opens it full size.
     var photoToOpenOnAppear: String?
     private var hasAppeared = false
+    /// The venue as the opener already fetched it (an activity tap): the page
+    /// starts with its photo library instead of waiting on the same request
+    /// again (Wes, 2026-12-15: "Took a little long to load"). Still refreshed.
+    var preloadedGlobalPlace: GlobalPlaceResponse?
 
     private func openPendingPhotoIfReady() {
         guard let target = photoToOpenOnAppear else { return }
@@ -649,6 +653,12 @@ class PlaceDetailViewController: BaseViewController {
         // never fired anywhere in the app.
         autoLoadStreetView()
         
+        // Opened with the venue in hand: use it now, refresh behind it
+        if let preloaded = preloadedGlobalPlace {
+            globalPlace = preloaded.globalPlace
+            canEditDetails = preloaded.detailRights?.canEdit ?? false
+            preloadedGlobalPlace = nil
+        }
         // Try to load GlobalPlace data for better attribution
         loadGlobalPlaceData()
         loadPlaceMoments()

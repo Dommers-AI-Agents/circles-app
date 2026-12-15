@@ -318,6 +318,7 @@ final class ProfileActivityTabViewController: BaseViewController {
                     case .success(let response):
                         let detail = PlaceDetailViewController(place: response.bestDetailPlace())
                         detail.photoToOpenOnAppear = photoUrl ?? ""
+                        detail.preloadedGlobalPlace = response
                         self.navigationController?.pushViewController(detail, animated: true)
                     case .failure:
                         self.showError("That place isn't available any more.")

@@ -324,6 +324,12 @@ final class ActivityHeroCell: UITableViewCell {
         render(activity: activity, hero: hero)
     }
 
+    /// "1h ago · ♥ Liked by Wesley": likes of this photo folded into its card
+    func setLikedBy(_ line: String?) {
+        guard let line, let time = timestampLabel.text, !time.contains("♥") else { return }
+        timestampLabel.text = "\(time) · ♥ \(line)"
+    }
+
     /// A small burst by one person as one card: every swipe is a whole
     /// activity — its picture, its words, its own heart and comments — so
     /// nothing opens underneath (Wes, 2026-11-24).

@@ -73,6 +73,7 @@ extension CirclesHomeViewController {
                     case .success(let response):
                         let place = response.bestDetailPlace()
                         let detailVC = PlaceDetailViewController(place: place)
+                        detailVC.preloadedGlobalPlace = response
                         configure(detailVC)
                         self.navigationController?.pushViewController(detailVC, animated: true)
                     case .failure(let error):

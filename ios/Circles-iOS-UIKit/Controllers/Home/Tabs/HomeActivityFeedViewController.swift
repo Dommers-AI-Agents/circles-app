@@ -806,8 +806,19 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         return items
     }
 
+    /// Upload row id → who liked that photo (their like rows folded away)
+    private(set) var photoLikers: [String: [String]] = [:]
+
     private func regroupActivities() {
-        feedItems = Self.group(activities, expandedKeys: expandedGroupKeys, pagesSmallGroups: pagesGroups)
+        // One card per photo: likes of an upload on the feed fold into its card
+        let me = AuthService.shared.currentUser?.id
+        let folding = PhotoLikeFolding.fold(activities.map { a in
+            let kind: PhotoLikeFolding.Row.Kind = a.type == .photoUploaded ? .upload : (a.type == .globalPlaceLiked ? .like : .other)
+            return PhotoLikeFolding.Row(id: a.id, kind: kind, photo: a.metadata?.placePhoto, actorName: a.actorId == me ? "you" : (a.actor?.displayName ?? "Someone"))
+        })
+        photoLikers = folding.likers
+        let shown = folding.hiddenIds.isEmpty ? activities : activities.filter { !folding.hiddenIds.contains($0.id) }
+        feedItems = Self.group(shown, expandedKeys: expandedGroupKeys, pagesSmallGroups: pagesGroups)
     }
 
     private func feedItem(at row: Int) -> FeedItem? {
@@ -1111,6 +1122,7 @@ extension HomeActivityFeedViewController: UITableViewDelegate, UITableViewDataSo
             switch item {
             case .single(let activity), .groupChild(let activity):
                 cell.configure(activity: activity, hero: hero)
+                cell.setLikedBy(PhotoLikeFolding.line(photoLikers[activity.id] ?? []))
             case .group(let groupActivities):
                 let key = groupActivities[0].id
                 if layout(for: groupActivities) == .pages {

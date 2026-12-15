@@ -243,11 +243,15 @@ class MediaCarouselView: UIView {
             imageView.backgroundColor = Constants.Colors.lightGray
             imageView.translatesAutoresizingMaskIntoConstraints = false
             
-            // Load image
+            // Load image (already cached: at once, so a rebuild never flashes gray)
             if let imageUrl = url {
-                ImageService.shared.loadImage(from: imageUrl) { image in
-                    DispatchQueue.main.async {
-                        imageView.image = image
+                if let cached = ImageService.shared.cachedImage(forKey: imageUrl) {
+                    imageView.image = cached
+                } else {
+                    ImageService.shared.loadImage(from: imageUrl) { image in
+                        DispatchQueue.main.async {
+                            imageView.image = image
+                        }
                     }
                 }
             }
@@ -326,10 +330,14 @@ class MediaCarouselView: UIView {
             imageView.backgroundColor = Constants.Colors.lightGray
             imageView.translatesAutoresizingMaskIntoConstraints = false
 
-            // Load image
-            ImageService.shared.loadImage(from: photo.url) { image in
-                DispatchQueue.main.async {
-                    imageView.image = image
+            // Load image (already cached: at once, so a rebuild never flashes gray)
+            if let cached = ImageService.shared.cachedImage(forKey: photo.url) {
+                imageView.image = cached
+            } else {
+                ImageService.shared.loadImage(from: photo.url) { image in
+                    DispatchQueue.main.async {
+                        imageView.image = image
+                    }
                 }
             }
 
