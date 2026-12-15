@@ -211,11 +211,16 @@ class MediaCarouselView: UIView {
         // Update navigation buttons
         updateNavigationButtons()
         // Reconfiguring returns to page 1 — reset the scroll to match, then
-        // start the clip if that page is one
-        scrollView.setContentOffset(.zero, animated: false)
-        updateClipPlayback()
-        // Opened for one photo: every rebuild lands on it again
-        if let target = landOnPhotoURL { show(photoURL: target) }
+        // start the clip if that page is one. Opened for one photo: straight
+        // to it, never through page 1 first (Wes, 2026-12-15: "I watch the
+        // image … flutter through the images to the correct one")
+        // (Fading in is the place page's call: it knows when the library is in.)
+        if let target = landOnPhotoURL, show(photoURL: target) {
+            // landed; no trip through page 1
+        } else {
+            scrollView.setContentOffset(.zero, animated: false)
+            updateClipPlayback()
+        }
         Logger.debug("📸 MediaCarouselView: Configuration complete - \(contentStackView.arrangedSubviews.count) views in stack")
     }
     
@@ -548,19 +553,45 @@ class MediaCarouselView: UIView {
     /// opens the place on that photo, Wes 2026-12-15). Returns whether it's here.
     @discardableResult
     func show(photoURL: String) -> Bool {
+        guard let index = index(ofPhoto: photoURL) else { return false }
+        pendingPage = index
+        layoutIfNeeded()
+        applyPendingPage()
+        return true
+    }
+
+    private func index(ofPhoto photoURL: String) -> Int? {
         let strip: (String) -> String = { $0.components(separatedBy: "?").first ?? $0 }
         let target = strip(photoURL)
-        guard let index = mediaItems.firstIndex(where: { item in
+        return mediaItems.firstIndex(where: { item in
             switch item {
             case .photo(let url): return url.map(strip) == target
             case .attributedPhoto(let photo): return strip(photo.url) == target
             default: return false
             }
-        }) else { return false }
-        pendingPage = index
-        layoutIfNeeded()
-        applyPendingPage()
-        return true
+        })
+    }
+
+    /// Hidden while the page waits for the photo it was opened for (the first
+    /// build often holds the save's photos, in another order, without it), so
+    /// nothing flickers past; it fades in already on that photo.
+    private var isHeld = false
+
+    func hold() {
+        guard !isHeld else { return }
+        isHeld = true
+        scrollView.alpha = 0
+        pageControl.alpha = 0
+    }
+
+    /// Show the strip again (landed on the photo, or gave up waiting).
+    func revealIfHeld() {
+        guard isHeld else { return }
+        isHeld = false
+        UIView.animate(withDuration: 0.2) {
+            self.scrollView.alpha = 1
+            self.pageControl.alpha = 1
+        }
     }
 
     /// A page asked for before the carousel had its width
@@ -571,7 +602,13 @@ class MediaCarouselView: UIView {
     /// the venue's library, its moments), and each rebuild returned to page 1
     /// (Wes, 2026-12-15: "still not bringing us to the new photo"). Kept until
     /// the person swipes or taps the arrows themselves.
-    var landOnPhotoURL: String?
+    var landOnPhotoURL: String? {
+        didSet {
+            guard let target = landOnPhotoURL else { revealIfHeld(); return }
+            // Not in the strip yet: keep it out of sight until it is
+            if index(ofPhoto: target) == nil { hold() }
+        }
+    }
 
     private func applyPendingPage() {
         guard let page = pendingPage, bounds.width > 0 else { return }

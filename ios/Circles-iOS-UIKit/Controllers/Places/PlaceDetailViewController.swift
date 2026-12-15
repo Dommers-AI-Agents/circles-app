@@ -508,14 +508,34 @@ class PlaceDetailViewController: BaseViewController {
         guard let target = photoToOpenOnAppear else { return }
         if target.isEmpty { photoToOpenOnAppear = nil; return }
         // The strip keeps landing on it through every later rebuild, until they swipe
-        mediaCarouselView.landOnPhotoURL = target
-        if mediaCarouselView.show(photoURL: target) { photoToOpenOnAppear = nil; return }
-        // The venue's photos are in and it isn't among them (removed since): the first photo it is
-        if globalPlace != nil {
-            photoToOpenOnAppear = nil
+        if mediaCarouselView.landOnPhotoURL != target { mediaCarouselView.landOnPhotoURL = target }
+        // The first build holds the save's photos in their own order; the
+        // venue's library (the order shown for good) comes after. Stay hidden
+        // until then, so the strip doesn't land, jump and land again.
+        let libraryReady = globalPlace != nil || place.globalPlaceId == nil
+        guard libraryReady else {
+            mediaCarouselView.hold()
+            if !photoHoldTimerStarted {
+                photoHoldTimerStarted = true
+                // Never a blank strip: if the library is slow or fails, show what's there
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                    guard let self, self.photoToOpenOnAppear != nil else { return }
+                    self.photoToOpenOnAppear = nil
+                    self.mediaCarouselView.landOnPhotoURL = nil
+                }
+            }
+            return
+        }
+        photoToOpenOnAppear = nil
+        if mediaCarouselView.show(photoURL: target) {
+            mediaCarouselView.revealIfHeld()
+        } else {
+            // Not in the library (removed since): the first photo it is
             mediaCarouselView.landOnPhotoURL = nil
         }
     }
+    private var photoHoldTimerStarted = false
+
 
     @objc private func handleStoreDetailsChanged(_ note: Notification) {
         let changedId = note.userInfo?["globalPlaceId"] as? String
