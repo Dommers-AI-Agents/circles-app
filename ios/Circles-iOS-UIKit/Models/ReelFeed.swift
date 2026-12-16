@@ -29,6 +29,8 @@ struct ReelItem: Decodable, Equatable {
     let place: Place?
     // A friend's Moment
     let moment: PlaceVideo?
+    /// This person hearted the clip (it comes back hearted)
+    let liked: Bool?
 
     /// The channel (or friend) the ranker spaces apart and the learning tracks
     var channelKey: String? {
@@ -39,6 +41,13 @@ struct ReelItem: Decodable, Equatable {
     }
 
     static func == (lhs: ReelItem, rhs: ReelItem) -> Bool { lhs.key == rhs.key }
+}
+
+/// The person's hearted clips, newest first (GET /api/reels/likes).
+struct ReelLikedPage: Decodable {
+    let items: [ReelItem]
+    /// Pass back for the next page; nil = no more
+    let before: String?
 }
 
 /// A clip someone shared (GET /api/reels/clip/:videoId) and who shared it.

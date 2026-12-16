@@ -28,6 +28,12 @@ final class ReelsFullScreenViewController: BaseViewController {
         return button
     }()
 
+    private lazy var likedButton: UIButton = {
+        let button = UIButton.glassCircleButton(systemName: "heart", accessibilityLabel: "Liked reels")
+        button.addAction(UIAction { [weak self] _ in self?.reels.presentLikedReels() }, for: .touchUpInside)
+        return button
+    }()
+
     init(reels: ReelsForYouViewController) {
         self.reels = reels
         super.init(nibName: nil, bundle: nil)
@@ -45,6 +51,7 @@ final class ReelsFullScreenViewController: BaseViewController {
         view.addSubview(reels.view)
         view.addSubview(closeButton)
         view.addSubview(modifyButton)
+        view.addSubview(likedButton)
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             // Between the status bar and the home indicator: the captions and
@@ -56,7 +63,9 @@ final class ReelsFullScreenViewController: BaseViewController {
             closeButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
             closeButton.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 14),
             modifyButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
-            modifyButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -14)
+            modifyButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -14),
+            likedButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
+            likedButton.trailingAnchor.constraint(equalTo: modifyButton.leadingAnchor, constant: -10)
         ])
         reels.didMove(toParent: self)
     }

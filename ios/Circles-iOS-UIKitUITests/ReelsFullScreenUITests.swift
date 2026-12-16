@@ -87,4 +87,52 @@ final class ReelsFullScreenUITests: XCTestCase {
         hold(4)
         snap("back")
     }
+
+    /// Hearts, the save prompt, Liked reels and Home back to Activity.
+    func testHeartsAndHome() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["REELS_FS"] == "1")
+        if let dir = env["REELS_FS_OUT"] { outDir = dir }
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        app.launch()
+        hold(4)
+        for _ in 0..<8 {
+            answerSystemAlert()
+            guard tapFirst(["Not now", "Not Now", "Skip", "Skip for now", "Maybe later", "Got it", "Continue"], wait: 2) != nil else { break }
+            hold(1.5)
+        }
+        if app.buttons["Activity"].exists { app.buttons["Activity"].tap() }
+        hold(3)
+        let bar = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reels for You'")).firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        bar.tap()
+        hold(3)
+        tapFirst(["Done", "Save", "Cancel"], wait: 2)
+        hold(5)
+        // Swipe until a clip with a place (its chip) is showing, then heart it
+        for _ in 0..<30 {
+            let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Open place'")).firstMatch
+            let youtube = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'on YouTube'")).firstMatch
+            if chip.exists, chip.isHittable, youtube.exists, youtube.isHittable, abs(chip.frame.midY - youtube.frame.midY) < 120 { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)), withVelocity: .fast, thenHoldForDuration: 0)
+            hold(3)
+        }
+        snap("h1-clip")
+        let heart = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'like' AND NOT (label CONTAINS[c] 'liked reels')")).firstMatch
+        if heart.exists { heart.tap() }
+        hold(3)
+        snap("h2-after-heart")
+        tapFirst(["Not now"], wait: 3)
+        hold(1)
+        let liked = app.buttons["Liked reels"]
+        if liked.waitForExistence(timeout: 3) { liked.tap() }
+        hold(4)
+        snap("h3-liked-list")
+        tapFirst(["Done"], wait: 3)
+        hold(2)
+        app.tabBars.buttons["Home"].tap()
+        hold(3)
+        snap("h4-home-tap")
+    }
 }

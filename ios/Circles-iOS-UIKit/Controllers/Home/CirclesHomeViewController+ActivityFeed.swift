@@ -19,6 +19,10 @@ extension CirclesHomeViewController {
     /// Tab-bar Home re-tap: return the content segment to the Activity tab
     /// (from Moments/Specials) so Home always opens on Activity.
     func resetContentTabToActivity() {
+        // Out of Reels for You, back to the Activity cards (Wes, 2026-12-15:
+        // "when you tap home it should return you to the activity section
+        // from the reels section")
+        activityTab.closeReels()
         guard selectedContentSegment != .activity else { return }
         contentSegmentedControl.selectedSegmentIndex = HomeContentSegment.activity.rawValue
         contentSegmentChanged()

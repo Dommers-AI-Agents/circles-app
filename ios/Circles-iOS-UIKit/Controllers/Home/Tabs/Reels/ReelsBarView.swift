@@ -9,6 +9,8 @@ final class ReelsBarView: UIView {
     var onModify: (() -> Void)?
     /// Full screen (Wes, 2026-12-15: "scroll for a while … and x out when ready")
     var onExpand: (() -> Void)?
+    /// Liked reels (the clips this person hearted)
+    var onLiked: (() -> Void)?
 
     private let icon = UIImageView()
     private let titleLabel = UILabel()
@@ -28,6 +30,13 @@ final class ReelsBarView: UIView {
         button.tintColor = Constants.Colors.primary
         button.addAction(UIAction { [weak self] _ in self?.onExpand?() }, for: .touchUpInside)
         button.accessibilityLabel = "Full screen"
+        return button
+    }()
+    private lazy var likedButton: UIButton = {
+        let button = UIButton.iconButton(systemName: "heart", pointSize: 16)
+        button.tintColor = Constants.Colors.primary
+        button.addAction(UIAction { [weak self] _ in self?.onLiked?() }, for: .touchUpInside)
+        button.accessibilityLabel = "Liked reels"
         return button
     }()
     private let gradient = CAGradientLayer()
@@ -66,7 +75,7 @@ final class ReelsBarView: UIView {
         text.spacing = 1
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [icon, text, UIView(), expandButton, modifyButton, chevron])
+        let row = UIStackView(arrangedSubviews: [icon, text, UIView(), likedButton, expandButton, modifyButton, chevron])
         row.alignment = .center
         row.spacing = 10
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -81,6 +90,8 @@ final class ReelsBarView: UIView {
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             iconWidth, iconHeight,
             chevron.widthAnchor.constraint(equalToConstant: 12),
+            likedButton.widthAnchor.constraint(equalToConstant: 34),
+            likedButton.heightAnchor.constraint(equalToConstant: 34),
             expandButton.widthAnchor.constraint(equalToConstant: 34),
             expandButton.heightAnchor.constraint(equalToConstant: 34)
         ])
@@ -136,6 +147,7 @@ final class ReelsBarView: UIView {
             subtitleLabel.textColor = .secondaryLabel
             modifyButton.isHidden = true
             expandButton.isHidden = true
+            likedButton.isHidden = true
             chevron.isHidden = false
             gradient.colors = [Constants.Colors.primary.withAlphaComponent(0.22).cgColor,
                                UIColor.systemPurple.withAlphaComponent(0.18).cgColor]
@@ -151,6 +163,7 @@ final class ReelsBarView: UIView {
             subtitleLabel.isHidden = true
             modifyButton.isHidden = false
             expandButton.isHidden = false
+            likedButton.isHidden = false
             chevron.isHidden = true
             gradient.colors = nil
             backgroundColor = Constants.Colors.secondaryBackground
@@ -175,7 +188,7 @@ final class ReelsBarView: UIView {
             bar.accessibilityLabel = accessibilityLabel
             bar.accessibilityTraits = .button
             bar.accessibilityFrameInContainerSpace = bounds
-            return modifyButton.isHidden ? [bar] : [bar, expandButton, modifyButton]
+            return modifyButton.isHidden ? [bar] : [bar, likedButton, expandButton, modifyButton]
         }
         set { }
     }

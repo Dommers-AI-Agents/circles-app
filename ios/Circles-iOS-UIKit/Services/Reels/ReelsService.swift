@@ -33,6 +33,24 @@ final class ReelsService {
         }
     }
 
+    /// Keeps a heart on a YouTube clip (or takes it back). `true` = saved.
+    func setLiked(videoId: String, liked: Bool, completion: ((Bool) -> Void)? = nil) {
+        APIService.shared.request(endpoint: "reels/likes/\(videoId)", method: liked ? .put : .delete, requiresAuth: true) {
+            (result: Result<SimpleAPIResponse, APIError>) in
+            if case .success = result { completion?(true) } else { completion?(false) }
+        }
+    }
+
+    /// The person's hearted clips, newest first.
+    func fetchLiked(before: String?, completion: @escaping (Result<ReelLikedPage, APIError>) -> Void) {
+        var query: [String: String] = ["limit": "30"]
+        if let before { query["before"] = before }
+        APIService.shared.request(endpoint: "reels/likes", method: .get, queryParams: query, requiresAuth: true) {
+            (result: Result<Envelope<ReelLikedPage>, APIError>) in
+            completion(result.map(\.data))
+        }
+    }
+
     func fetchInterests(completion: @escaping (Result<ReelInterests, APIError>) -> Void) {
         APIService.shared.request(endpoint: "reels/interests", method: .get, requiresAuth: true) {
             (result: Result<Envelope<ReelInterests>, APIError>) in

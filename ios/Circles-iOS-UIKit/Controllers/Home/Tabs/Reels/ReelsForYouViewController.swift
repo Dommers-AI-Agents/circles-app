@@ -22,6 +22,8 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
     private var session: ReelWatchSession?
     private var sessionTokens: [String] = []
     private var liked: Set<String> = []
+    /// Hearts taken back this session (a page the server sent before still says liked)
+    private var unliked: Set<String> = []
     /// Players kept loaded and cued ahead (ReelPlayerPool); idle ones wait
     /// behind the reels in `parking`
     private let parking = UIView()
@@ -441,6 +443,83 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         if items.count < 4 { loadMore() }
     }
 
+    // MARK: - Hearts (Wes, 2026-12-15: "Is that a heart in FavCircles or YouTube?")
+
+    /// A heart is a FavCircles heart: a YouTube clip's is kept (Liked reels),
+    /// a friend's Moment gets the Moment's own like. YouTube never hears of it.
+    private func keepHeart(_ isLiked: Bool, on item: ReelItem) {
+        if isLiked { unliked.remove(item.key) } else { unliked.insert(item.key) }
+        switch item.kind {
+        case .youtube:
+            guard let videoId = item.videoId else { return }
+            ReelsService.shared.setLiked(videoId: videoId, liked: isLiked)
+        case .moment:
+            guard let moment = item.moment else { return }
+            let done: (Result<Void, APIError>) -> Void = { _ in }
+            isLiked ? VideoService.shared.likeReel(videoId: moment.id, completion: done)
+                    : VideoService.shared.unlikeReel(videoId: moment.id, completion: done)
+        }
+    }
+
+    /// Hearted a clip about a place: save the place to your map? (Unless it
+    /// already is.) Saving is the normal Add Place screen, filled in, so the
+    /// circle, notes and privacy are the person's choice as always.
+    private func offerToSave(_ place: ReelItem.Place) {
+        GlobalPlaceService.shared.getGlobalPlace(id: place.globalPlaceId) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, case .success(let response) = result else { return }
+                let me = AuthService.shared.getUserId()
+                if let me, response.representativeSave?.addedBy == me { return }
+                AlertPresenter.showConfirmation(
+                    title: "Save \(place.name)?",
+                    message: "Put it on your map so you and your friends can find it.",
+                    confirmTitle: "Save",
+                    cancelTitle: "Not now",
+                    from: self,
+                    onConfirm: { [weak self] in self?.openSave(response.bestDetailPlace()) },
+                    onCancel: { [weak self] in self?.playCurrent() }
+                )
+            }
+        }
+    }
+
+    private func openSave(_ place: Place) {
+        CircleService.shared.fetchUserCircles { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let circles = (try? result.get()) ?? []
+                let addPlace = AddPlaceViewController(circles: circles)
+                let nav = UINavigationController(rootViewController: addPlace)
+                nav.modalPresentationStyle = .fullScreen
+                self.endSession()
+                self.pauseAll()
+                self.present(nav, animated: true) { addPlace.prefillWithPlace(place) }
+                AnalyticsService.shared.logEvent("reels_place_save_opened", parameters: [:])
+            }
+        }
+    }
+
+    /// Liked reels: the clips this person hearted; a tap plays one first.
+    func presentLikedReels() {
+        let list = LikedReelsViewController()
+        list.onOpen = { [weak self] item in self?.putFirst(item) }
+        list.onClosed = { [weak self] in self?.playCurrent() }
+        list.onUnliked = { [weak self] item in
+            guard let self else { return }
+            self.liked.remove(item.key)
+            self.unliked.insert(item.key)
+            for cell in self.collectionView.visibleCells {
+                if let yt = cell as? YouTubeReelCell, yt.item?.key == item.key { yt.rail.setLiked(false) }
+            }
+        }
+        let nav = UINavigationController(rootViewController: list)
+        nav.presentationController?.delegate = self
+        endSession()
+        pauseAll()
+        present(nav, animated: true)
+        AnalyticsService.shared.logEvent("reels_liked_opened", parameters: [:])
+    }
+
     /// Players cued for the reels around the current one; Moments buffered.
     private func prepareAhead() {
         let entries = items.map { ReelPrefetchPlan.Entry(videoId: $0.kind == .youtube ? $0.videoId : nil,
@@ -514,6 +593,9 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
             (cell as? YouTubeReelCell)?.rail.setLiked(nowLiked)
             (cell as? MomentReelCell)?.rail.setLiked(nowLiked)
             if nowLiked { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            keepHeart(nowLiked, on: item)
+            // A clip about a place: the heart offers to save the place
+            if nowLiked, item.kind == .youtube, let place = item.place { offerToSave(place) }
         case .notForMe:
             session?.notForMe = true
             removeCurrent(message: "Got it. Fewer like this.")
@@ -642,6 +724,7 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
             cell.pool = pool
             cell.configure(item, muted: muted)
             attachPlayer(to: cell)
+            if item.liked == true, !unliked.contains(item.key) { liked.insert(item.key) }
             cell.rail.setLiked(liked.contains(item.key))
             cell.rail.onAction = { [weak self, weak cell] action in
                 guard let self, let cell else { return }
@@ -673,6 +756,7 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
         case .moment:
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: MomentReelCell.reuseId, for: indexPath) as! MomentReelCell
             cell.configure(item, muted: muted)
+            if item.moment?.likedByCurrentUser == true, !unliked.contains(item.key) { liked.insert(item.key) }
             if liked.contains(item.key) { cell.rail.setLiked(true) }
             cell.rail.onAction = { [weak self, weak cell] action in
                 guard let self, let cell else { return }

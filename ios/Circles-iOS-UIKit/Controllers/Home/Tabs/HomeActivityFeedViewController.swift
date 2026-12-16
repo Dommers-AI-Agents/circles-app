@@ -306,6 +306,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         reelsBar.onBack = { [weak self] in self?.showReels(false) }
         reelsBar.onModify = { [weak self] in self?.reelsViewController.presentInterestsSheet() }
         reelsBar.onExpand = { [weak self] in self?.expandReels() }
+        reelsBar.onLiked = { [weak self] in self?.reelsViewController.presentLikedReels() }
         reelsViewController.onInterestsChanged = { [weak self] interests in
             self?.reelInterestTitles = interests.pickedTitles
             self?.applyReelsBar()
@@ -368,6 +369,12 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         let presenter = parent ?? self
         presenter.present(nav, animated: true)
         AnalyticsService.shared.logEvent("reels_fullscreen_opened", parameters: [:])
+    }
+
+    /// Home re-tap: back to the Activity cards from the reels.
+    func closeReels() {
+        guard isViewLoaded, showingReels, !reelsAreFullScreen else { return }
+        showReels(false)
     }
 
     /// A shared reel link: the reels open on that clip (DeepLinkCoordinator).
