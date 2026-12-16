@@ -354,20 +354,37 @@ async function planDashboard(userId, planId) {
 
 // MARK: - Scheduled
 
-/** Hourly: every connected ring whose data is older than ~an hour. */
-async function syncAll({ now = new Date() } = {}) {
+// The job has 5 minutes (Cloud Scheduler); stop with room to answer
+const SYNC_BUDGET_MS = 4 * 60 * 1000;
+const SYNC_AT_ONCE = 5;
+
+/**
+ * Hourly: every connected ring whose data is older than ~an hour. A few rings
+ * at once, the one waiting longest first, and stop at `deadlineMs`: one after
+ * another with no limit, a few hundred rings would run past the job's
+ * 5 minutes and the same people at the end of the list would never be
+ * reached (capacity audit, 2026-12-16). Whoever is left is first next hour.
+ */
+async function syncAll({ now = new Date(), deadlineMs = SYNC_BUDGET_MS, clock = Date.now, sync = syncOura } = {}) {
   const snap = await db().collection(CONNECTIONS).where('oura.connected', '==', true).get();
-  const results = { users: snap.size, synced: 0, failed: 0, skipped: 0 };
-  for (const doc of snap.docs) {
-    const last = Date.parse((doc.data().oura || {}).lastSyncAt || 0) || 0;
-    if (now.getTime() - last < SYNC_EVERY_MS) { results.skipped += 1; continue; }
-    try {
-      const r = await syncOura(doc.id, { days: last ? 3 : FIRST_SYNC_DAYS, now });
-      if (r.synced) results.synced += 1; else results.skipped += 1;
-    } catch (e) {
-      results.failed += 1;
-      console.warn(`[health] sync failed for ${doc.id}: ${e.message}`);
-    }
+  const results = { users: snap.size, synced: 0, failed: 0, skipped: 0, notReached: 0 };
+  const lastOf = (doc) => Date.parse((doc.data().oura || {}).lastSyncAt || 0) || 0;
+  const due = snap.docs.filter((doc) => now.getTime() - lastOf(doc) >= SYNC_EVERY_MS).sort((a, b) => lastOf(a) - lastOf(b));
+  results.skipped = snap.size - due.length;
+  const stopAt = clock() + deadlineMs;
+  for (let i = 0; i < due.length; i += SYNC_AT_ONCE) {
+    if (clock() >= stopAt) { results.notReached = due.length - i; break; }
+    // eslint-disable-next-line no-await-in-loop
+    await Promise.all(due.slice(i, i + SYNC_AT_ONCE).map(async (doc) => {
+      const last = lastOf(doc);
+      try {
+        const r = await sync(doc.id, { days: last ? 3 : FIRST_SYNC_DAYS, now });
+        if (r.synced) results.synced += 1; else results.skipped += 1;
+      } catch (e) {
+        results.failed += 1;
+        console.warn(`[health] sync failed for ${doc.id}: ${e.message}`);
+      }
+    }));
   }
   // Apple Health-only people: the missing-night rule doesn't apply, but a day
   // uploaded late at night still gets judged in the morning

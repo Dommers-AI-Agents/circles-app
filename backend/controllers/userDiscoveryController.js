@@ -416,9 +416,9 @@ const getDiscoverUsers = async (req, res) => {
       // then everyone else (services/everyoneRanking).
       const ranking = require('../services/everyoneRanking');
       const { defaultFollowIds } = require('../services/defaultAccounts');
-      const [everyoneSnap, origin, defaultIds] = await Promise.all([
-        db.collection(COLLECTIONS.USERS)
-          .select('createdAt', 'lastActive', 'lastKnownLocation', 'assumedLocation', ...HIDDEN_ACCOUNT_FIELDS).get(),
+      const [everyone, origin, defaultIds] = await Promise.all([
+        // One shared read every few minutes, not one per request
+        require('../services/everyoneRoster').everyoneRoster(),
         Promise.resolve().then(() => effectiveCoords(userId, currentUserData)).catch(() => null),
         Promise.resolve().then(() => defaultFollowIds(db)).catch(() => new Set())
       ]);
@@ -450,14 +450,14 @@ const getDiscoverUsers = async (req, res) => {
         const assumed = u.assumedLocation;
         return assumed && Number.isFinite(assumed.latitude) && Number.isFinite(assumed.longitude) ? assumed : null;
       };
-      const candidates = everyoneSnap.docs
+      const candidates = everyone
         .filter((d) => {
-          const u = d.data();
+          const u = d.data;
           return d.id !== userId && !blockedSet.has(d.id) && !isHiddenAccount(u)
             && connStatus.get(d.id) !== 'accepted';
         })
         .map((d) => {
-          const u = d.data();
+          const u = d.data;
           return { id: d.id, placesCount: placesOf(d.id), joinedMs: millis(u.createdAt), lastActiveMs: millis(u.lastActive), coords: coordsOf(u) };
         });
       const ranked = ranking.rankEveryone(candidates, {

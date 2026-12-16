@@ -98,6 +98,11 @@ function buildEmail({ user, places, unsub }) {
   return { subject, html, text };
 }
 
+// The job has 10 minutes (Cloud Scheduler and the server both); stop with room to answer
+const RUN_BUDGET_MS = 8.5 * 60 * 1000;
+const PAGE_SIZE = 300;
+const AT_ONCE = 6;
+
 /** Saves this person has (1 read is enough: any save means no email). */
 async function hasPlaces(db, userId) {
   const snap = await db.collection(COLLECTIONS.PLACES).where('addedBy', '==', userId).limit(5).get();
@@ -108,24 +113,34 @@ async function hasPlaces(db, userId) {
  * The daily run: everyone who signed up 12 hours to 7 days ago with an empty
  * map and no nudge yet. `toOverride` sends one person's email to another
  * address (a preview) and stamps nothing.
+ *
+ * Read a page of sign-ups at a time, oldest first, a few people at once, and
+ * stop at `deadlineMs`: the run used to load the whole week's sign-ups and
+ * work through them one by one, which a big week would never finish inside
+ * the job's 10 minutes (capacity audit, 2026-12-16). Whoever a run doesn't
+ * reach is still unstamped, so the next day's run sends theirs; oldest first
+ * means the people about to pass 7 days are reached first.
  */
-async function run({ db = getFirestore(), now = Date.now(), dryRun = false, onlyUserId = null, toOverride = null } = {}) {
+async function run({ db = getFirestore(), now = Date.now(), dryRun = false, onlyUserId = null, toOverride = null,
+  deadlineMs = RUN_BUDGET_MS, clock = Date.now, pageSize = PAGE_SIZE } = {}) {
   const emailService = require('./emailService');
   const lovedPlaces = require('./networkLovedPlaces');
   const since = new Date(now - MAX_DAYS * 86400000).toISOString();
-  const users = onlyUserId
-    ? [await db.collection(COLLECTIONS.USERS).doc(onlyUserId).get()].filter((d) => d.exists)
-    : (await db.collection(COLLECTIONS.USERS).where('createdAt', '>=', since).get()).docs;
+  const stopAt = clock() + deadlineMs;
   const results = [];
-  for (const doc of users) {
+
+  const handle = async (doc) => {
     const user = { id: doc.id, ...doc.data() };
+    // The cheap reasons first: most of the week's sign-ups are too new,
+    // already sent or opted out, and need no read of their places
+    const early = toOverride ? null : skipReason(user, 0, now);
+    if (early) return { userId: user.id, sent: false, reason: early };
     const placeCount = (await hasPlaces(db, user.id)) ? 1 : 0;
-    const reason = toOverride ? (placeCount ? 'has_places' : null) : skipReason(user, placeCount, now);
-    if (reason) { results.push({ userId: user.id, sent: false, reason }); continue; }
+    if (placeCount) return { userId: user.id, sent: false, reason: 'has_places' };
     const places = await lovedPlaces.nearbyForViewer(user.id, { limit: PLACES_SHOWN }).catch(() => []);
     const unsub = unsubscribeUrl(user.id);
     const mail = buildEmail({ user, places, unsub });
-    if (dryRun) { results.push({ userId: user.id, sent: false, reason: 'dry_run', subject: mail.subject, places: places.map((p) => p.name) }); continue; }
+    if (dryRun) return { userId: user.id, sent: false, reason: 'dry_run', subject: mail.subject, places: places.map((p) => p.name) };
     await emailService.sendEmail({
       to: toOverride || user.email.trim(), subject: mail.subject, html: mail.html, text: mail.text, kind: 'first_place',
       headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
@@ -133,9 +148,30 @@ async function run({ db = getFirestore(), now = Date.now(), dryRun = false, only
     if (!toOverride) {
       await db.collection(COLLECTIONS.USERS).doc(user.id).set({ firstPlaceNudge: { sentAt: new Date(now).toISOString(), places: places.length } }, { merge: true });
     }
-    results.push({ userId: user.id, sent: true, places: places.length });
+    return { userId: user.id, sent: true, places: places.length };
+  };
+
+  let stoppedEarly = false;
+  if (onlyUserId) {
+    const doc = await db.collection(COLLECTIONS.USERS).doc(onlyUserId).get();
+    if (doc.exists) results.push(await handle(doc));
+  } else {
+    let last = null;
+    for (;;) {
+      let query = db.collection(COLLECTIONS.USERS).where('createdAt', '>=', since).orderBy('createdAt').limit(pageSize);
+      if (last) query = query.startAfter(last);
+      // eslint-disable-next-line no-await-in-loop
+      const page = (await query.get()).docs;
+      for (let i = 0; i < page.length; i += AT_ONCE) {
+        if (clock() >= stopAt) { stoppedEarly = true; break; }
+        // eslint-disable-next-line no-await-in-loop
+        results.push(...await Promise.all(page.slice(i, i + AT_ONCE).map(handle)));
+      }
+      if (stoppedEarly || page.length < pageSize) break;
+      last = page[page.length - 1];
+    }
   }
-  return { checked: results.length, sent: results.filter((r) => r.sent).length, results };
+  return { checked: results.length, sent: results.filter((r) => r.sent).length, stoppedEarly, results };
 }
 
 module.exports = { run, skipReason, buildEmail, PREFERENCE_KEY, MIN_HOURS, MAX_DAYS };

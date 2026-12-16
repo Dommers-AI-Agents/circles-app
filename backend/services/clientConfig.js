@@ -125,10 +125,13 @@ function buildClientConfig() {
     // between unread-message checks with and without a healthy stream (the
     // app enforces floors of 15 and 5). Builds before these switches ignore
     // them: they always open the stream and check every 10 seconds.
+    // Without a stream it is 20, not 10 (2026-12-16): when the server is full
+    // most phones have no stream, and 10 doubled the load exactly then. A
+    // message still arrives at once by push.
     realtime: {
       stream: process.env.REALTIME_STREAM !== 'false',
       messagePollSeconds: wholeSeconds(process.env.MESSAGE_POLL_SECONDS, 60),
-      messagePollSecondsNoStream: wholeSeconds(process.env.MESSAGE_POLL_SECONDS_NO_STREAM, 10)
+      messagePollSecondsNoStream: wholeSeconds(process.env.MESSAGE_POLL_SECONDS_NO_STREAM, 20)
     },
     // "Did you know" lines the app shows while it waits (the circle
     // organizer's ~30 s run; Wes, 2026-11-04). Same list as the weekly email.

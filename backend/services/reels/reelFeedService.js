@@ -9,6 +9,8 @@ const { loadCatalog } = require('./reelCatalog');
 const { rankPage, parseSession } = require('./reelRanker');
 const { foldEvents } = require('./reelEventFolder');
 const { visibleNetworkMoments, decorateMoments } = require('../momentFeedService');
+const clipCounters = require('./reelClipCounters');
+const { sharedCache } = require('../../utils/sharedCache');
 
 const PROFILES = 'reelProfiles';
 // Hearted YouTube clips, one doc per person and clip (`${uid}_${videoId}`)
@@ -27,7 +29,15 @@ const db = () => getFirestore();
  * First-time interests from the person's own saves: the kinds of places they
  * keep most (a cafe person gets Coffee), plus Local and Comedy. Never empty.
  */
-async function defaultInterests(userId) {
+function defaultInterests(userId) {
+  return defaultInterestsCache.get(userId, () => readDefaultInterests(userId));
+}
+
+// Someone who never picked interests had their saves re-read (up to 500) for
+// every page; what they save changes slowly, so the answer is kept a while
+const defaultInterestsCache = sharedCache({ ttlMs: 30 * 60 * 1000, max: 2000 });
+
+async function readDefaultInterests(userId) {
   const snap = await db().collection(COLLECTIONS.PLACES).where('addedBy', '==', userId).select('category', 'deletedAt').limit(500).get();
   const counts = {};
   snap.docs.forEach((d) => {
@@ -97,7 +107,17 @@ const youtubeCandidates = (catalog) => catalog.map((c) => ({
  * kind of place from the save's cache), so a friend's cafe clip counts as
  * Coffee and as near you.
  */
-async function momentCandidates(userId) {
+function momentCandidates(userId) {
+  return momentCandidatesCache.get(userId, () => readMomentCandidates(userId));
+}
+
+// Each page of one sitting used to re-read the person's whole network and its
+// Moments. Kept per person (never shared between people) for two minutes: the
+// pages of one sitting reuse it, and a new Moment or a block shows up within
+// two minutes.
+const momentCandidatesCache = sharedCache({ ttlMs: 2 * 60 * 1000, max: 1000 });
+
+async function readMomentCandidates(userId) {
   const { videos, userDoc } = await visibleNetworkMoments(userId, { need: MOMENT_POOL });
   // Your own Moments aren't news to you; a pasted TikTok/Instagram link would
   // need a second web player inside a YouTube stream, so those stay in Moments
@@ -218,18 +238,15 @@ async function recordEvents(userId, { batchId, events } = {}, now = new Date()) 
     tx.set(profileRef, folded.profile, { merge: true });
   });
 
-  const writes = db().batch();
-  let n = 0;
-  for (const [videoId, d] of folded.clipDeltas) {
-    const inc = {};
-    for (const [k, v] of Object.entries(d)) if (v) inc[`stats.${k}`] = FieldValue.increment(v);
-    if (Object.keys(inc).length) { writes.update(db().collection('reelClips').doc(videoId), inc); n++; }
+  // Shared clips: added up in memory and written every few seconds (reelClipCounters)
+  await clipCounters.add(folded.clipDeltas, now.getTime()).catch((e) => console.warn(`⚠️ [reels] counters: ${e.message}`));
+  if (folded.momentViews.length) {
+    const writes = db().batch();
+    for (const momentId of folded.momentViews) {
+      writes.update(db().collection(COLLECTIONS.PLACE_VIDEOS).doc(momentId), { viewCount: FieldValue.increment(1) });
+    }
+    await writes.commit().catch((e) => console.warn(`⚠️ [reels] moment views: ${e.message}`));
   }
-  for (const momentId of folded.momentViews) {
-    writes.update(db().collection(COLLECTIONS.PLACE_VIDEOS).doc(momentId), { viewCount: FieldValue.increment(1) });
-    n++;
-  }
-  if (n) await writes.commit().catch((e) => console.warn(`⚠️ [reels] counters: ${e.message}`));
   return { recorded: clean.length, duplicate: false };
 }
 
@@ -367,6 +384,7 @@ async function likedClips(userId, { before, limit = 30 } = {}) {
 }
 
 module.exports = {
+  _resetCaches: () => { defaultInterestsCache.clear(); momentCandidatesCache.clear(); clipCounters._reset(); },
   deleteReelData, mergeReelData,
   getInterests, setInterests, defaultInterests, getFeed, recordEvents, cleanEvents, getSharedClip, sharerFor, likeClip, unlikeClip, likedClips, LIKES,
   encodeCursor, decodeCursor, youtubeCandidates, PROFILES, EVENTS, INTEREST_IDS

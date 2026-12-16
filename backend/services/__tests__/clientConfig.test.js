@@ -64,11 +64,11 @@ test('the "Did you know" tips are the weekly email\'s list, emoji and text only'
 });
 
 test('the live stream is on with 60 s / 10 s checks unless the env says otherwise (2026-12-09)', () => {
-  expect(buildClientConfig().realtime).toEqual({ stream: true, messagePollSeconds: 60, messagePollSecondsNoStream: 10 });
+  expect(buildClientConfig().realtime).toEqual({ stream: true, messagePollSeconds: 60, messagePollSecondsNoStream: 20 });
   process.env.REALTIME_STREAM = 'false';
   process.env.MESSAGE_POLL_SECONDS = '120';
   process.env.MESSAGE_POLL_SECONDS_NO_STREAM = 'soon';
-  expect(buildClientConfig().realtime).toEqual({ stream: false, messagePollSeconds: 120, messagePollSecondsNoStream: 10 });
+  expect(buildClientConfig().realtime).toEqual({ stream: false, messagePollSeconds: 120, messagePollSecondsNoStream: 20 });
   delete process.env.REALTIME_STREAM;
   delete process.env.MESSAGE_POLL_SECONDS;
   delete process.env.MESSAGE_POLL_SECONDS_NO_STREAM;

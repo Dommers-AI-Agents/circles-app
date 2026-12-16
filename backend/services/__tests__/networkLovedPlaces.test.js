@@ -128,3 +128,53 @@ describe('forViewer', () => {
     expect(await loved.pageForViewer('new')).toEqual({ scope: 'network', places: [] });
   });
 });
+
+describe('nearbyForViewer', () => {
+  const geofire = require('geofire-common');
+  const HERE = { latitude: 35.22, longitude: -80.84 };
+  const hash = geofire.geohashForLocation([35.23, -80.85]);
+
+  beforeEach(() => {
+    ['places', 'circles', 'users', 'globalPlaces'].forEach((c) => mockDb.rows(c).clear());
+    mockConnections.clear();
+    loved._cache.clear();
+    loved._areaCache.clear();
+  });
+
+  const seed = async () => {
+    await mockDb.collection('users').doc('ann').set({ blockedUsers: ['rude'] });
+    await mockDb.collection('users').doc('bob').set({});
+    await mockDb.collection('users').doc('pat').set({ displayName: 'Pat' });
+    await mockDb.collection('users').doc('rude').set({ displayName: 'Rude' });
+    await mockDb.collection('users').doc('robot').set({ isTestAccount: true });
+    for (const [id, owner, privacy] of [['cp', 'pat', 'public'], ['cr', 'rude', 'public'], ['ct', 'robot', 'public'], ['cs', 'pat', 'private']]) {
+      await mockDb.collection('circles').doc(id).set({ owner, name: id, privacy });
+    }
+    for (const gp of ['open', 'rudes', 'robots', 'secret']) await mockDb.collection('globalPlaces').doc(gp).set({ name: gp });
+    const save = (id, addedBy, gp, circleId) => mockDb.collection('places').doc(id)
+      .set({ addedBy, globalPlaceId: gp, circleId, geohash: hash, createdAt: '2026-12-01' });
+    await save('1', 'pat', 'open', 'cp');
+    await save('2', 'rude', 'rudes', 'cr');
+    await save('3', 'robot', 'robots', 'ct');
+    await save('4', 'pat', 'secret', 'cs');
+  };
+
+  test('the scan is shared, but each viewer still sees only what they may', async () => {
+    await seed();
+    const scans = jest.spyOn(mockDb.collection('places').constructor.prototype, 'orderBy');
+    const names = async (viewer) => (await loved.nearbyForViewer(viewer, { near: HERE })).map((p) => p.name).sort();
+
+    // Ann blocked Rude; nobody sees a test account's save or a private circle
+    expect(await names('ann')).toEqual(['open']);
+    const afterFirst = scans.mock.calls.length;
+    expect(afterFirst).toBeGreaterThan(0);
+    expect(await names('bob')).toEqual(['open', 'rudes']);
+    expect(scans.mock.calls.length).toBe(afterFirst); // Bob reused Ann's scan
+    scans.mockRestore();
+  });
+
+  test('your own saves are not "saved near you"', async () => {
+    await seed();
+    expect((await loved.nearbyForViewer('pat', { near: HERE })).map((p) => p.name)).toEqual(['rudes']);
+  });
+});

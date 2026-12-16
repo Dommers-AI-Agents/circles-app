@@ -28,7 +28,8 @@ const placePhotos = require('./placePhotoService');
 const { isAppMadeCollection } = require('./systemCircles');
 const geofire = require('geofire-common');
 const { effectiveCoords } = require('./userCardEnrichment');
-const { isHiddenAccount } = require('./hiddenAccounts');
+const { isHiddenAccount, HIDDEN_ACCOUNT_FIELDS } = require('./hiddenAccounts');
+const { sharedCache, boundedMap } = require('../utils/sharedCache');
 const { DEFAULT_LOCATION } = require('../config/defaultLocation');
 
 const db = getFirestore();
@@ -38,7 +39,9 @@ const CACHE_MS = 10 * 60 * 1000;
 const NEARBY_RADIUS_KM = 40;
 // Nearby candidates assembled before photos-first ordering trims to the page
 const NEARBY_CANDIDATES = 120;
-const cache = new Map();
+// Per-viewer answers; bounded so a busy server copy doesn't keep one for
+// everybody who ever asked
+const cache = boundedMap(2000);
 
 const SAVE_FIELDS = ['globalPlaceId', 'addedBy', 'circleId', 'privacy', 'sharedWith', 'audienceListId', 'deletedAt', 'createdAt'];
 
@@ -72,14 +75,46 @@ function rankVenues(saves, { minSavers = MIN_SAVERS, limit = MAX_RESULTS } = {})
     }));
 }
 
-async function getAllDocs(collection, ids) {
+async function getAllDocs(collection, ids, fields = null) {
   const unique = [...new Set(ids.filter(Boolean).map(String))];
   const out = new Map();
   for (let i = 0; i < unique.length; i += 300) {
-    const docs = await db.getAll(...unique.slice(i, i + 300).map((id) => db.collection(collection).doc(id)));
+    const refs = unique.slice(i, i + 300).map((id) => db.collection(collection).doc(id));
+    const docs = await (fields ? db.getAll(...refs, { fieldMask: fields }) : db.getAll(...refs));
     docs.forEach((d) => { if (d.exists) out.set(d.id, d.data()); });
   }
   return out;
+}
+
+// Every save around a point, with its circle and whether its saver is a real
+// account: the raw read behind "places saved near you". It used to run once
+// per viewer (every save within 40 km, then each one's circle and saver),
+// which a rush of sign-ups in one city multiplied. Now one read per part of
+// town every few minutes, whoever asks. Nothing viewer-specific is in here.
+const AREA_GRID_DEG = 0.1;   // the point is snapped to a ~10 km grid…
+const AREA_MARGIN_KM = 8;    // …and the scan widened so no save in range is lost
+const areaCache = sharedCache({ ttlMs: CACHE_MS, max: 24 });
+const snap = (v) => Math.round(v / AREA_GRID_DEG) * AREA_GRID_DEG;
+
+function areaSaves(at, now = Date.now()) {
+  const lat = snap(at.latitude);
+  const lng = snap(at.longitude);
+  return areaCache.get(`${lat.toFixed(1)},${lng.toFixed(1)}`, async () => {
+    const bounds = geofire.geohashQueryBounds([lat, lng], (NEARBY_RADIUS_KM + AREA_MARGIN_KM) * 1000);
+    const snaps = await Promise.all(bounds.map(([start, end]) => db.collection(COLLECTIONS.PLACES)
+      .orderBy('geohash').startAt(start).endAt(end).select(...SAVE_FIELDS).get()));
+    const seen = new Set();
+    const saves = snaps.flatMap((s) => s.docs)
+      .filter((d) => !seen.has(d.id) && seen.add(d.id))
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((s) => !s.deletedAt && s.globalPlaceId && s.addedBy);
+    const [circles, savers] = await Promise.all([
+      getAllDocs(COLLECTIONS.CIRCLES, saves.map((s) => s.circleId)),
+      getAllDocs(COLLECTIONS.USERS, saves.map((s) => s.addedBy), HIDDEN_ACCOUNT_FIELDS)
+    ]);
+    const realSavers = new Set([...savers.entries()].filter(([, u]) => !isHiddenAccount(u)).map(([id]) => id));
+    return { saves, circles, realSavers };
+  }, now);
 }
 
 /**
@@ -182,24 +217,14 @@ async function nearbyForViewer(viewerId, { limit = MAX_RESULTS, now = Date.now()
   const blocked = excludedUserIds(viewer);
   const at = here || (await effectiveCoords(viewerId, viewer)) || DEFAULT_LOCATION;
 
-  const bounds = geofire.geohashQueryBounds([at.latitude, at.longitude], NEARBY_RADIUS_KM * 1000);
-  const snaps = await Promise.all(bounds.map(([start, end]) => db.collection(COLLECTIONS.PLACES)
-    .orderBy('geohash').startAt(start).endAt(end).select(...SAVE_FIELDS).get()));
-  const seen = new Set();
-  const saves = snaps.flatMap((snap) => snap.docs)
-    .filter((d) => !seen.has(d.id) && seen.add(d.id))
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((s) => !s.deletedAt && s.globalPlaceId && s.addedBy
-      && !isSameUser(s.addedBy, viewerId) && !blocked.has(normalizeUserId(s.addedBy)));
-
-  const [circles, savers] = await Promise.all([
-    getAllDocs(COLLECTIONS.CIRCLES, saves.map((s) => s.circleId)),
-    getAllDocs(COLLECTIONS.USERS, saves.map((s) => s.addedBy))
-  ]);
-  const visible = saves.filter((s) => {
+  // The scan is the same for everyone standing in the same part of town, so
+  // it is read once and shared; what THIS viewer may see is decided below
+  const area = await areaSaves(at, now);
+  const visible = area.saves.filter((s) => {
+    if (isSameUser(s.addedBy, viewerId) || blocked.has(normalizeUserId(s.addedBy))) return false;
     // Test and App Review accounts never put a place in front of anyone
-    if (isHiddenAccount(savers.get(String(s.addedBy)))) return false;
-    const circle = circles.get(String(s.circleId));
+    if (!area.realSavers.has(String(s.addedBy))) return false;
+    const circle = area.circles.get(String(s.circleId));
     if (!circle || circle.deletedAt || isSystemCircle(circle)) return false;
     return canSeePlace(s, circle, viewerId, ctx);
   });
@@ -226,4 +251,4 @@ async function pageForViewer(viewerId, { limit = MAX_RESULTS, fallback = null } 
   return { scope: 'community', places: await nearbyForViewer(viewerId, { limit }) };
 }
 
-module.exports = { rankVenues, isSystemCircle, forViewer, nearbyForViewer, pageForViewer, MIN_SAVERS, NEARBY_RADIUS_KM, _cache: cache };
+module.exports = { rankVenues, isSystemCircle, forViewer, nearbyForViewer, pageForViewer, MIN_SAVERS, NEARBY_RADIUS_KM, _cache: cache, _areaCache: areaCache };

@@ -80,7 +80,8 @@ function aboutMetro(aboutCity, metro) {
   return !state || !metro.stateCode || state === String(metro.stateCode).toLowerCase();
 }
 
-async function ingest({ dryRun = false, maxSearches = 40, now = new Date(), db = getFirestore(), youtube = null, tagger = tagClips } = {}) {
+async function ingest({ dryRun = false, maxSearches = 40, now = new Date(), db = getFirestore(), youtube = null, tagger = tagClips,
+  searchUntilMs = Infinity, clock = Date.now } = {}) {
   const yt = youtube || makeYouTubeClient({ ledger: new QuotaLedger(maxSearches * 100 + 200) });
   const metros = await topMetros(db);
   const searches = planSearches({ metros, day: dayNumber(now), maxSearches });
@@ -90,6 +91,9 @@ async function ingest({ dryRun = false, maxSearches = 40, now = new Date(), db =
   // 1. Search: first search to find a clip wins (its interest + city)
   const firstSeen = new Map();
   for (const search of searches) {
+    // Out of time for searching: keep what was found, so tagging and writing
+    // still fit in the job's 10 minutes; tomorrow's plan picks up the rest
+    if (clock() >= searchUntilMs) { report.stoppedSearchingEarly = true; break; }
     let ids;
     try {
       ids = await yt.searchVideoIds(search.query, { order: orderFor(dayNumber(now)), publishedAfter: publishedAfterFor(search, now) });

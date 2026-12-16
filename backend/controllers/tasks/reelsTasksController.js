@@ -19,11 +19,14 @@ exports.ingest = scheduledTask({
     if (!flags.reelsIngest()) return { skipped: 'disabled' };
     const { ingest } = require('../../services/reels/reelIngestService');
     const dryRun = req.query.dryRun === '1';
-    const report = await ingest({ dryRun, maxSearches: bounded(req.query.maxSearches, 40, 60) });
+    // The job has 10 minutes (Cloud Scheduler 590 s, the server 600 s): searching
+    // gets the first 4, linking venues stops at 8.5, so the answer always goes out
+    const started = Date.now();
+    const report = await ingest({ dryRun, maxSearches: bounded(req.query.maxSearches, 40, 60), searchUntilMs: started + 4 * 60 * 1000 });
     // Then give tonight's clips (and any still waiting) their place
     let venues = null;
     try {
-      venues = await require('../../services/reels/reelVenueLinker').linkUnlinkedClips({ dryRun, limit: bounded(req.query.venueLimit, 60, 200) });
+      venues = await require('../../services/reels/reelVenueLinker').linkUnlinkedClips({ dryRun, limit: bounded(req.query.venueLimit, 60, 200), untilMs: started + 8.5 * 60 * 1000 });
     } catch (error) {
       venues = { error: error.message };
     }

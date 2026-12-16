@@ -11,7 +11,7 @@ exports.send = scheduledTask({
   run: async () => {
     if (process.env.FIRST_PLACE_EMAIL === '0') return { message: 'First place email is off', sent: 0 };
     const result = await firstPlaceNudge.run();
-    return { message: 'First place email completed', checked: result.checked, sent: result.sent,
+    return { message: 'First place email completed', checked: result.checked, sent: result.sent, stoppedEarly: result.stoppedEarly,
       skipped: result.results.filter((r) => !r.sent).reduce((acc, r) => { acc[r.reason] = (acc[r.reason] || 0) + 1; return acc; }, {}) };
   }
 });

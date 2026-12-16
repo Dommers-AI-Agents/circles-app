@@ -186,7 +186,7 @@ async function linkFor(d, clip) {
  * Links active clips that name a place but have none. `limit` caps the clips
  * tried in one run; ?dryRun reports without writing (and without making venues).
  */
-async function linkUnlinkedClips({ limit = 80, dryRun = false, retryAll = false } = {}, overrides = {}) {
+async function linkUnlinkedClips({ limit = 80, dryRun = false, retryAll = false, untilMs = Infinity, clock = Date.now } = {}, overrides = {}) {
   const d = deps(overrides);
   const now = d.now();
   // retryAll: also the clips tried recently (after the lookup itself improved)
@@ -200,6 +200,8 @@ async function linkUnlinkedClips({ limit = 80, dryRun = false, retryAll = false 
 
   const report = { tried: todo.length, linkedOurs: 0, linkedMap: 0, notFound: 0, errors: 0, sample: [] };
   for (const doc of todo) {
+    // Out of time: the clips not reached have no venueLookupAt, so the next run takes them
+    if (clock() >= untilMs) { report.notReached = todo.length - (report.linkedOurs + report.linkedMap + report.notFound + report.errors); break; }
     const clip = doc.data();
     try {
       if (dryRun) {

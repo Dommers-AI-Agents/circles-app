@@ -54,9 +54,8 @@ exports.getPlacesByCircleId = async (req, res, next) => {
 
     const circle = serializeDoc(circleDoc);
 
-    // Both-direction connection docs between viewer and owner. Fetched lazily
-    // and reused by the activity/isNew pass below instead of re-querying the
-    // same pair.
+    // Both-direction connection docs between viewer and owner, for the
+    // activity/isNew pass below (not needed in your own circle).
     const fetchOwnerConnectionDocs = () => Promise.all([
       db.collection(COLLECTIONS.CONNECTIONS)
         .where('userId', '==', req.user.uid)
@@ -70,28 +69,36 @@ exports.getPlacesByCircleId = async (req, res, next) => {
         .get()
     ]).then(([c1, c2]) => [...c1.docs, ...c2.docs]);
 
-    let ownerConnectionDocs = null;
+    // The access check, the circle's saves, what this viewer may see and the
+    // viewer↔owner connection records don't depend on each other: read them
+    // together, not one after another (this was the largest single use of
+    // server time, 1.8 s at the median; capacity audit, 2026-12-16). Nothing
+    // is answered before the access check has passed.
+    const isOwner = circle.owner === req.user.uid;
+    const startedAt = Date.now();
+    const [allowed, placesSnapshot, viewerCtx, ownerConnectionDocs] = await Promise.all([
+      canViewCircleFor(circle, req.user.uid),
+      // All of the circle's saves, newest first; soft-deleted ones are
+      // filtered in code (null and undefined differ in a query)
+      db.collection(COLLECTIONS.PLACES)
+        .where('circleId', '==', circleId)
+        .orderBy('createdAt', 'desc')
+        .get(),
+      buildViewerContext(req.user.uid),
+      isOwner ? null : fetchOwnerConnectionDocs()
+    ]);
 
-    if (!(await canViewCircleFor(circle, req.user.uid))) {
+    if (!allowed) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to access this circle'
       });
     }
+    const readsDoneAt = Date.now();
 
-    // Get places for this circle, ordered by creation date (newest first)
-    // Filter out soft-deleted places - need to handle both null and undefined values
-    // First get all places for this circle, then filter in code since Firestore
-    // treats null and undefined differently and we need to exclude only non-null values
-    const placesSnapshot = await db.collection(COLLECTIONS.PLACES)
-      .where('circleId', '==', circleId)
-      .orderBy('createdAt', 'desc')
-      .get();
-      
     // Filter out soft-deleted places, and places marked Private that the
     // viewer doesn't own (private is owner-only even in a visible circle)
     const allPlaces = serializeQuerySnapshot(placesSnapshot);
-    const viewerCtx = await buildViewerContext(req.user.uid);
     const places = allPlaces.filter(place =>
       (place.deletedAt === null || place.deletedAt === undefined) &&
       isPlaceVisibleToViewer(place, req.user.uid, viewerCtx)
@@ -112,7 +119,14 @@ exports.getPlacesByCircleId = async (req, res, next) => {
       }
       return db.collection(COLLECTIONS.USERS).doc(actualUserId).get();
     });
-    const userDocs = await Promise.all(userPromises);
+    // Contributors and the venues' social data are independent too. Social
+    // data (likes, comment counts) lives on the canonical venue records — one
+    // batched read covers the whole page
+    const [userDocs, socialByGlobalId] = await Promise.all([
+      Promise.all(userPromises),
+      fetchGlobalSocialMap(places)
+    ]);
+    const enrichedAt = Date.now();
     
     // Create a map of user information
     const userMap = new Map();
@@ -132,10 +146,6 @@ exports.getPlacesByCircleId = async (req, res, next) => {
       }
     });
     
-    // Social data (likes, comment counts) lives on the canonical venue
-    // records — one batched read covers the whole page
-    const socialByGlobalId = await fetchGlobalSocialMap(places);
-    
     // Get activity records to determine which places are new for this user
     // Look for connections where this user is connected to the circle owner
     let activityRecords = [];
@@ -143,7 +153,7 @@ exports.getPlacesByCircleId = async (req, res, next) => {
       // User is not the owner, check for activity records
       // Check BOTH directions of the connection to ensure we find all activities
       // (reuses the docs already fetched for the myNetwork permission check)
-      const connections = ownerConnectionDocs ?? await fetchOwnerConnectionDocs();
+      const connections = ownerConnectionDocs || [];
 
       connections.forEach(doc => {
         const connectionData = doc.data();
@@ -230,6 +240,13 @@ exports.getPlacesByCircleId = async (req, res, next) => {
       count: orderedPlaces.length,
       places: orderedPlaces
     });
+
+    // A slow answer says where its time went (counts and milliseconds only),
+    // so the next look at the logs can tell a big circle from a slow read
+    const totalMs = Date.now() - startedAt;
+    if (totalMs > 1000) {
+      console.log(`⏱️ circle places slow: ${totalMs} ms (reads ${readsDoneAt - startedAt}, people+venues ${enrichedAt - readsDoneAt}, shaping ${Date.now() - enrichedAt}); ${allPlaces.length} saves, ${socialByGlobalId.size} venues, ${userDocs.length} people`);
+    }
 
     // Entering a connection's circle counts as seeing its new places — mark
     // them viewed AFTER responding, so this visit still shows the red dots and

@@ -2,17 +2,25 @@
 const rateLimit = require('express-rate-limit');
 const helmet = require('helmet');
 
-// Rate limiting configurations for different endpoints
-const createRateLimiter = (windowMs, max, message) => {
+// Rate limiting configurations for different endpoints. Counted per signed-in
+// person, or per address when nobody is signed in (middleware/rateLimitKey):
+// per address alone, everyone on one store's Wi-Fi shared a single allowance.
+// Counts live in each server copy's memory. Sizes can be set from the
+// environment (RATE_LIMIT_*_MAX) for a load-test copy of the server.
+const { personOrAddressKey, addressKey, limitFromEnv } = require('./rateLimitKey');
+
+const createRateLimiter = (windowMs, max, message, { keyGenerator = personOrAddressKey, skip } = {}) => {
   return rateLimit({
     windowMs,
     max,
     message,
+    keyGenerator,
+    ...(skip ? { skip } : {}),
     standardHeaders: true,
     legacyHeaders: false,
     // Store configuration for Cloud Run (uses memory by default)
     handler: (req, res) => {
-      console.warn(`🚫 Rate limit exceeded for ${req.ip} on ${req.path}`);
+      console.warn(`🚫 Rate limit exceeded for ${keyGenerator(req)} on ${req.path}`);
       res.status(429).json({
         success: false,
         message: message || 'Too many requests, please try again later.'
@@ -21,32 +29,41 @@ const createRateLimiter = (windowMs, max, message) => {
   });
 };
 
-// General API rate limiter
+// General API rate limiter: 2000 requests per 15 minutes per person
 exports.generalLimiter = createRateLimiter(
-  15 * 60 * 1000, // 15 minutes
-  2000, // limit each IP to 2000 requests per windowMs (increased to prevent blocking legitimate users)
-  'Too many requests from this IP, please try again later.'
+  15 * 60 * 1000,
+  limitFromEnv('RATE_LIMIT_GENERAL_MAX', 2000),
+  'Too many requests, please try again later.'
 );
 
-// Strict rate limiter for auth endpoints
+// Strict rate limiter for auth endpoints. Always per address: these are the
+// requests that guess passwords and codes, and being signed in to one account
+// must not buy more guesses at another.
 exports.authLimiter = createRateLimiter(
   15 * 60 * 1000, // 15 minutes
-  300, // per IP: venue Wi-Fi / App Clip QR signups share one address — 50 would lock a crowd out (2026-10-01)
-  'Too many authentication attempts, please try again later.'
+  // venue Wi-Fi / App Clip QR signups share one address — 50 would lock a crowd out (2026-10-01)
+  limitFromEnv('RATE_LIMIT_AUTH_MAX', 300),
+  'Too many authentication attempts, please try again later.',
+  { keyGenerator: addressKey }
 );
 
-// Upload rate limiter
+// Upload rate limiter: 50 uploads per hour per person
 exports.uploadLimiter = createRateLimiter(
   60 * 60 * 1000, // 1 hour
-  50, // limit each IP to 50 uploads per hour
+  limitFromEnv('RATE_LIMIT_UPLOAD_MAX', 50),
   'Upload limit exceeded, please try again later.'
 );
 
-// Message rate limiter
+// Message rate limiter: 60 sends and edits a minute per person. Reading is
+// not sending: the app's checks for new messages (GET) used to count here,
+// so a few phones on one Wi-Fi used up the allowance without anyone typing;
+// reads stay under the general limit above.
+const isRead = (req) => req.method === 'GET' || req.method === 'HEAD';
 exports.messageLimiter = createRateLimiter(
   60 * 1000, // 1 minute
-  60, // limit each IP to 60 messages per minute
-  'Message rate limit exceeded, please slow down.'
+  limitFromEnv('RATE_LIMIT_MESSAGE_MAX', 60),
+  'Message rate limit exceeded, please slow down.',
+  { skip: isRead }
 );
 
 // Security headers middleware using Helmet
