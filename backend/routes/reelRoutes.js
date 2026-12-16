@@ -9,6 +9,9 @@ router.get('/interests', controller.getInterests);
 router.put('/interests', controller.setInterests);
 router.get('/feed', controller.getFeed);
 router.get('/clip/:videoId', controller.getClip);
+router.get('/likes', controller.getLiked);
+router.put('/likes/:videoId', controller.likeClip);
+router.delete('/likes/:videoId', controller.unlikeClip);
 router.post('/events', controller.recordEvents);
 
 module.exports = router;

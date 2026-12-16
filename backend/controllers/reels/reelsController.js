@@ -43,3 +43,27 @@ exports.getClip = async (req, res) => {
     sendServiceError(res, error, { log: 'reels shared clip failed', fallbackMessage: 'Could not load that clip.' });
   }
 };
+
+exports.likeClip = async (req, res) => {
+  try {
+    res.json({ success: true, data: await reels.likeClip(req.user.uid, req.params.videoId) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'reels like failed', fallbackMessage: 'Could not save that heart.' });
+  }
+};
+
+exports.unlikeClip = async (req, res) => {
+  try {
+    res.json({ success: true, data: await reels.unlikeClip(req.user.uid, req.params.videoId) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'reels unlike failed', fallbackMessage: 'Could not remove that heart.' });
+  }
+};
+
+exports.getLiked = async (req, res) => {
+  try {
+    res.json({ success: true, data: await reels.likedClips(req.user.uid, { before: req.query.before, limit: req.query.limit }) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'reels liked list failed', fallbackMessage: 'Could not load your liked reels.' });
+  }
+};

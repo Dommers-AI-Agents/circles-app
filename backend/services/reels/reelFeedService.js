@@ -11,6 +11,10 @@ const { foldEvents } = require('./reelEventFolder');
 const { visibleNetworkMoments, decorateMoments } = require('../momentFeedService');
 
 const PROFILES = 'reelProfiles';
+// Hearted YouTube clips, one doc per person and clip (`${uid}_${videoId}`)
+// (Wes, 2026-12-15: hearts stay hearted and can be found again). A friend's
+// Moment is hearted with the Moment's own like instead.
+const LIKES = 'reelLikes';
 const EVENTS = 'reelEvents';
 const PAGE = 10;
 const MAX_EVENTS = 100;
@@ -149,6 +153,14 @@ async function getFeed(userId, { lat, lng, cursor, session, limit = PAGE, rng = 
     return { ...common, videoId: c.videoId, title: c.title, channel: c.channelTitle, durationSec: c.durationSec, place: c.place };
   }).filter((i) => i.kind !== 'moment' || i.moment);
 
+  // Clips this person hearted come back hearted
+  const ytIds = items.filter((i) => i.kind === 'youtube').map((i) => i.videoId);
+  if (ytIds.length) {
+    const likes = await db().getAll(...ytIds.map((id) => db().collection(LIKES).doc(`${userId}_${id}`)));
+    const liked = new Set(likes.filter((d) => d.exists).map((d) => d.data().videoId));
+    items.forEach((i) => { if (i.kind === 'youtube' && liked.has(i.videoId)) i.liked = true; });
+  }
+
   return {
     items,
     cursor: encodeCursor([...excluded, ...items.map((i) => i.key)]),
@@ -239,6 +251,12 @@ async function deleteReelData(uid) {
   }
   await db().collection(EVENTS).doc(uid).delete().catch(() => {});
   await db().collection(PROFILES).doc(uid).delete().catch(() => {});
+  const likes = await db().collection(LIKES).where('userId', '==', uid).get();
+  for (let i = 0; i < likes.docs.length; i += 400) {
+    const batch = db().batch();
+    likes.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
   return removed;
 }
 
@@ -261,6 +279,12 @@ async function mergeReelData(secondaryId, primaryId) {
   const [mine, theirs] = await Promise.all([readProfile(primaryId), readProfile(secondaryId)]);
   if (theirs && !(mine && Array.isArray(mine.interests))) {
     await db().collection(PROFILES).doc(primaryId).set(theirs, { merge: true });
+  }
+  const likes = await db().collection(LIKES).where('userId', '==', secondaryId).get();
+  for (const doc of likes.docs) {
+    const data = doc.data();
+    await db().collection(LIKES).doc(`${primaryId}_${data.videoId}`).set({ ...data, userId: primaryId }, { merge: true });
+    moved++;
   }
   await deleteReelData(secondaryId);
   return moved;
@@ -303,8 +327,47 @@ async function sharerFor(fromUserId) {
   }
 }
 
+/** Hearts a clip (idempotent). */
+async function likeClip(userId, videoId) {
+  const id = String(videoId || '');
+  if (!VIDEO_ID.test(id)) throw new ServiceError(400, 'bad_clip', 'That clip isn\'t valid.');
+  const clip = await db().collection('reelClips').doc(id).get();
+  if (!clip.exists) throw new ServiceError(404, 'clip_gone', 'That clip isn\'t available anymore.');
+  await db().collection(LIKES).doc(`${userId}_${id}`).set({ userId, videoId: id, likedAt: new Date().toISOString() }, { merge: true });
+  return { liked: true };
+}
+
+/** Un-hearts a clip (idempotent). */
+async function unlikeClip(userId, videoId) {
+  const id = String(videoId || '');
+  if (!VIDEO_ID.test(id)) throw new ServiceError(400, 'bad_clip', 'That clip isn\'t valid.');
+  await db().collection(LIKES).doc(`${userId}_${id}`).delete();
+  return { liked: false };
+}
+
+/**
+ * The clips this person hearted, newest first, as feed items (only ones still
+ * active). `before` (an ISO time) pages back.
+ */
+async function likedClips(userId, { before, limit = 30 } = {}) {
+  const size = Math.max(1, Math.min(50, Number(limit) || 30));
+  let query = db().collection(LIKES).where('userId', '==', userId).orderBy('likedAt', 'desc');
+  if (before) query = query.startAfter(String(before));
+  const likes = await query.limit(size).get();
+  if (likes.empty) return { items: [], before: null };
+  const clips = await db().getAll(...likes.docs.map((d) => db().collection('reelClips').doc(d.data().videoId)));
+  const items = clips.filter((c) => c.exists && c.data().status === 'active').map((c) => {
+    const v = c.data();
+    return { key: `yt:${c.id}`, kind: 'youtube', interests: v.interests || [], distanceKm: null, why: 'liked', liked: true,
+      videoId: c.id, title: v.title || null, channel: v.channelTitle || null, durationSec: v.durationSec || null,
+      place: v.globalPlaceId ? { globalPlaceId: v.globalPlaceId, name: v.placeName || '' } : null };
+  });
+  const last = likes.docs[likes.docs.length - 1].data().likedAt;
+  return { items, before: likes.size === size ? last : null };
+}
+
 module.exports = {
   deleteReelData, mergeReelData,
-  getInterests, setInterests, defaultInterests, getFeed, recordEvents, cleanEvents, getSharedClip, sharerFor,
+  getInterests, setInterests, defaultInterests, getFeed, recordEvents, cleanEvents, getSharedClip, sharerFor, likeClip, unlikeClip, likedClips, LIKES,
   encodeCursor, decodeCursor, youtubeCandidates, PROFILES, EVENTS, INTEREST_IDS
 };
