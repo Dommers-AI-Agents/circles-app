@@ -22,6 +22,7 @@
 //   character="sal"        Sal's Bakery: a round baker in his whites, toque, mustache, wooden spoon, baguette, cupcake (5GJRC2)
 //   character="giddygoat"  The Giddy Goat Coffee Roasters: the goat reared up on a coffee bean, holding a steaming cup, in their logo's pose (prints WITH supports)
 //   character="goldencow"  Golden Cow Creamery: the crowned cow's head from their logo, a cone on one side, a cup of ice cream on the other (prints WITH supports; piece="scoops" is the ice cream, printed in white)
+//   character="leroyfox"   Leroy Fox Kitchen & Cocktails: their LEROY FOX badge as a sign, a fox looking over it, chicken and waffles, a cocktail
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -1164,17 +1165,120 @@ module gc_scoops_plate() {                 // the white print: both standing on 
 module gc_seats_filled() { translate([GC_CONE[0], GC_CONE[1], 0]) gc_seat(GC_CONE_SEAT, GC_CONE_H, GC_FIT); translate([GC_CUP[0], GC_CUP[1], 0]) gc_seat(GC_CUP_SEAT, GC_CUP_H, GC_FIT); }
 module goldencow() { scale(GC_S) { gc_cow(); gc_cone(); gc_cup(); if (!GC_WHITE) { gc_scoops(); gc_seats_filled(); } } }
 
+// ---------- Leroy Fox Kitchen & Cocktails (Cotswold and South End, Charlotte) ----------
+// Their brand shows no fox: it is the black and gold LEROY FOX badge, KITCHEN on one side of it and
+// COCKTAILS on the other, and fried chicken all over the menu ("fried CHICKEN fiends enter here").
+// So the badge stands as a sign (letters and rim raised: paint the field black and it is their logo),
+// a fox looks over the top of it with his paws on the edge, his tail up beside it; chicken and
+// waffles on a plate on one side, a cocktail on the other. No supports: the head sits on the sign and
+// on his chest behind it, and everything else leaves at 45 degrees or steeper.
+LF_W = 56; LF_T = 5; LF_Y = 2;             // the sign: width, thickness, where it stands (y)
+LF_SILL = 10;                              // the sill the badge stands on (KITCHEN & COCKTAILS)
+LF_RELIEF = 0.9;
+LF_FONT = "DIN Condensed:style=Bold";
+LF_FOOD = [-26, -15]; LF_GLASS = [27, -15];
+K_ICONS_LF = [["food", "drink", "beer"], ["beer", "drink", "food"]];
+function lf_top(x) = LF_SILL + 25.4 + 3.15 * (1 - abs(x) / (LF_W / 2));     // the sign's top edge at x
+module lf_ball(p, f = 40) { translate([p[0], p[1], p[2]]) sphere(p[3], $fn = f); }
+module lf_chain(P, f = 48) { for (i = [0:len(P) - 2]) hull() { lf_ball(P[i], f); lf_ball(P[i + 1], f); } }
+module lf_ell(p, s, fn = 96) { translate(p) scale(s) sphere(1, $fn = fn); }
+// like front_cut, for a solid whose front is not in front of y = 0: the tool starts at y0, inside the solid
+module lf_cut(y0, depth = K_CUT) { difference() { translate([0, y0, 0]) rotate([90, 0, 0]) linear_extrude(150) children(0); translate([0, depth, 0]) children(1); } }
+// the badge, x across and y up from its lowest point: peaked top and bottom, nipped in at the waist
+module lf_badge2d() { h = LF_W / 2; polygon([[0, 0], [h, 3.7], [h - 2.4, 14.7], [h, 25.4], [0, 28.55], [-h, 25.4], [-h + 2.4, 14.7], [-h, 3.7]]); }
+module lf_sign2d() { offset(r = 0.6) offset(delta = -0.6) union() { translate([0, LF_SILL]) lf_badge2d(); translate([-LF_W / 2, 0]) square([LF_W, LF_SILL + 4]); } }
+module lf_letters2d() { translate([0, LF_SILL + 14.3]) resize([39, 10.4]) text("LEROY FOX", size = 10, font = LF_FONT, halign = "center", valign = "center"); }
+module lf_field2d() { difference() { translate([0, LF_SILL]) offset(delta = -1.9) lf_badge2d(); lf_letters2d(); } }   // sunk: what is black in the logo
+module lf_sill2d() { for (l = [["KITCHEN &", 6.9], ["COCKTAILS", 2.5]]) translate([0, l[1]]) text(l[0], size = 3.3, font = FONT, halign = "center", valign = "baseline", spacing = 1.08); }
+module lf_sign() {
+  f = LF_Y - LF_T / 2;                     // the front face
+  difference() {
+    translate([0, LF_Y, 0]) rotate([90, 0, 0]) linear_extrude(LF_T, center = true) lf_sign2d();
+    translate([0, f + LF_RELIEF, 0]) rotate([90, 0, 0]) linear_extrude(5) lf_field2d();
+    translate([0, f + K_CUT, 0]) rotate([90, 0, 0]) linear_extrude(5) lf_sill2d();
+  }
+}
+// the fox, sitting behind the sign: what shows over it is the top of his face (cheek fur flaring at
+// the sign's edge, eyes, big ears), his muzzle and bib over the front, a paw on the edge each side
+LF_HEAD = [0, 4, 47.5]; LF_HEAD_R = [11.5, 9, 9.5];
+LF_NOSE = [0, -9.5, 43.2];
+LF_F = LF_Y - LF_T / 2;                    // the sign's front face
+module lf_body() {
+  intersection() { hull() { lf_ell([0, 12.5, 9], [13, 10, 11]); lf_ell([0, 10, 36], [11.5, 8.5, 8.5]); } translate([-40, -40, 0]) cube([80, 80, 80]); }
+}
+module lf_cheek(s) {                       // two tufts a side, standing on the sign's top edge
+  hull() {
+    lf_ell(LF_HEAD, LF_HEAD_R - [1, 3, 1.5], 64);
+    lf_ball([s * 16.2, 3, 41.2, 1.5], 24); lf_ball([s * 14.8, 3, 46.4, 1.1], 24);
+    lf_ball([s * 14.5, LF_Y, lf_top(14.5) - 0.3, 1], 16);
+  }
+}
+module lf_muzzle() { hull() { lf_ball([0, -3, 43.6, 5], 64); lf_ball([LF_NOSE[0], LF_NOSE[1], LF_NOSE[2], 2.8], 48); } }
+module lf_bib() {                          // the fur under his chin, down the front of the sign: it carries the muzzle
+  hull() { lf_muzzle(); for (s = [-1, 1]) lf_ball([s * 5.5, LF_F + 0.3, lf_top(5.5) - 0.8, 0.5], 12); lf_ball([0, LF_F + 0.3, 30.2, 0.5], 12); }
+}
+module lf_head_solid() { lf_ell(LF_HEAD, LF_HEAD_R, 128); for (s = [-1, 1]) lf_cheek(s); lf_bib(); }
+module lf_ear_solid(s, t = 0) { hull() { lf_ell([s * 7.6, 5, 55], [5.8 - t, 3.6 - t, 3], 48); lf_ball([s * 11.6, 5, 67.4 - 2.6 * t, 1.3], 24); lf_ball([s * 10.2, 5, 49, 1], 12); } }
+module lf_ear2d(s) { polygon([[s * 4.6, 58.6], [s * 10.4, 57.2], [s * 11.2, 64.4]]); }       // the inside of the ear
+module lf_eyes2d() { for (s = [-1, 1]) translate([s * 5.2, 49.6]) rotate(s * 18) scale([1.9, 1]) circle(1.4, $fn = 32); }
+module lf_head() {
+  difference() {
+    union() { lf_head_solid(); for (s = [-1, 1]) lf_ear_solid(s); }
+    lf_cut(LF_HEAD[1], 0.9) { lf_eyes2d(); lf_head_solid(); }
+    for (s = [-1, 1]) lf_cut(5, 0.8) { lf_ear2d(s); lf_ear_solid(s); }
+  }
+  hull() { lf_ball([0, LF_NOSE[1] - 2.2, LF_NOSE[2] + 1.5, 2], 32); lf_ball([0, LF_NOSE[1], LF_NOSE[2] - 0.6, 0.6], 12); }   // his nose
+}
+module lf_arm(s) {                         // round behind the sign, the paw resting on its top edge
+  x = s * 21.5; z = lf_top(x);
+  P = [[s * 10, 10, 33, 4], [s * 19, 7, 35, 3.4], [x, LF_Y + 0.4, z + 1.5, 3.3]];
+  lf_chain(P);
+  hull() { lf_ball(P[0]); lf_ball(P[1]); lf_ball([s * 10, LF_Y + LF_T / 2 - 0.2, 18.5, 0.4], 12); lf_ball([s * 19, LF_Y + LF_T / 2 - 0.2, 21.5, 0.4], 12); }   // a web against the back of the sign, under the arm
+  for (d = [-1.15, 1.15]) hull() { lf_ball([x + d, LF_F + 0.3, z + 1.3, 1.25], 20); lf_ball([x + d, LF_F + 0.2, z - 1.9, 0.3], 8); }   // toes
+  hull() { lf_ball(P[2]); lf_ball([x, LF_Y + LF_T / 2 - 0.2, z - 3.4, 0.4], 12); }
+}
+LF_TAIL = [[22, 15, 6, 6.5], [27, 14, 15, 7.6], [29.6, 13.2, 25, 8.2], [29.2, 12.6, 35, 7.2], [27.4, 12.2, 43, 4.6], [26, 12, 48.6, 1.7]];
+module lf_tail() { lf_chain(LF_TAIL, 64); hull() { lf_ball([8, 15, 7, 6]); lf_ball(LF_TAIL[0]); } }
+module lf_fox() { intersection() { union() { lf_body(); lf_head(); for (s = [-1, 1]) lf_arm(s); lf_tail(); } translate([-60, -60, 0]) cube([120, 120, 120]); } }
+// chicken and waffles: a waffle on a plate, a drumstick across it, a pat of butter
+module lf_chicken() {
+  cylinder(r1 = 9.4, r2 = 10.8, h = 1.4, $fn = 96);
+  difference() {
+    translate([0, 0, 1.4]) hull() { cylinder(r = 8.6, h = 2.4, $fn = 96); cylinder(r = 8, h = 3.2, $fn = 96); }
+    translate([0, 0, 3.9]) linear_extrude(2) intersection() { circle(7.4, $fn = 64); union() { for (i = [-3:3]) { translate([i * 2.6, 0]) square([0.9, 20], center = true); translate([0, i * 2.6]) square([20, 0.9], center = true); } } }
+  }
+  M = [[-2.6, 1.2, 8.6, 4.6], [1.6, -0.6, 8.0, 3.5], [3.6, -1.5, 7.6, 2.4]];
+  lf_chain(M, 48);
+  for (b = [[-5, -1.5, 11], [-2.5, -2.6, 11.6], [-0.5, 3.6, 11.2], [-4.6, 3.6, 10.6], [-1.2, 0.6, 12.6], [1.6, -3, 10], [2.6, 1.6, 10.2], [-6.6, 1, 9]]) lf_ball([b[0], b[1], b[2], 1.25], 16);   // the crust
+  lf_chain([[3.6, -1.5, 7.0, 1.5], [7, -2.9, 5.9, 1.4]], 24);
+  for (k = [[7.3, -1.9, 6.1], [6.7, -3.9, 6.1]]) lf_ball([k[0], k[1], k[2], 1.85], 24);    // the bone's knuckle
+  translate([-3.4, -5.6, 4.5]) rotate(25) translate([-1.9, -1.9, 0]) cube([3.8, 3.8, 1.5]);
+}
+// the cocktail: a martini glass on a stout stem, an olive on its pick
+module lf_cocktail() {
+  cylinder(r1 = 6.6, r2 = 5.6, h = 1.2, $fn = 96);
+  cylinder(r1 = 3.4, r2 = 2.5, h = 3.4, $fn = 64);
+  cylinder(r = 2.5, h = 9.2, $fn = 64);
+  difference() {
+    union() { translate([0, 0, 9]) cylinder(r1 = 2.5, r2 = 9.6, h = 7.1, $fn = 128); translate([0, 0, 16.1]) cylinder(r = 9.6, h = 1.2, $fn = 128); }
+    translate([0, 0, 15.6]) cylinder(r = 8.6, h = 3, $fn = 128);
+  }
+  lf_ball([4.4, 0, 16.3, 2.4], 40);
+  hull() { lf_ball([4.4, 0, 16.6, 1], 20); lf_ball([10.6, 0, 18.5, 1], 20); }
+}
+module leroyfox() { lf_sign(); lf_fox(); translate([LF_FOOD[0], LF_FOOD[1], 0]) scale(1.12) lf_chicken(); translate([LF_GLASS[0], LF_GLASS[1], 0]) lf_cocktail(); }
+
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else if (c == "sal") baker(); else if (c == "giddygoat") giddygoat(); else if (c == "goldencow") goldencow(); else port(); }
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else if (c == "sal") baker(); else if (c == "giddygoat") giddygoat(); else if (c == "goldencow") goldencow(); else if (c == "leroyfox") leroyfox(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : c == "sal" ? "SAL'S BAKERY" : c == "giddygoat" ? "THE GIDDY GOAT" : c == "goldencow" ? "GOLDEN COW" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : c == "sal" ? K_ICONS_SAL : c == "giddygoat" ? K_ICONS_GG : c == "goldencow" ? K_ICONS_GC : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : c == "sal" ? "SAL'S BAKERY" : c == "giddygoat" ? "THE GIDDY GOAT" : c == "goldencow" ? "GOLDEN COW" : c == "leroyfox" ? "LEROY FOX" : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : c == "sal" ? K_ICONS_SAL : c == "giddygoat" ? K_ICONS_GG : c == "goldencow" ? K_ICONS_GC : c == "leroyfox" ? K_ICONS_LF : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
 module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
 
@@ -1190,6 +1294,7 @@ else if (character == "yume_show") { color("#26324f") render() base("yume"); col
 else if (character == "sal_show") { color("#6b4a2e") render() base("sal"); color("#f6f3ec") render() figure("sal"); k_label(); }
 else if (character == "giddygoat_show") { color("#4a3626") render() base("giddygoat"); color("#c8682e") render() figure("giddygoat"); k_label(); }
 else if (character == "goldencow_show") { color("#1c1c1e") render() base("goldencow"); color("#e0b03c") render() figure("goldencow"); if (GC_WHITE) color("#f6f3ec") render() on_base() scale(GC_S) gc_scoops(); k_label(); }
+else if (character == "leroyfox_show") { color("#1c1c1e") render() base("leroyfox"); color("#e0b03c") render() figure("leroyfox"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
