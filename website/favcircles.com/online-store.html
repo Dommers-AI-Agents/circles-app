@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Build Your Online Store with AI - FavCircles</title>
+    <meta name="description" content="No storefront? Tell your AI assistant about your business and FavCircles builds your online store: a website, a catalog, card payments, shipping and your own domain. Free to build and preview; $49.99 a month to go live.">
+    <link rel="canonical" href="https://favcircles.com/online-store.html">
+    <link rel="icon" href="/favicon.ico">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="FavCircles">
+    <meta property="og:title" content="Build your online store by talking to your AI">
+    <meta property="og:description" content="A website, a catalog, card payments, shipping and your own domain. Free to build and preview; $49.99 a month to go live.">
+    <meta property="og:url" content="https://favcircles.com/online-store.html">
+    <meta property="og:image" content="https://favcircles.com/app-icon.png">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+        header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            transition: background 0.25s ease;
+            padding: 1rem 0;
+            position: fixed;
+            width: 100%;
+            top: 0;
+            z-index: 1000;
+        }
+        nav { display: flex; justify-content: space-between; align-items: center; }
+        .logo { font-size: 1.8rem; font-weight: bold; color: white; text-decoration: none; }
+        .nav-links { display: flex; list-style: none; gap: 1.6rem; }
+        .nav-links a { color: white; text-decoration: none; font-weight: 500; transition: opacity 0.3s; }
+        .nav-links a:hover { opacity: 0.8; }
+        header.scrolled { background: rgba(103, 124, 230, 0.94); }
+        main.container { margin-top: 112px; }
+        .page-hero { display: flex; align-items: center; gap: 3rem; padding: 3rem 0 2rem 0; color: white; }
+        .page-hero .copy { flex: 1 1 380px; }
+        .page-hero .film { flex: 1 1 420px; min-width: 0; }
+        .page-hero h1 { font-size: 2.7rem; line-height: 1.15; margin-bottom: 1rem; }
+        .page-hero p.lead { font-size: 1.2rem; opacity: 0.95; margin-bottom: 1.6rem; }
+        .page-hero video { width: 100%; display: block; border-radius: 16px; border: 3px solid rgba(255,255,255,0.35); box-shadow: 0 16px 40px rgba(0,0,0,0.4); background: #0E2A47; }
+        .page-hero .cap { font-size: 0.92rem; opacity: 0.9; margin-top: 0.6rem; text-align: center; }
+        .works-with { font-size: 0.95rem; opacity: 0.92; margin-top: 1.1rem; }
+        .cta {
+            display: inline-block;
+            background: white;
+            color: #667eea;
+            padding: 0.9rem 1.8rem;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: 700;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .cta:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25); }
+        .cta-row { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
+        .cta-ghost {
+            display: inline-block;
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            color: white;
+            padding: 0.8rem 1.7rem;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: 700;
+            transition: background 0.3s, transform 0.3s;
+        }
+        .cta-ghost:hover { background: rgba(255, 255, 255, 0.15); transform: translateY(-2px); }
+        .band video {
+            width: 100%;
+            display: block;
+            border-radius: 14px;
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
+            background: #0E2A47;
+        }
+        .band {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 2.6rem;
+            margin: 2rem 0;
+        }
+        .band h2 { color: #667eea; font-size: 1.7rem; margin-bottom: 0.8rem; }
+        .band h3 { color: #667eea; font-size: 1.15rem; margin: 1.2rem 0 0.5rem; }
+        .band p { margin-bottom: 1rem; color: #444; }
+        .band ul, .band ol { margin: 0 0 1rem 1.4rem; color: #444; }
+        .band li { margin-bottom: 0.6rem; }
+        .band[id] { scroll-margin-top: 96px; }
+        .grid3 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1.5rem;
+            margin: 2rem 0;
+        }
+        .card {
+            text-align: center;
+            padding: 2rem 1.4rem;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            color: white;
+        }
+        .card .icon { font-size: 2.5rem; margin-bottom: 0.7rem; }
+        .card h3 { margin-bottom: 0.5rem; font-size: 1.25rem; }
+        .card p { font-size: 0.97rem; opacity: 0.93; }
+        .band .cta2 {
+            display: inline-block;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 0.8rem 1.6rem;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: 600;
+        }
+        .band .cta2-outline {
+            display: inline-block;
+            border: 2px solid #667eea;
+            color: #667eea;
+            padding: 0.7rem 1.5rem;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: 600;
+            transition: background 0.3s, color 0.3s;
+        }
+        .band .cta2-outline:hover { background: #667eea; color: white; }
+        .also {
+            color: white;
+            text-align: center;
+            opacity: 0.92;
+            margin: 2.5rem 0 0;
+            font-size: 0.97rem;
+        }
+        .also a { color: white; }
+        footer {
+            background: rgba(0, 0, 0, 0.2);
+            color: white;
+            text-align: center;
+            padding: 2rem 0;
+            margin-top: 4rem;
+        }
+        footer a { color: white; text-decoration: underline; }
+        .examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
+        .example { background: #f6f7fe; border: 1px solid #e3e6fb; border-radius: 16px; padding: 1.2rem; }
+        .example h3 { margin: 0 0 0.8rem; font-size: 1.1rem; }
+        .chat { display: flex; flex-direction: column; gap: 0.55rem; }
+        .msg { max-width: 88%; padding: 0.65rem 0.9rem; border-radius: 16px; font-size: 0.95rem; line-height: 1.45; }
+        .msg.you { align-self: flex-end; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border-bottom-right-radius: 5px; }
+        .msg.ai { align-self: flex-start; background: white; color: #333; border: 1px solid #e3e6fb; border-bottom-left-radius: 5px; }
+        .steps { counter-reset: step; list-style: none; margin: 1.2rem 0 0 !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1.2rem; }
+        .steps li { counter-increment: step; background: #f6f7fe; border: 1px solid #e3e6fb; border-radius: 16px; padding: 1.2rem; margin: 0; }
+        .steps li::before { content: counter(step); display: inline-flex; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; font-weight: 700; align-items: center; justify-content: center; margin-bottom: 0.6rem; }
+        .steps b { display: block; color: #333; margin-bottom: 0.25rem; }
+        .assistants { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.2rem; margin-top: 1.2rem; }
+        .assistant { border: 1px solid #e3e6fb; border-radius: 16px; padding: 1.2rem; }
+        .assistant h3 { margin-top: 0; }
+        .assistant ol { margin-bottom: 0.6rem; font-size: 0.96rem; }
+        .assistant p { font-size: 0.92rem; margin-bottom: 0; }
+        code { background: #f0f2fd; border-radius: 6px; padding: 0.1rem 0.4rem; font-size: 0.9em; word-break: break-all; }
+        .band details { border-top: 1px solid #eceefb; padding: 0.9rem 0; }
+        .band details:last-of-type { border-bottom: 1px solid #eceefb; }
+        .band summary { cursor: pointer; font-weight: 600; color: #333; }
+        .band details p { margin: 0.6rem 0 0; }
+        @media (max-width: 820px) {
+            header { position: static; padding: 0.7rem 0; }
+            nav { flex-direction: column; gap: 0.7rem; }
+            .nav-links { flex-wrap: wrap; justify-content: center; gap: 0.7rem 0.95rem; font-size: 0.9rem; }
+            main.container { margin-top: 0; }
+            .page-hero { flex-direction: column; text-align: center; padding-top: 1.6rem; gap: 1.8rem; }
+            .page-hero .copy, .page-hero .film { flex: 1 1 auto; width: 100%; }
+            .page-hero h1 { font-size: 2.05rem; }
+            .cta-row { justify-content: center; }
+            .band { padding: 1.8rem 1.3rem; }
+        }
+    </style>
+    <style data-site-chrome>.nav-links a.active{text-decoration:underline;text-underline-offset:6px}</style>
+    <script defer src="https://api.favcircles.com/public/t.js"></script>
+    <style>
+        .price-card { border: 2px solid #667eea; border-radius: 18px; padding: 1.6rem; max-width: 520px; }
+        .price-card .amount { font-size: 2.4rem; font-weight: 800; color: #553C9A; line-height: 1.1; }
+        .price-card .amount small { font-size: 1rem; font-weight: 600; color: #555; }
+        .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.6rem; margin-top: 1rem; }
+        .hero-only { padding: 3.2rem 0 2rem; color: white; max-width: 780px; }
+        .hero-only h1 { font-size: 2.8rem; line-height: 1.15; margin-bottom: 1rem; }
+        .hero-only p.lead { font-size: 1.22rem; opacity: 0.95; margin-bottom: 1.6rem; }
+        @media (max-width: 820px) { .hero-only { text-align: center; padding-top: 1.6rem; } .hero-only h1 { font-size: 2.05rem; } }
+    </style>
+</head>
+<body>
+    <header>
+        <nav class="container">
+            <a href="/" class="logo">FavCircles</a>
+            <ul class="nav-links">
+                <li><a href="/">Home</a></li>
+                <li><a href="/widgets.html">Widgets</a></li>
+                <li><a href="/watch.html">Watch</a></li>
+                <li><a href="/faq.html">FAQ</a></li>
+                <li><a href="/store-owners.html">Store&nbsp;Owners</a></li>
+                <li><a href="/rewards.html">Store&nbsp;Rewards</a></li>
+                <li><a href="/cactus.html">Cactus&nbsp;Blockchain</a></li>
+                <li><a href="/support.html">Support</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section class="hero-only">
+            <h1>Build your online store by talking to your AI.</h1>
+            <p class="lead">Sell products or services with no storefront? Tell the AI assistant you already use about your business. FavCircles gives you a website, a catalog, card payments, shipping and your own domain, and you run all of it by asking.</p>
+            <div class="cta-row">
+                <a class="cta" href="#start" data-track="online-store-start">Start free ↓</a>
+                <a class="cta-ghost" href="#price" data-track="online-store-price">What it costs</a>
+            </div>
+            <p class="works-with">Free to build and preview. $49.99 a month when you go live. Works with Claude, ChatGPT and Grok.</p>
+        </section>
+
+        <div class="band" id="how">
+            <h2>From an idea to a live store</h2>
+            <ol class="steps">
+                <li><b>Connect</b>Add FavCircles to your AI assistant and sign in, or create your account right on the sign-in page.</li>
+                <li><b>Create your store</b>Say what you sell. A person at FavCircles approves each store, usually within a day.</li>
+                <li><b>Build it by describing it</b>Your assistant adds your products or services with prices and pictures, and designs your website the way you describe it.</li>
+                <li><b>Preview it</b>Your site opens at your-store.favcircles.com, marked “Preview”, so you can check everything first.</li>
+                <li><b>Go live</b>Start FavCircles Business. Customers can find you, order and pay by card, and your site moves to your own domain.</li>
+            </ol>
+        </div>
+
+        <div class="band" id="examples">
+            <h2>You say it. Your assistant does it.</h2>
+            <div class="examples">
+                <div class="example">
+                    <h3>🕯️ Set up the store</h3>
+                    <div class="chat">
+                    <div class="msg you">Create my online store. It’s called Maya’s Candles: hand-poured soy candles, made in Charlotte.</div>
+                    <div class="msg ai">Done. Maya’s Candles is created and waiting for FavCircles to approve it. Here’s your preview link. Want to add your candles next?</div>
+                </div>
+                </div>
+                <div class="example">
+                    <h3>🛍️ Add what you sell</h3>
+                    <div class="chat">
+                    <div class="msg you">Add three candles: Cedar, Fig and Sea Salt, $24 each, 8 oz. Here are the photos.</div>
+                    <div class="msg ai">Added all three with their pictures. Here’s how they look on your site.</div>
+                </div>
+                </div>
+                <div class="example">
+                    <h3>🎨 Design the website</h3>
+                    <div class="chat">
+                    <div class="msg you">Make the site warm and simple: cream background, dark green headings, my logo at the top.</div>
+                    <div class="msg ai">Here’s the draft at your preview link. Say “publish” when it looks right, or tell me what to change.</div>
+                </div>
+                </div>
+                <div class="example">
+                    <h3>📦 Run it</h3>
+                    <div class="chat">
+                    <div class="msg you">Any new orders?</div>
+                    <div class="msg ai">One: Ana Ruiz, 2 Cedar candles, $57.98 paid, shipping to Charlotte, NC. Accept it?</div>
+                </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="band" id="included">
+            <h2>What your store gets</h2>
+            <div class="two-col">
+                <div>
+                    <h3>Free, while you build</h3>
+                    <ul>
+                        <li>Your store on FavCircles, created by your assistant</li>
+                        <li>A website at your-store.favcircles.com to preview</li>
+                        <li>A catalog of your products or services, with prices and pictures</li>
+                        <li>A site designed by your AI assistant, in plain English, as many drafts as you like</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3>With FavCircles Business</h3>
+                    <ul>
+                        <li><strong>Go live:</strong> open to everyone and listed for search engines</li>
+                        <li><strong>Orders and card payments</strong> on your own Stripe account. The money goes straight to you; FavCircles takes no cut</li>
+                        <li><strong>Shipping:</strong> one flat charge per order that you set, or free. Or sell services with nothing to ship</li>
+                        <li><strong>Your own domain:</strong> ask for a name and we register it and point it at your site</li>
+                        <li><strong>Reach your customers:</strong> announcements, a loyalty program and rewards</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="band" id="price">
+            <h2>What it costs</h2>
+            <div class="price-card">
+                <div class="amount">$49.99 <small>a month, when you go live</small></div>
+                <p style="margin-top: 0.8rem;">Building and previewing your store is free. Pay by card from your assistant, or in the FavCircles iPhone app. Cancel anytime: your store, catalog and customers are kept, and the site pauses until you come back.</p>
+            </div>
+            <p style="margin-top: 1.2rem; font-size: 0.95rem;">Your AI assistant is yours: the design work runs on the Claude, ChatGPT or Grok account you already have. Card payments use your own Stripe account, and Stripe’s card rate applies. You’re the seller, so the sales tax you collect is yours to set and pay.</p>
+        </div>
+
+        <div class="band" id="start">
+            <h2>Start free</h2>
+            <p>Connect FavCircles to your assistant, then say: <strong>“Create my online store on FavCircles.”</strong></p>
+            <div class="assistants">
+                <div class="assistant">
+                    <h3>Claude</h3>
+                    <ol>
+                        <li>Tap the button. It opens FavCircles in Claude.</li>
+                        <li>Tap <strong>Connect</strong> and sign in, or create your account there.</li>
+                    </ol>
+                    <p style="margin: 0.9rem 0;"><a class="cta2" href="https://claude.ai/plugins/id/plugin_012hHKnqtVtWCpNn2ZFfctxz" target="_blank" rel="noopener" data-track="online-store-claude-connect">Connect FavCircles to Claude →</a></p>
+                </div>
+                <div class="assistant">
+                    <h3>ChatGPT</h3>
+                    <ol>
+                        <li>Open <strong>Settings → Apps &amp; Connectors</strong> (turn on <em>Developer mode</em> under Advanced if you don't see a way to add one).</li>
+                        <li>Add a connector named <strong>FavCircles</strong> and paste <code>https://mcp.favcircles.com/mcp</code></li>
+                        <li>Sign in to FavCircles.</li>
+                    </ol>
+                </div>
+                <div class="assistant">
+                    <h3>Grok</h3>
+                    <ol>
+                        <li>Go to <strong>grok.com/connectors</strong> and choose <strong>New Connector → Custom</strong>.</li>
+                        <li>Name it <strong>FavCircles</strong> and paste <code>https://mcp.favcircles.com/mcp</code></li>
+                        <li>Sign in to FavCircles.</li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+
+        <div class="band" id="questions">
+            <h2>Questions</h2>
+            <details>
+                <summary>I already own a domain. Can I use it?</summary>
+                <p>Yes. Email <a href="mailto:wesley@favcircles.com">wesley@favcircles.com</a> with the domain and a phone number. We call you and make the change together; it takes a few minutes.</p>
+            </details>
+            <details>
+                <summary>What if I don't have a domain?</summary>
+                <p>Ask your assistant for the name you want. If it's free, we register it for you and point it at your store. One standard domain comes with FavCircles Business after your first payment, and it's yours to take with you if you ever leave.</p>
+            </details>
+            <details>
+                <summary>How do I get paid?</summary>
+                <p>Customers pay by card when they order, on your own Stripe account. The card is charged when you accept the order, and the money goes to you the way any Stripe payment does. FavCircles never holds it and takes no cut.</p>
+            </details>
+            <details>
+                <summary>How does shipping work?</summary>
+                <p>You set one shipping charge per order, or make it free. Orders ship to addresses in the United States. When you send one, tell your assistant the tracking number and your customer is emailed.</p>
+            </details>
+            <details>
+                <summary>I offer a service, not a product.</summary>
+                <p>List your services with prices. A customer orders and pays, you confirm, and you get in touch to arrange it.</p>
+            </details>
+            <details>
+                <summary>I have a shop customers visit.</summary>
+                <p>Then your store belongs on the map too. See <a href="/store-owners.html">FavCircles for store owners</a>.</p>
+            </details>
+            <details>
+                <summary>What if FavCircles can't do something I need?</summary>
+                <p>Ask your assistant anyway. It passes your request to the people who build FavCircles, and we follow up with you by email.</p>
+            </details>
+        </div>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2026 FavCircles. All rights reserved.</p>
+            <p><a href="/widgets.html">Widgets</a> |
+               <a href="/watch.html">Watch</a> |
+               <a href="/faq.html">FAQ</a> |
+               <a href="/store-owners.html">Store Owners</a> |
+               <a href="/rewards.html">Store Rewards</a> |
+               <a href="/cactus.html">Cactus Blockchain</a> |
+               <a href="/connect-claude.html">Connect to Claude</a> |
+               <a href="/connect-grok.html">Connect to Grok</a></p>
+            <p><a href="/switch-from-google-maps.html">Switch from Google Maps</a> |
+               <a href="/switch-from-mapstr.html">Switch from Mapstr</a> |
+               <a href="/switch-from-swarm.html">Switch from Swarm</a></p>
+            <p><a href="/support.html">Support</a> |
+               <a href="/privacy.html">Privacy Policy</a> |
+               <a href="/terms.html">Terms of Service</a> |
+               <a href="/delete-data.html">Delete Your Data</a></p>
+        </div>
+    </footer>
+    <script>
+        (function () {
+            var header = document.querySelector('header');
+            if (!header) return;
+            function onScroll() { header.classList.toggle('scrolled', window.scrollY > 10); }
+            window.addEventListener('scroll', onScroll, { passive: true });
+            onScroll();
+        })();
+    </script>
+</body>
+</html>

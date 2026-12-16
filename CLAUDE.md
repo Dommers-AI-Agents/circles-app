@@ -712,6 +712,19 @@ Moments (formerly called "Reels") is a multimedia content sharing feature that a
   `website/tools/site-chrome.js` (`build-site-chrome.js` stamps every page; the generators
   add it). Admin dashboard → "Web visitors". Mark a moment from a page with
   `window.fcTrack('name', {...})` or `data-track="name"`; `?fc_track=off` stops counting a browser.
+- Online stores through an AI assistant (Dec 2026): a store with no street address is a
+  `stickerVenues` row with `isVirtual: true` plus `onlineStore { status, about, … }`
+  (`services/onlineStore/`). ONE rule decides what it may do, `storeState.storeState(venue, owner)`:
+  pending (owner's preview link only) → approved (open, marked Preview, noindex, can't sell) →
+  approved + really paid (live). "Paid" is `storeState.paidBusiness`: a free period never counts.
+  Ask that rule; never re-derive it. Business is also sold by card (`services/businessBilling`,
+  Stripe Checkout, switch `BUSINESS_CARD_BILLING`): `users.ownerSubscriptionSource` says apple or
+  stripe and neither side overwrites the other while running (`businessBillingRules.mayWrite`);
+  never link it from the iPhone app. Orders have a way of arriving (`orders/fulfilmentRules`:
+  pickup | ship | service); ship and service need the store's own Stripe, are web-only, and reuse
+  status `picked_up` as shipped/completed (the app decodes statuses strictly: add no new status).
+  Domain requests (`onlineStore/domainRequests`) and "FavCircles can't do that yet"
+  (`services/featureRequests`) are queues in the admin dashboard's Approvals tab. Switch `ONLINE_STORES`.
 - Firestore indexes: the ROOT `firestore.indexes.json` is the deployed one
   (`firebase.json` there); `backend/deploy-indexes.sh` deploys from the root. Create
   indexes before deploying code that queries them.
