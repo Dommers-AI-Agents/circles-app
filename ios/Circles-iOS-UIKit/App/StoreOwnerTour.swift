@@ -55,7 +55,10 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
                 guard let self else { return }
                 if let venue = (try? result.get())?.first(where: { $0.venueId == venueId }) {
                     self.starting = false
-                    self.showWelcome(venue: venue, storeName: storeName, ownerFirstName: ownerFirstName,
+                    // A claim's push knows only the store: its name, and the owner's own first name
+                    let first = ownerFirstName ?? AuthService.shared.currentUser?.displayName
+                        .split(separator: " ").first.map(String.init)
+                    self.showWelcome(venue: venue, storeName: storeName.isEmpty ? venue.venueName : storeName, ownerFirstName: first,
                                      websiteUrl: websiteUrl ?? venue.websiteUrl, goals: goals ?? venue.ownerGoals)
                 } else if attempt < 6 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -66,7 +69,7 @@ final class StoreOwnerTour: NSObject, SFSafariViewControllerDelegate {
                     self.starting = false
                     if let host = self.topViewController() {
                         AlertPresenter.showInfo(title: "Almost there",
-                                                message: "\(storeName) is being set up. Find it on your Me tab under your store icon in a minute; the owner tour is there too.",
+                                                message: "\(storeName.isEmpty ? "Your store" : storeName) is being set up. Find it on your Me tab under your store icon in a minute; the owner tour is there too.",
                                                 from: host)
                     }
                     self.startFirstRunIfWaiting()

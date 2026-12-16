@@ -525,6 +525,13 @@ final class DeepLinkCoordinator: SceneCoordinator {
             case .storeOrder(let id): NotificationCenter.default.post(name: .navigateToStoreOrder, object: id)
             case .venueOrders(let venueId): NotificationCenter.default.post(name: .navigateToVenueOrders, object: venueId)
             case .manageStore(let venueId): ScanActionCoordinator.shared.openManageStore(venueId: venueId, withGuide: false)
+            case .ownerTour(let venueId):
+                // Their claim was approved: the welcome and the owner tour
+                if StoreOwnerTour.isEnabled {
+                    StoreOwnerTour.shared.start(venueId: venueId, storeName: "", ownerFirstName: nil, websiteUrl: nil)
+                } else {
+                    ScanActionCoordinator.shared.openManageStore(venueId: venueId, withGuide: false)
+                }
             case .venueFeedback(let venueId): NotificationCenter.default.post(name: .navigateToVenueFeedback, object: venueId)
             case .venueReceipts(let venueId): NotificationCenter.default.post(name: .navigateToVenueReceipts, object: venueId)
             case .venueWaitlist(let venueId): NotificationCenter.default.post(name: .navigateToVenueWaitlist, object: venueId)

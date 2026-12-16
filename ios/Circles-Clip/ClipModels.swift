@@ -429,6 +429,8 @@ struct ClipScanAction: Decodable {
         let zipcode: String?
         /// "Know my top customers"…: what they pick after the favorites
         let goals: [Goal]?
+        /// The store-owner coaster (2026-12-16): no store yet; "Find my store" then a claim
+        let findStore: Bool?
 
         struct Spot: Decodable { let lat: Double; let lng: Double }
         struct Goal: Decodable, Equatable { let id: String; let title: String }

@@ -528,7 +528,10 @@ class ScanActionService {
       return {
         code, kind: guide.storeOwner ? 'storeSetup' : 'guide', url: urlFor(code), title: guide.title, expired: false,
         guide: { id: guide.id, appGuide: guide.appGuide, title: guide.title, blurb: guide.blurb },
-        store: null, places: [], creator: null, note: null
+        store: null, places: [], creator: null, note: null,
+        // The coaster's code: the clip sells, then finds the store and claims it
+        ...(guide.findStore && process.env.STORE_OWNER_INTRO !== '0'
+          ? { ownerIntro: require('./storeOwnerIntro').buildFindStoreIntro({ tourVersion }) } : {})
       };
     }
 

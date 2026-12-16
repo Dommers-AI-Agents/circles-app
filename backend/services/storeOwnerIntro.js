@@ -58,13 +58,22 @@ function cityOf(address) {
 
 /** What FavCircles does for the store, one row each (the clip and the app show the same rows). */
 function benefitRows(storeName, { websiteUrl } = {}) {
+  // Order (Wes, 2026-12-16): friends saving and sharing the store lead;
+  // rewards and ordering come last as extras, since many stores already
+  // have both
   const host = websiteUrl ? websiteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') : null;
   return [
     {
       kind: 'map',
       symbol: 'mappin.and.ellipse',
       title: 'On their map, and their friends’ maps',
-      detail: `Every customer who saves ${storeName} puts it on their map, where their friends see it too.`
+      detail: `Every customer who saves ${storeName} puts it on their map, where their friends see it and save it too.`
+    },
+    {
+      kind: 'share',
+      symbol: 'person.2.wave.2.fill',
+      title: 'Shared friend to friend',
+      detail: `Customers send ${storeName} to a friend in one tap. A friend’s recommendation is the one people trust.`
     },
     {
       kind: 'reach',
@@ -73,30 +82,24 @@ function benefitRows(storeName, { websiteUrl } = {}) {
       detail: 'Specials, news and events go straight to the phones of everyone who saved your store. More than a mailing list.'
     },
     {
-      kind: 'rewards',
-      symbol: 'gift.fill',
-      title: 'Rewards that bring them back',
-      detail: 'Customers scan your register code to earn points, no app needed, and keep your card in Apple Wallet. You choose the rewards.'
-    },
-    {
       kind: 'website',
       symbol: 'globe',
       title: 'Your own website',
       detail: host
         ? `${host} is already up, filled from what you keep in FavCircles.`
-        : 'A page for your store with your photos, hours, menu and rewards, filled from what you keep in FavCircles.'
-    },
-    {
-      kind: 'ordering',
-      symbol: 'bag.fill',
-      title: 'Your menu, ready to order from',
-      detail: 'Photograph your printed menu and customers order ahead and pay at pickup. No fees, no cut.'
+        : 'A page for your store with your photos, hours and menu, filled from what you keep in FavCircles.'
     },
     {
       kind: 'insights',
       symbol: 'chart.bar.fill',
       title: 'Know your regulars',
       detail: 'Who’s new, who came back, your busiest hours, and reviews waiting for your reply.'
+    },
+    {
+      kind: 'extras',
+      symbol: 'sparkles',
+      title: 'Rewards and ordering, if you want them',
+      detail: 'Already have a loyalty program or online ordering? Keep them. Ours are here when you want them: points in Apple Wallet, order ahead with no fees.'
     }
   ];
 }
@@ -156,4 +159,30 @@ function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery =
   };
 }
 
-module.exports = { buildOwnerIntro, benefitRows, firstNameOf, cityOf, zipOf, spotOf, MIN_SAVES_TO_SAY, APP_TOUR };
+/**
+ * The coaster's welcome (2026-12-16): no store yet. Benefits first, then
+ * "Find my store" and the claim, which a person approves.
+ */
+function buildFindStoreIntro({ tourVersion = 1 } = {}) {
+  return {
+    storeName: 'your store',
+    ownerFirstName: null,
+    city: null,
+    coverPhotoUrl: null,
+    photoUrls: [],
+    hook: ['Your store,', 'on everyone’s map.'],
+    welcomeLine: 'When a customer saves your store on FavCircles, it goes on their map and their friends’ maps. Then you can reach every one of them.',
+    fromLine: null,
+    benefits: benefitRows('your store'),
+    websiteUrl: null,
+    claimButton: 'Find my store',
+    afterLine: 'Free to claim. We check every claim, usually within a day.',
+    appTour: appTourFor(tourVersion),
+    location: null,
+    zipcode: null,
+    goals: require('./storeOwnerGoals').OWNER_GOALS,
+    findStore: true
+  };
+}
+
+module.exports = { buildFindStoreIntro, buildOwnerIntro, benefitRows, firstNameOf, cityOf, zipOf, spotOf, MIN_SAVES_TO_SAY, APP_TOUR };

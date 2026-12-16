@@ -48,4 +48,8 @@ test('the web page\'s chat links carry the same first message', () => {
   expect(decodeURIComponent(out.claude.split('q=')[1])).toMatch(/^I own Finders' Coffee in Charlotte and I just joined FavCircles\./);
   expect(out.chatgpt).toMatch(/^https:\/\/chatgpt\.com\/\?q=/);
   expect(out.claude).not.toMatch(/\s/);
+  // No store yet (the coaster): find it and claim it, never "I own your store"
+  const coaster = decodeURIComponent(links({ storeName: 'your store', findStore: true }).grok.split('q=')[1]);
+  expect(coaster).toMatch(/^I run a local store/);
+  expect(coaster).not.toMatch(/I own your store/);
 });

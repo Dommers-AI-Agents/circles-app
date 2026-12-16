@@ -57,6 +57,17 @@ const SCAN_GUIDES = [
     // A store owner's walkthrough: finds their business, files the claim,
     // then the rewards setup once it's approved
     storeOwner: true
+  },
+  {
+    // The store-owner coaster (2026-12-16): its printed web address sends
+    // iPhones here (GET /owner-start). The App Clip sells first, then
+    // "Find my store" and the claim; the app runs the same claim walkthrough.
+    id: 'my-store',
+    appGuide: 'storeSetup',
+    title: 'Your store on FavCircles',
+    blurb: 'Your customers save your store, their friends see it on their maps, and you can reach every one of them. Claim it free.',
+    storeOwner: true,
+    findStore: true
   }
 ];
 

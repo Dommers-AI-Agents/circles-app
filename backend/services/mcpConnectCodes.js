@@ -39,7 +39,7 @@ class McpConnectCodes {
   /**
    * A code for `user` (req.user). `venueId`: the store they're setting up,
    * noted on the store (`ownerSetup.aiAt`) so the tour and chat paths can be
-   * compared; `app`: 'claude' | 'chatgpt'.
+   * compared; `app`: 'claude' | 'chatgpt' | 'grok'.
    */
   async mint(user, { venueId = null, app = null } = {}) {
     if (!user || !user.uid) throw new ServiceError(401, 'unauthorized', 'Sign in first');
@@ -54,7 +54,7 @@ class McpConnectCodes {
           userId: String(user.uid),
           email: user.email || null,
           venueId: venueId ? String(venueId) : null,
-          app: ['claude', 'chatgpt'].includes(app) ? app : null,
+          app: ['claude', 'chatgpt', 'grok'].includes(app) ? app : null,
           createdAt: new Date(nowMs).toISOString(),
           expiresAt: new Date(nowMs + LIFETIME_MS).toISOString(),
           usedAt: null

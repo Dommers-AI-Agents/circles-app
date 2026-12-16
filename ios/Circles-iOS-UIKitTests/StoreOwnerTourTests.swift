@@ -156,6 +156,9 @@ struct StoreAISetupTests {
         let claude = StoreAIApp.claude.openURL(prompt: "Hi & bye")?.absoluteString
         #expect(claude == "https://claude.ai/new?q=Hi%20%26%20bye")
         #expect(StoreAIApp.chatgpt.openURL(prompt: "Hi")?.absoluteString == "https://chatgpt.com/?q=Hi")
+        #expect(StoreAIApp.grok.openURL(prompt: "Hi")?.absoluteString == "https://grok.com/?q=Hi")
+        let titles = StoreAIApp.allCases.map { $0.title }
+        #expect(titles == ["Claude", "ChatGPT", "Grok"])
     }
 
     @Test func theCityComesFromTheAddress() {

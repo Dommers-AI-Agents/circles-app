@@ -170,6 +170,10 @@ struct NotificationTapRouterTests {
         #expect(route(["type": "moment_tag", "momentId": "m"]) == .video(id: "m"))
         #expect(route(["type": "video_liked", "placeId": "p"]) == .place(id: "p", showComments: nil))
         #expect(route(["type": "store_claim"]) == .meTab)
+        // An approved claim opens that store's welcome and owner tour (2026-12-16)
+        #expect(route(["type": "store_claim_approved", "venueId": "v1"]) == .ownerTour(venueId: "v1"))
+        #expect(route(["type": "store_claim_approved"]) == .meTab)
+        #expect(PendingLinkParser.parse("owner-tour:v1") == .ownerTour(venueId: "v1"))
     }
 
     @Test func unknownTypesRouteOnTheDataTheyCarryInTheOldOrder() {

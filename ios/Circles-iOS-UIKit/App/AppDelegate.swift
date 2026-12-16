@@ -783,6 +783,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             sceneDelegate?.navigateToVideo(videoId: id)
         case .meTab:
             sceneDelegate?.navigateToMeTab()
+        case .ownerTour(let venueId):
+            // Through the pending link: on a cold start the tab bar isn't up yet
+            UserDefaults.standard.set("owner-tour:\(venueId)", forKey: "pendingDeepLink")
+            let ready = sceneDelegate?.window?.rootViewController is CirclesTabBarController
+            sceneDelegate?.deepLinks.handlePendingDeepLink(immediately: ready)
         case .milestone(let milestone):
             // Before the tab bar exists (a cold start from the tap), stash it
             // for the scene; otherwise open it now

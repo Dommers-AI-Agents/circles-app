@@ -259,14 +259,26 @@ ${list}
 ${code && !(action && action.expired) ? '<p style="margin:18px 0 0;font-size:14px;opacity:.85">Already have FavCircles? Scan the code with your Camera and it opens right in the app.</p>' : ''}
 ${aiLinks ? `<div style="margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,.25);width:100%;max-width:360px">
 <p style="margin:0 0 12px;font-weight:600">Prefer to talk it through?</p>
-<p style="margin:0 0 14px;font-size:14px;opacity:.9">Set up your store by chatting with Claude or ChatGPT: your menu, your website and your rewards.</p>
+<p style="margin:0 0 14px;font-size:14px;opacity:.9">Set up your store by chatting with Claude, ChatGPT or Grok: your menu, your website and your rewards.</p>
 <a href="${esc(aiLinks.claude)}" style="display:block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;padding:11px;border-radius:8px;text-decoration:none;font-weight:600;margin-bottom:8px">Set up with Claude</a>
-<a href="${esc(aiLinks.chatgpt)}" style="display:block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;padding:11px;border-radius:8px;text-decoration:none;font-weight:600">Set up with ChatGPT</a>
-<p style="margin:12px 0 0;font-size:13px;opacity:.8">First time: add FavCircles in that app's Connectors (Claude) or Apps (ChatGPT) and sign in. <a href="https://favcircles.com/connect-claude.html" style="color:#fff">How to connect</a></p>
+<a href="${esc(aiLinks.chatgpt)}" style="display:block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;padding:11px;border-radius:8px;text-decoration:none;font-weight:600;margin-bottom:8px">Set up with ChatGPT</a>
+<a href="${esc(aiLinks.grok)}" style="display:block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;padding:11px;border-radius:8px;text-decoration:none;font-weight:600">Set up with Grok</a>
+<p style="margin:12px 0 0;font-size:13px;opacity:.8">First time: add FavCircles in that app's Connectors (Claude, Grok) or Apps (ChatGPT) and sign in. <a href="https://favcircles.com/connect-claude.html" style="color:#fff">Claude</a> · <a href="https://favcircles.com/connect-grok.html" style="color:#fff">Grok</a></p>
 </div>` : ''}
 </div>
 <script src="/public/landing.js"></script>
 </body></html>`);
+});
+
+// The store-owner coaster (2026-12-16): its printed QR is
+// favcircles.com/store-owners.html?src=handout, and the website sends iPhones
+// here. With OWNER_COASTER_CLIP=1 (once the App Clip with "Find my store" is
+// live) they go to the owner App Clip; otherwise back to the web page.
+router.get('/owner-start', (req, res) => {
+  const src = String(req.query.src || 'handout').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'handout';
+  res.set('Cache-Control', 'no-store');
+  if (process.env.OWNER_COASTER_CLIP === '1') return res.redirect(302, `/q/my-store?src=${src}`);
+  return res.redirect(302, `https://favcircles.com/store-owners.html?src=${src}&web=1`);
 });
 
 // Public postcard pages (image proxy, QR, share page) — routes/postcardPublicRoutes.js

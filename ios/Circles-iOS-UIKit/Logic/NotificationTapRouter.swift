@@ -81,6 +81,8 @@ enum NotificationDestination: Equatable {
     case userProfile(id: String)
     case video(id: String)
     case meTab
+    /// "Store claim approved": the owner's welcome and tour for that store (2026-12-16)
+    case ownerTour(venueId: String)
     /// A milestone / "2nd place this month" push: its celebration screen
     case milestone(PushMilestone)
     case deepLink(URL)
@@ -308,7 +310,10 @@ enum NotificationTapRouter {
             if let videoId = videoId(userInfo) { return .video(id: videoId) }
             return placeId.map { .place(id: $0, showComments: nil) }
 
-        case "store_claim", "store_claim_approved":
+        case "store_claim_approved":
+            // Wes, 2026-12-16: "start the tour when I approve a claim"
+            return string("venueId", in: userInfo).map { .ownerTour(venueId: $0) } ?? .meTab
+        case "store_claim":
             return .meTab
 
         case "milestone":

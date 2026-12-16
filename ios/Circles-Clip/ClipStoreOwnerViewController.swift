@@ -208,7 +208,8 @@ final class ClipStoreOwnerViewController: UIViewController, UITextFieldDelegate,
             return
         }
         let signedIn = ClipSession.current != nil
-        signInTitle.text = signedIn ? nil : "Make \(intro.storeName) yours. Free, no password."
+        signInTitle.text = signedIn ? nil
+            : (intro.findStore == true ? "Free, no password. Then find your store." : "Make \(intro.storeName) yours. Free, no password.")
         signInTitle.isHidden = signedIn
         primaryButton.isHidden = !signedIn
         appleButton.isHidden = signedIn
@@ -338,6 +339,11 @@ final class ClipStoreOwnerViewController: UIViewController, UITextFieldDelegate,
     }
 
     private func redeem(session: ClipSession) {
+        // The coaster: no store yet, so find it and claim it (2026-12-16)
+        if intro.findStore == true {
+            navigationController?.pushViewController(ClipFindStoreViewController(session: session), animated: true)
+            return
+        }
         guard !working else { return }
         working = true
         setButtons(enabled: false)
@@ -484,7 +490,7 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         website.isHidden = websiteUrl == nil
         let note = ClipTheme.label(.systemFont(ofSize: 13), color: UIColor.white.withAlphaComponent(0.65))
         note.textAlignment = .center
-        note.text = "The tour is in Manage Store whenever you want it again. You can also set it all up by chatting with Claude or ChatGPT."
+        note.text = "The tour is in Manage Store whenever you want it again. You can also set it all up by chatting with Claude, ChatGPT or Grok."
 
         [hook, line, outline, getApp, website, note].forEach { stack.addArrangedSubview($0) }
         if !goals.isEmpty {

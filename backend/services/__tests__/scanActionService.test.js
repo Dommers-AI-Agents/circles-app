@@ -235,7 +235,8 @@ describe('store owner welcome (2026-12-12)', () => {
     expect(seen.ownerIntro.photoUrls).toEqual(['https://img/cover.jpg', 'https://img/2.jpg']);
     expect(seen.ownerIntro.welcomeLine).toMatch(/^12 people already have Sal’s Bakery/);
     expect(seen.ownerIntro.websiteUrl).toMatch(/sals-bakery/);
-    expect(seen.ownerIntro.benefits.map((b) => b.kind)).toEqual(['map', 'reach', 'rewards', 'website', 'ordering', 'insights']);
+    // Friends saving and sharing lead; rewards and ordering are the extras (2026-12-16)
+    expect(seen.ownerIntro.benefits.map((b) => b.kind)).toEqual(['map', 'share', 'reach', 'website', 'insights', 'extras']);
     // The outline the clip previews matches the app that will run it
     expect(seen.ownerIntro.appTour).toHaveLength(8);
     expect((await svc.resolve(code, null, { tourVersion: 2 })).ownerIntro.appTour).toContain('Turn on Business');
@@ -350,4 +351,12 @@ describe('a code made for one owner (totems, 2026-12-12)', () => {
     expect(made.ownerMatch).toBe(false);
     expect(made.expiresAt).toBe('2026-11-25T18:00:00.000Z');
   });
+});
+
+test('the coaster code sells first, then finds the store (2026-12-16)', async () => {
+  const seen = await makeService().resolve('my-store', null);
+  expect(seen).toMatchObject({ kind: 'storeSetup', store: null, ownerIntro: { findStore: true, claimButton: 'Find my store' } });
+  expect(seen.ownerIntro.benefits[0].kind).toBe('map');
+  expect(seen.ownerIntro.benefits[1].kind).toBe('share');
+  expect(JSON.stringify(seen.ownerIntro)).not.toMatch(/\$|49\.99|free for 3|(?<!fav)circle/i);
 });

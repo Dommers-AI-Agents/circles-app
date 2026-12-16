@@ -6,12 +6,13 @@ import Foundation
 /// sign-in page takes it instead of a password) and opens the assistant with
 /// the first message ready. Pure: the words and the links, tested.
 enum StoreAIApp: String, CaseIterable {
-    case claude, chatgpt
+    case claude, chatgpt, grok
 
     var title: String {
         switch self {
         case .claude: return "Claude"
         case .chatgpt: return "ChatGPT"
+        case .grok: return "Grok"
         }
     }
 
@@ -21,6 +22,7 @@ enum StoreAIApp: String, CaseIterable {
         switch self {
         case .claude: components = URLComponents(string: "https://claude.ai/new")!
         case .chatgpt: components = URLComponents(string: "https://chatgpt.com/")!
+        case .grok: components = URLComponents(string: "https://grok.com/")!
         }
         // "&", "=", "+" and "#" inside the message must not end the value
         var allowed = CharacterSet.urlQueryAllowed
@@ -36,23 +38,25 @@ enum StoreAIApp: String, CaseIterable {
             return "In Claude, open Settings → Connectors, find FavCircles and tap Connect. On the FavCircles page, paste your code."
         case .chatgpt:
             return "In ChatGPT, open Settings → Apps, find FavCircles and tap Connect. On the FavCircles page, paste your code."
+        case .grok:
+            return "In Grok, go to grok.com/connectors, choose New Connector, then Custom. Name it FavCircles, paste https://mcp.favcircles.com/mcp, then on the FavCircles page paste your code."
         }
     }
 }
 
 enum StoreAISetupCopy {
     static let rowTitle = "Set up with AI"
-    static let rowDetail = "Chat with Claude or ChatGPT to set up your menu, website and rewards"
+    static let rowDetail = "Chat with Claude, ChatGPT or Grok to set up your menu, website and rewards"
     static let cardTitle = "Prefer to talk it through?"
 
     static func cardMessage(storeName: String) -> String {
-        "Set up \(storeName) by chatting with Claude or ChatGPT: tell it about your store, and it sets up your menu, website and rewards with you."
+        "Set up \(storeName) by chatting with Claude, ChatGPT or Grok: tell it about your store, and it sets up your menu, website and rewards with you."
     }
 
     static func title(storeName: String) -> String { "Set up \(storeName) by chatting" }
 
     static let howItWorks = [
-        "Tap Claude or ChatGPT. We copy a one-time code for you.",
+        "Pick Claude, ChatGPT or Grok. We copy a one-time code for you.",
         "It opens with your first message ready. Send it.",
         "First time only: connect FavCircles in that app and paste your code. No password needed."
     ]

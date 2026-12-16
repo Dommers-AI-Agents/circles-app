@@ -172,6 +172,12 @@ final class ClipAPIClient {
         return response.data
     }
 
+    /// The store-owner coaster's claim (2026-12-16): the same claim the app files
+    /// (rewards/businesses/claim); a person approves it
+    func claimBusiness(_ body: [String: Any], bearer: String) async throws {
+        let _: ClipSimpleResponse = try await request(path: "rewards/businesses/claim", method: "POST", body: body, bearerToken: bearer)
+    }
+
     /// What the owner said matters most (2026-12-12): saved on their store
     func updateOwnerGoals(venueId: String, goals: [String], bearer: String) async throws {
         let _: ClipSimpleResponse = try await request(path: "rewards/venues/\(venueId)/owner-goals", method: "PUT",
