@@ -75,7 +75,9 @@ const ensureFollows = async (followerId, targetId, { onRequest = false } = {}) =
 const getConnectionById = async (req, res) => {
   try {
     const userId = req.user.firebaseDocId || req.user.uid;
-    const { connectionId } = req.params;
+    // The route names it :id (routes/connectionRoutes.js); this read
+    // `connectionId`, which was never set
+    const connectionId = req.params.connectionId || req.params.id;
     
     console.log(`🔍 getConnectionById - userId: ${userId}, connectionId: ${connectionId}`);
 

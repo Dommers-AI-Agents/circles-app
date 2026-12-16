@@ -37,7 +37,12 @@ class EmailService {
     // Configure email transporter based on EMAIL_SERVICE setting
     const emailService = process.env.EMAIL_SERVICE || 'gmail';
     
-    if (emailService === 'custom') {
+    if (flags.outboundEmailDisabled()) {
+      // OUTBOUND_EMAIL_DISABLED=1 (a staging copy): no route to a mail server
+      // is ever built, whatever SMTP_* or GMAIL_* say, so no path can send:
+      // not the ones that use the transporter directly, not the backup route.
+      this.createDisabledTransporter();
+    } else if (emailService === 'custom') {
       // Use custom SMTP configuration
       if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
         console.warn('⚠️ Custom SMTP credentials not configured. Email service will not work.');
@@ -168,6 +173,18 @@ class EmailService {
     const domainName = process.env.DKIM_DOMAIN || 'favcircles.com';
     console.log(`📧 DKIM signing on: d=${domainName} s=${keySelector}`);
     return { dkim: { domainName, keySelector, privateKey } };
+  }
+
+  // The transport when all outgoing email is off: accepts and drops.
+  createDisabledTransporter() {
+    this.isConfigured = false;
+    this.outboundDisabled = true;
+    this.fallbackTransporter = null;
+    console.warn('📧 OUTBOUND_EMAIL_DISABLED=1: no email will leave this server');
+    this.transporter = {
+      sendMail: async () => ({ messageId: null, skipped: 'disabled' }),
+      verify: async () => true
+    };
   }
 
   createMockTransporter() {
@@ -1139,6 +1156,8 @@ Posts: ${summary.posts.count} sent to ${summary.posts.sentTo} followers, ${summa
   // Every send goes through here; the outcome is counted for the admin
   // dashboard's Email delivery section and alerts (services/emailHealth).
   async sendWithRetry(rawMailOptions, attempts = 3) {
+    // All outgoing email off: nothing is tracked, counted or sent
+    if (this.outboundDisabled || flags.outboundEmailDisabled()) return { messageId: null, skipped: 'disabled' };
     const health = require('./emailHealth');
     // Links become signed click redirects and a pixel is added, so we can see
     // what each person does with the email (services/emailTracking.js)
@@ -1218,6 +1237,7 @@ FavCircles · Save the places you love`;
       }
       return { success: false, skipped: 'disabled' };
     }
+    if (this.outboundDisabled || flags.outboundEmailDisabled()) return { success: false, skipped: 'disabled' };
     try {
       // Check if transporter is configured
       if (!this.transporter || !this.transporter.sendMail) {

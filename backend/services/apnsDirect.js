@@ -31,7 +31,7 @@ function providerToken(nowMs = Date.now()) {
  * @returns {Promise<true|'gone'|false>} 'gone' = the token is dead
  */
 function sendAlert({ deviceToken, topic, title, body, environment = 'production', expiresAt }) {
-  if (!configured() || !deviceToken) return Promise.resolve(false);
+  if (!configured() || !deviceToken || require('../config/flags').pushDisabled()) return Promise.resolve(false);
   return new Promise((resolve) => {
     const client = http2.connect(HOSTS[environment] || HOSTS.production);
     client.on('error', (error) => { console.warn('⚠️ APNs connection failed:', error.message); resolve(false); });

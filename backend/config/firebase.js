@@ -1,6 +1,7 @@
 // backend/config/firebase.js
 const admin = require('firebase-admin');
 const path = require('path');
+const flags = require('./flags');
 
 // Initialize Firebase Admin SDK
 const initializeFirebase = () => {
@@ -57,8 +58,23 @@ const initializeFirebase = () => {
   }
 };
 
+/** Is this process on the mock database (no real Firestore behind it)? */
+const usingMockDatabase = () => Boolean(global.mockFirebase);
+
+// Stands in for FCM when PUSH_DISABLED=1: answers like a send that reached
+// nobody, so callers carry on and no token is ever judged dead.
+const silentMessaging = () => ({
+  send: async () => 'push-disabled',
+  sendEachForMulticast: async () => ({ successCount: 0, failureCount: 0, responses: [] })
+});
+
 // Mock Firebase for development when no credentials are available
 const initializeMockFirebase = () => {
+  // A staging or load-test copy must fail loudly here: on the mock every read
+  // comes back empty and fast, and the numbers measured would mean nothing.
+  if (flags.requireRealDatabase()) {
+    throw new Error('REQUIRE_REAL_DATABASE=1: Firebase did not initialize and the mock database is not allowed');
+  }
   console.log('🔧 Using mock Firebase for development');
   
   global.mockFirebase = {
@@ -147,6 +163,7 @@ const getAuth = () => {
 
 // Get Firebase Messaging instance
 const getMessaging = () => {
+  if (flags.pushDisabled()) return silentMessaging();
   if (global.mockFirebase) {
     return {
       sendEachForMulticast: async (message) => {
@@ -189,6 +206,7 @@ const getGeoPoint = () => {
 
 module.exports = {
   initializeFirebase,
+  usingMockDatabase,
   getFirestore,
   getStorage,
   getAuth,

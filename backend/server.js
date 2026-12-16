@@ -3,7 +3,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
-const { initializeFirebase } = require('./config/firebase');
+const { initializeFirebase, usingMockDatabase } = require('./config/firebase');
 const errorHandler = require('./middleware/errorHandler');
 const { 
   generalLimiter, 
@@ -72,6 +72,10 @@ const path = require('path');
 
 // Trust proxy for Cloud Run (required for rate limiting)
 app.set('trust proxy', 1);
+
+// Readiness: one real database read (services/readiness). Ahead of the
+// request log, host rewrites and rate limits: probes call it every few seconds.
+app.get('/readiness', require('./services/readiness').readinessHandler);
 
 // Request logging middleware
 app.use((req, res, next) => {
@@ -257,7 +261,7 @@ app.get('/', (req, res) => {
   res.json({
     message: 'Circles API with Firebase is running! 🔥',
     timestamp: new Date().toISOString(),
-    firebase: firebaseInitialized ? 'Connected' : 'Mock Mode',
+    firebase: firebaseInitialized && !usingMockDatabase() ? 'Connected' : 'Mock Mode',
     version: '2.0.0'
   });
 });
@@ -467,7 +471,7 @@ const PORT = process.env.PORT || 8080;
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Circles API server running on port ${PORT}`);
-  console.log(`🔥 Firebase status: ${firebaseInitialized ? 'Connected' : 'Mock Mode'}`);
+  console.log(`🔥 Firebase status: ${firebaseInitialized && !usingMockDatabase() ? 'Connected' : 'Mock Mode'}`);
   console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`🔐 JWT_SECRET configured: ${!!process.env.JWT_SECRET}`);
   console.log(`🔐 JWT_EXPIRE: ${process.env.JWT_EXPIRE || 'Not set'}`);

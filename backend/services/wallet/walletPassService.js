@@ -345,6 +345,7 @@ async function latestPass(record) {
 /// An empty push to one device: Wallet then asks the web service what changed.
 /// @returns {Promise<true|'gone'|false>}
 async function pushUpdate(pushToken) {
+  if (require('../../config/flags').pushDisabled()) return false;
   const { certPem, keyPem } = await credentials();
   return new Promise((resolve) => {
     const client = http2.connect('https://api.push.apple.com', { cert: certPem, key: keyPem });
@@ -410,5 +411,6 @@ module.exports = {
   PASSES, REGISTRATIONS,
   configured, passTypeId, serialFor, passJson, manifestFor, signManifest, packagePass,
   passForCustomer, authorizedPass, registerDevice, unregisterDevice, updatedSerials, latestPass, balanceChanged, isInWallet,
+  pushUpdate,
   _resetCredentials: () => passCertificate._resetCache()
 };

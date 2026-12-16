@@ -22,8 +22,20 @@ const flags = {
   piggyClaims: () => on('PIGGY_CLAIMS_ENABLED', 'true'),
   /** Weekly map digest email job. */
   weeklyMapDigest: () => on('WEEKLY_MAP_DIGEST_ENABLED', 'true'),
-  /** Kill switch for all outgoing email. */
+  /** Kill switch for mail people trigger toward other people (account mail still goes). */
   emailSendingDisabled: () => on('EMAIL_SENDING_DISABLED', 'true'),
+  // A copy of the server that must never reach a real person (staging, load
+  // tests). All unset in production: nothing changes there.
+  /** No email leaves at all: every path, every kind. */
+  outboundEmailDisabled: () => on('OUTBOUND_EMAIL_DISABLED'),
+  /** No push of any kind (FCM, APNs, Wallet, browser), and no email in its place. */
+  pushDisabled: () => on('PUSH_DISABLED'),
+  /** No alerts or notices to the admin's address or account. */
+  adminAlertsDisabled: () => on('ADMIN_ALERTS_DISABLED'),
+  /** Refuse to start on the mock database instead of quietly using it. */
+  requireRealDatabase: () => on('REQUIRE_REAL_DATABASE'),
+  /** This copy says which project it is on /readiness, so a load generator can check its target. */
+  loadTestTarget: () => on('LOAD_TEST_TARGET'),
   /** Edit Circle's suggested category (on unless explicitly '0'). */
   circleCategorySuggestions: () => process.env.CIRCLE_CATEGORY_SUGGESTIONS_ENABLED !== '0',
   /** Sending photos/videos in chat (on unless explicitly '0'): the kill switch. */

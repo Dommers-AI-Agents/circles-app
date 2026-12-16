@@ -15,6 +15,7 @@ const db = getFirestore();
 // Email the admin about a new ownership claim — the approval decision is
 // made by a human, so this is the actual verification channel.
 const sendClaimAdminEmail = async (claim, claimId) => {
+  if (require('../../config/flags').adminAlertsDisabled()) return;
   try {
     const emailService = require('../../services/emailService');
     const adminEmail = process.env.ADMIN_EMAIL || 'wesley@favcircles.com';

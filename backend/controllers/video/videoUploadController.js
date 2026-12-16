@@ -648,7 +648,7 @@ exports.completeVideoUpload = async (req, res) => {
 
     // Generate public URLs for the uploaded files
     // Use firebasestorage.googleapis.com for Firebase Storage public URLs
-    const bucketName = process.env.FIREBASE_STORAGE_BUCKET || bucket.name || 'circles-app-83b67.firebasestorage.app';
+    const bucketName = process.env.FIREBASE_STORAGE_BUCKET || bucket.name || require('../../utils/storageBucket').storageBucketName();
     const baseUrl = `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o`;
     const videoUrl = storagePaths.video ? `${baseUrl}/${encodeURIComponent(storagePaths.video)}?alt=media` : null;
     const previewUrl = storagePaths.preview ? `${baseUrl}/${encodeURIComponent(storagePaths.preview)}?alt=media` : null;

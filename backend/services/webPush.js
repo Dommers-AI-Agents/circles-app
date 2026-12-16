@@ -112,7 +112,7 @@ async function removeAllForUser(userId) {
  * throws. A browser that says the subscription is gone (404/410) is dropped.
  */
 async function sendToUser(userId, notification) {
-  if (!enabled()) return { sent: 0 };
+  if (!enabled() || require('../config/flags').pushDisabled()) return { sent: 0 };
   try {
     const mine = await db().collection(COLLECTION).where('userId', '==', userId).get();
     if (mine.empty) return { sent: 0 };

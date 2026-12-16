@@ -9,6 +9,7 @@
 // counted and reported in the next alert. Never throws.
 const { getFirestore } = require('../config/firebase');
 const { COLLECTIONS } = require('../models/FirestoreModels');
+const flags = require('../config/flags');
 
 const ALERT_EMAIL = () => process.env.ADMIN_ALERT_EMAIL || process.env.MODERATION_ALERT_EMAIL || 'wesley@favcircles.com';
 const ADMIN_ACCOUNT_EMAIL = () => process.env.ADMIN_NOTIFY_EMAIL || 'sgroiwes@gmail.com';
@@ -30,6 +31,10 @@ async function claimSlot(db, key, minIntervalMs, now) {
 }
 
 async function alertAdmin({ key, title, body, minIntervalMs = HOUR, push = true, email = true }, deps = {}) {
+  // A staging copy alerts nobody (ADMIN_ALERTS_DISABLED=1): a load test
+  // makes 5xx spikes and sign-up bursts on purpose. Before the slot is
+  // claimed, so it costs no database write either.
+  if (flags.adminAlertsDisabled()) return false;
   try {
     const db = deps.db || getFirestore();
     const slot = await claimSlot(db, key, minIntervalMs, Date.now());

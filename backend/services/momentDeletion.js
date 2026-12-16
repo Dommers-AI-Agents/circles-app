@@ -10,8 +10,9 @@ const { COLLECTIONS } = require('../models/FirestoreModels');
 const VIDEO_COMMENTS = 'video_comments';
 const BATCH_LIMIT = 400;
 
+// This server's own bucket, from configuration (utils/storageBucket)
 function bucketName() {
-  return process.env.FIREBASE_STORAGE_BUCKET || 'circles-app-83b67.firebasestorage.app';
+  return require('../utils/storageBucket').storageBucketName();
 }
 
 /** Storage path from a download URL, or null when it isn't one of ours. */

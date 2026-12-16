@@ -6,6 +6,7 @@ const emailService = require('./emailService');
 const sseService = require('./sseService');
 const { computeBadgeCount } = require('./badgeService');
 const { categoryFor, prefKeyFor, shouldBadge, recordsRow, isUrgent, isStoresOnly, reachesStoresOnly } = require('./notificationTypes');
+const flags = require('../config/flags');
 
 const db = getFirestore();
 const messaging = getMessaging();
@@ -37,6 +38,13 @@ class NotificationService {
         await this.writeRow(userId, notification);
       }
       
+      // PUSH_DISABLED=1 (a staging copy): the bell row above is written, as
+      // on the real server, and nothing leaves: no push, no browser push,
+      // and no email in the push's place.
+      if (flags.pushDisabled()) {
+        return { success: false, error: 'Push disabled' };
+      }
+
       const { deviceTokens = [], notificationPreferences = {} } = userData;
 
       // Can't reach them by push (no token, or notifications off on the
@@ -539,6 +547,7 @@ class NotificationService {
   // (ADMIN_NOTIFY_EMAIL) in-app + SSE + push so the claim isn't buried in
   // email. Mirrors notifyDirectedSuggestion.
   async notifyStoreClaimSubmitted(claim, claimId) {
+    if (flags.adminAlertsDisabled()) return;
     const adminEmail = process.env.ADMIN_NOTIFY_EMAIL || 'sgroiwes@gmail.com';
     const adminSnap = await db.collection(COLLECTIONS.USERS)
       .where('email', '==', adminEmail).limit(1).get();
@@ -600,6 +609,7 @@ class NotificationService {
   // notifyStoreClaimSubmitted. Callers fire only on the signup TRANSITION
   // (not on routine re-verifies), so every alert is a genuinely new sub.
   async notifyAdminPremiumSignup({ scope, userId, userName, userEmail, productId, status, venueId }) {
+    if (flags.adminAlertsDisabled()) return;
     const adminEmail = process.env.ADMIN_NOTIFY_EMAIL || 'sgroiwes@gmail.com';
     const adminSnap = await db.collection(COLLECTIONS.USERS)
       .where('email', '==', adminEmail).limit(1).get();
@@ -870,6 +880,7 @@ class NotificationService {
 
   // Update badge count for a user
   async updateBadgeCount(userId) {
+    if (flags.pushDisabled()) return;
     try {
       // One definition of the badge, shared with sendToUser and the sync
       // endpoint. This used to count messages and connection requests only,

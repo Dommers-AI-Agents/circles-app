@@ -71,3 +71,6 @@ verify-*.js
 
 # Timestamped .env backups (contain live secrets)
 .env.backup*
+
+# Staging / load-test configuration (holds the staging signing secret)
+.env.staging

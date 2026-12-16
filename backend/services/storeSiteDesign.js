@@ -42,7 +42,7 @@ const BLOCK_KEYS = Object.keys(BLOCKS);
 // store photos live) and our own sites. The storage HOST alone is not enough:
 // firebasestorage.googleapis.com serves every Google customer's bucket, so
 // the bucket's path is part of the rule, here and in the page's policy.
-const BUCKET = () => process.env.FIREBASE_STORAGE_BUCKET || 'circles-app-83b67.firebasestorage.app';
+const BUCKET = () => require('../utils/storageBucket').storageBucketName();
 const STORAGE_HOST = 'firebasestorage.googleapis.com';
 const bucketPath = () => `/v0/b/${BUCKET()}/o/`;
 const IMAGE_HOSTS = [STORAGE_HOST, 'favcircles.com'];
