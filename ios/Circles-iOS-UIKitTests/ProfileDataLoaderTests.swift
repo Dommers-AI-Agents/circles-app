@@ -52,6 +52,7 @@ struct ProfileDataLoaderTests {
         var scheduled: [(TimeInterval, () -> Void)] = []
         loader.requestUserCircles = { _, completion in pending.append(completion) }
         loader.schedule = { delay, block in scheduled.append((delay, block)) }
+        loader.random = { 0 }
         return (loader, screen, { pending }, { scheduled })
     }
 

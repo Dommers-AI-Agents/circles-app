@@ -23,6 +23,12 @@ extension Notification.Name {
     // Message notifications
     /// The live-updates stream started or stopped delivering (`SSEService.isHealthy`)
     static let liveStreamHealthChanged = Notification.Name("LiveStreamHealthChanged")
+    /// The app arrived on screen (launch or a return) / left it; once each
+    /// (`AppPresence`). The stream and the polls start and stop on these.
+    static let appCameOnScreen = Notification.Name("AppCameOnScreen")
+    static let appLeftScreen = Notification.Name("AppLeftScreen")
+    /// The sign-in token was replaced (a silent refresh or a new sign-in)
+    static let authTokenDidChange = Notification.Name("AuthTokenDidChange")
     static let unreadMessagesCountChanged = Notification.Name("UnreadMessagesCountChanged")
 
     /// Notifications were all marked read (user opened the Notifications screen)

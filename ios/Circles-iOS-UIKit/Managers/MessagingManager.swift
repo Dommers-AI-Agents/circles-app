@@ -16,6 +16,14 @@ class MessagingManager {
     private var authObserverId = "MessagingManager"
     private var messagePollingTimer: Timer?
     private var isMessagesTabActive = false
+    /// The poll should run whenever the app is on screen. The timer itself
+    /// is nil in the background, so it can't be what says this.
+    private var pollingWanted = false
+    /// Signed in while the app was off screen (a launch iOS made in the
+    /// background): the first load waits until someone is looking
+    private var startPending = false
+    /// The chats on screen now: the only ones a check refreshes
+    private var openChats: Set<String> = []
     
     // Cache properties
     private var conversationsCache: [Conversation]?
@@ -29,8 +37,24 @@ class MessagingManager {
         setupAuthListener()
         // The stream started or stopped delivering: poll slower or faster
         NotificationCenter.default.addObserver(forName: .liveStreamHealthChanged, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.messagePollingTimer != nil else { return }
+            self?.updatePollingInterval()
+        }
+        // Off screen nothing polls (with audio or location running the
+        // timer used to keep firing in the background); back on screen it
+        // restarts with one refresh of everything
+        NotificationCenter.default.addObserver(forName: .appLeftScreen, object: nil, queue: .main) { [weak self] _ in
+            self?.messagePollingTimer?.invalidate()
+            self?.messagePollingTimer = nil
+        }
+        NotificationCenter.default.addObserver(forName: .appCameOnScreen, object: nil, queue: .main) { [weak self] _ in
+            guard let self, AuthService.shared.getToken() != nil else { return }
+            let firstLoad = self.startPending
+            self.startPending = false
             self.updatePollingInterval()
+            guard firstLoad || self.pollingWanted else { return }
+            self.loadConversations(forceRefresh: !firstLoad)
+            self.refreshOpenChats()
+            self.updateUnreadCount()
         }
         // A message arrived on the stream: show it now, not at the next check
         SSEService.shared.addDelegate(self)
@@ -53,6 +77,10 @@ class MessagingManager {
     
     private func startMessaging() {
         // Logger.debug("🔍 MessagingManager: startMessaging called")
+        guard AppPresence.shared.isOnScreen else {
+            startPending = true
+            return
+        }
         loadConversations()
         // Message polling disabled - using SSE for real-time updates
         // startMessagePolling()
@@ -65,13 +93,16 @@ class MessagingManager {
         // Logger.debug("🔍 MessagingManager: Has token = \(AuthService.shared.getToken() != nil)")
         
         // If we have a token but messaging hasn't started, start it now
-        if AuthService.shared.getToken() != nil && messagePollingTimer == nil {
+        if AuthService.shared.getToken() != nil && !pollingWanted {
             // Logger.debug("🔍 MessagingManager: Token exists but messaging not started, starting now")
             startMessaging()
         }
     }
     
     private func stopMessaging() {
+        pollingWanted = false
+        startPending = false
+        openChats = []
         stopMessagePolling()
         clearData()
     }
@@ -96,6 +127,7 @@ class MessagingManager {
     func setMessagesTabActive(_ isActive: Bool) {
         // Logger.debug("🔍 MessagingManager: Messages tab active: \(isActive)")
         isMessagesTabActive = isActive
+        pollingWanted = true
         updatePollingInterval()
         
         // Force refresh when tab becomes active
@@ -114,6 +146,8 @@ class MessagingManager {
     private func updatePollingInterval() {
         // Stop existing timer
         messagePollingTimer?.invalidate()
+        messagePollingTimer = nil
+        guard pollingWanted, AppPresence.shared.isOnScreen else { return }
         
         // With a healthy live stream new messages arrive on it and this is
         // only a safety net; without one it is the only way they arrive
@@ -125,11 +159,37 @@ class MessagingManager {
         
         // Start new timer with appropriate interval
         messagePollingTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            // Refresh both conversations list and active messages
-            self?.loadConversations()
-            self?.refreshActiveConversations()
-            self?.updateUnreadCount()
+            self?.pollTick()
         }
+    }
+
+    /// One periodic check: the unread count, and the list or the open chat
+    /// only when the count moved or there is no stream to bring them
+    /// (`RealtimePolicy.messageTick`). It used to reload all three each time.
+    private func pollTick() {
+        let chatOpen = !openChats.isEmpty
+        let tick = RealtimePolicy.messageTick(streamHealthy: SSEService.shared.isHealthy,
+                                              conversationsVisible: isMessagesTabActive,
+                                              chatOpen: chatOpen)
+        if tick.list { loadConversations() }
+        if tick.openChat { refreshOpenChats() }
+        updateUnreadCount { [weak self] changed in
+            guard let self else { return }
+            let more = RealtimePolicy.afterUnreadCount(changed: changed, chatOpen: !self.openChats.isEmpty, tick: tick)
+            if more.list { self.loadConversations(forceRefresh: true) }
+            if more.openChat { self.refreshOpenChats() }
+        }
+    }
+
+    // MARK: - Open chats
+
+    /// A chat came on screen / left it (`ChatViewController`)
+    func chatDidAppear(_ conversationId: String) {
+        openChats.insert(conversationId)
+    }
+
+    func chatDidDisappear(_ conversationId: String) {
+        openChats.remove(conversationId)
     }
     
     private func stopMessagePolling() {
@@ -137,9 +197,10 @@ class MessagingManager {
         messagePollingTimer = nil
     }
     
-    private func refreshActiveConversations() {
-        // Refresh messages for active conversations
-        for conversationId in activeMessages.keys {
+    /// Fetches the chats on screen. It used to fetch every chat opened
+    /// since launch, on every check.
+    private func refreshOpenChats() {
+        for conversationId in openChats {
             messagingService.fetchMessages(conversationId: conversationId, limit: 50, before: nil) { [weak self] result in
                 DispatchQueue.main.async {
                     switch result {
@@ -393,12 +454,17 @@ class MessagingManager {
     
     // MARK: - Unread Count
     
-    func updateUnreadCount() {
+    /// `then`: whether the count differs from the one held (false when the
+    /// request failed).
+    func updateUnreadCount(then: ((_ changed: Bool) -> Void)? = nil) {
         messagingService.getUnreadCount { [weak self] result in
             DispatchQueue.main.async {
+                var changed = false
+                defer { then?(changed) }
                 if case .success(let response) = result {
                     let oldCount = self?.unreadCount ?? 0
                     self?.unreadCount = response.totalUnread
+                    changed = oldCount != response.totalUnread
                     
                     // Post notification if count changed
                     if oldCount != response.totalUnread {
@@ -664,9 +730,9 @@ class MessagingManager {
 // MARK: - Live stream
 extension MessagingManager: SSEServiceDelegate {
     func sseService(_ service: SSEService, didReceiveEvent event: SSEEvent) {
-        guard event.type == .newMessage, messagePollingTimer != nil else { return }
+        guard event.type == .newMessage, pollingWanted, AppPresence.shared.isOnScreen else { return }
         loadConversations(forceRefresh: true)
-        refreshActiveConversations()
+        refreshOpenChats()
         updateUnreadCount()
     }
 

@@ -111,6 +111,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             Logger.debug("   - Network content: \(stats.networkContentSize / 1024 / 1024)MB")
         }
         
+        // Watch for the app reaching the screen before anything asks: the
+        // stream and the polls wait for it (a background launch never does)
+        AppPresence.shared.start()
+
         // Configure NetworkManager after Firebase is initialized
         NetworkManager.shared.configure()
         

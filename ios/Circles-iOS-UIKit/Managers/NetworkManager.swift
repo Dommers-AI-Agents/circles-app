@@ -98,13 +98,28 @@ class NetworkManager {
             if isAuthenticated {
                 // Add a small delay to avoid duplicate request blocking
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    // A launch iOS made in the background loads nothing
+                    // until someone opens the app
+                    guard AppPresence.shared.isOnScreen else {
+                        self?.loadPendingOnScreen = true
+                        return
+                    }
                     self?.loadNetworkData()
                 }
             } else {
+                self?.loadPendingOnScreen = false
                 self?.clearData()
             }
         }
+        NotificationCenter.default.addObserver(forName: .appCameOnScreen, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.loadPendingOnScreen else { return }
+            self.loadPendingOnScreen = false
+            self.loadNetworkData()
+        }
     }
+
+    /// Signed in while off screen: `loadNetworkData` waits for the arrival
+    private var loadPendingOnScreen = false
     
     // MARK: - Data Loading
     

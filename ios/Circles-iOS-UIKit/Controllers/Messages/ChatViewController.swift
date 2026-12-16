@@ -162,6 +162,8 @@ class ChatViewController: BaseViewController {
         // chat used to stop refreshing and the keyboard covered the field
         setupKeyboardHandling(bottomConstraint: messageInputBottomConstraint, dismissOnTap: false)
         startRefreshTimer()
+        // The manager's checks refresh only the chat that is on screen
+        if let conversationId = conversation?.id { messagingManager.chatDidAppear(conversationId) }
         if hasCompletedInitialLoad { refreshFromManager() }
         markMessagesAsRead()
         // Seeing the chat settles its notifications even when every message
@@ -182,6 +184,7 @@ class ChatViewController: BaseViewController {
         removeKeyboardHandling()
         messageUpdateTimer?.invalidate()
         messageUpdateTimer = nil
+        if let conversationId = conversation?.id { messagingManager.chatDidDisappear(conversationId) }
     }
     
     deinit {

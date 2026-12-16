@@ -36,8 +36,10 @@ final class ScanActionService {
     }
 
     private func call<T: Decodable>(_ endpoint: String, method: RequestMethod, body: [String: Any]? = nil,
-                                    requiresAuth: Bool = true, completion: @escaping (Result<T, Error>) -> Void) {
-        APIService.shared.request(endpoint: endpoint, method: method, body: body, requiresAuth: requiresAuth) { [weak self] (result: Result<Envelope<T>, APIError>) in
+                                    requiresAuth: Bool = true, replaySafe: Bool = false,
+                                    completion: @escaping (Result<T, Error>) -> Void) {
+        APIService.shared.request(endpoint: endpoint, method: method, body: body, requiresAuth: requiresAuth,
+                                  replaySafe: replaySafe) { [weak self] (result: Result<Envelope<T>, APIError>) in
             DispatchQueue.main.async {
                 switch result {
                 case .success(let envelope): completion(.success(envelope.data))
@@ -93,7 +95,8 @@ final class ScanActionService {
     func savePlaces(code: String, globalPlaceIds: [String], circleId: String, requestId: String,
                     completion: @escaping (Result<ScanActionSaveResult, Error>) -> Void) {
         let body: [String: Any] = ["globalPlaceIds": globalPlaceIds, "circleId": circleId, "requestId": requestId]
-        call("scan-actions/\(code)/complete", method: .post, body: body, completion: completion)
+        // The server dedupes on requestId, so this write may be sent again
+        call("scan-actions/\(code)/complete", method: .post, body: body, replaySafe: true, completion: completion)
     }
 
     /// Redeems a store setup QR: the store becomes theirs

@@ -66,8 +66,6 @@ class PreloadManager {
     private let startTime = Date()
     
     // Retry logic configuration
-    private let maxRetries = 2
-    private var retryAttempts: [String: Int] = [:]
     
     // MARK: - Public Methods
     func preloadAllData(progressHandler: @escaping (Double, String) -> Void,
@@ -102,7 +100,6 @@ class PreloadManager {
         completedTasks = 0
         taskErrors.removeAll()
         taskCompletionTimes.removeAll()
-        retryAttempts.removeAll()
         self.progressHandler = progressHandler
         
         Logger.debug("🚀 PreloadManager: Starting data preload")
@@ -186,7 +183,6 @@ class PreloadManager {
         completedTasks = 0
         taskErrors.removeAll()
         taskCompletionTimes.removeAll()
-        retryAttempts.removeAll()
         continuePreloadProcess(progressHandler: { _, _ in }) { result in
             if case .success = result {
                 Logger.debug("✅ PreloadManager: Background refresh complete, cache updated")
@@ -315,7 +311,6 @@ class PreloadManager {
         completedTasks = 0
         taskErrors.removeAll()
         taskCompletionTimes.removeAll()
-        retryAttempts.removeAll()
         self.progressHandler = progressHandler
         
         Logger.debug("🚀 PreloadManager: Starting data preload after token refresh")
@@ -721,72 +716,18 @@ class PreloadManager {
         completion(.success(preloadedData))
     }
     
-    // MARK: - Retry Logic Methods
-    
+    // MARK: - Task runner
+
+    /// Runs one launch task. It no longer retries: every operation goes
+    /// through `APIService`, which already tries a failed read once more
+    /// (`RequestRetryPolicy`), and a second layer here multiplied that (up
+    /// to four sends per task, on fixed 1 s and 2 s waits).
     private func retryTask<T>(
         taskName: String,
         operation: @escaping (@escaping (Result<T, Error>) -> Void) -> Void,
         completion: @escaping (Result<T, Error>) -> Void
     ) {
-        let currentAttempt = (retryAttempts[taskName] ?? 0) + 1
-        retryAttempts[taskName] = currentAttempt
-        
-        operation { [weak self] result in
-            guard let self = self else { return }
-            
-            switch result {
-            case .success(let value):
-                // Success - clear retry attempts and complete
-                self.retryAttempts[taskName] = nil
-                completion(.success(value))
-                
-            case .failure(let error):
-                // Check if we should retry
-                if currentAttempt < self.maxRetries && self.shouldRetryError(error) {
-                    let delay = self.calculateRetryDelay(attempt: currentAttempt)
-                    Logger.debug("🔄 PreloadManager: Retrying \(taskName) (attempt \(currentAttempt))")
-                    
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                        self.retryTask(taskName: taskName, operation: operation, completion: completion)
-                    }
-                } else {
-                    // Max retries reached or non-retryable error
-                    completion(.failure(error))
-                }
-            }
-        }
-    }
-    
-    private func shouldRetryError(_ error: Error) -> Bool {
-        // Retry network-related errors but not auth errors
-        if let apiError = error as? APIError {
-            switch apiError {
-            case .unauthorized:
-                return false // Don't retry auth errors
-            case .noInternet, .requestFailed, .serverError, .unknown:
-                return true // Retry network/server errors
-            case .httpError(let statusCode, _):
-                // Don't retry client errors (4xx) except for 429 (rate limit)
-                if statusCode >= 400 && statusCode < 500 && statusCode != 429 {
-                    return false
-                }
-                return true
-            default:
-                return true
-            }
-        }
-        
-        if let nsError = error as? NSError {
-            // Retry network errors but not auth/validation errors
-            return nsError.domain == NSURLErrorDomain
-        }
-        
-        return true // Default to retrying unknown errors
-    }
-    
-    private func calculateRetryDelay(attempt: Int) -> TimeInterval {
-        // Exponential backoff: 1s, 2s, 4s...
-        return pow(2.0, Double(attempt - 1))
+        operation(completion)
     }
     
     // MARK: - Enhanced Logging Methods

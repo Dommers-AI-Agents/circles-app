@@ -23,6 +23,10 @@ enum SSEEventType: String {
     case commentAdded = "comment_added"
     case checkIn = "check_in"
     case specialsUpdated = "specials_updated"
+    /// A new unread notification (data = the notification)
+    case newNotification = "new_notification"
+    /// The unread notification count after one arrived (data = `{ count }`)
+    case notificationCount = "notification_count"
 }
 
 // MARK: - SSE Event
@@ -48,13 +52,22 @@ class SSEService: NSObject {
     private var session: URLSession?
     private var isConnected = false
     private var reconnectTimer: Timer?
-    /// Reconnect attempts since the stream last delivered something
+    /// Reconnect attempts since a stream last stayed healthy
+    /// (`RealtimePolicy.nextReconnectAttempt`)
     private var reconnectAttempt = 0
+    /// When the open stream delivered its first event
+    private var healthySince: Date?
+    /// The server's answer when it refused the open attempt (not a 200)
+    private var refusedStatus: Int?
+    private var refusedRetryAfter: TimeInterval?
+    /// The token the server answered 401/403 to. No stream is tried with it
+    /// again: only a new token (refresh or sign-in) can get another answer.
+    private var refusedToken: String?
+    /// The token the open attempt was sent with
+    private var streamToken: String?
     /// False while the app is in the background or signed out: a stream that
     /// ends then is not reopened (capacity audit, 2026-12-09)
     private var wantsConnection = false
-    /// Set when the app leaves the screen, cleared when it comes back
-    private var inBackground = false
     /// The server said this stream's lifetime is up (a `stream_end` event)
     private var endedOnPurpose = false
     /// True once the open stream has delivered its first event. Polling
@@ -103,10 +116,20 @@ class SSEService: NSObject {
             return
         }
 
-        // In the background the stream stays closed; coming back opens it
-        guard !inBackground else {
-            Logger.debug("📡 SSE: Not connecting in the background")
+        // Off screen the stream stays closed, a launch iOS made in the
+        // background included; arriving on screen opens it
+        guard AppPresence.shared.isOnScreen else {
+            Logger.debug("📡 SSE: Not connecting off screen")
             return
+        }
+
+        // Refused with this token already: wait for a new one
+        if let refusedToken {
+            guard refusedToken != token else {
+                Logger.debug("📡 SSE: Not connecting, the server refused this sign-in")
+                return
+            }
+            self.refusedToken = nil
         }
 
         wantsConnection = true
@@ -135,6 +158,9 @@ class SSEService: NSObject {
         Logger.debug("📡 SSE: Connecting to \(url)")
         
         // Create data task
+        refusedStatus = nil
+        refusedRetryAfter = nil
+        streamToken = token
         eventSource = session?.dataTask(with: request)
         eventSource?.resume()
         
@@ -158,6 +184,7 @@ class SSEService: NSObject {
         task?.cancel()
         isConnected = false
         isHealthy = false
+        healthySince = nil
 
         reconnectTimer?.invalidate()
         reconnectTimer = nil
@@ -180,8 +207,15 @@ class SSEService: NSObject {
             if isAuthenticated {
                 self?.connect()
             } else {
+                self?.refusedToken = nil
                 self?.disconnect()
             }
+        }
+        // A new token after the server refused the old one: try again
+        NotificationCenter.default.addObserver(forName: .authTokenDidChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.refusedToken != nil, !self.isConnected else { return }
+            self.reconnectAttempt = 0
+            self.connect()
         }
     }
     
@@ -190,42 +224,52 @@ class SSEService: NSObject {
     /// kept the stream (and its database listeners) for minutes after.
     private func setupLifecycle() {
         let center = NotificationCenter.default
-        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+        center.addObserver(forName: .appLeftScreen, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
-            self.inBackground = true
             guard self.wantsConnection || self.isConnected else { return }
             Logger.debug("📡 SSE: Background, closing the stream")
             self.wantsConnection = false
             self.closeStream()
             self.notifyDelegatesDidDisconnect(error: nil)
         }
-        // Both "coming back" signals clear the flag and reopen. The app's own
-        // state can't be asked: at willEnterForeground (and early in launch)
-        // it still reads .background, which left the stream closed after
-        // every return (found in the simulator, 2026-12-09).
-        let back: (Notification) -> Void = { [weak self] _ in
-            guard let self else { return }
-            self.inBackground = false
-            guard !self.isConnected else { return }
+        // On screen (the launch's first arrival or a return): open it, with
+        // the backoff forgotten. `AppPresence` decides what counts: the
+        // app's own state can't be asked, at willEnterForeground (and early
+        // in launch) it still reads .background, which left the stream
+        // closed after every return (found in the simulator, 2026-12-09).
+        center.addObserver(forName: .appCameOnScreen, object: nil, queue: .main) { [weak self] _ in
+            guard let self, !self.isConnected else { return }
             self.reconnectAttempt = 0
             self.connect()
         }
-        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main, using: back)
-        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main, using: back)
     }
 
-    /// Reopen after a drop, backing off and spread out
-    /// (`RealtimePolicy.reconnectDelay`). `planned`: the server ended the
-    /// stream because its lifetime was up, so nothing is wrong.
-    private func handleReconnect(planned: Bool = false) {
+    /// Reopen after an ending. `planned`: the server ended the stream
+    /// because its lifetime was up, so nothing is wrong and there is no
+    /// backoff. Anything else backs off, obeys the server's Retry-After, and
+    /// stops on a refused sign-in (`RealtimePolicy.streamRetry`).
+    private func handleReconnect(planned: Bool = false, status: Int? = nil,
+                                 retryAfter: TimeInterval? = nil, healthyFor: TimeInterval? = nil) {
         guard wantsConnection, AuthService.shared.isLoggedIn else { return }
 
         let delay: TimeInterval
         if planned {
+            reconnectAttempt = 0
             delay = RealtimePolicy.resumeDelay(random: Double.random(in: 0..<1))
         } else {
-            reconnectAttempt += 1
-            delay = RealtimePolicy.reconnectDelay(attempt: reconnectAttempt, random: Double.random(in: 0..<1))
+            reconnectAttempt = RealtimePolicy.nextReconnectAttempt(previous: reconnectAttempt, healthyFor: healthyFor)
+            switch RealtimePolicy.streamRetry(status: status, retryAfter: retryAfter,
+                                              attempt: reconnectAttempt, random: Double.random(in: 0..<1)) {
+            case .waitForNewToken:
+                Logger.debug("📡 SSE: Refused (\(status ?? 0)), waiting for a new sign-in token")
+                refusedToken = streamToken
+                wantsConnection = false
+                reconnectTimer?.invalidate()
+                reconnectTimer = nil
+                return
+            case .after(let seconds):
+                delay = seconds
+            }
         }
 
         Logger.debug("📡 SSE: Reconnecting in \(delay) seconds")
@@ -263,8 +307,8 @@ class SSEService: NSObject {
                     let parsed = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any]
                     // Anything the stream delivers proves it works
                     if parsed != nil {
+                        if healthySince == nil { healthySince = Date() }
                         isHealthy = true
-                        reconnectAttempt = 0
                     }
                     // The server ends a stream when its lifetime is up; the
                     // completion that follows reconnects without backoff
@@ -323,7 +367,13 @@ extension SSEService: URLSessionDataDelegate {
             if httpResponse.statusCode == 200 {
                 completionHandler(.allow)
             } else {
-                // The cancel completes this task below, which reconnects
+                // The cancel completes this task below, which decides
+                // whether and when to try again from what was said here
+                if dataTask === eventSource {
+                    refusedStatus = httpResponse.statusCode
+                    refusedRetryAfter = RequestRetryPolicy.retryAfterSeconds(
+                        httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                }
                 completionHandler(.cancel)
             }
         } else {
@@ -356,7 +406,13 @@ extension SSEService: URLSessionDataDelegate {
         guard task === eventSource else { return }
 
         let planned = endedOnPurpose
+        let healthyFor = healthySince.map { Date().timeIntervalSince($0) }
+        let status = refusedStatus
+        let retryAfter = refusedRetryAfter
         endedOnPurpose = false
+        healthySince = nil
+        refusedStatus = nil
+        refusedRetryAfter = nil
         eventSource = nil
         isConnected = false
         isHealthy = false
@@ -367,7 +423,8 @@ extension SSEService: URLSessionDataDelegate {
         // Reopen after any ending, clean or not, while the app is on screen.
         // A clean ending used to be left closed, so live updates stopped for
         // good when the server's 10-minute limit cut the stream.
-        handleReconnect(planned: planned && error == nil)
+        handleReconnect(planned: planned && error == nil && status == nil,
+                        status: status, retryAfter: retryAfter, healthyFor: healthyFor)
     }
 }
 
@@ -377,6 +434,7 @@ extension SSEService: URLSessionDelegate {
         Logger.debug("📡 SSE: Session became invalid: \(error?.localizedDescription ?? "unknown error")")
         isConnected = false
         isHealthy = false
+        healthySince = nil
         handleReconnect()
     }
 }

@@ -41,6 +41,9 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
     var selectedCategory: UnifiedCategory? { get { state.selectedCategory } set { state.selectedCategory = newValue } }
     var mapUpdateTimer: Timer? // Debounce timer for map updates
     var notificationBadgeTimer: Timer? // Periodic refresh timer for notification badge
+    /// Home is showing, so the bell's fallback poll runs while the app is on
+    /// screen (the timer itself is nil in the background)
+    var bellPollWanted = false
     /// The onboarding retry POST runs once per home instance, not on every appearance
     var didRetryOnboarding = false
     /// Block-based observers must be removed by token; removeObserver(self) misses them
@@ -1076,7 +1079,7 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         // bleeds into whatever screen the user moved to. Segment changes within
         // the tab already pause; this covers navigating away entirely.
         pauseAllVideos()
-        // The 30 s badge poll is for the home screen only; viewWillAppear restarts it
+        // The badge poll is for the home screen only; viewWillAppear restarts it
         stopNotificationBadgeRefresh()
     }
 
@@ -2908,6 +2911,15 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
             object: nil
         )
         
+        // The bell's fallback poll: slower while the stream delivers, off
+        // while the app is off screen, one refresh on the way back
+        NotificationCenter.default.addObserver(self, selector: #selector(handleBellPollConditionsChanged),
+                                               name: .liveStreamHealthChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleBellPollConditionsChanged),
+                                               name: .appLeftScreen, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleBellAppCameOnScreen),
+                                               name: .appCameOnScreen, object: nil)
+
         // Listen for onboarding tour request from Help view
         NotificationCenter.default.addObserver(
             self,
@@ -4308,6 +4320,16 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
         updateRewardsBadge()
     }
 
+    /// The stream said how many notifications are unread (nil: a new one
+    /// exists). The dot follows it without asking the server.
+    func bellStreamed(count: Int?) {
+        if notificationBadgeLabel == nil {
+            setupNotificationBadge()
+        }
+        guard let show = Self.bellGate.streamed(count: count) else { return }
+        notificationBadgeLabel?.isHidden = !show
+    }
+
     @objc func handleNotificationOriginSeen() {
         updateNotificationBadge()
     }
@@ -4506,16 +4528,41 @@ extension CirclesHomeViewController: VideoLinkInputDelegate {
 // MARK: - Notification badge timer
 extension CirclesHomeViewController {
     func startNotificationBadgeRefresh() {
-        notificationBadgeTimer?.invalidate()
+        bellPollWanted = true
+        scheduleNotificationBadgeTimer()
+    }
 
-        // Refresh the badge every 30 seconds so it stays current even if
-        // SSE events are missed
-        notificationBadgeTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
+    /// The stream reports new notifications (`bellStreamed`), so this is a
+    /// fallback: every 5 minutes with a healthy stream, every 30 s without
+    /// one (`RealtimePolicy.bellPollInterval`), never off screen. It asked
+    /// every 30 s regardless (capacity audit, 2026-12-16).
+    private func scheduleNotificationBadgeTimer() {
+        notificationBadgeTimer?.invalidate()
+        notificationBadgeTimer = nil
+        guard bellPollWanted, AppPresence.shared.isOnScreen else { return }
+
+        let interval = RealtimePolicy.bellPollInterval(streamHealthy: SSEService.shared.isHealthy)
+        notificationBadgeTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.updateNotificationBadge()
         }
     }
 
+    /// The stream's health changed or the app left the screen: re-time the
+    /// poll (or stop it) without asking now
+    @objc func handleBellPollConditionsChanged() {
+        scheduleNotificationBadgeTimer()
+    }
+
+    /// Back on screen: the stream doesn't report what was read elsewhere, so
+    /// ask once, then poll again
+    @objc func handleBellAppCameOnScreen() {
+        guard bellPollWanted else { return }
+        updateNotificationBadge()
+        scheduleNotificationBadgeTimer()
+    }
+
     func stopNotificationBadgeRefresh() {
+        bellPollWanted = false
         notificationBadgeTimer?.invalidate()
         notificationBadgeTimer = nil
         Logger.debug("🔔 [Timer] Stopped periodic notification badge refresh")

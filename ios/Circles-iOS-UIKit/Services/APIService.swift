@@ -340,8 +340,15 @@ class APIService {
     
     func setAuthToken(_ token: String) {
         Logger.debug("APIService: Setting auth token")
+        let changed = self.authToken != token
         self.authToken = token
         keychainService.saveAuthToken(token)
+        // The live stream stops asking after a refused token; this restarts it
+        if changed {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .authTokenDidChange, object: nil)
+            }
+        }
     }
     
     func setRefreshToken(_ token: String) {
@@ -411,6 +418,10 @@ class APIService {
     
     // MARK: - Request Methods
     
+    /// - Parameter replaySafe: a write the server can safely receive twice
+    ///   (it carries a request id the server dedupes on, or sets a value a
+    ///   repeat sets again). Only such writes are sent again after a 500/502
+    ///   or a dropped connection (`RequestRetryPolicy`); GETs always may be.
     /// - Returns: a handle that cancels the request. A cancelled request
     ///   never calls `completion` — search fields use this to drop the
     ///   lookup a newer keystroke replaced. Everyone else ignores it.
@@ -422,6 +433,7 @@ class APIService {
         body: [String: Any]? = nil,
         headers: [String: String]? = nil,
         requiresAuth: Bool = true,
+        replaySafe: Bool = false,
         completion userCompletion: @escaping (Result<T, APIError>) -> Void
     ) -> APIRequestHandle {
         let handle = APIRequestHandle()
@@ -500,6 +512,7 @@ class APIService {
                         body: body,
                         headers: headers,
                         requiresAuth: requiresAuth,
+                        replaySafe: replaySafe,
                         handle: handle,
                         completion: completion
                     )
@@ -515,6 +528,7 @@ class APIService {
             body: body,
             headers: headers,
             requiresAuth: requiresAuth,
+            replaySafe: replaySafe,
             retryCount: 0,
             handle: handle,
             completion: completion
@@ -567,6 +581,7 @@ class APIService {
         body: [String: Any]?,
         headers: [String: String]?,
         requiresAuth: Bool,
+        replaySafe: Bool = false,
         retryCount: Int = 0,
         handle: APIRequestHandle? = nil,
         completion: @escaping (Result<T, APIError>) -> Void
@@ -608,6 +623,7 @@ class APIService {
                     body: body,
                     headers: headers,
                     requiresAuth: requiresAuth,
+                    replaySafe: replaySafe,
                     retryCount: retryCount,
                     handle: handle,
                     completion: completion
@@ -798,15 +814,17 @@ class APIService {
                     }
                 }
 
-                // Transient network drop on an idempotent GET: retry once
-                // after 1s instead of failing the caller outright — on flaky
-                // cell signal a single dropped socket otherwise costs the
-                // whole UI element its data.
-                if method == .get, retryCount < 1,
-                   let urlError = error as? URLError,
-                   urlError.code == .networkConnectionLost || urlError.code == .timedOut {
-                    Logger.debug("🔄 APIService: Transient \(urlError.code) on GET \(endpoint) — retrying once in 1s")
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
+                // A transient drop is tried once more after a spread wait,
+                // instead of costing the UI element its data on flaky signal.
+                // A write is only sent again when the server was never
+                // reached (`RequestRetryPolicy`).
+                if let urlError = error as? URLError,
+                   let failure = RequestRetryPolicy.failure(for: urlError.code),
+                   let delay = RequestRetryPolicy.retryDelay(
+                       replaySafe: RequestRetryPolicy.replaySafe(method: method.rawValue, callerSaysSo: replaySafe),
+                       failure: failure, attempt: retryCount + 1, random: Double.random(in: 0..<1)) {
+                    Logger.debug("🔄 APIService: Transient \(urlError.code) on \(method.rawValue) \(endpoint), retrying once in \(String(format: "%.1f", delay))s")
+                    DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
                         self.performRequest(
                             endpoint: endpoint,
                             method: method,
@@ -814,6 +832,7 @@ class APIService {
                             body: body,
                             headers: headers,
                             requiresAuth: requiresAuth,
+                            replaySafe: replaySafe,
                             retryCount: retryCount + 1,
                             handle: handle,
                             completion: completion
@@ -939,6 +958,7 @@ class APIService {
                                 body: body,
                                 headers: headers,
                                 requiresAuth: requiresAuth,
+                                replaySafe: replaySafe,
                                 retryCount: retryCount + 1,
                                 handle: handle,
                                 completion: completion
@@ -1007,11 +1027,12 @@ class APIService {
                     Logger.warning("Rate limit exceeded (429) for \(endpoint). Implementing exponential backoff.")
                 }
                 
-                // Check for retry-after header or use a modest default delay
-                var delay: TimeInterval = 2.0 // Default 2 second delay
+                // The server's Retry-After (seconds or a date), else its
+                // rate-limit reset time, else a modest default
+                var delay: TimeInterval = 2.0
                 
-                if let retryAfterString = httpResponse.allHeaderFields["Retry-After"] as? String,
-                   let retryAfterSeconds = Double(retryAfterString) {
+                if let retryAfterSeconds = RequestRetryPolicy.retryAfterSeconds(
+                    httpResponse.value(forHTTPHeaderField: "Retry-After")) {
                     delay = retryAfterSeconds
                 } else if let resetString = httpResponse.allHeaderFields["X-RateLimit-Reset"] as? String,
                           let resetTimestamp = Double(resetString) {
@@ -1022,13 +1043,14 @@ class APIService {
                     }
                 }
                 
-                // Cap the delay at a maximum of 30 seconds
-                delay = min(delay, 30.0)
-                
-                // Reduce retry attempts from 3 to 1 to prevent retry storms
-                if retryCount < 1 && delay <= 10.0 { // Only retry once and only if delay is reasonable
+                // One more try, never sooner than the server asked and spread
+                // upward so phones limited together don't return together;
+                // a long wait fails instead (`RequestRetryPolicy`)
+                if let wait = RequestRetryPolicy.retryDelay(
+                    replaySafe: RequestRetryPolicy.replaySafe(method: method.rawValue, callerSaysSo: replaySafe),
+                    failure: .http(429), attempt: retryCount + 1, retryAfter: delay, random: Double.random(in: 0..<1)) {
                     if self.logLevel >= .minimal {
-                        Logger.warning("Retrying rate-limited request in \(Int(delay)) seconds (attempt \(retryCount + 1)/1)")
+                        Logger.warning("Retrying rate-limited request in \(String(format: "%.1f", wait)) seconds (attempt \(retryCount + 1)/1)")
                     }
                     
                     // Clean up pending request tracking for GET requests
@@ -1038,7 +1060,7 @@ class APIService {
                     }
                     
                     // Retry after delay using performRequest
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                         self.performRequest(
                             endpoint: endpoint,
                             method: method,
@@ -1046,6 +1068,7 @@ class APIService {
                             body: body,
                             headers: headers,
                             requiresAuth: requiresAuth,
+                            replaySafe: replaySafe,
                             retryCount: retryCount + 1,
                             handle: handle,
                             completion: completion
@@ -1064,7 +1087,7 @@ class APIService {
                         self.clearPendingRequest(requestKey)
                     }
                     
-                    completion(.failure(.rateLimited(retryAfter: delay)))
+                    completion(.failure(.rateLimited(retryAfter: min(delay, 30.0))))
                     return
                 }
                 
@@ -1095,14 +1118,21 @@ class APIService {
                     self.clearPendingRequest(requestKey)
                 }
                 
-                // Don't retry Firestore index errors or after multiple attempts
-                if !isFirestoreIndexError && retryCount < 1 && httpResponse.statusCode >= 500 && httpResponse.statusCode < 503 {
-                    // Retry once for 500-502 errors (server temporarily unavailable)
+                // One more try for a read after a 500/502, or a 503 that
+                // says when to come back. A write is not sent again: the
+                // server may have performed it before failing. Never for a
+                // missing-index error, which a retry can't fix.
+                let retryAfter = RequestRetryPolicy.retryAfterSeconds(httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                if !isFirestoreIndexError,
+                   let wait = RequestRetryPolicy.retryDelay(
+                       replaySafe: RequestRetryPolicy.replaySafe(method: method.rawValue, callerSaysSo: replaySafe),
+                       failure: .http(httpResponse.statusCode), attempt: retryCount + 1,
+                       retryAfter: retryAfter, random: Double.random(in: 0..<1)) {
                     if self.logLevel >= .minimal {
-                        Logger.warning("Retrying server error \(httpResponse.statusCode) for \(endpoint) in 2 seconds")
+                        Logger.warning("Retrying server error \(httpResponse.statusCode) for \(endpoint) in \(String(format: "%.1f", wait)) seconds")
                     }
                     
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                         self.performRequest(
                             endpoint: endpoint,
                             method: method,
@@ -1110,6 +1140,7 @@ class APIService {
                             body: body,
                             headers: headers,
                             requiresAuth: requiresAuth,
+                            replaySafe: replaySafe,
                             retryCount: retryCount + 1,
                             handle: handle,
                             completion: completion

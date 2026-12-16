@@ -60,6 +60,18 @@ struct BellDotGate {
         return .fetch(token: generation)
     }
 
+    /// The live stream reported the unread count, or with nil that a new
+    /// unread notification exists (so there is at least one). Returns whether
+    /// to show the dot, or nil while the Notifications screen is open. A
+    /// request asked before this is older news and no longer answers.
+    mutating func streamed(count: Int?, now: Date = Date()) -> Bool? {
+        if isOpen { return nil }
+        let known = count ?? max(last?.count ?? 0, 1)
+        invalidate()
+        last = (known, now)
+        return known > 0
+    }
+
     /// The server answered (`count` nil when the request failed). Returns
     /// whether to show the dot, or nil when the answer is out of date and
     /// must not touch it.

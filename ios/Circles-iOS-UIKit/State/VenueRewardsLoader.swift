@@ -115,7 +115,8 @@ final class VenueRewardsLoader {
                     if Self.shouldRetryGlobalPlace(after: error) {
                         Logger.debug("🔄 [PlaceDetailViewController] Transient failure, will retry GlobalPlace lookup once")
                         // Retry once after a short delay
-                        DispatchQueue.main.asyncAfter(deadline: .now() + self.retryDelay) { [weak self] in
+                        let wait = RequestRetryPolicy.spread(self.retryDelay, random: Double.random(in: 0..<1))
+                        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
                             self?.retryGlobalPlaceDataLoad()
                         }
                     }

@@ -84,6 +84,19 @@ extension CirclesHomeViewController {
                 self.refreshActivityFeedWithNewItem()
             }
             
+        case .notificationCount:
+            // The bell's count, pushed: no request needed
+            let count = (event.data["count"] as? NSNumber)?.intValue
+            DispatchQueue.main.async { [weak self] in
+                self?.bellStreamed(count: count)
+            }
+
+        case .newNotification:
+            // An unread notification exists; the count follows on the stream
+            DispatchQueue.main.async { [weak self] in
+                self?.bellStreamed(count: nil)
+            }
+
         case .specialsUpdated:
             // A venue changed its offers or announcements — refresh the
             // Specials tab live if it's showing, otherwise drop the loaded

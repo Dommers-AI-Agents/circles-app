@@ -71,6 +71,9 @@ final class ProfileDataLoader {
     var schedule: (_ delay: TimeInterval, _ block: @escaping () -> Void) -> Void = { delay, block in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: block)
     }
+    /// 0..<1, stretches the retry wait so profiles that failed together
+    /// don't all ask again in the same second
+    var random: () -> Double = { Double.random(in: 0..<1) }
 
     // MARK: Places (map)
 
@@ -259,7 +262,8 @@ final class ProfileDataLoader {
                     // know the swipe-down gesture exists.
                     if !self.hasRetriedOtherUserCircles {
                         self.hasRetriedOtherUserCircles = true
-                        self.schedule(ProfileDataLoader.retryDelay(for: error)) { [weak self] in
+                        let wait = RequestRetryPolicy.spreadUp(ProfileDataLoader.retryDelay(for: error), random: self.random())
+                        self.schedule(wait) { [weak self] in
                             self?.fetchOtherUserCircles(userId: userId)
                         }
                     }

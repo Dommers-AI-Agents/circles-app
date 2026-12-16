@@ -548,12 +548,14 @@ class HorizontalUserListView: UIView {
                     return
                 }
 
-                // Nothing displayable and at least one call failed → retry
-                // the load with exponential backoff (1s, 2s, 4s)
-                if (activeError != nil || connectionsError != nil), self.loadRetryCount < self.maxRetries {
+                // Nothing displayable and at least one call failed → load
+                // once more after a spread 2-6 s. `APIService` has already
+                // retried each call, so more rounds here only multiplied
+                // the load (it was three more, at 1 s, 2 s, 4 s).
+                if (activeError != nil || connectionsError != nil), self.loadRetryCount < 1 {
                     self.loadRetryCount += 1
-                    let retryDelay = pow(2.0, Double(self.loadRetryCount - 1))
-                    Logger.debug("🔄 HorizontalUserListView: Retrying load attempt \(self.loadRetryCount) of \(self.maxRetries) after \(retryDelay)s delay")
+                    let retryDelay = RequestRetryPolicy.spread(4, random: Double.random(in: 0..<1))
+                    Logger.debug("🔄 HorizontalUserListView: Retrying the load once after \(retryDelay)s delay")
                     DispatchQueue.main.asyncAfter(deadline: .now() + retryDelay) { [weak self] in
                         self?.loadActiveConnections()
                     }
@@ -961,7 +963,8 @@ class HorizontalUserListView: UIView {
                        Date().timeIntervalSince(created) < 48 * 3600 {
                         self.loadRetryCount += 1
                         Logger.debug("🔄 HorizontalUserListView: Young account with empty row — retry \(self.loadRetryCount)")
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                        let wait = RequestRetryPolicy.spread(2, random: Double.random(in: 0..<1))
+                        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
                             self?.loadActiveConnections()
                         }
                         return

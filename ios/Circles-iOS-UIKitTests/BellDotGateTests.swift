@@ -74,4 +74,37 @@ struct BellDotGateTests {
         #expect(gate.answered(count: nil, token: t, now: t0) == false)
         #expect(token(gate.ask(now: t0)) != nil)
     }
+
+    @Test("A count from the stream shows the dot without asking")
+    func streamedCount() {
+        var gate = BellDotGate()
+        #expect(gate.streamed(count: 2, now: t0) == true)
+        #expect(gate.ask(now: t0.addingTimeInterval(1)) == .known(show: true))
+        #expect(gate.streamed(count: 0, now: t0.addingTimeInterval(2)) == false)
+    }
+
+    @Test("A new notification on the stream means at least one unread")
+    func streamedNew() {
+        var gate = BellDotGate()
+        #expect(gate.streamed(count: nil, now: t0) == true)
+        #expect(gate.ask(now: t0) == .known(show: true))
+    }
+
+    @Test("The stream outranks a request asked before it")
+    func streamedDropsOlderAnswer() throws {
+        var gate = BellDotGate()
+        let t = try #require(token(gate.ask(now: t0)))
+        #expect(gate.streamed(count: 1, now: t0) == true)
+        // The request was asked before the notification existed
+        #expect(gate.answered(count: 0, token: t, now: t0) == nil)
+        #expect(gate.ask(now: t0) == .known(show: true))
+    }
+
+    @Test("The stream can't show the dot while the bell is open")
+    func streamedWhileOpen() {
+        var gate = BellDotGate()
+        gate.opened()
+        #expect(gate.streamed(count: 4, now: t0) == nil)
+        #expect(gate.ask(now: t0) == .hidden)
+    }
 }
