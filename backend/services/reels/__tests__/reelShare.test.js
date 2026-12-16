@@ -69,6 +69,8 @@ describe('the share page', () => {
     expect(res.text).toContain('og:image" content="https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg');
     expect(res.text).toContain('/place/gp1');
     expect(res.text).not.toContain('<script>');
+    // YouTube refuses an embed with no referrer (error 153); the site's own policy sends none
+    expect(res.text).toContain('referrerpolicy="strict-origin-when-cross-origin"');
   });
 
   test('a gone clip gets a friendly 404', async () => {

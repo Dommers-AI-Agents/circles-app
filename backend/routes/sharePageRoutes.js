@@ -484,11 +484,11 @@ router.get('/app/reel/:videoId', async (req, res) => {
 <meta property="og:image" content="${thumb}">
 <meta property="og:url" content="${esc(pageUrl)}">
 </head>
-<body style="font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;background:#111;color:#fff;text-align:center;padding:20px 16px 32px">
+<body style="font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;background:#111;color:#fff;text-align:center;padding:20px 16px 32px;box-sizing:border-box;overflow-x:hidden">
 <div style="max-width:380px;margin:0 auto">
 ${who ? `<p style="margin:0 0 12px;opacity:.85">${who} shared a reel with you</p>` : ''}
 <div style="position:relative;width:100%;padding-top:177.78%;border-radius:16px;overflow:hidden;background:#000">
-<iframe src="https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1" title="${title}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+<iframe src="https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&origin=https%3A%2F%2Fapi.favcircles.com" title="${title}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 </div>
 <h1 style="font-size:18px;margin:14px 0 4px">${title}</h1>
 <p style="margin:0 0 14px;opacity:.7;font-size:14px">${channel} · on YouTube</p>
