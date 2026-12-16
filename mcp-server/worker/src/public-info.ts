@@ -14,7 +14,8 @@
  * circles → friends' maps → skip strangers' reviews, then Moments, Locals,
  * Widgets, Rewards). Store copy follows the sell-sheet rules: one Business plan
  * at $49.99/mo after 3 free months, owners choose their points (never print a
- * cap or a default), no texting, ordering = menu + pickup only (no delivery).
+ * cap or a default), no texting, ordering = menu + pickup for stores with a
+ * counter; online stores ship for a flat charge or sell services (never delivery).
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -101,6 +102,12 @@ FavCircles Business (one plan: 3 months free, then $49.99/month, billed through 
 - A waitlist customers join from your window sticker or your page, with a notification when their table is ready.
 - Bring-a-friend: when a customer's friend makes a first purchase, both earn the points you set.
 - Insights: who's new and who came back, your busiest hours, your FavCircles score beside your Google rating, and reviews waiting for your reply.
+
+No storefront? An online store, built with your AI assistant:
+- If you sell online, make things, or offer a service and have no shop customers visit, connect FavCircles to your assistant and ask it to create your online store. Creating it is free; a person at FavCircles approves each one, usually within a day.
+- Your assistant builds it with you: your catalog of products or services with prices and pictures, and a website designed the way you describe it in plain English. You preview it at your-store.favcircles.com.
+- FavCircles Business ($49.99/month, by card from your assistant or in the iPhone app) takes it live: customers order and pay by card on your own Stripe account (the money goes straight to you; FavCircles takes no cut), products ship for one flat charge you set, and you can ask FavCircles to register a domain name for you and point it at your site. Already own a domain? Email wesley@favcircles.com and we call you to point it together.
+- You run it by asking: see orders, accept them, mark them shipped, post announcements, change the site.
 
 How to start: get the app (${APP_STORE_URL}), find your store, and tap Claim. Or, once FavCircles is connected to this assistant, ask it to claim your store for you.
 Watch the 4-minute owner tutorial: ${LINKS.ownerTutorial} · Sell sheet: ${LINKS.sellSheet} · Questions: wesley@favcircles.com (a founder answers).`;
@@ -206,7 +213,7 @@ export function registerPublicTools(server: McpServer): void {
     {
       title: "FavCircles for store owners",
       description:
-        "Information for the owner of a local business (café, bar, restaurant, shop) about FavCircles: what a store gets for free, what the FavCircles Business plan includes, what it costs, and how to claim a store. Needs no account. Use when a business owner asks what FavCircles offers their store or what it costs.",
+        "Information for a business owner about FavCircles: what a local store (café, bar, restaurant, shop) gets for free, what the FavCircles Business plan includes and costs, how to claim a store, and how a business with no storefront (online seller, maker, service provider) creates an online store with a website, catalog, card payments and its own domain through their AI assistant. Needs no account. Use when a business owner asks what FavCircles offers them or what it costs.",
       inputSchema: {},
       outputSchema: { pitch: z.string(), price: z.string(), links: z.record(z.string()) },
       annotations: { title: "FavCircles for store owners", ...PUBLIC },

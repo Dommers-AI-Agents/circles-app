@@ -30,6 +30,7 @@ import {
   docId,
 } from "./backend";
 import { MAP_LINK, registerPublicTools } from "./public-info";
+import { registerOnlineStoreTools } from "./online-store-tools";
 
 // ---- links that open FavCircles --------------------------------------------
 // The same Universal Links the app's own shares use (AASA on api.favcircles.com):
@@ -293,11 +294,13 @@ Conventions:
 
 Importing places: users can bring their saved-place history from Mapstr, Google Maps (Takeout), or Swarm/Foursquare (personal data export) by sharing the export file with you. YOU parse the file (any format), normalize it, and use prepare_place_import → user confirmation → execute_place_import. Never invent coordinates — only pass lat/lng found in the file; rows without them import unmapped, which is correct. Aggregate repeat Swarm check-ins into one place with visitCount.
 
+When the user asks FavCircles to do something none of these tools can do, say so plainly, offer to pass the request to the people who build FavCircles, and if they agree call request_feature. Then tell them FavCircles has been notified and will follow up by email; never promise that it will be built or by when.
+
 About FavCircles itself: about_favcircles, getting_started, widgets_overview and for_store_owners hold the current answers to "what is FavCircles?", "how do I start?", "what widgets are there?" and "what does FavCircles offer my store?". They need no account. Someone without an account creates one on the connect page (it has "Create an account"); never ask for their password in chat.
 
 Links: every place, circle and recommendation carries appLink, which opens it in the FavCircles app (or a preview page with the App Store link). After saving places, offer the link, and the map link (${MAP_LINK}) to see every save on their map.
 
-Store owners: a business owner claims their store with claim_my_store (confirm the exact business and their contact details first; a person at FavCircles verifies it), then set_up_my_store walks them through what's left. Users who claimed their business get store-management tools (list_my_stores first; other store tools take its venueId, optional for single-store owners). Announcements broadcast to every follower and redemption codes are worth real loyalty points — always confirm exact content/amounts with the user before posting or minting. Some store tools need the FavCircles Business tier; a 403 means the owner should upgrade in the app, not that something is broken.`;
+Store owners: a business owner claims their store with claim_my_store (confirm the exact business and their contact details first; a person at FavCircles verifies it), then set_up_my_store walks them through what's left. A business with NO street address customers visit (sells online, a maker, a service provider) uses create_online_store instead: free to create and preview at its favcircles.com address, a person at FavCircles approves it, and FavCircles Business ($49.99/month; start_business_subscription pays by card) takes it live with orders, card payments on the owner's own Stripe (connect_store_payments: the owner must read and agree to the terms themselves), shipping (set_store_ordering) and their own domain (request_store_domain: a request, never a promise). get_online_store says where it stands and what's next. Users who claimed their business get store-management tools (list_my_stores first; other store tools take its venueId, optional for single-store owners). Announcements broadcast to every follower and redemption codes are worth real loyalty points — always confirm exact content/amounts with the user before posting or minting. Some store tools need the FavCircles Business tier; a 403 means the owner should upgrade in the app, not that something is broken.`;
 
 export function buildServer(auth: AuthInfo, apiBase?: string): McpServer {
   const backend = new Backend(auth, apiBase);
@@ -1775,7 +1778,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
     if (denied) {
       return `You don't manage a store yet. Your claim for ${denied.businessName || "a business"} was not approved${denied.denialReason ? ` (${denied.denialReason})` : ""}. Reply to the FavCircles email or write to wesley@favcircles.com, or claim again with claim_my_store.`;
     }
-    return "You don't manage any stores on FavCircles yet. Claim yours with claim_my_store (or Claim on its place page in the app); it shows up here once FavCircles verifies it.";
+    return "You don't manage any stores on FavCircles yet. If your business has a place customers visit, claim it with claim_my_store (or Claim on its place page in the app); it shows up here once FavCircles verifies it. If it has no street address (you sell online or offer a service), create it with create_online_store.";
   }
 
   /** Resolve which store a tool targets. Omitted venueId = the only store. */
@@ -1798,7 +1801,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
       // plain result without structuredContent fails the SDK's output check, so
       // the owner saw "Output validation error" instead of this guidance.
       return {
-        content: [{ type: "text", text: "This needs FavCircles Business for this store. The owner can upgrade from the store's dashboard in the FavCircles app (3 months free, then $49.99/month)." }],
+        content: [{ type: "text", text: "This needs FavCircles Business for this store. The owner can upgrade from the store's dashboard in the FavCircles iPhone app (3 months free, then $49.99/month), or pay by card with start_business_subscription ($49.99/month from today)." }],
         isError: true,
       };
     }
@@ -2045,6 +2048,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
     price: z.string().max(20).optional().describe("As printed: \"12\", \"$12.50\", \"8 / 14\", \"MP\". Omit when the menu shows none."),
     description: z.string().max(300).optional().describe("The menu's own words for it"),
     tags: z.array(z.string().max(24)).max(3).optional().describe("Only marks the menu shows: vegetarian, vegan, gluten-free, spicy, new"),
+    photoUrl: z.string().max(600).optional().describe("A picture of the item (products especially). It must be one stored with FavCircles: pass the address add_store_website_image returns, never an outside link"),
   });
   const MENU_SECTION_IN = z.object({
     id: z.string().optional().describe("Keep the id from get_store_menu when editing an existing section"),
@@ -2054,7 +2058,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
   const MENU_OUT = {
     sections: z.array(z.object({
       id: z.string(), name: z.string(),
-      items: z.array(z.object({ id: z.string(), name: z.string(), price: z.string().nullable(), description: z.string().nullable(), tags: z.array(z.string()) })),
+      items: z.array(z.object({ id: z.string(), name: z.string(), price: z.string().nullable(), description: z.string().nullable(), tags: z.array(z.string()), photoUrl: z.string().nullable() })),
     })),
     itemCount: z.number(),
     updatedAt: z.string().nullable(),
@@ -2064,7 +2068,7 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
   const menuOut = (sf: StoreMenuStorefront) => {
     const sections = (sf.menu?.sections ?? []).map((s) => ({
       id: s.id ?? "", name: s.name,
-      items: s.items.map((i) => ({ id: i.id ?? "", name: i.name, price: i.price ?? null, description: i.description ?? null, tags: i.tags ?? [] })),
+      items: s.items.map((i) => ({ id: i.id ?? "", name: i.name, price: i.price ?? null, description: i.description ?? null, tags: i.tags ?? [], photoUrl: i.photoUrl ?? null })),
     }));
     return {
       sections,
@@ -2881,6 +2885,11 @@ function registerStoreOwnerTools(server: McpServer, backend: Backend): void {
       expiresAt: a.expiresAt ?? null, active: a.active !== false,
     };
   }
+
+  // Online stores, Business by card, orders, domains, and "FavCircles can't do that yet" (2026-12-16)
+  registerOnlineStoreTools(server, backend, {
+    ok, err, storeErr, inv, resolveVenue, venueIdInput: VENUE_ID_INPUT, READ, CREATE, UPDATE, DESTRUCTIVE,
+  });
 }
 
 function toRecommendation(

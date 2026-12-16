@@ -681,6 +681,98 @@ export class Backend {
     return res.data;
   }
 
+  // ---- online stores, Business by card, orders, domains, feature requests (2026-12-16) ----
+
+  /** Create the account's online store (free; a person at FavCircles approves it). */
+  async createOnlineStore(profile: OnlineStoreProfileInput): Promise<OnlineStoreView> {
+    const res = await this.request<{ data: OnlineStoreView }>("POST", "/rewards/online-store", profile);
+    return res.data;
+  }
+
+  /** Where an online store stands: approval, preview and live links, what's next. */
+  async getOnlineStore(venueId: string): Promise<OnlineStoreView> {
+    const res = await this.request<{ data: OnlineStoreView }>("GET", `/rewards/venues/${encodeURIComponent(venueId)}/online-store`);
+    return res.data;
+  }
+
+  async updateOnlineStore(venueId: string, profile: Partial<OnlineStoreProfileInput> & { coverPhotoUrl?: string }): Promise<OnlineStoreView> {
+    const res = await this.request<{ data: OnlineStoreView }>("PUT", `/rewards/venues/${encodeURIComponent(venueId)}/online-store`, profile);
+    return res.data;
+  }
+
+  /** Online ordering: on/off, prep time, and how orders reach customers. Send the whole setting. */
+  async setStoreOrdering(venueId: string, setting: { enabled: boolean; leadMinutes?: number; note?: string | null; fulfilment?: { mode: string; shipping?: number; note?: string | null } }): Promise<StoreOrderingSetting> {
+    const res = await this.request<{ data: StoreOrderingSetting }>("PUT", `/rewards/venues/${encodeURIComponent(venueId)}/ordering`, setting);
+    return res.data;
+  }
+
+  /** The store's own payment account: the terms, what's connected, the settings. */
+  async getStorePayments(venueId: string): Promise<StorePayments> {
+    const res = await this.request<{ data: StorePayments }>("GET", `/rewards/venues/${encodeURIComponent(venueId)}/payments`);
+    return res.data;
+  }
+
+  /** The provider's sign-in link. `acceptTerms` is the terms version the owner agreed to. */
+  async connectStorePayments(venueId: string, provider: string, acceptTerms: string): Promise<{ url: string }> {
+    const res = await this.request<{ data: { url: string } }>("POST", `/rewards/venues/${encodeURIComponent(venueId)}/payments/${encodeURIComponent(provider)}/connect`, { acceptTerms });
+    return res.data;
+  }
+
+  async setStorePaymentSettings(venueId: string, settings: { mode?: "counter" | "pos"; captureOn?: "accept" | "pickup"; tips?: boolean; taxRate?: number }): Promise<StorePaymentSettings> {
+    const res = await this.request<{ data: StorePaymentSettings }>("PUT", `/rewards/venues/${encodeURIComponent(venueId)}/payments/settings`, settings);
+    return res.data;
+  }
+
+  /** FavCircles Business on this account, whichever way it's paid. */
+  async getBusinessBilling(): Promise<BusinessBilling> {
+    const res = await this.request<{ data: BusinessBilling }>("GET", "/billing/business");
+    return res.data;
+  }
+
+  /** A link to Stripe's page to start Business by card for this store. */
+  async startBusinessCheckout(venueId: string): Promise<{ url: string; priceCents: number; store: string | null; note: string }> {
+    const res = await this.request<{ data: { url: string; priceCents: number; store: string | null; note: string } }>("POST", "/billing/business/checkout", { venueId });
+    return res.data;
+  }
+
+  async changeBusinessBilling(action: "cancel" | "resume"): Promise<BusinessBilling> {
+    const res = await this.request<{ data: BusinessBilling }>("POST", `/billing/business/${action}`, {});
+    return res.data;
+  }
+
+  async businessBillingPortal(): Promise<{ url: string }> {
+    const res = await this.request<{ data: { url: string } }>("POST", "/billing/business/portal", {});
+    return res.data;
+  }
+
+  /** The store's orders: the open ones, or the last 50 with `history`. */
+  async listStoreOrders(venueId: string, history = false): Promise<StoreOrder[]> {
+    const res = await this.request<{ data: StoreOrder[] }>("GET", `/rewards/venues/${encodeURIComponent(venueId)}/orders${history ? "?history=1" : ""}`);
+    return res.data || [];
+  }
+
+  async actOnStoreOrder(venueId: string, orderId: string, action: "accept" | "ready" | "picked_up" | "decline", body: { readyInMinutes?: number; reason?: string; tracking?: string }): Promise<StoreOrder> {
+    const res = await this.request<{ data: StoreOrder }>("POST", `/rewards/venues/${encodeURIComponent(venueId)}/orders/${encodeURIComponent(orderId)}/${action}`, body);
+    return res.data;
+  }
+
+  /** The store's domain requests; with `domain`, a look at whether that name seems free. */
+  async getStoreDomain(venueId: string, domain?: string): Promise<StoreDomainInfo> {
+    const res = await this.request<{ data: StoreDomainInfo }>("GET", `/rewards/venues/${encodeURIComponent(venueId)}/domain-request${domain ? `?domain=${encodeURIComponent(domain)}` : ""}`);
+    return res.data;
+  }
+
+  async requestStoreDomain(venueId: string, domain: string, note?: string): Promise<{ id: string; domain: string; status: string; available: boolean | null; message: string }> {
+    const res = await this.request<{ data: { id: string; domain: string; status: string; available: boolean | null; message: string } }>("POST", `/rewards/venues/${encodeURIComponent(venueId)}/domain-request`, { domain, note });
+    return res.data;
+  }
+
+  /** Something the user asked FavCircles to do that it can't yet: a person reads it and follows up. */
+  async sendFeatureRequest(body: { text: string; goal?: string; assistant?: string; venueId?: string }): Promise<{ id: string; message: string }> {
+    const res = await this.request<{ data: { id: string; message: string } }>("POST", "/feature-requests", body);
+    return res.data;
+  }
+
   /** The venue record. GET /places/global/:id answers { data: { globalPlace, … } }. */
   async getGlobalPlace(globalPlaceId: string): Promise<VenueRecord> {
     const res = await this.request<{ place?: any; data?: any }>(
@@ -956,6 +1048,7 @@ export interface StoreMenuItem {
   price?: string | null;
   description?: string | null;
   tags?: string[];
+  photoUrl?: string | null;
 }
 
 export interface StoreMenuSection {
@@ -975,3 +1068,98 @@ export interface StoreWebsite {
   site?: StoreWebsiteSettings;
   siteOptions?: { sections: { key: string; label: string }[]; first: { key: string; label: string }[] };
 }
+
+// ---- online stores (2026-12-16) ----
+
+export interface OnlineStoreProfileInput {
+  name: string;
+  category?: string;
+  about?: string;
+  contactEmail?: string;
+  phone?: string;
+  website?: string;
+}
+
+export interface OnlineStoreView {
+  venueId: string;
+  name: string | null;
+  category: string | null;
+  about: string | null;
+  contactEmail: string | null;
+  phone: string | null;
+  website: string | null;
+  coverPhotoUrl: string | null;
+  /** pending | approved | declined; null when the store isn't an online store */
+  status: string | null;
+  paid: boolean;
+  live: boolean;
+  canSell: boolean;
+  canRequestDomain: boolean;
+  siteUrl: string | null;
+  previewUrl: string | null;
+  ownDomain: string | null;
+  nextStep: string | null;
+  nextStepText: string | null;
+  declineReason: string | null;
+}
+
+export interface StoreOrderingSetting {
+  enabled: boolean;
+  leadMinutes: number;
+  note: string | null;
+  fulfilment?: { mode: string; shippingCents: number; note: string | null };
+}
+
+export interface StorePaymentSettings {
+  mode: "counter" | "pos";
+  provider?: string | null;
+  captureOn?: string;
+  tips?: boolean;
+  taxRateBps?: number;
+}
+
+export interface StorePayments {
+  terms: { version: string; title: string; points: string[]; termsOfServiceUrl: string };
+  termsAccepted: boolean;
+  connection: { provider: string; status: string; merchantName: string | null; lastError?: string | null } | null;
+  settings: StorePaymentSettings;
+  canConnect: boolean;
+  providers: { key: string; label?: string; ready?: boolean; comingSoon?: boolean; note?: string | null }[];
+}
+
+export interface BusinessBilling {
+  subscribed: boolean;
+  source: "apple" | "stripe" | null;
+  status: string | null;
+  renewsOrEndsAt: string | null;
+  endsAtPeriodEnd: boolean;
+  paid: boolean;
+  priceCents: number;
+}
+
+export interface StoreOrder {
+  orderId: string;
+  customerName: string;
+  channel?: string;
+  customer?: { name?: string; phone?: string | null; email?: string | null };
+  lines: { name: string; qty: number; price?: string | null; note?: string | null }[];
+  note: string | null;
+  pickup?: { asap?: boolean; at?: string | null };
+  fulfilment?: { mode: string; shippingCents?: number; shipTo?: { name: string; line1: string; line2?: string | null; city: string; state: string; zip: string }; shipToSummary?: string | null };
+  payment?: { status?: string; amount?: { total?: number } } | null;
+  estimate?: number | null;
+  status: string;
+  statusLabel: string;
+  tracking?: string | null;
+  readyAt?: string | null;
+  createdAt: string;
+}
+
+export interface StoreDomainInfo {
+  check: { domain: string; available: boolean | null; message: string } | null;
+  requests: { id: string; domain: string; status: string; adminNote?: string | null; createdAt: string }[];
+  ownDomain: string | null;
+  contact: string;
+  endings: string[];
+}
+
