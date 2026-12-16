@@ -437,7 +437,7 @@ ${payment.tips ? `<div class="field"><span>Tip the staff</span><div class="tips"
 <form id="checkout" novalidate>
 <label class="field"><span>Your name</span><input name="name" autocomplete="name" required maxlength="60"></label>
 <label class="field"><span>Phone (the store may call about your order)</span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" required></label>
-<label class="field"><span>Email for updates (optional)</span><input name="email" type="email" autocomplete="email" maxlength="120"></label>
+<label class="field"><span>${counter ? 'Email for updates (optional)' : 'Email (order updates and tracking go here)'}</span><input name="email" type="email" autocomplete="email" maxlength="120"${counter ? '' : ' required'}></label>
 ${counter ? `<label class="field"><span>Pickup</span><select name="pickup" id="pickup"><option value="asap">As soon as it's ready (about ${p.ordering.leadMinutes} min)</option></select></label>` : ''}
 ${mode === 'ship' ? `<fieldset class="shipto"><legend>Ship to</legend>
 <label class="field"><span>Name on the package</span><input name="shipName" autocomplete="shipping name" maxlength="80" required></label>

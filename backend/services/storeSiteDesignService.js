@@ -40,6 +40,9 @@ async function assertOpen(venue, { db = getFirestore() } = {}) {
   if (!venue || !venue.slug) throw new ServiceError(409, 'no_site', 'This store doesn’t have a website address yet. Open Manage Store in the app once, then try again.');
   const page = await require('./orders/webOrderService').pageFor(venue.slug, { db });
   if (!page || page.redirectTo) throw new ServiceError(409, 'no_site', 'This store’s website isn’t available.');
+  if (page.store && page.store.online && page.store.status === 'declined') {
+    throw new ServiceError(403, 'store_declined', 'FavCircles couldn’t approve this store, so its website is closed. Email wesley@favcircles.com if you think that’s a mistake.');
+  }
   if (page.paused) {
     throw new ServiceError(403, 'business_required', 'This store’s FavCircles Business has ended, so its website is paused. The design is saved: sign up again in the app (Me → My Storefront) and it comes back as you left it.');
   }

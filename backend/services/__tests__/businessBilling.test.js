@@ -139,6 +139,12 @@ describe('Stripe’s events', () => {
     await billing.handleStripeEvent({ type: 'customer.subscription.deleted', data: { object: sub({ status: 'canceled' }) } }, { stripe: stripe(), now });
     expect((await user()).ownerSubscriptionStatus).toBe('expired');
   });
+  test('a first payment that never went through changes nothing: the store is still “never started”, not lapsed', async () => {
+    for (const status of ['incomplete', 'incomplete_expired']) {
+      expect(await billing.mirror(sub({ status }), { now })).toMatchObject({ ignored: true, reason: 'never_started' });
+    }
+    expect((await user()).ownerSubscriptionStatus).toBeUndefined();
+  });
   test('an App Store subscription that is running is left alone', async () => {
     await mockDb.collection('users').doc('maya').update({ ownerSubscriptionStatus: 'active', ownerSubscriptionExpiryDate: END });
     const out = await billing.mirror(sub(), { now });

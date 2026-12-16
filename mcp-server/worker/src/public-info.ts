@@ -106,7 +106,7 @@ FavCircles Business (one plan: 3 months free, then $49.99/month, billed through 
 No storefront? An online store, built with your AI assistant:
 - If you sell online, make things, or offer a service and have no shop customers visit, connect FavCircles to your assistant and ask it to create your online store. Creating it is free; a person at FavCircles approves each one, usually within a day.
 - Your assistant builds it with you: your catalog of products or services with prices and pictures, and a website designed the way you describe it in plain English. You preview it at your-store.favcircles.com.
-- FavCircles Business ($49.99/month, by card from your assistant or in the iPhone app) takes it live: customers order and pay by card on your own Stripe account (the money goes straight to you; FavCircles takes no cut), products ship for one flat charge you set, and you can ask FavCircles to register a domain name for you and point it at your site. Already own a domain? Email wesley@favcircles.com and we call you to point it together.
+- FavCircles Business ($49.99/month, paid by card through a link your assistant gives you) takes it live: customers order and pay by card on your own Stripe account (the money goes straight to you; FavCircles takes no cut), products ship for one flat charge you set, and you can ask FavCircles to register a domain name for you and point it at your site. Already own a domain? Email wesley@favcircles.com and we call you to point it together.
 - You run it by asking: see orders, accept them, mark them shipped, post announcements, change the site.
 
 How to start: get the app (${APP_STORE_URL}), find your store, and tap Claim. Or, once FavCircles is connected to this assistant, ask it to claim your store for you.

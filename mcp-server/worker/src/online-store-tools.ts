@@ -420,7 +420,7 @@ export function registerOnlineStoreTools(server: McpServer, backend: Backend, h:
       title: "Start FavCircles Business by card",
       description:
         "Get a link to pay for FavCircles Business by card ($49.99 a month, charged today and then monthly, cancel anytime) for a store the user owns. Business is what takes an online store live: search engines, orders and card payments, the store's own domain. The link opens Stripe's secure page; nothing is charged until the owner pays there. " +
-        "For owners who can't or don't want to subscribe in the FavCircles iPhone app (where Business starts with 3 free months as an App Store subscription). An account has one Business subscription, from one place. An online store must be approved first. Confirm the owner wants to start before calling.",
+        "For owners who can't or don't want to subscribe in the FavCircles iPhone app (where Business starts with 3 free months as an App Store subscription). An online store only goes live once Business is really paid, so the free months in the app don't take it live; paying by card here does, from today. An account has one Business subscription, from one place. An online store must be approved first. Tell the owner the amount and that it's charged today, and confirm they want to start before calling.",
       inputSchema: { venueId: venueIdInput },
       outputSchema: BILLING_OUT,
       annotations: { title: "Start FavCircles Business by card", ...CREATE },

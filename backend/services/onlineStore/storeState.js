@@ -74,6 +74,14 @@ function storeState(venue, owner, { now = new Date() } = {}) {
   };
 }
 
+/**
+ * An online store nobody at FavCircles has approved (or that was declined):
+ * no public page of any kind may show it (its website, its window-code page,
+ * its widget's install page). Creating a store is free, so approval is the
+ * only thing between a made-up name and the public.
+ */
+const hiddenFromPublic = (venue) => isOnlineStore(venue) && venue.onlineStore.status !== STATUS.APPROVED;
+
 /** What the owner is told comes next, in order. */
 function nextStep(state) {
   if (!state.online) return null;
@@ -83,4 +91,4 @@ function nextStep(state) {
   return 'live';
 }
 
-module.exports = { STATUS, enabled, isOnlineStore, paidBusiness, storeState, nextStep };
+module.exports = { STATUS, enabled, isOnlineStore, hiddenFromPublic, paidBusiness, storeState, nextStep };

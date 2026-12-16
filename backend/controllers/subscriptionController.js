@@ -692,7 +692,10 @@ exports.handleSubscriptionWebhook = async (req, res) => {
             await handleBusinessWebhook({
                 notificationType, originalTransactionId, expiresDate, renewal,
                 environment: notificationEnvironment,
-                appAccountToken: transaction.appAccountToken || null
+                appAccountToken: transaction.appAccountToken || null,
+                // The free months are a free trial on Apple's side: recorded as
+                // 'trial', like the receipt check does, so "really paid" stays true to its name
+                freeTrial: transaction.offerDiscountType === 'FREE_TRIAL'
             });
             return;
         }
@@ -845,7 +848,7 @@ exports.handleSubscriptionWebhook = async (req, res) => {
 
 // Business-subscription webhook handling: same notification types as consumer,
 // mapped onto the owner* fields.
-async function handleBusinessWebhook({ notificationType, originalTransactionId, expiresDate, renewal, environment, appAccountToken }) {
+async function handleBusinessWebhook({ notificationType, originalTransactionId, expiresDate, renewal, environment, appAccountToken, freeTrial = false }) {
     let usersSnapshot = await admin.firestore()
         .collection('users')
         .where('ownerOriginalTransactionId', '==', originalTransactionId)
@@ -896,7 +899,7 @@ async function handleBusinessWebhook({ notificationType, originalTransactionId, 
         case 'SUBSCRIBED':
         case 'DID_RENEW':
             updateData = {
-                ownerSubscriptionStatus: 'active',
+                ownerSubscriptionStatus: freeTrial ? 'trial' : 'active',
                 ownerSubscriptionExpiryDate: new Date(Number(expiresDate)).toISOString()
             };
             break;

@@ -27,6 +27,7 @@ jest.mock('../payments/orderPayments', () => ({
   releaseQuietly: async () => {}, reconcileStuck: async () => ({}), sweepIntents: async () => ({}),
   prepareIntent: async () => ({ paymentIntentId: 'pi_1' })
 }));
+jest.mock('../notificationService', () => ({}));
 process.env.JWT_SECRET = 'test-secret';
 process.env.ONLINE_STORES = '1';
 process.env.STORE_SITE_HOSTS = '1';
@@ -181,7 +182,39 @@ describe('approval, preview and going live', () => {
   });
 });
 
+describe('nothing public shows a store nobody approved', () => {
+  test('its codes and its widget page stay closed until approval; a declined store can’t be designed', async () => {
+    const { hiddenFromPublic } = require('../onlineStore/storeState');
+    const made = await stores.create(OWNER, { name: 'Maya’s Candles' }, { createVenue });
+    const v = await venueDoc(made.venueId);
+    expect(hiddenFromPublic(v)).toBe(true);
+    expect(hiddenFromPublic({ venueName: 'A bakery with an address' })).toBe(false);
+    const rewards = require('../rewardService');
+    rewards.db = mockDb;
+    expect(await rewards.findVenueByCode(v.windowCode)).toBeNull();
+    expect(require('../storeWidgetService').isLive({ ...v, storeWidget: { enabled: true, slug: 'mayas' } })).toBe(false);
+    await stores.decide(made.venueId, 'approve', { adminUid: 'wes' });
+    expect((await rewards.findVenueByCode(v.windowCode)).venueId).toBe(made.venueId);
+    await stores.decide(made.venueId, 'decline', { adminUid: 'wes', reason: 'Taken down.' });
+    expect(await rewards.findVenueByCode(v.windowCode)).toBeNull();
+    await expect(require('../storeSiteDesignService').assertOpen(await venueDoc(made.venueId))).rejects.toMatchObject({ code: 'store_declined' });
+  });
+  test('a store that existed before keeps its own About when none is sent', async () => {
+    await mockDb.collection('stickerVenues').doc('old').set({ venueName: 'Old Brand', placeName: 'Old Brand', isVirtual: true, ownerUserId: 'maya', active: true, description: 'Parts since 1999.' });
+    const view = await stores.create(OWNER, { name: 'Old Brand' }, { createVenue });
+    expect(view.about).toBe('Parts since 1999.');
+    expect((await venueDoc('old')).description).toBe('Parts since 1999.');
+  });
+});
+
 describe('the catalog', () => {
+  test('pictures survive a save from a client that doesn’t send them; null removes one', () => {
+    const { keepItemPhotos } = require('../venueStorefront');
+    const saved = { sections: [{ id: 's1', items: [{ id: 'a', name: 'Cedar', photoUrl: 'https://x.favcircles.com/a.jpg' }, { id: 'b', name: 'Fig', photoUrl: 'https://x.favcircles.com/b.jpg' }] }] };
+    const out = keepItemPhotos({ sections: [{ id: 's1', name: 'Candles', items: [{ id: 'a', name: 'Cedar', price: '25' }, { id: 'b', name: 'Fig', photoUrl: null }, { name: 'New' }] }] }, saved);
+    expect(out.sections[0].items.map((i) => i.photoUrl)).toEqual(['https://x.favcircles.com/a.jpg', null, undefined]);
+    expect(keepItemPhotos({ sections: [] }, null)).toEqual({ sections: [] });
+  });
   test('a product’s picture must be stored with us', () => {
     const bad = normalizeMenu({ sections: [{ name: 'Candles', items: [{ name: 'Cedar', price: '24', photoUrl: 'https://evil.example/c.jpg' }] }] });
     expect(bad.errors[0]).toContain('Cedar');
@@ -266,6 +299,11 @@ describe('a shipped order', () => {
     await expect(web.placeGuest({ slug: 'mayas-candles', guest: GUEST, items: [{ itemId: 'c2', qty: 1 }], shipTo: SHIP_TO, pay: { client: { paymentIntentId: 'pi_1' } } }))
       .rejects.toMatchObject({ code: 'price_at_counter' });
   });
+  test('a shipped order needs the customer’s email: that’s where tracking goes', async () => {
+    await readyStore();
+    await expect(web.placeGuest({ slug: 'mayas-candles', guest: { name: 'Ana Ruiz', phone: '(704) 555-0100' }, items: [{ itemId: 'c1', qty: 1 }], shipTo: SHIP_TO, pay: { client: { paymentIntentId: 'pi_1' } } }))
+      .rejects.toMatchObject({ code: 'bad_email' });
+  });
   test('an unpaid store takes no orders', async () => {
     await readyStore({ paid: false });
     await expect(web.placeGuest({ slug: 'mayas-candles', guest: GUEST, items: [{ itemId: 'c1', qty: 1 }], shipTo: SHIP_TO, pay: { client: { paymentIntentId: 'pi_1' } } }))
@@ -316,6 +354,9 @@ describe('asking for a domain', () => {
     expect(await domains.looksAvailable('x.com', { fetchImpl: async () => ({ status: 404 }) })).toBe(true);
     expect(await domains.looksAvailable('x.com', { fetchImpl: async () => ({ status: 200 }) })).toBe(false);
     expect(await domains.looksAvailable('x.com', { fetchImpl: async () => { throw new Error('down'); } })).toBeNull();
+    // An ending whose directory we haven't checked is never called available
+    expect(await domains.looksAvailable('x.co', { fetchImpl: async () => ({ status: 404 }) })).toBeNull();
+    expect(await domains.looksAvailable('x.org', { fetchImpl: async (u) => ({ status: u.includes('publicinterestregistry') ? 404 : 500 }) })).toBe(true);
   });
 });
 

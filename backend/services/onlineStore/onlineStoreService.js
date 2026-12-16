@@ -97,7 +97,7 @@ async function stateFor(venue, { db = getFirestore(), now = new Date(), owner = 
 
 const NEXT = {
   waiting_for_approval: 'A person at FavCircles is checking the store, usually within a day. Until then only you can open its website, with your preview link. You can already build the catalog and design the website.',
-  subscribe: 'The store is approved and its website opens for anyone who has the address, marked “Preview”. To go live (search engines, taking orders and card payments, your own domain) start FavCircles Business: $49.99 a month, cancel anytime.',
+  subscribe: 'The store is approved and its website opens for anyone who has the address, marked “Preview”. To go live (search engines, taking orders and card payments, your own domain) FavCircles Business has to be paid: $49.99 a month by card, cancel anytime. A free period (the free months when subscribing in the iPhone app) doesn’t take an online store live.',
   live: 'The store is live.',
   declined: 'FavCircles couldn’t approve this store. Email wesley@favcircles.com if you think that’s a mistake.'
 };
@@ -173,8 +173,11 @@ async function create(user, input, { db = getFirestore(), now = nowIso(), create
     status: state.STATUS.PENDING, about: profile.about, contactEmail: profile.contactEmail, phone: profile.phone,
     website: profile.website, coverPhotoUrl: profile.coverPhotoUrl || null, requestedAt: now, decidedAt: null, decidedBy: null, declineReason: null
   };
-  await db.collection(VENUES).doc(venue.venueId).update({ onlineStore, description: profile.about, updatedAt: now });
-  venue = { ...venue, onlineStore, description: profile.about };
+  // The About is written only when given: a store that existed before keeps its own words
+  const about = profile.about ? { description: profile.about } : {};
+  if (!profile.about && venue.description) onlineStore.about = venue.description;
+  await db.collection(VENUES).doc(venue.venueId).update({ onlineStore, ...about, updatedAt: now });
+  venue = { ...venue, onlineStore, ...about };
   if (!venue.slug) venue.slug = await mintSlug(venue, { db }).catch((e) => { console.warn('Online store slug mint failed:', e.message); return null; });
   const view = await ownerView(venue, { db });
   const send = alert || ((a) => require('../adminAlerts').alertAdmin(a));

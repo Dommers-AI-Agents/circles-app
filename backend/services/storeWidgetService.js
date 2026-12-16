@@ -151,7 +151,8 @@ const configOf = (venue) => {
 /** Customers can see it: the widget is on and the store is active. */
 const isLive = (venue) => {
   const config = configOf(venue);
-  return !!(config && config.enabled && venue.active !== false);
+  // An online store waiting for approval has no public widget page either (onlineStore/storeState)
+  return !!(config && config.enabled && venue.active !== false) && !require('./onlineStore/storeState').hiddenFromPublic(venue);
 };
 
 const isHttps = (url) => {

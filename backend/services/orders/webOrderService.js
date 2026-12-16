@@ -320,6 +320,10 @@ async function placeGuest({ slug, guest, items, note, pickup, shipTo = null, hon
   if (!page || page.redirectTo) throw new ServiceError(404, 'store_not_found', 'That store isn’t taking online orders.');
   if (!page.ordering) throw new ServiceError(409, 'ordering_off', 'This store isn’t taking online orders right now.');
   const customer = cleanGuest(guest);
+  // A shipped or service order is followed by email (accepted, shipped with tracking): it needs one
+  if (page.ordering.fulfilment && page.ordering.fulfilment.mode !== 'pickup' && !customer.email) {
+    throw new ServiceError(400, 'bad_email', 'Add your email: it’s where your order updates and tracking are sent.');
+  }
   // Validate the cart before any limit is spent
   rules.priceCart(page.venue.storefront.menu, items);
   checkHowItArrives(page.ordering, { pickup, shipTo, now });

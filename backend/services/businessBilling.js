@@ -76,6 +76,9 @@ async function mirror(sub, deps = {}) {
   const now = deps.now || new Date();
   const uid = sub.metadata && sub.metadata.userId;
   if (!rules.isBusinessSubscription(sub) || !uid) return { ignored: true };
+  // A first payment that never went through: nothing started, so nothing changes
+  // (writing 'expired' would turn a never-paid preview store into a lapsed one)
+  if (sub.status === 'incomplete' || sub.status === 'incomplete_expired') return { ignored: true, reason: 'never_started' };
   const ref = users(db).doc(String(uid));
   const doc = await ref.get();
   if (!doc.exists) return { ignored: true, reason: 'no_user' };

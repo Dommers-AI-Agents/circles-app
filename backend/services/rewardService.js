@@ -214,11 +214,13 @@ class RewardService {
       venues.where('windowCode', '==', normalized).limit(1).get(),
       venues.where('registerCode', '==', normalized).limit(1).get()
     ]);
-    if (!windowHit.empty) {
+    // An online store waiting for approval (or declined) answers to no code yet (onlineStore/storeState)
+    const { hiddenFromPublic } = require('./onlineStore/storeState');
+    if (!windowHit.empty && !hiddenFromPublic(windowHit.docs[0].data())) {
       const doc = windowHit.docs[0];
       return { venueId: doc.id, kind: 'window', ...doc.data() };
     }
-    if (!registerHit.empty) {
+    if (!registerHit.empty && !hiddenFromPublic(registerHit.docs[0].data())) {
       const doc = registerHit.docs[0];
       return { venueId: doc.id, kind: 'register', ...doc.data() };
     }

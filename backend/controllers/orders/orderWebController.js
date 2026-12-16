@@ -78,7 +78,7 @@ exports.page = async (req, res) => {
     // An online store that hasn't been approved opens only with its owner's preview link (services/onlineStore/storeState)
     const store = page.store || {};
     const ownerPreview = !!req.query.preview && siteDesigns.previewVenue(String(req.query.preview)) === String(page.venue.venueId || page.venue.id);
-    if (store.online && !store.reachable && !ownerPreview) return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
+    if (store.online && !store.reachable && (!ownerPreview || store.status === 'declined')) return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
     const hidden = !!(store.online && !store.indexable);
     // Business ran out: the site waits, nothing is lost (web.pageFor)
     if (page.paused) {

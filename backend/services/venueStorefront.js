@@ -111,6 +111,19 @@ const itemPhoto = (url, errors, name) => {
   return u;
 };
 
+/**
+ * A menu save from a client that doesn't know items can have pictures (the
+ * iPhone app) would drop them, because a save replaces the whole menu. An
+ * item sent with no `photoUrl` key keeps the picture the saved item with the
+ * same id has; an explicit null or "" removes it. Pure.
+ */
+const keepItemPhotos = (input = {}, existing = null) => {
+  const had = new Map();
+  for (const s of (existing && existing.sections) || []) for (const it of s.items || []) if (it.id && it.photoUrl) had.set(it.id, it.photoUrl);
+  if (!had.size || !Array.isArray(input.sections)) return input;
+  return { ...input, sections: input.sections.map((s) => (s && Array.isArray(s.items) ? { ...s, items: s.items.map((it) => (it && it.id && !Object.prototype.hasOwnProperty.call(it, 'photoUrl') && had.has(it.id) ? { ...it, photoUrl: had.get(it.id) } : it)) } : s)) };
+};
+
 const normalizeMenu = (input = {}) => {
   const errors = [];
   const sections = Array.isArray(input.sections) ? input.sections : [];
@@ -293,7 +306,7 @@ const ownerStorefront = (venue, { isSuperUser = false } = {}) => {
   };
 };
 
-module.exports = {
+module.exports = { keepItemPhotos,
   MAX_FEATURED_ITEMS, MAX_MENU_FILES, MAX_GALLERY_PHOTOS, MAX_TAGS_PER_ITEM,
   MAX_MENU_SECTIONS, MAX_MENU_ITEMS,
   ACTION_KEYS, ACTION_LABELS, HIDEABLE_BUTTONS,

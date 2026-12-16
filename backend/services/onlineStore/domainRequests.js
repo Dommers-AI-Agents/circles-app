@@ -23,6 +23,11 @@ const TLDS = ['com', 'net', 'org', 'co', 'us', 'shop', 'store', 'biz', 'info'];
 const STATUSES = ['requested', 'registered', 'live', 'declined'];
 const OPEN = ['requested', 'registered'];
 const CONTACT = 'wesley@favcircles.com';
+const RDAP = {
+  com: 'https://rdap.verisign.com/com/v1/domain/',
+  net: 'https://rdap.verisign.com/net/v1/domain/',
+  org: 'https://rdap.publicinterestregistry.org/rdap/domain/'
+};
 
 /**
  * "https://WWW.SalsBakery.com/" → { domain: 'salsbakery.com', tld: 'com' }.
@@ -45,8 +50,14 @@ function normalizeRequested(input) {
  * Asks the public registry directory (RDAP): "no such domain" means free.
  */
 async function looksAvailable(domain, { fetchImpl = fetch, timeoutMs = 5000 } = {}) {
+  // Each registry's own directory. Only endings whose directory we checked
+  // answers 200 for a taken name and 404 for a free one (2026-12-16): the
+  // shared rdap.org answers 404 for .co and .us whatever the name, which
+  // would read as "available". Any other ending: we can't tell.
+  const base = RDAP[domain.split('.').pop()];
+  if (!base) return null;
   try {
-    const res = await fetchImpl(`https://rdap.org/domain/${encodeURIComponent(domain)}`, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'application/rdap+json' } });
+    const res = await fetchImpl(`${base}${encodeURIComponent(domain)}`, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'application/rdap+json' } });
     if (res.status === 404) return true;
     if (res.status === 200) return false;
     return null;

@@ -63,7 +63,7 @@ exports.updateOfferings = async (req, res) => {
 //        body: { sections: [{ id?, name, items: [{ id?, name, price?, description?, tags? }] }], source? }
 exports.updateMenu = async (req, res) => {
   try {
-    const { value, errors } = storefront.normalizeMenu(req.body || {});
+    const { value, errors } = storefront.normalizeMenu(storefront.keepItemPhotos(req.body || {}, req.venue.storefront && req.venue.storefront.menu));
     if (errors.length) return res.status(400).json({ success: false, error: errors.join('. ') });
     await save(req.venue.venueId, 'menu', value);
     reply(req, res, 'menu', value);

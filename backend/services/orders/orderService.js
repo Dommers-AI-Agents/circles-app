@@ -493,9 +493,9 @@ async function notifyTeamOfNewOrder(db, orderId, o) {
 ${o.note ? `<p style="margin:14px 0 0"><b>Note:</b> ${escapeHtml(o.note)}</p>` : ''}
 <p style="margin:14px 0">${escapeHtml(estimate)}</p>
 ${o.card ? `<p style="margin:14px 0">✓ <b>Card checked:</b> ${escapeHtml(cardRules.cardLabel(o.card))}${o.card.name ? ` · ${escapeHtml(o.card.name)}` : ''}. Nothing was charged; they pay at the counter.</p>` : ''}
-<p style="margin:18px 0"><b>Open FavCircles to accept it</b> (your store → Orders). If nobody answers in ${answerIn}, the customer is told the order wasn’t taken.</p>
+<p style="margin:18px 0"><b>${mode ? 'To accept it, ask your AI assistant “show my store’s orders”, or open FavCircles' : 'Open FavCircles to accept it'}</b> (your store → Orders). If nobody answers in ${answerIn}, the customer is told the order wasn’t taken.</p>
 </div>`;
-  const text = `New order from ${o.customerName} (${o.venueName}), ${mode ? how : `pickup ${when}`}\n${o.lines.map((l) => `${l.qty}x ${l.name}${l.note ? ` (${l.note})` : ''} ${l.price || ''}`).join('\n')}${o.note ? `\nNote: ${o.note}` : ''}\n${estimate}${o.card ? `\nCard checked: ${cardRules.cardLabel(o.card)}${o.card.name ? `, ${o.card.name}` : ''} (not charged).` : ''}\nOpen FavCircles to accept it (your store -> Orders).`;
+  const text = `New order from ${o.customerName} (${o.venueName}), ${mode ? how : `pickup ${when}`}\n${o.lines.map((l) => `${l.qty}x ${l.name}${l.note ? ` (${l.note})` : ''} ${l.price || ''}`).join('\n')}${o.note ? `\nNote: ${o.note}` : ''}\n${estimate}${o.card ? `\nCard checked: ${cardRules.cardLabel(o.card)}${o.card.name ? `, ${o.card.name}` : ''} (not charged).` : ''}\n${mode ? 'To accept it, ask your AI assistant "show my store\'s orders", or open FavCircles' : 'Open FavCircles to accept it'} (your store -> Orders).`;
   for (const d of docs) {
     const email = d.exists && d.data().email;
     if (!email) continue;
