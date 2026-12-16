@@ -18,7 +18,16 @@ exports.ingest = scheduledTask({
   run: async (req) => {
     if (!flags.reelsIngest()) return { skipped: 'disabled' };
     const { ingest } = require('../../services/reels/reelIngestService');
-    return { report: await ingest({ dryRun: req.query.dryRun === '1', maxSearches: bounded(req.query.maxSearches, 40, 60) }) };
+    const dryRun = req.query.dryRun === '1';
+    const report = await ingest({ dryRun, maxSearches: bounded(req.query.maxSearches, 40, 60) });
+    // Then give tonight's clips (and any still waiting) their place
+    let venues = null;
+    try {
+      venues = await require('../../services/reels/reelVenueLinker').linkUnlinkedClips({ dryRun, limit: bounded(req.query.venueLimit, 60, 200) });
+    } catch (error) {
+      venues = { error: error.message };
+    }
+    return { report, venues };
   }
 });
 

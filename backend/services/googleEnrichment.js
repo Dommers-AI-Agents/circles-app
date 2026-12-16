@@ -165,6 +165,47 @@ const addressKey = (address) => {
   return number && zip ? `${number.toLowerCase()}|${zip}` : null;
 };
 
+/**
+ * Google's listing of a named business somewhere in a city (Reels for You:
+ * a clip names "Topsail Steamer" in Charlotte, with no address). One Find
+ * Place call biased to the city; only a listing whose name is that business,
+ * within `radiusMeters` of the city's center. Returns { googlePlaceId, name,
+ * address, lat, lng } or null. Never throws.
+ */
+async function findListingInCity(placeName, center, { cityName = '', radiusMeters = 30000 } = {}) {
+  try {
+    if (!googleMapsApiKey || !placeName || !center) return null;
+    const response = await googleMapsClient.findPlaceFromText({
+      params: {
+        input: cityName ? `${placeName}, ${cityName}` : placeName,
+        inputtype: 'textquery',
+        fields: ['place_id', 'name', 'formatted_address', 'geometry'],
+        locationbias: `circle:${radiusMeters}@${center.lat},${center.lng}`,
+        key: googleMapsApiKey
+      }
+    });
+    const { namesLikelySameVenue } = require('./venueNameMatch');
+    const hit = venueCandidates(response.data.candidates).find((c) => {
+      const at = c.geometry && c.geometry.location;
+      if (!at || !c.name) return false;
+      const toRad = (d) => d * Math.PI / 180;
+      const dLat = toRad(at.lat - center.lat);
+      const dLng = toRad(at.lng - center.lng);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(center.lat)) * Math.cos(toRad(at.lat)) * Math.sin(dLng / 2) ** 2;
+      const meters = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return meters <= radiusMeters * 1.5
+        && (plainName(placeName) === plainName(c.name) || namesLikelySameVenue(placeName, c.name)
+          || plainName(c.name).startsWith(plainName(placeName)));
+    });
+    if (!hit) return null;
+    return { googlePlaceId: hit.place_id, name: hit.name, address: hit.formatted_address || '',
+      lat: hit.geometry.location.lat, lng: hit.geometry.location.lng };
+  } catch (error) {
+    console.warn(`[google] listing lookup failed for ${placeName}: ${error.message}`);
+    return null;
+  }
+}
+
 function isSameVenueListing(placeName, location, candidate, address = null) {
   if (!candidate || !candidate.name) return false;
   if (plainName(placeName) !== plainName(candidate.name) && startsWithAnotherName(placeName, candidate.name)) return false;
@@ -376,4 +417,4 @@ function pickGoogleCandidate(candidates, coordinates, nearMeters = 500) {
   return candidates.reduce((best, c) => (meters(c) < meters(best) ? c : best), candidates[0]);
 }
 
-module.exports = { enrichPlaceWithGoogleData, enrichSaveFromGoogle, pickGoogleCandidate, isSameVenueListing, isGeneratedDescription };
+module.exports = { findListingInCity, enrichPlaceWithGoogleData, enrichSaveFromGoogle, pickGoogleCandidate, isSameVenueListing, isGeneratedDescription };
