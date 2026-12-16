@@ -38,7 +38,8 @@ final class ClipSignupViewController: UIViewController, UITextFieldDelegate {
     init(code: String?, preview: VenuePreview, knownEmail: String? = nil, onSignedIn: @escaping (ClipAuthResponse) -> Void) {
         self.code = code
         self.hook = preview.isGeneric
-            ? ClipTheme.hookText("Love it here?", "Save us!", size: 40)
+            // The JOINUS card's words (Wes, 2026-12-16: no "here" on a code that isn't one place)
+            ? ClipTheme.hookText("Build your", "personal map!", size: 40)
             : ClipTheme.hookText("Welcome in.", "Save \(preview.venueName).", size: 40)
         self.knownEmail = knownEmail
         self.onSignedIn = onSignedIn

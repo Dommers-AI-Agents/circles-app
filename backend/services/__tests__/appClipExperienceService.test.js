@@ -36,13 +36,14 @@ describe('appClipExperienceService copy', () => {
     expect([meta.format, meta.width, meta.height]).toEqual(['jpeg', 1800, 1200]);
   });
 
-  test('the generic join card: "Love it here? Save us on your map!" in the picture, "FavCircles" and "Never forget your favorite places." under it (Wes, 2026-12-10)', async () => {
+  test('the generic join card: "Build your personal map!" in the picture, "FavCircles" and "Save your favorite places and share them with others." under it (Wes, 2026-12-16)', async () => {
     for (const kind of svc.KINDS) {
       const copy = svc.copyFor({ venueName: 'FavCircles', genericJoin: true }, kind);
       expect(copy.title).toBe('FavCircles');
-      expect(copy.subtitle).toBe('Never forget your favorite places.');
-      expect(copy.hook).toEqual(['Love it here?', 'Save us on', 'your map!']);
-      expect(copy.goldLines).toBe(2);
+      expect(copy.subtitle).toBe('Save your favorite places and share them with others.');
+      expect(copy.hook).toEqual(['Build your', 'personal map!']);
+      // No "here": the code isn't at one place
+      expect([copy.subtitle, ...copy.hook].join(' ')).not.toMatch(/here/i);
       expect(copy.title.length).toBeLessThanOrEqual(svc.TITLE_MAX);
       expect(copy.subtitle.length).toBeLessThanOrEqual(svc.SUBTITLE_MAX);
       // The name is in the title only; the picture and the subtitle say what it does

@@ -220,9 +220,9 @@ final class ClipOfferViewController: UIViewController, UITextFieldDelegate {
             // They already said yes on the card: sign in and it's saved
             hookLabel.attributedText = ClipTheme.hookText("Almost saved.", "Just sign in.", size: 46)
         } else {
-            // The generic card says "Never forget your favorite places." (Wes, 2026-11-21); the clip picks it up
+            // The generic card's picture, "Build your personal map!" (Wes, 2026-12-16); the clip picks it up
             hookLabel.attributedText = preview.isGeneric
-                ? ClipTheme.hookText("Never forget", "your favorite places.", size: 40)
+                ? ClipTheme.hookText("Build your", "personal map!", size: 40)
                 : ClipTheme.hookText("Love it here?", "Save us!", size: 46)
         }
 

@@ -129,12 +129,15 @@ function copyFor(venue, kind, { live = true } = {}) {
     // and subtitle. The title is also the camera's pill right after a scan.
     // Wes, 2026-12-10: "it should say save us on your map, not just save us"
     // and only "FavCircles" beside the Open button, the line under it as was
+    // Wes, 2026-12-16: "Love it here?" doesn't fit a code that isn't at one
+    // place ("we don't know where here is"); his words instead: "Save your
+    // favorite places and share with others. Build your personal map."
     return {
       title: 'FavCircles',
-      subtitle: 'Never forget your favorite places.',
-      // In three lines so the gold words stay clear of the picture's map pins
-      hook: ['Love it here?', 'Save us on', 'your map!'],
-      goldLines: 2,
+      subtitle: 'Save your favorite places and share them with others.',
+      hook: ['Build your', 'personal map!'],
+      // A notch under the usual 150 so "map!" clears the gold pin
+      hookSize: 128,
       lead: null
     };
   }
@@ -261,7 +264,7 @@ function hookSVG(copy) {
   const top = copy.lead ? 470 : 540;
   // A long line ("Save us. Earn points!") shrinks to stay inside the picture;
   // the usual short ones keep 150 (about 79 px a character at that size)
-  const size = hookFontSize(Math.max(ask.length, answer.length));
+  const size = copy.hookSize || hookFontSize(Math.max(ask.length, answer.length));
   return `<text x="130" y="${top}" font-family="${SERIF}" font-weight="bold" font-size="${size}" fill="#ffffff">${esc(ask)}</text>
   <text x="130" y="${top + 180}" font-family="${SERIF}" font-weight="bold" font-size="${size}" fill="#F6C945">${esc(answer)}</text>${copy.lead ? `
   <path d="M130,${top + 270} H560" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2"/>
