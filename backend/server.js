@@ -510,8 +510,10 @@ process.on('SIGTERM', () => {
   let streams = 0;
   try { streams = require('./services/sseService').closeAll(); } catch (error) { /* never block shutdown */ }
   console.log(`🛑 SIGTERM: reset ${streams} live stream(s), closing`);
-  // Watch counts still held in memory (services/reels/reelClipCounters)
-  try { require('./services/reels/reelClipCounters').flush().catch(() => {}); } catch (error) { /* never block shutdown */ }
-  server.close(() => process.exit(0));
+  // Watch counts still held in memory (services/reels/reelClipCounters):
+  // written before the process goes
+  let counts = Promise.resolve();
+  try { counts = require('./services/reels/reelClipCounters').flush().catch(() => {}); } catch (error) { /* never block shutdown */ }
+  server.close(() => counts.then(() => process.exit(0)));
   setTimeout(() => process.exit(0), 9000).unref();
 });

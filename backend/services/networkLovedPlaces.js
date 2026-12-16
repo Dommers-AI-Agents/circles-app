@@ -112,6 +112,9 @@ function areaSaves(at, now = Date.now()) {
       getAllDocs(COLLECTIONS.CIRCLES, saves.map((s) => s.circleId)),
       getAllDocs(COLLECTIONS.USERS, saves.map((s) => s.addedBy), HIDDEN_ACCOUNT_FIELDS)
     ]);
+    // Kept for minutes for a whole part of town: drop each circle's list of
+    // place ids, the one large field, which no visibility rule reads
+    circles.forEach((circle) => { delete circle.places; });
     const realSavers = new Set([...savers.entries()].filter(([, u]) => !isHiddenAccount(u)).map(([id]) => id));
     return { saves, circles, realSavers };
   }, now);

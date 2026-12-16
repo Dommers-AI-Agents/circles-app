@@ -99,12 +99,12 @@ enum RealtimePolicy {
     }
 
     /// The periodic check. Besides the unread count it reloads the
-    /// conversation list only while that screen is showing, and the open
-    /// chat only without a healthy stream, when the tick is the only way a
-    /// message arrives. It used to reload the list and every chat opened
-    /// this session, every time.
+    /// conversation list only while that screen is showing, and the chat
+    /// on screen (the stream brings new messages, but edits and read
+    /// receipts only arrive this way). It used to reload the list and every
+    /// chat opened this session, every time.
     static func messageTick(streamHealthy: Bool, conversationsVisible: Bool, chatOpen: Bool) -> MessageRefresh {
-        MessageRefresh(list: conversationsVisible, openChat: chatOpen && !streamHealthy)
+        MessageRefresh(list: conversationsVisible, openChat: chatOpen)
     }
 
     /// The unread count came back from a tick: a changed count means

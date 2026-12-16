@@ -65,8 +65,10 @@ struct RealtimePolicyTests {
     @Test func aHealthyStreamTickAsksOnlyForTheCountUnlessTheListIsShowing() {
         let quiet = RealtimePolicy.MessageRefresh()
         #expect(RealtimePolicy.messageTick(streamHealthy: true, conversationsVisible: false, chatOpen: false) == quiet)
-        // An open chat is left to the stream and the changed-count signal
-        #expect(RealtimePolicy.messageTick(streamHealthy: true, conversationsVisible: false, chatOpen: true) == quiet)
+        // The chat on screen is still refreshed: edits and read receipts
+        // don't come on the stream
+        #expect(RealtimePolicy.messageTick(streamHealthy: true, conversationsVisible: false, chatOpen: true)
+                == RealtimePolicy.MessageRefresh(list: false, openChat: true))
         #expect(RealtimePolicy.messageTick(streamHealthy: true, conversationsVisible: true, chatOpen: false)
                 == RealtimePolicy.MessageRefresh(list: true, openChat: false))
     }
