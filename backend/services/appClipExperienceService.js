@@ -100,13 +100,32 @@ function copyFor(venue, kind, { live = true } = {}) {
   // larger; "I love the big name followed by Love it here, Save us on your
   // map"). `name` in the copy is that line; the JOINUS card has none.
   const saveUs = ['Love it here?', 'Save us on your map!'];
-  // Scan Action QRs (/q/<code>, 2026-11-11): a friend holds up their phone
-  // and the scanner saves the place (or the list) they're showing
+  // A store setup code's own card (Wes, 2026-12-16: the owner he wrote to
+  // got "Saw it on their phone? Save it."): greets the owner, the store's
+  // name big over its photo
+  if (venue.ownerSetup) {
+    const first = String(venue.ownerSetup.firstName || '').trim();
+    const named = `${first}, your store is here`;
+    const store = String(venue.venueName || '').trim();
+    const saves = `See who saves ${store} and bring them back.`;
+    return {
+      title: first && named.length <= TITLE_MAX ? named : 'Your store is on FavCircles',
+      subtitle: store && saves.length <= SUBTITLE_MAX ? saves : 'See who saves your store and bring them back.',
+      name: clip(store || 'Your store', TITLE_MAX),
+      hook: ['Your store.', 'Your regulars.'],
+      lead: null
+    };
+  }
+  // Scan Action QRs (/q/<code>): every kind shares one card (a place, a
+  // list, a store setup, a friend coin), so it says what FavCircles is and
+  // never assumes how the code arrived (Wes, 2026-12-16: "Why does it say
+  // saw it on their phone?"). His words for any code: the generic card's.
   if (venue.scanActions) {
     return {
-      title: 'Save this place',
-      subtitle: 'A friend is sharing it with you. Keep it on your map.',
-      hook: ['Saw it on', 'their phone?', 'Save it.'],
+      title: 'FavCircles',
+      subtitle: 'Save your favorite places and share them with others.',
+      hook: ['Build your', 'personal map!'],
+      hookSize: 128,
       lead: null
     };
   }

@@ -298,6 +298,8 @@ class ScanActionService {
 
     const code = await this.uniqueCode();
     await this.col.doc(code).set(doc);
+    // A setup code greets its owner on its own App Clip card (Wes, 2026-12-16)
+    if (kind === 'storeSetup') require('./storeSetupClipCard').syncStoreSetupCardQuiet(code);
     return { code, url: urlFor(code), kind, title: doc.title, expiresAt: doc.expiresAt, ...result };
   }
 
@@ -763,6 +765,8 @@ class ScanActionService {
       const approved = await this.approveClaim(claimId, { approverId: data.createdBy, approverEmail: data.createdByEmail || null });
       const venueId = (approved && approved.data && approved.data.venueId) || store.venueId || null;
       await ref.update({ redeemedVenueId: venueId, claimId });
+      // Used: its owner card goes, the shared card serves the store's customers
+      require('./storeSetupClipCard').syncStoreSetupCardQuiet(code);
       return { kind: 'storeSetup', venueId, alreadyRedeemed: false, storeName: store.name || null, websiteUrl: await this.websiteFor(venueId) };
     } catch (error) {
       // Give the code back: it did nothing
