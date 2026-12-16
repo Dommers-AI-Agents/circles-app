@@ -84,9 +84,14 @@ const ownerOf = async (db, venue) => {
   return doc && doc.exists ? doc.data() : null;
 };
 
-/** storeState for a venue, reading its owner. */
-async function stateFor(venue, { db = getFirestore(), now = new Date(), owner = undefined } = {}) {
-  const o = owner === undefined ? await ownerOf(db, venue) : owner;
+/**
+ * storeState for a venue. The owner is read only when the answer depends on
+ * them: an online store, or `withOwner` (a domain request from any store).
+ * Every store page asks this, so a store that isn't an online store costs no read.
+ */
+async function stateFor(venue, { db = getFirestore(), now = new Date(), owner = undefined, withOwner = false } = {}) {
+  const needed = withOwner || state.isOnlineStore(venue);
+  const o = owner !== undefined ? owner : (needed ? await ownerOf(db, venue) : null);
   return state.storeState(venue, o, { now });
 }
 

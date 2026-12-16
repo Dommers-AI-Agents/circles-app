@@ -86,7 +86,7 @@ async function request(venue, user, input, deps = {}) {
   const now = deps.now || nowIso();
   if (!state.enabled()) throw new ServiceError(503, 'online_stores_off', 'Domain requests aren’t available right now.');
   const venueId = venue.venueId || venue.id;
-  const s = deps.state || await require('./onlineStoreService').stateFor(venue, { db });
+  const s = deps.state || await require('./onlineStoreService').stateFor(venue, { db, withOwner: true });
   if (s.online && s.status !== state.STATUS.APPROVED) throw new ServiceError(403, 'not_approved', 'Your store is still waiting for FavCircles to approve it. You can ask for a domain once it’s approved and on FavCircles Business.');
   if (!s.canRequestDomain) {
     throw new ServiceError(403, 'business_required', 'Your own domain comes with FavCircles Business once your first payment has gone through (not during a free period). Until then your site is at its favcircles.com address.');

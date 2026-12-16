@@ -172,6 +172,8 @@ async function handleStripeEvent(event, deps = {}) {
       const sub = await stripe.getSubscription(subId);
       const result = await mirror(sub, deps);
       if (result.handled && event.type === 'invoice.paid') await recordPaid(result.userId, obj, deps);
+      // The owner closed the page before coming back: the paid invoice is what switches Business on, so say so here too
+      if (result.handled && result.started && event.type === 'invoice.paid') await announce(result.userId, deps);
       if (result.handled && event.type === 'invoice.payment_failed') {
         await notifyFailed(result.userId, deps);
       }
