@@ -326,6 +326,11 @@ class SSEService: NSObject {
                             timestamp: Date()
                         )
                         
+                        // The event says something changed: what its
+                        // listeners fetch must not be an answer sent for
+                        // before it (`InFlightRequests`). "connected" says
+                        // nothing changed.
+                        if eventType != .connected { APIService.shared.noteServerChange() }
                         DispatchQueue.main.async { [weak self] in
                             self?.notifyDelegatesDidReceiveEvent(event)
                         }

@@ -986,8 +986,9 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
             // Hide map loading state since we have data
             hideMapLoadingState()
             
-            // Still need to refresh connections to get properly sorted data with message timestamps
-            userListView.refresh()
+            // The people row loads itself (sorted, with message times)
+            // when it is created; this only loads if it somehow has not
+            userListView.refreshAtLaunch()
             
             return  // Exit early, no timer needed
         }
@@ -4124,6 +4125,8 @@ class CirclesHomeViewController: BaseViewController, SSEServiceDelegate {
     @objc override func refreshData() {
         // Invalidate cache when user manually refreshes
         invalidateCache()
+        // Pull to refresh asks for everything, the store card included
+        OwnedStoreCache.refresh(force: true)
         
         Logger.debug("🚀 Starting OPTIMIZED refresh")
         let startTime = CFAbsoluteTimeGetCurrent()
@@ -4463,7 +4466,9 @@ extension CirclesHomeViewController: HomeDataLoaderDelegate {
     var embeddedMapViewController: FullScreenMapViewController? { mapViewController }
 
     func refreshUserList() {
-        userListView.refresh()
+        // Called when Home's first load finishes: the row has usually just
+        // loaded on its own
+        userListView.refreshAtLaunch()
     }
 
     func loaderDidLoadFeed(activities: [Activity], reels: [PlaceVideo]) {

@@ -20,8 +20,11 @@ class HorizontalUserListView: UIView {
     // MARK: - Properties
     weak var delegate: HorizontalUserListViewDelegate?
     private var connections: [Connection] = []
+    /// Re-asks for a young account's empty row (not failures: those are
+    /// retried by `APIService` alone)
     private var loadRetryCount = 0
-    private let maxRetries = 3
+    /// When the first page last came back from the server
+    private var firstPageLoadedAt: Date?
 
     // MARK: - Discovery suffix (home embed only)
 
@@ -270,7 +273,7 @@ class HorizontalUserListView: UIView {
             collectionView.isHidden = false
             emptyStateView.isHidden = true
         }
-        loadActiveConnections()
+        loadActiveConnections(atLaunch: true)
     }
     
     // Initializer with preloaded connections to prevent race condition
@@ -295,7 +298,7 @@ class HorizontalUserListView: UIView {
             useInitialConnections(connections)
         } else {
             // Fall back to loading from network
-            loadActiveConnections()
+            loadActiveConnections(atLaunch: true)
         }
     }
     
@@ -466,7 +469,10 @@ class HorizontalUserListView: UIView {
     }
     
     // MARK: - Data Loading
-    private func loadActiveConnections() {
+    /// `atLaunch`: the row's own first load or a launch step's nudge, which
+    /// may take the connections list another launch caller just got. A load
+    /// the person caused always asks the server.
+    private func loadActiveConnections(atLaunch: Bool = false) {
         // Only blank the UI when nothing is displayed yet. If avatars are already
         // visible, refresh silently and swap the data in when it arrives -
         // hiding a populated row behind a spinner reads as everything vanishing.
@@ -502,7 +508,7 @@ class HorizontalUserListView: UIView {
             // issue its own GET connections on top.
             if acceptedConnections.isEmpty {
                 group.enter()
-                NetworkManager.shared.fetchConnections { allConnections, error in
+                NetworkManager.shared.fetchConnections(reuseRecent: atLaunch) { allConnections, error in
                     connectionsError = error
                     acceptedConnections = allConnections?.filter { $0.status == .accepted } ?? []
                     group.leave()
@@ -528,6 +534,7 @@ class HorizontalUserListView: UIView {
                 }
                 // Only the newest load may touch the screen.
                 guard generation == self.loadGeneration else { return }
+                if activeError == nil, connectionsError == nil { self.firstPageLoadedAt = Date() }
 
                 // Preferred: backend-sorted active relationships (connections
                 // + followed users)
@@ -548,23 +555,15 @@ class HorizontalUserListView: UIView {
                     return
                 }
 
-                // Nothing displayable and at least one call failed → load
-                // once more after a spread 2-6 s. `APIService` has already
-                // retried each call, so more rounds here only multiplied
-                // the load (it was three more, at 1 s, 2 s, 4 s).
-                if (activeError != nil || connectionsError != nil), self.loadRetryCount < 1 {
-                    self.loadRetryCount += 1
-                    let retryDelay = RequestRetryPolicy.spread(4, random: Double.random(in: 0..<1))
-                    Logger.debug("🔄 HorizontalUserListView: Retrying the load once after \(retryDelay)s delay")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + retryDelay) { [weak self] in
-                        self?.loadActiveConnections()
-                    }
+                // Nobody to show. A failed load gets no second round here:
+                // `APIService` already sent each call twice, and a retry on
+                // top made it four (`PeopleRowLoad`).
+                switch PeopleRowLoad.emptyFirstPage(failed: activeError != nil, showingPeople: !self.connections.isEmpty) {
+                case .keepShown:
+                    Logger.debug("🔍 HorizontalUserListView: Load returned nothing — keeping the \(self.connections.count) already shown")
                     return
-                }
-
-                // Hard failure after max retries → error state with retry button
-                if activeError != nil && connectionsError != nil {
-                    Logger.debug("❌ HorizontalUserListView: Max retries reached, stopping load attempts")
+                case .showError:
+                    Logger.debug("❌ HorizontalUserListView: Load failed with nothing to show")
                     self.hasLoadedConnections = true
                     self.loadingIndicator.stopAnimating()
                     self.collectionView.isHidden = true
@@ -572,17 +571,11 @@ class HorizontalUserListView: UIView {
                     self.goToNetworkButton.setTitle("Try again", for: .normal)
                     self.emptyStateView.isHidden = false
                     return
+                case .showAnswer:
+                    break
                 }
-
-                // Genuinely empty (calls succeeded, no relationships) — the
-                // empty path also handles the young-account race retry.
-                // But never replace people already on screen with the empty
-                // plea: a refresh that comes back with nothing is a hiccup,
-                // not news that the person lost every connection.
-                if !self.connections.isEmpty {
-                    Logger.debug("🔍 HorizontalUserListView: Refresh returned nothing — keeping the \(self.connections.count) already shown")
-                    return
-                }
+                // The server answered "nobody": the empty path, which asks
+                // a young account's row again before saying so
                 self.hasLoadedConnections = true
                 self.displayConnections([], alreadySorted: false, allowEmptyState: true)
             }
@@ -624,11 +617,27 @@ class HorizontalUserListView: UIView {
         // Only worth a refetch when the row is visibly empty — an occupied
         // row already refreshes through its own paths
         guard !emptyStateView.isHidden || connections.isEmpty else { return }
+        // A load already on its way will fill the row; a second one queued
+        // behind it was the launch's repeat `active-relationships`
+        guard !isLoadingFirstPage else { return }
         Logger.debug("🔄 HorizontalUserListView: Connections loaded while row empty — refreshing")
         refresh()
     }
     
     // MARK: - Public Methods
+
+    /// A launch step (Home appearing, its first load finishing) nudging the
+    /// row. The row loads itself when it is created, so this only loads when
+    /// that is neither on its way nor just back; it used to be a second
+    /// `active-relationships` on every launch. Not for anything the person
+    /// did: that is `refresh()`.
+    func refreshAtLaunch() {
+        guard PeopleRowLoad.launchNudgeLoads(loading: isLoadingFirstPage, loadedAt: firstPageLoadedAt) else { return }
+        loadRetryCount = 0
+        resetPagination()
+        loadActiveConnections(atLaunch: true)
+    }
+
     func refresh() {
         // Reset retry count and pagination on manual refresh
         loadRetryCount = 0
@@ -958,9 +967,11 @@ class HorizontalUserListView: UIView {
                     // auto-follows of Wes+Brittany server-side, but the very
                     // first active-relationships call can land before those
                     // writes settle — retry before declaring the row empty.
-                    if allowEmptyState, self.loadRetryCount < self.maxRetries,
-                       let created = AuthService.shared.currentUser?.createdAt,
-                       Date().timeIntervalSince(created) < 48 * 3600 {
+                    // Not a failure retry: the server answered, and said
+                    // "nobody yet". Failed loads never reach here.
+                    if allowEmptyState,
+                       PeopleRowLoad.reasksEmptyRow(asksSoFar: self.loadRetryCount,
+                                                    accountAge: AuthService.shared.currentUser?.createdAt.map { Date().timeIntervalSince($0) }) {
                         self.loadRetryCount += 1
                         Logger.debug("🔄 HorizontalUserListView: Young account with empty row — retry \(self.loadRetryCount)")
                         let wait = RequestRetryPolicy.spread(2, random: Double.random(in: 0..<1))

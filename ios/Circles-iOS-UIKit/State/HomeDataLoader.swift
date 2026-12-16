@@ -69,8 +69,9 @@ final class HomeDataLoader {
         Logger.debug("🚀 Starting OPTIMIZED initial data load")
         let startTime = CFAbsoluteTimeGetCurrent()
 
-        // Ensure connections are loaded in NetworkManager
-        NetworkManager.shared.loadConnections()
+        // Ensure connections are loaded in NetworkManager (the answer
+        // sign-in or the preload just got, when there is one)
+        NetworkManager.shared.loadConnections(reuseRecent: true)
         // ...and the followed-users roster, which feeds the map's people filter
         // AND the default "Everyone" scope. Refresh the map once it lands so
         // followed users' pins aren't dropped on the first paint.
@@ -152,7 +153,7 @@ final class HomeDataLoader {
 
         // 3. Load activities (parallel)
         group.enter()
-        ActivityService.shared.getNetworkActivities(limit: 20, offset: 0) { result in
+        ActivityService.shared.getNetworkActivities(limit: 20, offset: 0, reuseRecent: true) { result in
             switch result {
             case .success(let response):
                 activitiesResult = response.activities

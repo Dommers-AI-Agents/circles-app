@@ -499,7 +499,7 @@ class PreloadManager {
         loadGroup.enter()
         let connectionsStartTime = Date()
         retryTask(taskName: "connections", operation: { (completion: @escaping (Result<[Connection], Error>) -> Void) in
-            NetworkManager.shared.fetchConnections { connections, error in
+            NetworkManager.shared.fetchConnections(reuseRecent: true) { connections, error in
                 if let error = error {
                     completion(.failure(error))
                 } else {
@@ -528,7 +528,7 @@ class PreloadManager {
         // 6. Load Unread Message Count
         loadGroup.enter()
         let messagesStartTime = Date()
-        MessagingManager.shared.updateUnreadCount()
+        MessagingManager.shared.updateUnreadCount(reuseRecent: true)
         // Give it a moment to update, then read the value
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             defer { loadGroup.leave() }
@@ -557,7 +557,7 @@ class PreloadManager {
         loadGroup.enter()
         let activitiesStartTime = Date()
         
-        ActivityService.shared.getNetworkActivities(limit: 20, offset: 0) { [weak self] result in
+        ActivityService.shared.getNetworkActivities(limit: 20, offset: 0, reuseRecent: true) { [weak self] result in
             defer { loadGroup.leave() }
             let duration = Date().timeIntervalSince(activitiesStartTime)
             self?.taskCompletionTimes["activities"] = Date()

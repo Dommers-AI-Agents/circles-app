@@ -121,6 +121,14 @@ enum RealtimePolicy {
         streamHealthy ? 300 : 30
     }
 
+    /// Whether Home asks the server for the bell's count when an activity
+    /// event (`place_added`, `new_activity`, ...) arrives. The stream sends
+    /// `new_notification` / `notification_count` for the bell itself, so
+    /// with a healthy stream that request only repeated what was coming.
+    static func bellFetchOnActivityEvent(streamHealthy: Bool) -> Bool {
+        !streamHealthy
+    }
+
     /// Wait before retry `attempt` (1...) of registering this phone for
     /// pushes; nil = stop (the next launch tries again). It used to retry
     /// every 5 seconds for as long as the server kept failing.

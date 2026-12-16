@@ -3,7 +3,8 @@ import Foundation
 @testable import Circles_iOS
 
 /// The profile's other-user circles fetch: in-flight de-duplication and
-/// the quiet one-time retry that never overwrites data already shown.
+/// a failure that never overwrites data already shown and is not asked
+/// again here (`APIService` is the one layer that retries).
 @MainActor
 struct ProfileDataLoaderTests {
     final class Screen: ProfileDataLoaderDelegate {
@@ -42,66 +43,53 @@ struct ProfileDataLoaderTests {
     }
 
     /// A loader whose circles request is held until the test completes it.
-    private func make() -> (ProfileDataLoader, Screen, pending: () -> [(Result<UserCirclesResponse, APIError>) -> Void], scheduled: () -> [(TimeInterval, () -> Void)]) {
+    private func make() -> (ProfileDataLoader, Screen, pending: () -> [(Result<UserCirclesResponse, APIError>) -> Void]) {
         let screen = Screen()
         screen.user = user("bob")
         let loader = ProfileDataLoader()
         loader.delegate = screen
         loader.currentUserId = { "me" }
         var pending: [(Result<UserCirclesResponse, APIError>) -> Void] = []
-        var scheduled: [(TimeInterval, () -> Void)] = []
         loader.requestUserCircles = { _, completion in pending.append(completion) }
-        loader.schedule = { delay, block in scheduled.append((delay, block)) }
-        loader.random = { 0 }
-        return (loader, screen, { pending }, { scheduled })
-    }
-
-    @Test func retryDelays() {
-        #expect(ProfileDataLoader.retryDelay(for: APIError.rateLimited(retryAfter: 5)) == 5)
-        #expect(ProfileDataLoader.retryDelay(for: APIError.rateLimited(retryAfter: nil)) == 3)
-        #expect(ProfileDataLoader.retryDelay(for: APIError.noInternet) == 2)
+        return (loader, screen, { pending })
     }
 
     @Test func aSecondCallWhileInFlightIsIgnored() {
-        let (loader, _, pending, _) = make()
+        let (loader, _, pending) = make()
         loader.fetchUserStats(userId: "bob")
         loader.fetchUserStats(userId: "bob")
         #expect(pending().count == 1)
         #expect(loader.isFetchingOtherUserCircles)
     }
 
-    @Test func failureWithNothingShownRetriesExactlyOnce() async {
-        let (loader, screen, pending, scheduled) = make()
+    @Test func failureWithNothingShownIsNotAskedAgain() async {
+        let (loader, screen, pending) = make()
         loader.fetchOtherUserCircles(userId: "bob")
-        pending()[0](.failure(.noInternet))
+        pending()[0](.failure(.rateLimited(retryAfter: 9)))
         await drainMainQueue()
+        try? await Task.sleep(nanoseconds: 50_000_000)
         #expect(!loader.isFetchingOtherUserCircles)
-        #expect(scheduled().count == 1)
-        #expect(scheduled()[0].0 == 2)
+        #expect(pending().count == 1)
         #expect(screen.events.isEmpty)
 
-        // The retry fires and fails again: no third attempt
-        scheduled()[0].1()
+        // Opening the profile again asks again
+        loader.fetchOtherUserCircles(userId: "bob")
         #expect(pending().count == 2)
-        pending()[1](.failure(.rateLimited(retryAfter: 9)))
-        await drainMainQueue()
-        #expect(scheduled().count == 1)
-        #expect(screen.events.isEmpty)
     }
 
     @Test func failureNeverOverwritesCirclesAlreadyShown() async {
-        let (loader, screen, pending, scheduled) = make()
+        let (loader, screen, pending) = make()
         screen.circles = [circle("c1")]
         loader.fetchOtherUserCircles(userId: "bob")
         pending()[0](.failure(.noInternet))
         await drainMainQueue()
-        #expect(scheduled().isEmpty)
+        #expect(pending().count == 1)
         #expect(screen.circles.count == 1)
         #expect(screen.events.isEmpty)
     }
 
     @Test func successStoresCirclesAndReportsThem() async {
-        let (loader, screen, pending, _) = make()
+        let (loader, screen, pending) = make()
         loader.fetchOtherUserCircles(userId: "bob")
         let data = UserCirclesData(user: user("bob"), circles: [circle("c1"), circle("c2")])
         pending()[0](.success(UserCirclesResponse(success: true, data: data)))
@@ -112,7 +100,7 @@ struct ProfileDataLoaderTests {
     }
 
     @Test func ownProfileFetchesOwnCirclesAndShowsLocalCountsMeanwhile() async {
-        let (loader, screen, pending, _) = make()
+        let (loader, screen, pending) = make()
         var ownCompletion: ((Result<[Circle], Error>) -> Void)?
         loader.fetchOwnCircles = { completion in ownCompletion = completion }
         loader.fetchUserStats(userId: "me")

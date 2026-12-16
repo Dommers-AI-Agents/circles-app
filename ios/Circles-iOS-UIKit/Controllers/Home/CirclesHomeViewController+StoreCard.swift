@@ -14,7 +14,8 @@ extension CirclesHomeViewController {
         applyStoreCard(animated: false)
     }
 
-    /// Called on every appear: the card from the phone's copy, then the server's
+    /// Called on every appear: the card from the phone's copy, then the
+    /// server's when that is due (`OwnedStoreCache.refresh`)
     func refreshStoreCard() {
         applyStoreCard(animated: false)
         OwnedStoreCache.refresh()

@@ -34,8 +34,9 @@ protocol ProfileDataLoaderDelegate: AnyObject {
     func loaderDidLoadOtherUserCircles(_ data: UserCirclesData)
 }
 
-/// Loads the profile: own vs other user, stats, circles (with the quiet
-/// one-time retry for other users), and places for the map (Phase 5,
+/// Loads the profile: own vs other user, stats, circles (a failed fetch
+/// never overwrites what is shown, and is retried by `APIService` only),
+/// and places for the map (Phase 5,
 /// profile step 6). Moved from ProfileViewController; the screen forwards
 /// its old method names here.
 final class ProfileDataLoader {
@@ -43,7 +44,6 @@ final class ProfileDataLoader {
 
     /// Prevent multiple simultaneous requests for the same user.
     private(set) var isFetchingOtherUserCircles = false
-    private(set) var hasRetriedOtherUserCircles = false
 
     // MARK: Service seams (tests inject fakes)
 
@@ -68,12 +68,6 @@ final class ProfileDataLoader {
             completion: completion
         )
     }
-    var schedule: (_ delay: TimeInterval, _ block: @escaping () -> Void) -> Void = { delay, block in
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: block)
-    }
-    /// 0..<1, stretches the retry wait so profiles that failed together
-    /// don't all ask again in the same second
-    var random: () -> Double = { Double.random(in: 0..<1) }
 
     // MARK: Places (map)
 
@@ -243,7 +237,6 @@ final class ProfileDataLoader {
 
                 switch result {
                 case .success(let response):
-                    self.hasRetriedOtherUserCircles = false
                     delegate.circles = response.data.circles
                     delegate.loaderDidLoadOtherUserCircles(response.data)
 
@@ -257,27 +250,13 @@ final class ProfileDataLoader {
                     // empty until a pull-to-refresh happened to succeed.
                     if !delegate.circles.isEmpty { return }
 
-                    // Nothing shown yet: retry once, quietly. Covers cold
-                    // starts and rate-limit blips without anyone having to
-                    // know the swipe-down gesture exists.
-                    if !self.hasRetriedOtherUserCircles {
-                        self.hasRetriedOtherUserCircles = true
-                        let wait = RequestRetryPolicy.spreadUp(ProfileDataLoader.retryDelay(for: error), random: self.random())
-                        self.schedule(wait) { [weak self] in
-                            self?.fetchOtherUserCircles(userId: userId)
-                        }
-                    }
+                    // Nothing shown yet, and no second round here either:
+                    // `APIService` has already sent this read twice (drops,
+                    // 500/502, a 429 it was told to wait for), and a retry
+                    // on top made it four (capacity audit, 2026-12-16).
+                    // Opening the profile again or pulling down asks again.
                 }
             }
         }
-    }
-
-    /// Rate-limited responses wait what the server asked (3s if it didn't
-    /// say); anything else retries after 2s.
-    static func retryDelay(for error: Error) -> TimeInterval {
-        if case APIError.rateLimited(let retryAfter) = error {
-            return retryAfter ?? 3
-        }
-        return 2
     }
 }

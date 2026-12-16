@@ -252,18 +252,27 @@ class APIService {
     // through stateLock — unsynchronized dictionary writes corrupt the hash
     // table and crash with garbage-pointer unrecognized-selector aborts
     // (three launch crashes on 2026-08-25 pinned to exactly that).
-    private var pendingGETRequests = Set<String>()
-    private var pendingRequestTimers = [String: Timer]()
     private var lastRequestTimes = [String: Date]()
     private let stateLock = NSLock()
 
-    /// Drop one request's dedup entry + timer (safe from any thread)
-    private func clearPendingRequest(_ requestKey: String) {
+    /// Identical GETs on their way at once share one request and one answer
+    /// (`InFlightRequests` has the rules). A waiter is the caller's typed
+    /// completion, `(Result<T, APIError>) -> Void`; the answer type is part
+    /// of the key, so everyone on a flight has the same `T`.
+    private var inFlight = InFlightRequests<Any>()
+    /// What cancels each shared flight's network work, by flight
+    private var flightHandles: [Int: APIRequestHandle] = [:]
+    /// Counts sign-ins and sign-outs. Part of the sharing key, so a request
+    /// sent for one person is never answered to the next.
+    private var signInGeneration = 0
+
+    /// Something changed on the server (a write finished, the live stream
+    /// reported an event): a read asked from now on is sent, not joined to
+    /// one already on its way that may describe the time before.
+    func noteServerChange() {
         stateLock.lock()
-        defer { stateLock.unlock() }
-        pendingGETRequests.remove(requestKey)
-        pendingRequestTimers[requestKey]?.invalidate()
-        pendingRequestTimers.removeValue(forKey: requestKey)
+        inFlight.somethingChanged()
+        stateLock.unlock()
     }
     private let minRequestInterval: TimeInterval = 0.5 // Minimum 500ms between identical requests to reduce load
     
@@ -342,6 +351,7 @@ class APIService {
         Logger.debug("APIService: Setting auth token")
         let changed = self.authToken != token
         self.authToken = token
+        if changed { bumpSignInGeneration() }
         keychainService.saveAuthToken(token)
         // The live stream stops asking after a refused token; this restarts it
         if changed {
@@ -357,39 +367,27 @@ class APIService {
     }
     
     func clearTokens() {
+        bumpSignInGeneration()
         self.authToken = nil
         self.refreshToken = nil
         keychainService.clearAllTokens()
     }
     
-    func clearPendingRequests() {
+    private func bumpSignInGeneration() {
         stateLock.lock()
-        defer { stateLock.unlock() }
+        signInGeneration += 1
+        stateLock.unlock()
+    }
 
-        // Clear all pending GET request tracking
-        pendingGETRequests.removeAll()
-
-        // Invalidate and clear all pending timers
-        for timer in pendingRequestTimers.values {
-            timer.invalidate()
-        }
-        pendingRequestTimers.removeAll()
-
-        Logger.debug("APIService: Cleared all pending requests and timers")
+    /// "My next request must be a fresh one." Requests on their way still
+    /// answer their own callers (dropping them would leave those callers
+    /// waiting forever); later ones are sent rather than joined to them.
+    func clearPendingRequests() {
+        noteServerChange()
     }
 
     func clearPendingRequestsForEndpoint(_ endpoint: String) {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-
-        // Clear pending requests that match the endpoint pattern
-        let keysToRemove = pendingGETRequests.filter { $0.contains(endpoint) }
-        for key in keysToRemove {
-            pendingGETRequests.remove(key)
-            pendingRequestTimers[key]?.invalidate()
-            pendingRequestTimers.removeValue(forKey: key)
-        }
-        Logger.debug("APIService: Cleared \(keysToRemove.count) pending requests for endpoint: \(endpoint)")
+        noteServerChange()
     }
     
     // MARK: - Logging Configuration
@@ -398,17 +396,6 @@ class APIService {
     }
     
     // MARK: - Request Deduplication
-    
-    /// Identity of a request for dedupe and throttling: method, path, query
-    /// AND body. Query params used to be left out, so two different searches
-    /// on one endpoint ("bak" then "bakery") shared a key — the second was
-    /// delayed by the throttle or refused as a duplicate.
-    private func createRequestKey(endpoint: String, method: RequestMethod, body: [String: Any]?,
-                                  queryParams: [String: String]? = nil) -> String {
-        let bodyData = body?.compactMapValues { $0 } ?? [:]
-        let bodyString = bodyData.keys.sorted().map { "\($0)=\(bodyData[$0] ?? "")" }.joined(separator: "&")
-        return "\(method.rawValue):\(endpoint)?\(Self.queryKey(queryParams)):\(bodyString)"
-    }
 
     /// Sorted "k=v&k=v" of the query params ("" when none).
     static func queryKey(_ queryParams: [String: String]?) -> String {
@@ -437,52 +424,59 @@ class APIService {
         completion userCompletion: @escaping (Result<T, APIError>) -> Void
     ) -> APIRequestHandle {
         let handle = APIRequestHandle()
-        let completion: (Result<T, APIError>) -> Void = { result in
+        var completion: (Result<T, APIError>) -> Void = { result in
             guard !handle.isCancelled else { return }
             userCompletion(result)
         }
-        // Improved duplicate request prevention for GET requests
-        // Only prevent duplicates for identical requests within a short time window
-        if method == .get {
-            let requestKey = createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-            
-            // NOTE: endpoints arrive WITHOUT a leading slash ("circles/me"),
-            // so these patterns only match nested paths (e.g. "users/x/y").
-            // That mismatch has been live forever, which means this rejection
-            // path effectively never fires on the launch endpoints — callers
-            // don't handle .duplicateRequest, so widening the patterns now
-            // would surface failures instead of saving requests. Rapid
-            // duplicates are already smoothed by the 500ms throttle below;
-            // redundant launch calls were removed at their call sites instead.
-            let shouldPreventDuplicates = endpoint.contains("/users/") ||
-                                         endpoint.contains("/circles/") ||
-                                         endpoint.contains("/places/")
-            
-            if shouldPreventDuplicates {
-                stateLock.lock()
-                let isDuplicate = pendingGETRequests.contains(requestKey)
-                if !isDuplicate {
-                    pendingGETRequests.insert(requestKey)
-                }
-                stateLock.unlock()
+        // The handle the network work answers to. A shared GET gets its own,
+        // so one caller cancelling does not take the answer from the others.
+        var flightHandle = handle
 
-                if isDuplicate {
-                    Logger.debug("Preventing duplicate GET request: \(requestKey)")
-                    completion(.failure(.duplicateRequest))
-                    return handle
+        let sharingKey: String? = {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            return InFlightRequests<Any>.key(
+                method: method.rawValue, endpoint: endpoint, query: Self.queryKey(queryParams),
+                hasHeaders: !(headers ?? [:]).isEmpty, requiresAuth: requiresAuth,
+                signIn: signInGeneration, answerType: String(reflecting: T.self))
+        }()
+        if let sharingKey {
+            // An identical GET already on its way answers this caller too.
+            // Checked before the offline, rate-limit and throttle steps: a
+            // joiner sends nothing, so none of them apply to it.
+            let shared = APIRequestHandle()
+            stateLock.lock()
+            let entry = inFlight.enter(key: sharingKey, waiter: completion)
+            if case .lead(let flight, _) = entry { flightHandles[flight] = shared }
+            stateLock.unlock()
+            let flight = entry.flight
+            let caller = entry.caller
+            handle.whenCancelled { [weak self] in self?.leaveFlight(flight, caller: caller) }
+            if case .joined = entry {
+                Logger.debug("🤝 APIService: GET \(endpoint) joins the one already on its way")
+                return handle
+            }
+            flightHandle = shared
+            completion = { [weak self] result in
+                guard let self else { return }
+                self.stateLock.lock()
+                let waiters = self.inFlight.finish(flight: flight)
+                self.flightHandles[flight] = nil
+                self.stateLock.unlock()
+                for waiter in waiters {
+                    (waiter as? (Result<T, APIError>) -> Void)?(result)
                 }
-
-                // Clean up pending request after 0.5 seconds (reduced from 1.0)
-                let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
-                    self?.clearPendingRequest(requestKey)
-                    Logger.debug("Cleaned up stale pending request: \(requestKey)")
-                }
-                stateLock.lock()
-                pendingRequestTimers[requestKey] = timer
-                stateLock.unlock()
+            }
+        } else if InFlightRequests<Any>.changesServer(method: method.rawValue, endpoint: endpoint) {
+            // A write finished (whatever the outcome, the server may have
+            // acted): reads asked from here on are not joined to older ones
+            let afterWrite = completion
+            completion = { [weak self] result in
+                self?.noteServerChange()
+                afterWrite(result)
             }
         }
-        
+
         // Check internet connection silently
         guard NetworkMonitor.shared.isConnected else {
             // Only log once per session using instance variable
@@ -513,7 +507,7 @@ class APIService {
                         headers: headers,
                         requiresAuth: requiresAuth,
                         replaySafe: replaySafe,
-                        handle: handle,
+                        handle: flightHandle,
                         completion: completion
                     )
                 }
@@ -530,12 +524,22 @@ class APIService {
             requiresAuth: requiresAuth,
             replaySafe: replaySafe,
             retryCount: 0,
-            handle: handle,
+            handle: flightHandle,
             completion: completion
         )
         return handle
     }
     
+    /// A caller of a shared GET cancelled. The request itself is cancelled
+    /// only when it was the last one waiting.
+    private func leaveFlight(_ flight: Int, caller: Int) {
+        stateLock.lock()
+        let nobodyLeft = inFlight.leave(flight: flight, caller: caller)
+        let shared = nobodyLeft ? flightHandles.removeValue(forKey: flight) : nil
+        stateLock.unlock()
+        shared?.cancel()
+    }
+
     /// A raw GET for binary responses (a print-ready PDF), with the same
     /// base URL and bearer token as `request`. Non-2xx answers come back as
     /// `.httpError` so `serverMessage` still reads the server's reason.
@@ -772,12 +776,7 @@ class APIService {
             Logger.debug("📡 API APIService: Executing HTTP request to: \(url.absoluteString)")
         }
         // Cancelled before it started (a newer keystroke): no network at all.
-        // Release its duplicate-GET slot, or the same request later would be
-        // refused as "already in flight" forever.
         if handle?.isCancelled == true {
-            if method == .get {
-                clearPendingRequest(createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams))
-            }
             return
         }
         // A long request survives the person leaving the app while it waits
@@ -800,9 +799,6 @@ class APIService {
             if let error = error {
                 // A search cancelled by a newer keystroke is not an error
                 if handle?.isCancelled == true {
-                    if method == .get {
-                        self.clearPendingRequest(self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams))
-                    }
                     return
                 }
                 if self.logLevel >= .errors {
@@ -863,12 +859,6 @@ class APIService {
                 
                 self.logError(apiError)
                 
-                // Clean up pending request tracking for GET requests
-                if method == .get {
-                    let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                    self.clearPendingRequest(requestKey)
-                }
-                
                 completion(.failure(apiError))
                 return
             }
@@ -882,12 +872,6 @@ class APIService {
                     }
                 }
                 self.logError(APIError.invalidResponse)
-                
-                // Clean up pending request tracking for GET requests
-                if method == .get {
-                    let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                    self.clearPendingRequest(requestKey)
-                }
                 
                 completion(.failure(.invalidResponse))
                 return
@@ -997,11 +981,6 @@ class APIService {
                         Logger.debug("❌ ERROR APIService: 401 on non-authenticated request (e.g., login)")
                     }
                     // Non-authenticated request (like login) - preserve error message
-                    // Clean up any pending GET request tracking
-                    if method == .get {
-                        let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                        self.clearPendingRequest(requestKey)
-                    }
                     completion(.failure(.httpError(401, data)))
                     return
                 }
@@ -1010,12 +989,6 @@ class APIService {
                 // Log the error response for debugging
                 if let data = data, let errorString = String(data: data, encoding: .utf8) {
                     Logger.error("HTTP \(httpResponse.statusCode) Error Response: \(errorString)")
-                }
-                
-                // Clean up pending request tracking for GET requests
-                if method == .get {
-                    let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                    self.clearPendingRequest(requestKey)
                 }
                 
                 completion(.failure(.httpError(httpResponse.statusCode, data)))
@@ -1053,12 +1026,6 @@ class APIService {
                         Logger.warning("Retrying rate-limited request in \(String(format: "%.1f", wait)) seconds (attempt \(retryCount + 1)/1)")
                     }
                     
-                    // Clean up pending request tracking for GET requests
-                    if method == .get {
-                        let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                        self.clearPendingRequest(requestKey)
-                    }
-                    
                     // Retry after delay using performRequest
                     DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                         self.performRequest(
@@ -1079,12 +1046,6 @@ class APIService {
                     // No retries for rate limiting or delay too long - fail immediately
                     if self.logLevel >= .minimal {
                         Logger.warning("Rate limited request not retried (retryCount: \(retryCount), delay: \(delay)s) for \(endpoint)")
-                    }
-                    
-                    // Clean up pending request tracking for GET requests
-                    if method == .get {
-                        let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                        self.clearPendingRequest(requestKey)
                     }
                     
                     completion(.failure(.rateLimited(retryAfter: min(delay, 30.0))))
@@ -1110,12 +1071,6 @@ class APIService {
                     }
                 } else {
                     Logger.error(errorMessage)
-                }
-                
-                // Clean up pending request tracking for GET requests
-                if method == .get {
-                    let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                    self.clearPendingRequest(requestKey)
                 }
                 
                 // One more try for a read after a 500/502, or a 503 that
@@ -1156,12 +1111,6 @@ class APIService {
                 // Log any other HTTP errors
                 if let data = data, let errorString = String(data: data, encoding: .utf8) {
                     Logger.error("HTTP \(httpResponse.statusCode) Unexpected Error: \(errorString)")
-                }
-                
-                // Clean up pending request tracking for GET requests
-                if method == .get {
-                    let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                    self.clearPendingRequest(requestKey)
                 }
                 
                 completion(.failure(.httpError(httpResponse.statusCode, data)))
@@ -1205,11 +1154,6 @@ class APIService {
                     Logger.debug("✅ SUCCESS APIService: Successfully decoded response for \(endpoint)")
                 }
                 
-                // Remove from pending requests if it was a GET request
-                if method == .get {
-                    let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                    self.clearPendingRequest(requestKey)
-                }
                 completion(.success(result))
             } catch {
                 Logger.error("Decoding error: \(error.localizedDescription)")
@@ -1237,12 +1181,6 @@ class APIService {
                 }
                 
                 self.logError(APIError.decodingFailed(error))
-                
-                // Remove from pending requests if it was a GET request
-                if method == .get {
-                    let requestKey = self.createRequestKey(endpoint: endpoint, method: method, body: body, queryParams: queryParams)
-                    self.clearPendingRequest(requestKey)
-                }
                 
                 completion(.failure(.decodingFailed(error)))
             }
@@ -1364,6 +1302,7 @@ final class APIRequestHandle {
     private let lock = NSLock()
     private var cancelled = false
     private var task: URLSessionTask?
+    private var onCancel: (() -> Void)?
 
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
 
@@ -1372,8 +1311,19 @@ final class APIRequestHandle {
         cancelled = true
         let running = task
         task = nil
+        let action = onCancel
+        onCancel = nil
         lock.unlock()
         running?.cancel()
+        action?()
+    }
+
+    /// Runs `action` once when the caller cancels (at once if it already has).
+    func whenCancelled(_ action: @escaping () -> Void) {
+        lock.lock()
+        if cancelled { lock.unlock(); action(); return }
+        onCancel = action
+        lock.unlock()
     }
 
     /// The task now carrying the request (retries attach a fresh one).

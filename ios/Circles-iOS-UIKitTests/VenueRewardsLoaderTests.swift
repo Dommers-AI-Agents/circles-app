@@ -2,8 +2,8 @@ import Testing
 import Foundation
 @testable import Circles_iOS
 
-/// The place page's venue-side fetches: what reaches the page, and the
-/// one-retry rule for transient GlobalPlace failures.
+/// The place page's venue-side fetches: what reaches the page, and that a
+/// failed GlobalPlace fetch is left to `APIService` to retry.
 @MainActor
 struct VenueRewardsLoaderTests {
     private final class RecordingDelegate: VenueRewardsLoaderDelegate {
@@ -41,12 +41,6 @@ struct VenueRewardsLoaderTests {
         }
     }
 
-    @Test func retryOnlyForTransientErrors() {
-        #expect(VenueRewardsLoader.shouldRetryGlobalPlace(after: APIError.noInternet))
-        #expect(VenueRewardsLoader.shouldRetryGlobalPlace(after: APIError.requestFailed(NSError(domain: "t", code: 1))))
-        #expect(!VenueRewardsLoader.shouldRetryGlobalPlace(after: NSError(domain: "t", code: 404)))
-    }
-
     @Test func partnerActionsAreJudgedAgainstTheCurrentPlace() async {
         let delegate = RecordingDelegate(place: place())
         let loader = VenueRewardsLoader()
@@ -71,39 +65,23 @@ struct VenueRewardsLoaderTests {
         #expect(delegate.events == ["venueFailed"])
     }
 
-    @Test func transientGlobalPlaceFailureRetriesOnceThenGivesUp() async {
+    /// `APIService` is the one layer that retries; the loader asks once
+    /// whatever the failure.
+    @Test(arguments: [0, 1, 2])
+    func aFailedGlobalPlaceFetchIsNotAskedAgain(kind: Int) async {
+        let errors: [Error] = [APIError.noInternet, APIError.requestFailed(NSError(domain: "t", code: 1)), NSError(domain: "t", code: 404)]
         let delegate = RecordingDelegate(place: place())
         let loader = VenueRewardsLoader()
         loader.delegate = delegate
-        loader.retryDelay = 0.01
         var calls = 0
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            loader.fetchGlobalPlace = { id, completion in
-                calls += 1
-                #expect(id == "doc-1")
-                completion(.failure(APIError.noInternet))
-                if calls == 2 { continuation.resume() }
-            }
-            loader.loadGlobalPlaceData()
-        }
-        // The page hears about the first failure only; the retry fails quietly
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        #expect(calls == 2)
-        #expect(delegate.events == ["globalFailed"])
-    }
-
-    @Test func finalGlobalPlaceFailureDoesNotRetry() async {
-        let delegate = RecordingDelegate(place: place())
-        let loader = VenueRewardsLoader()
-        loader.delegate = delegate
-        loader.retryDelay = 0.01
-        var calls = 0
-        loader.fetchGlobalPlace = { _, completion in
+        loader.fetchGlobalPlace = { id, completion in
             calls += 1
-            completion(.failure(NSError(domain: "t", code: 404)))
+            #expect(id == "doc-1")
+            completion(.failure(errors[kind]))
         }
         await wait(for: "globalFailed", on: delegate) { loader.loadGlobalPlaceData() }
         try? await Task.sleep(nanoseconds: 50_000_000)
         #expect(calls == 1)
+        #expect(delegate.events == ["globalFailed"])
     }
 }

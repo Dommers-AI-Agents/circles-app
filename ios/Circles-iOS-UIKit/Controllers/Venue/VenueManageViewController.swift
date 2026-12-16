@@ -350,6 +350,13 @@ class VenueManageViewController: BaseViewController {
         sizeTableHeader()
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Whatever the owner did here, Home's store card asks afresh. Here,
+        // not in deinit: Home appears (and decides whether to ask) first.
+        OwnedStoreCache.markStale()
+    }
+
     deinit {
         if let ordersObserver { NotificationCenter.default.removeObserver(ordersObserver) }
         if let waitlistObserver { NotificationCenter.default.removeObserver(waitlistObserver) }

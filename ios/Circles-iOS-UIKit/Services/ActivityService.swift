@@ -9,8 +9,40 @@ class ActivityService {
     
     // MARK: - Activity Methods
     
-    /// Fetch network activities
-    func getNetworkActivities(limit: Int = 20, offset: Int = 0, since: Date? = nil, completion: @escaping (Result<ActivityResponse, Error>) -> Void) {
+    /// The feed's first page. A launch asked for it 2-3 times in a row (the
+    /// preload, Home, the home-screen widget's snapshot; capacity audit
+    /// 2026-12-16): callers that pass `reuseRecent` share one answer.
+    private let firstPage = RecentLoad<ActivityResponse>()
+    private var firstPageUser: String?
+
+    /// Fetch network activities.
+    /// `reuseRecent`: a launch or background caller that takes the first
+    /// page another one just got. The feed itself (open, pull to refresh, a
+    /// new-activity event) always asks the server.
+    func getNetworkActivities(limit: Int = 20, offset: Int = 0, since: Date? = nil, reuseRecent: Bool = false,
+                              completion: @escaping (Result<ActivityResponse, Error>) -> Void) {
+        guard limit == 20, offset == 0, since == nil else {
+            requestNetworkActivities(limit: limit, offset: offset, since: since, completion: completion)
+            return
+        }
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async {
+                self.getNetworkActivities(limit: limit, offset: offset, since: since, reuseRecent: reuseRecent, completion: completion)
+            }
+            return
+        }
+        // Never one account's feed for the next
+        let user = AuthService.shared.getUserId()
+        if user != firstPageUser {
+            firstPage.reset()
+            firstPageUser = user
+        }
+        firstPage.load(mayReuse: reuseRecent, fetch: { done in
+            self.requestNetworkActivities(limit: limit, offset: offset, since: since, completion: done)
+        }, completion: completion)
+    }
+
+    private func requestNetworkActivities(limit: Int, offset: Int, since: Date?, completion: @escaping (Result<ActivityResponse, Error>) -> Void) {
         var queryParams: [String: String] = [
             "limit": "\(limit)",
             "offset": "\(offset)"

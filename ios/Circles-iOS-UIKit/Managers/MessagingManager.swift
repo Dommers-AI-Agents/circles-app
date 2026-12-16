@@ -84,7 +84,7 @@ class MessagingManager {
         loadConversations()
         // Message polling disabled - using SSE for real-time updates
         // startMessagePolling()
-        updateUnreadCount()
+        updateUnreadCount(reuseRecent: true)
     }
     
     // Public method to force initialization when we know we're authenticated
@@ -100,6 +100,7 @@ class MessagingManager {
     }
     
     private func stopMessaging() {
+        unreadCountLoad.reset()
         pollingWanted = false
         startPending = false
         openChats = []
@@ -456,8 +457,21 @@ class MessagingManager {
     
     /// `then`: whether the count differs from the one held (false when the
     /// request failed).
-    func updateUnreadCount(then: ((_ changed: Bool) -> Void)? = nil) {
-        messagingService.getUnreadCount { [weak self] result in
+    /// `messages/unread-count`. Sign-in and the launch preload asked one
+    /// after the other (capacity audit, 2026-12-16): a caller that passes
+    /// `reuseRecent` takes the answer that just came back.
+    private let unreadCountLoad = RecentLoad<UnreadCountResponse>()
+
+    /// `reuseRecent`: a launch caller only. The poll, a stream message and
+    /// anything the person did always ask.
+    func updateUnreadCount(reuseRecent: Bool = false, then: ((_ changed: Bool) -> Void)? = nil) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.updateUnreadCount(reuseRecent: reuseRecent, then: then) }
+            return
+        }
+        unreadCountLoad.load(mayReuse: reuseRecent, fetch: { [messagingService] done in
+            messagingService.getUnreadCount(completion: done)
+        }) { [weak self] result in
             DispatchQueue.main.async {
                 var changed = false
                 defer { then?(changed) }

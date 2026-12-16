@@ -133,10 +133,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         AuthService.shared.addAuthStateListener(id: authListenerId) { [weak self] isLoggedIn in
             Logger.debug("SceneDelegate auth state listener called with isLoggedIn: \(isLoggedIn)")
             self?.updateRootViewController(isLoggedIn: isLoggedIn)
-            if isLoggedIn {
-                // Warm the local referral-code cache so connect invites carry it
+            // Warm the local referral-code cache so connect invites carry it
+            // (with the held interface, when a launch is waiting for the screen)
+            if isLoggedIn, self?.launchHold.holding != true {
                 ReferralService.shared.prefetchMyReferralCode()
             }
+        }
+        // The first arrival on screen builds the interface a launch held
+        launchHoldObserver = NotificationCenter.default.addObserver(forName: .appCameOnScreen, object: nil, queue: .main) { [weak self] _ in
+            self?.releaseHeldLaunch()
         }
         
         // Setup promoted purchase notifications
@@ -451,6 +456,25 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    /// Holds the signed-in interface until the app reaches the screen
+    /// (`LaunchHold`): a launch iOS makes in the background built Home and
+    /// sent its whole first load with nobody looking.
+    private var launchHold = LaunchHold()
+    private var launchHoldObserver: NSObjectProtocol?
+
+    /// The app reached the screen: build what the launch held. Called from
+    /// sceneWillEnterForeground, and again (whichever comes first builds it)
+    /// from `.appCameOnScreen` and sceneDidBecomeActive.
+    private func releaseHeldLaunch() {
+        guard launchHold.cameOnScreen() else { return }
+        Logger.debug("🚦 SceneDelegate: on screen, building the held interface")
+        // The stand-in goes first, so what follows runs exactly as a launch
+        // with no interface yet
+        window?.rootViewController = nil
+        updateRootViewController(isLoggedIn: AuthService.shared.isLoggedIn)
+        if AuthService.shared.isLoggedIn { ReferralService.shared.prefetchMyReferralCode() }
+    }
+
     private func updateRootViewController(isLoggedIn: Bool) {
         // Already signed in and on the main tabs: a repeat "signed in" (the
         // Google session restore runs a full sign-in in the background ~4 s
@@ -459,6 +483,20 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // twice" on cold start (Wes, 2026-10-02).
         if isLoggedIn, window?.rootViewController is CirclesTabBarController {
             Logger.debug("Auth: already signed in on the main tabs, keeping the current home")
+            return
+        }
+        if !isLoggedIn { launchHold.signedOut() }
+        // Already on screen (a scene connected while the app is open)
+        if AppPresence.shared.isOnScreen { _ = launchHold.cameOnScreen() }
+        if isLoggedIn, launchHold.shouldHold() {
+            // Not on screen yet. A normal launch gets there in this same
+            // moment, before the first frame; a background launch waits here
+            // behind a copy of the launch screen and loads nothing.
+            Logger.debug("🚦 SceneDelegate: holding the interface until the app is on screen")
+            if window?.rootViewController == nil {
+                window?.rootViewController = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()
+                    ?? UIViewController()
+            }
             return
         }
         if isLoggedIn {
@@ -588,6 +626,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         // Called when the scene has moved from an inactive state to an active state.
+        // A launch still held by now is built here, a turn later so
+        // `AppPresence` has heard of the arrival too
+        DispatchQueue.main.async { [weak self] in self?.releaseHeldLaunch() }
         rewardCodes.captureStickerCodeFromPasteboardIfFirstLaunch()
         // A store QR opened from the background or a cold launch
         rewardCodes.redeemPendingStickerCodeIfNeeded()
@@ -620,7 +661,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             // open the app with three unread messages and the icon went to 0
             // while the messages sat there unread.
             Logger.debug("🔔 SceneDelegate: Syncing notification badge on app activation")
-            NotificationService.shared.syncBadge()
+            NotificationService.shared.syncBadge(onReturn: true)
             NotificationService.shared.reportPushStatus()
 
             // Record the app open (throttled inside the service)
@@ -714,6 +755,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillEnterForeground(_ scene: UIScene) {
         // Called as the scene transitions from the background to the foreground.
+        // First, and at once: on a normal launch this is the moment the
+        // interface a launch held is built (`LaunchHold`)
+        releaseHeldLaunch()
         // One turn of the run loop later, so a shortcut or link delivered
         // with this return has been seen (it names where to go instead).
         DispatchQueue.main.async { [weak self] in self?.returnToSleepSoundsIfPlaying() }
@@ -740,11 +784,29 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// its own line), so every return to the app rolls the window forward. Water and
     /// Meds reminders come back the same way after a reinstall (2026-11-01), and the
     /// Home Screen shortcuts are restored from the account once per install.
+    /// Whose reminders were last put back, and when. In memory: a new launch asks again.
+    private var remindersRestored: (userId: String, at: Date)?
+    private var restoringReminders = false
+
     private func topUpMotivationReminders() {
         guard AuthService.shared.isLoggedIn, let userId = KeychainService.shared.getUserId() else { return }
-        Task {
-            await WidgetRemindersRestore.refreshAll(store: AppWidgetHost.makeDataStore(userId: userId),
-                                                    quietHours: AppWidgetHost.accountQuietHours)
+        // Not on every app switch: once per `RefreshPacing.widgetReminders`
+        // for this person (the first return after launch or sign-in always
+        // runs, so a reinstall still gets its reminders back at once)
+        let last = remindersRestored.flatMap { $0.userId == userId ? $0.at : nil }
+        if RefreshPacing.due(last: last, every: RefreshPacing.widgetReminders), !restoringReminders {
+            restoringReminders = true
+            // One request for all six documents, not one each
+            let store = WidgetRemindersBatchStore(wrapping: AppWidgetHost.makeDataStore(userId: userId))
+            Task { [weak self] in
+                await WidgetRemindersRestore.refreshAll(store: store, quietHours: AppWidgetHost.accountQuietHours)
+                let succeeded = await store.batchSucceeded()
+                await MainActor.run {
+                    self?.restoringReminders = false
+                    // A failed read tries again on the next return
+                    if succeeded { self?.remindersRestored = (userId, Date()) }
+                }
+            }
         }
         HomeShortcutSettings.restoreOnce()
         LastSaveCircleStore.restoreIfNeeded()

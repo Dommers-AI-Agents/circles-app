@@ -69,6 +69,8 @@ class NotificationService {
     private var sentTokenKey: String?
     /// Failed registrations in a row (`RealtimePolicy.deviceTokenRetryDelay`)
     private var deviceTokenRetries = 0
+    /// Whose icon count was last asked for, and when (`syncBadge(onReturn:)`)
+    private var badgeSynced: (userId: String?, at: Date)?
 
     private func sendDeviceTokenToBackend(_ token: String) {
         let key = "\(AuthService.shared.getUserId() ?? "")|\(token)"
@@ -157,7 +159,20 @@ class NotificationService {
     /// nothing behind it. Called on every foreground; failures are ignored
     /// rather than left to strand a stale number, since the next foreground
     /// will try again.
-    func syncBadge() {
+    ///
+    /// `onReturn`: the call made each time the app becomes active, which is
+    /// several times per return and on every quick app switch. That one asks
+    /// at most once per `RefreshPacing.iconBadge`; a read (a chat opened,
+    /// the bell's list) always asks.
+    func syncBadge(onReturn: Bool = false) {
+        let userId = AuthService.shared.getUserId()
+        if onReturn {
+            let last = badgeSynced.flatMap { $0.userId == userId ? $0.at : nil }
+            guard RefreshPacing.due(last: last, every: RefreshPacing.iconBadge) else { return }
+        }
+        // Stamped when asked, not when answered: the activations of one
+        // return arrive together. A failure clears it so the next one asks.
+        badgeSynced = (userId, Date())
         APIService.shared.request(
             endpoint: "notifications/badge",
             method: .get,
@@ -168,6 +183,7 @@ class NotificationService {
                 self?.updateApplicationBadge(count: response.count)
             case .failure(let error):
                 Logger.debug("🔔 Badge sync failed (will retry next foreground): \(error)")
+                DispatchQueue.main.async { self?.badgeSynced = nil }
             }
         }
     }

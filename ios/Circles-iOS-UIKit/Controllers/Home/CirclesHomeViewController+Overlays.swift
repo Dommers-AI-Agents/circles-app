@@ -57,9 +57,10 @@ extension CirclesHomeViewController {
             Logger.info("Received connection activity event, refreshing user list")
             DispatchQueue.main.async { [weak self] in
                 self?.userListView.refresh()
-                // Update notification badge for new activity
-                Logger.debug("🔔 CirclesHomeViewController: Updating badge for connection activity SSE event")
-                self?.updateNotificationBadge()
+                // The bell hears of new notifications on the stream itself
+                if RealtimePolicy.bellFetchOnActivityEvent(streamHealthy: SSEService.shared.isHealthy) {
+                    self?.updateNotificationBadge()
+                }
                 
                 // Merged now on the Activity tab, else when it next shows
                 self?.refreshActivityFeedWithNewItem()
@@ -76,9 +77,10 @@ extension CirclesHomeViewController {
                    !IDNormalizer.isSameUser(actorId, AuthService.shared.getUserId() ?? "") {
                     self.loader.networkPlaceAdded(by: actorId)
                 }
-                // Update notification badge when new activity arrives
-                Logger.debug("🔔 CirclesHomeViewController: Updating badge for new activity SSE event")
-                self.updateNotificationBadge()
+                // The bell hears of new notifications on the stream itself
+                if RealtimePolicy.bellFetchOnActivityEvent(streamHealthy: SSEService.shared.isHealthy) {
+                    self.updateNotificationBadge()
+                }
                 
                 // Merged now on the Activity tab, else when it next shows
                 self.refreshActivityFeedWithNewItem()

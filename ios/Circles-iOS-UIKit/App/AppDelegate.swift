@@ -361,13 +361,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             if let type = userInfo["type"] as? String {
                 switch type {
                 case "new_message":
-                    // Update unread message count
-                    MessagingManager.shared.updateUnreadCount()
+                    // Update unread message count. Off screen (a silent
+                    // push in the background) the icon count above is
+                    // enough; the return to the app asks.
+                    if AppPresence.shared.isOnScreen { MessagingManager.shared.updateUnreadCount() }
                     completionHandler(.newData)
                     
                 case "connection_request", "connection_accepted":
-                    // Update network badge by reloading connections
-                    NetworkManager.shared.loadConnections()
+                    // Update network badge by reloading connections (off
+                    // screen: when the app is next opened)
+                    NetworkManager.shared.loadConnectionsWhenOnScreen()
                     completionHandler(.newData)
                     
                 case "new_place", "place_like", "place_comment", "circle_liked", "circle_commented":
@@ -403,6 +406,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         if case .homeWidget(let widgetId)? = NotificationTapRouter.destination(for: userInfo) {
             NotificationCenter.default.post(name: .refreshHomeWidget, object: widgetId)
         }
+        // A push about a store this person runs: Home's card asks again
+        OwnedStoreCache.noteNotification(type: NotificationTapRouter.type(in: userInfo))
         // An order push with the app open: any order screen on show refreshes
         switch NotificationTapRouter.destination(for: userInfo) {
         case .storeOrder?, .venueOrders?: NotificationCenter.default.post(name: VenueOrdersViewController.ordersChanged, object: nil)
@@ -643,6 +648,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             return
         }
         Logger.debug("🔔 AppDelegate: Handling notification tap for type: \(type)")
+        OwnedStoreCache.noteNotification(type: type)
         guard let destination = NotificationTapRouter.destination(for: userInfo) else {
             Logger.debug("⚠️ AppDelegate: nowhere to go for notification type: \(type)")
             return

@@ -11,7 +11,7 @@ protocol VenueRewardsLoaderDelegate: AnyObject {
     /// Additive section — a failed lookup just leaves it collapsed.
     func loaderVenueLookupFailed(_ loader: VenueRewardsLoader)
     func loader(_ loader: VenueRewardsLoader, didLoadGlobalPlace globalPlace: GlobalPlace)
-    /// The legacy Place model stays in use; a retry may still be pending.
+    /// The legacy Place model stays in use.
     func loaderGlobalPlaceLookupFailed(_ loader: VenueRewardsLoader)
     /// Whether the viewer may change the place's shared details (store team or admin).
     func loader(_ loader: VenueRewardsLoader, didLoadDetailRights canEdit: Bool)
@@ -23,13 +23,12 @@ extension VenueRewardsLoaderDelegate {
 
 /// Fetches the place page's venue-side data: partner action chips, the
 /// venue rewards / claim card, and the canonical GlobalPlace (photo
-/// attribution, cover photo). Owns the one-retry rule for transient
-/// GlobalPlace failures. The services are injectable for tests.
+/// attribution, cover photo). A failed fetch is not retried here: `APIService`
+/// already sends a failed read twice (`RequestRetryPolicy`), and a retry on
+/// top of that made it four (capacity audit, 2026-12-16). The services are
+/// injectable for tests.
 final class VenueRewardsLoader {
     weak var delegate: VenueRewardsLoaderDelegate?
-
-    /// Wait before the single GlobalPlace retry.
-    var retryDelay: TimeInterval = 2.0
 
     // MARK: Service seams (defaults hit the shared services)
 
@@ -111,48 +110,10 @@ final class VenueRewardsLoader {
 
                 DispatchQueue.main.async {
                     guard let self = self else { return }
-                    // Try to add retry logic for common failures
-                    if Self.shouldRetryGlobalPlace(after: error) {
-                        Logger.debug("🔄 [PlaceDetailViewController] Transient failure, will retry GlobalPlace lookup once")
-                        // Retry once after a short delay
-                        let wait = RequestRetryPolicy.spread(self.retryDelay, random: Double.random(in: 0..<1))
-                        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-                            self?.retryGlobalPlaceDataLoad()
-                        }
-                    }
-
                     // Continue with legacy Place model - no attribution data
                     // But update media carousel to ensure photos are shown
                     self.delegate?.loaderGlobalPlaceLookupFailed(self)
                 }
-            }
-        }
-    }
-
-    /// No internet or a failed request gets one more try; anything else
-    /// (not found, decoding) is final.
-    static func shouldRetryGlobalPlace(after error: Error) -> Bool {
-        if case APIError.noInternet = error { return true }
-        if case APIError.requestFailed = error { return true }
-        return false
-    }
-
-    private func retryGlobalPlaceDataLoad() {
-        Logger.debug("🔄 [PlaceDetailViewController] Retrying GlobalPlace data load...")
-        guard let place = delegate?.currentPlace(for: self) else { return }
-
-        fetchGlobalPlace(place.globalPlaceId ?? place.id) { [weak self] result in
-            switch result {
-            case .success(let globalPlaceResponse):
-                DispatchQueue.main.async {
-                    guard let self = self, let delegate = self.delegate else { return }
-                    Logger.debug("✅ [PlaceDetailViewController] GlobalPlace data loaded on retry")
-                    delegate.loader(self, didLoadGlobalPlace: globalPlaceResponse.globalPlace)
-                    delegate.loader(self, didLoadDetailRights: globalPlaceResponse.detailRights?.canEdit ?? false)
-                }
-            case .failure(let error):
-                Logger.debug("❌ [PlaceDetailViewController] GlobalPlace retry failed: \(error)")
-                // Give up and continue with legacy data
             }
         }
     }

@@ -111,6 +111,15 @@ class NetworkManager {
                 self?.clearData()
             }
         }
+        // A connection was made, accepted or removed: the kept answer is
+        // old. Registered at launch, before any screen listens for the same
+        // notification and reloads.
+        NotificationCenter.default.addObserver(forName: .connectionsChanged, object: nil, queue: nil) { [weak self] _ in
+            // In the poster's own turn when that is the main thread, so it
+            // lands before the screens' reloads
+            if Thread.isMainThread { self?.connectionsLoad.invalidate() }
+            else { DispatchQueue.main.async { self?.connectionsLoad.invalidate() } }
+        }
         NotificationCenter.default.addObserver(forName: .appCameOnScreen, object: nil, queue: .main) { [weak self] _ in
             guard let self, self.loadPendingOnScreen else { return }
             self.loadPendingOnScreen = false
@@ -120,11 +129,39 @@ class NetworkManager {
 
     /// Signed in while off screen: `loadNetworkData` waits for the arrival
     private var loadPendingOnScreen = false
+
+    /// A push said the connections changed. On screen: reload now. Off
+    /// screen (iOS woke the app in the background): on the next arrival.
+    func loadConnectionsWhenOnScreen() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.loadConnectionsWhenOnScreen() }
+            return
+        }
+        connectionsLoad.invalidate()
+        if AppPresence.shared.isOnScreen { loadConnections() } else { loadPendingOnScreen = true }
+    }
+
+    /// `GET connections`. A launch asked 3-4 times in a row (sign-in, the
+    /// preload, Home, the people row; capacity audit 2026-12-16): callers
+    /// that pass `mayReuse` share one answer for `RefreshPacing.launchReuse`.
+    private let connectionsLoad = RecentLoad<ConnectionsResponse>()
+
+    private func requestConnections(mayReuse: Bool, completion: @escaping (Result<ConnectionsResponse, Error>) -> Void) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.requestConnections(mayReuse: mayReuse, completion: completion) }
+            return
+        }
+        connectionsLoad.load(mayReuse: mayReuse, fetch: { [apiService] done in
+            apiService.request(endpoint: "connections", method: .get, requiresAuth: true) { (result: Result<ConnectionsResponse, APIError>) in
+                done(result.mapError { $0 as Error })
+            }
+        }, completion: completion)
+    }
     
     // MARK: - Data Loading
     
     func loadNetworkData() {
-        loadConnections()
+        loadConnections(reuseRecent: true)
         loadSharedCircles()
     }
     
@@ -141,46 +178,41 @@ class NetworkManager {
     func fetchConnectionUsers(completion: @escaping (Result<[User], Error>) -> Void) {
         let currentUserId = AuthService.shared.getUserId() ?? ""
 
-        apiService.request(
-            endpoint: "connections",
-            method: .get,
-            requiresAuth: true,
-            completion: createAPICompletion { [weak self] (result: Result<ConnectionsResponse, Error>) in
-                switch result {
-                case .success(let response):
-                    let users: [User] = response.connections.compactMap { connection in
-                        guard let user = connection.connectedUser else { return nil }
-                        // Skip self-connections, which legacy data still contains.
-                        guard user.id != currentUserId else { return nil }
+        requestConnections(mayReuse: false) { [weak self] (result: Result<ConnectionsResponse, Error>) in
+            switch result {
+            case .success(let response):
+                let users: [User] = response.connections.compactMap { connection in
+                    guard let user = connection.connectedUser else { return nil }
+                    // Skip self-connections, which legacy data still contains.
+                    guard user.id != currentUserId else { return nil }
 
-                        let status: String
-                        switch connection.status {
-                        case .accepted: status = "accepted"
-                        case .pending: status = "pending"
-                        default: return nil
-                        }
-
-                        // A pending request is incoming when someone else
-                        // initiated it — i.e. we are the connected-to party.
-                        let direction = connection.connectedUserId == currentUserId ? "incoming" : "outgoing"
-
-                        var copied = user.copy(
-                            connectionStatus: status,
-                            connectionDirection: status == "pending" ? direction : nil,
-                            connectionId: connection.id
-                        )
-                        // For "Newest" in My People: when you two connected
-                        copied.connectedAt = connection.acceptedAt ?? connection.createdAt
-                        return copied
+                    let status: String
+                    switch connection.status {
+                    case .accepted: status = "accepted"
+                    case .pending: status = "pending"
+                    default: return nil
                     }
 
-                    self?.connections = response.connections.filter { $0.status == .accepted }
-                    completion(.success(users))
-                case .failure(let error):
-                    completion(.failure(error))
+                    // A pending request is incoming when someone else
+                    // initiated it — i.e. we are the connected-to party.
+                    let direction = connection.connectedUserId == currentUserId ? "incoming" : "outgoing"
+
+                    var copied = user.copy(
+                        connectionStatus: status,
+                        connectionDirection: status == "pending" ? direction : nil,
+                        connectionId: connection.id
+                    )
+                    // For "Newest" in My People: when you two connected
+                    copied.connectedAt = connection.acceptedAt ?? connection.createdAt
+                    return copied
                 }
+
+                self?.connections = response.connections.filter { $0.status == .accepted }
+                completion(.success(users))
+            case .failure(let error):
+                completion(.failure(error))
             }
-        )
+        }
     }
 
     func getConnections(completion: @escaping (Result<[User], Error>) -> Void) {
@@ -192,101 +224,95 @@ class NetworkManager {
         }
         
         // Otherwise, load connections first
-        apiService.request(
-            endpoint: "connections",
-            method: .get,
-            requiresAuth: true,
-            completion: createAPICompletion { (result: Result<ConnectionsResponse, Error>) in
-                switch result {
-                case .success(let response):
-                    let acceptedConnections = response.connections.filter { $0.status == .accepted }
-                    let users = acceptedConnections.compactMap { $0.connectedUser }
-                    self.connections = acceptedConnections
-                    completion(.success(users))
-                case .failure(let error):
-                    completion(.failure(error))
-                }
+        requestConnections(mayReuse: false) { (result: Result<ConnectionsResponse, Error>) in
+            switch result {
+            case .success(let response):
+                let acceptedConnections = response.connections.filter { $0.status == .accepted }
+                let users = acceptedConnections.compactMap { $0.connectedUser }
+                self.connections = acceptedConnections
+                completion(.success(users))
+            case .failure(let error):
+                completion(.failure(error))
             }
-        )
+        }
     }
     
     /// completion fires on the main queue after connections state is updated,
     /// on BOTH outcomes — the first-session onboarding chain uses it to know
     /// when pendingConnections is trustworthy.
-    func loadConnections(completion: (() -> Void)? = nil) {
+    ///
+    /// `reuseRecent`: a launch caller (sign-in, Home's first load) that
+    /// takes the answer another launch caller just got instead of asking
+    /// again. Anything the person did asks the server.
+    func loadConnections(reuseRecent: Bool = false, completion: (() -> Void)? = nil) {
         isLoading = true
         // Have the signed invite ready before anyone taps Share / shows a QR
         if myInviteToken == nil { refreshInviteToken() }
 
-        apiService.request(
-            endpoint: "connections",
-            method: .get,
-            requiresAuth: true,
-            completion: createAPICompletion { (result: Result<ConnectionsResponse, Error>) in
-                DispatchQueue.main.async(flags: .barrier) {
-                    self.isLoading = false
+        requestConnections(mayReuse: reuseRecent) { (result: Result<ConnectionsResponse, Error>) in
+            DispatchQueue.main.async(flags: .barrier) {
+                self.isLoading = false
+                
+                switch result {
+                case .success(let response):
+                    let connections = response.connections
                     
-                    switch result {
-                    case .success(let response):
-                        let connections = response.connections
+                    // Filter out invalid self-connections (where current user is connected to themselves)
+                    let currentUserId = AuthService.shared.getUserId() ?? ""
+                    let validConnections = connections.filter { connection in
+                        // A self-connection is when both userId and connectedUserId are the current user
+                        let isSelfConnection = (connection.userId == currentUserId && connection.connectedUserId == currentUserId)
                         
-                        // Filter out invalid self-connections (where current user is connected to themselves)
-                        let currentUserId = AuthService.shared.getUserId() ?? ""
-                        let validConnections = connections.filter { connection in
-                            // A self-connection is when both userId and connectedUserId are the current user
-                            let isSelfConnection = (connection.userId == currentUserId && connection.connectedUserId == currentUserId)
-                            
-                            if isSelfConnection {
-                                Logger.debug("⚠️ NetworkManager.loadConnections: Filtering out invalid self-connection: \(connection.id)")
-                                Logger.debug("   userId: \(connection.userId)")
-                                Logger.debug("   connectedUserId: \(connection.connectedUserId)")
-                                Logger.debug("   currentUserId: \(currentUserId)")
-                                Logger.debug("   connectedUser: \(connection.connectedUser?.displayName ?? "nil") (\(connection.connectedUser?.email ?? "nil"))")
-                            } else {
-                                // Log valid connections for debugging
-                                let otherUserId = connection.otherUserId(currentUserId: currentUserId)
-                                Logger.debug("✅ NetworkManager.loadConnections: Valid connection \(connection.id) to user \(otherUserId)")
-                                Logger.debug("   connectedUser: \(connection.connectedUser?.displayName ?? "nil") (\(connection.connectedUser?.email ?? "nil"))")
-                                Logger.debug("   status: \(connection.status.rawValue)")
-                            }
-                            return !isSelfConnection
+                        if isSelfConnection {
+                            Logger.debug("⚠️ NetworkManager.loadConnections: Filtering out invalid self-connection: \(connection.id)")
+                            Logger.debug("   userId: \(connection.userId)")
+                            Logger.debug("   connectedUserId: \(connection.connectedUserId)")
+                            Logger.debug("   currentUserId: \(currentUserId)")
+                            Logger.debug("   connectedUser: \(connection.connectedUser?.displayName ?? "nil") (\(connection.connectedUser?.email ?? "nil"))")
+                        } else {
+                            // Log valid connections for debugging
+                            let otherUserId = connection.otherUserId(currentUserId: currentUserId)
+                            Logger.debug("✅ NetworkManager.loadConnections: Valid connection \(connection.id) to user \(otherUserId)")
+                            Logger.debug("   connectedUser: \(connection.connectedUser?.displayName ?? "nil") (\(connection.connectedUser?.email ?? "nil"))")
+                            Logger.debug("   status: \(connection.status.rawValue)")
                         }
-                        
-                        self.connections = validConnections.filter { $0.status == .accepted }
-                        self.pendingConnections = validConnections.filter { $0.status == .pending }
-                        // Someone asked to connect, and they only hear from
-                        // stores: ask once whether friends count too
-                        if let incoming = self.pendingConnections.first(where: { $0.connectedUserId == currentUserId }) {
-                            NotificationScopeStore.shared.consider(.friendRequest, name: incoming.connectedUser?.displayName)
-                        }
-                        
-                        Logger.debug("🔍 NetworkManager: Loaded connections - accepted: \(self.connections.count), pending: \(self.pendingConnections.count)")
-                        
-                        // Post notification after data is loaded
-                        NotificationCenter.default.post(
-                            name: .pendingConnectionsCountChanged,
-                            object: nil
-                        )
-                        
-                        // Post notification for all connections loaded
-                        NotificationCenter.default.post(
-                            name: .connectionsLoaded,
-                            object: nil
-                        )
-                    case .failure(let error):
-                        Logger.debug("❌ NetworkManager: Failed to load connections: \(error)")
-                        self.error = error.localizedDescription
-                        // Clear pending connections on error to reset badge
-                        self.pendingConnections = []
-                        NotificationCenter.default.post(
-                            name: .pendingConnectionsCountChanged,
-                            object: nil
-                        )
+                        return !isSelfConnection
                     }
-                    completion?()
+                    
+                    self.connections = validConnections.filter { $0.status == .accepted }
+                    self.pendingConnections = validConnections.filter { $0.status == .pending }
+                    // Someone asked to connect, and they only hear from
+                    // stores: ask once whether friends count too
+                    if let incoming = self.pendingConnections.first(where: { $0.connectedUserId == currentUserId }) {
+                        NotificationScopeStore.shared.consider(.friendRequest, name: incoming.connectedUser?.displayName)
+                    }
+                    
+                    Logger.debug("🔍 NetworkManager: Loaded connections - accepted: \(self.connections.count), pending: \(self.pendingConnections.count)")
+                    
+                    // Post notification after data is loaded
+                    NotificationCenter.default.post(
+                        name: .pendingConnectionsCountChanged,
+                        object: nil
+                    )
+                    
+                    // Post notification for all connections loaded
+                    NotificationCenter.default.post(
+                        name: .connectionsLoaded,
+                        object: nil
+                    )
+                case .failure(let error):
+                    Logger.debug("❌ NetworkManager: Failed to load connections: \(error)")
+                    self.error = error.localizedDescription
+                    // Clear pending connections on error to reset badge
+                    self.pendingConnections = []
+                    NotificationCenter.default.post(
+                        name: .pendingConnectionsCountChanged,
+                        object: nil
+                    )
                 }
+                completion?()
             }
-        )
+        }
     }
     
     func loadSharedCircles() {
@@ -843,64 +869,60 @@ class NetworkManager {
     
     // MARK: - Connection Fetching (for UIKit compatibility)
     
-    func fetchConnections(completion: @escaping ([Connection]?, Error?) -> Void) {
+    /// `reuseRecent`: see `loadConnections`.
+    func fetchConnections(reuseRecent: Bool = false, completion: @escaping ([Connection]?, Error?) -> Void) {
         Logger.debug("🔍 NetworkManager.fetchConnections: Starting to fetch connections...")
         
         // Load connections from server
-        apiService.request(
-            endpoint: "connections",
-            method: .get,
-            requiresAuth: true,
-            completion: createAPICompletion { (result: Result<ConnectionsResponse, Error>) in
-                DispatchQueue.main.async(flags: .barrier) {
-                    switch result {
-                    case .success(let response):
-                        Logger.debug("✅ NetworkManager.fetchConnections: Received response with success=\(response.success)")
-                        Logger.debug("📊 NetworkManager.fetchConnections: Total connections in response: \(response.connections.count)")
+        requestConnections(mayReuse: reuseRecent) { (result: Result<ConnectionsResponse, Error>) in
+            DispatchQueue.main.async(flags: .barrier) {
+                switch result {
+                case .success(let response):
+                    Logger.debug("✅ NetworkManager.fetchConnections: Received response with success=\(response.success)")
+                    Logger.debug("📊 NetworkManager.fetchConnections: Total connections in response: \(response.connections.count)")
+                    
+                    let connections = response.connections
+                    
+                    // Filter out invalid self-connections (where current user is connected to themselves)
+                    let currentUserId = AuthService.shared.getUserId() ?? ""
+                    Logger.debug("🔍 NetworkManager.fetchConnections: Current user ID: \(currentUserId)")
+                    
+                    let validConnections = connections.filter { connection in
+                        // A self-connection is when both userId and connectedUserId are the current user
+                        let isSelfConnection = (connection.userId == currentUserId && connection.connectedUserId == currentUserId)
                         
-                        let connections = response.connections
-                        
-                        // Filter out invalid self-connections (where current user is connected to themselves)
-                        let currentUserId = AuthService.shared.getUserId() ?? ""
-                        Logger.debug("🔍 NetworkManager.fetchConnections: Current user ID: \(currentUserId)")
-                        
-                        let validConnections = connections.filter { connection in
-                            // A self-connection is when both userId and connectedUserId are the current user
-                            let isSelfConnection = (connection.userId == currentUserId && connection.connectedUserId == currentUserId)
-                            
-                            if isSelfConnection {
-                                Logger.debug("⚠️ NetworkManager.fetchConnections: Filtering out invalid self-connection: \(connection.id)")
-                                Logger.debug("   userId: \(connection.userId)")
-                                Logger.debug("   connectedUserId: \(connection.connectedUserId)")
-                                Logger.debug("   currentUserId: \(currentUserId)")
-                                Logger.debug("   connectedUser: \(connection.connectedUser?.displayName ?? "nil") (\(connection.connectedUser?.email ?? "nil"))")
-                            } else {
-                                // Log valid connections for debugging
-                                let otherUserId = connection.otherUserId(currentUserId: currentUserId)
-                                Logger.debug("✅ NetworkManager.fetchConnections: Valid connection \(connection.id) to user \(otherUserId)")
-                                Logger.debug("   connectedUser: \(connection.connectedUser?.displayName ?? "nil") (\(connection.connectedUser?.email ?? "nil"))")
-                                Logger.debug("   status: \(connection.status.rawValue)")
-                            }
-                            return !isSelfConnection
+                        if isSelfConnection {
+                            Logger.debug("⚠️ NetworkManager.fetchConnections: Filtering out invalid self-connection: \(connection.id)")
+                            Logger.debug("   userId: \(connection.userId)")
+                            Logger.debug("   connectedUserId: \(connection.connectedUserId)")
+                            Logger.debug("   currentUserId: \(currentUserId)")
+                            Logger.debug("   connectedUser: \(connection.connectedUser?.displayName ?? "nil") (\(connection.connectedUser?.email ?? "nil"))")
+                        } else {
+                            // Log valid connections for debugging
+                            let otherUserId = connection.otherUserId(currentUserId: currentUserId)
+                            Logger.debug("✅ NetworkManager.fetchConnections: Valid connection \(connection.id) to user \(otherUserId)")
+                            Logger.debug("   connectedUser: \(connection.connectedUser?.displayName ?? "nil") (\(connection.connectedUser?.email ?? "nil"))")
+                            Logger.debug("   status: \(connection.status.rawValue)")
                         }
-                        
-                        Logger.debug("📊 NetworkManager.fetchConnections: Valid connections after filtering: \(validConnections.count)")
-                        
-                        self.connections = validConnections.filter { $0.status == .accepted }
-                        self.pendingConnections = validConnections.filter { $0.status == .pending }
-                        
-                        Logger.debug("📊 NetworkManager.fetchConnections: Accepted connections: \(self.connections.count)")
-                        Logger.debug("📊 NetworkManager.fetchConnections: Pending connections: \(self.pendingConnections.count)")
-                        
-                        // Return only accepted connections
-                        completion(self.connections, nil)
-                    case .failure(let error):
-                        Logger.debug("❌ NetworkManager.fetchConnections: Failed with error: \(error)")
-                        completion(nil, error)
+                        return !isSelfConnection
                     }
+                    
+                    Logger.debug("📊 NetworkManager.fetchConnections: Valid connections after filtering: \(validConnections.count)")
+                    
+                    self.connections = validConnections.filter { $0.status == .accepted }
+                    self.pendingConnections = validConnections.filter { $0.status == .pending }
+                    
+                    Logger.debug("📊 NetworkManager.fetchConnections: Accepted connections: \(self.connections.count)")
+                    Logger.debug("📊 NetworkManager.fetchConnections: Pending connections: \(self.pendingConnections.count)")
+                    
+                    // Return only accepted connections
+                    completion(self.connections, nil)
+                case .failure(let error):
+                    Logger.debug("❌ NetworkManager.fetchConnections: Failed with error: \(error)")
+                    completion(nil, error)
                 }
             }
-        )
+        }
     }
     
     func fetchActiveConnections(limit: Int = 10, offset: Int = 0, completion: @escaping ([Connection]?, Error?) -> Void) {
@@ -1082,6 +1104,7 @@ class NetworkManager {
     }
     
     private func clearData() {
+        connectionsLoad.reset()
         connections = []
         pendingConnections = []
         sharedCircles = []

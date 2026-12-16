@@ -338,6 +338,7 @@ class OnboardingManager {
         UserDefaults.standard.removeObject(forKey: completedTutorialStepsKey)
         UserDefaults.standard.removeObject(forKey: tutorialStartDateKey)
         shouldShowTutorial = true
+        DispatchQueue.main.async { self.tutorialStatus = nil }
         Logger.info("Onboarding tutorial reset")
     }
     
@@ -505,19 +506,34 @@ class OnboardingManager {
     /// Callers waiting on the one status request in flight: launch asked
     /// twice at once (SceneDelegate and Home, 2026-11-03)
     private var tutorialStatusWaiters: [(Bool) -> Void] = []
+    /// The server's last answer and whose it is. Main queue only.
+    private var tutorialStatus: (userId: String?, needsTutorial: Bool, at: Date)?
 
     func checkIfUserNeedsTutorial(completion: @escaping (Bool) -> Void) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { self.checkIfUserNeedsTutorial(completion: completion) }
             return
         }
+        // Launch also asks several times in a row (capacity audit,
+        // 2026-12-16): the server's last answer is reused, see
+        // `RefreshPacing.tutorialStatusReusable`
+        let userId = AuthService.shared.getUserId()
+        if let known = tutorialStatus, known.userId == userId,
+           RefreshPacing.tutorialStatusReusable(needsTutorial: known.needsTutorial, answeredAt: known.at) {
+            // After this call returns, as an answer from the server would be
+            DispatchQueue.main.async { completion(known.needsTutorial) }
+            return
+        }
         let alreadyAsking = !tutorialStatusWaiters.isEmpty
         tutorialStatusWaiters.append(completion)
         guard !alreadyAsking else { return }
-        fetchTutorialStatus { [weak self] needsTutorial in
+        fetchTutorialStatus { [weak self] needsTutorial, fromServer in
             // The waiters list lives on the main queue
             DispatchQueue.main.async {
                 guard let self else { return }
+                if fromServer, AuthService.shared.getUserId() == userId {
+                    self.tutorialStatus = (userId, needsTutorial, Date())
+                }
                 let waiters = self.tutorialStatusWaiters
                 self.tutorialStatusWaiters = []
                 waiters.forEach { $0(needsTutorial) }
@@ -525,7 +541,9 @@ class OnboardingManager {
         }
     }
 
-    private func fetchTutorialStatus(completion: @escaping (Bool) -> Void) {
+    /// `fromServer`: false when the request failed and the answer is this
+    /// phone's own guess, which is not kept.
+    private func fetchTutorialStatus(completion: @escaping (_ needsTutorial: Bool, _ fromServer: Bool) -> Void) {
         APIService.shared.request(
             endpoint: "users/me/tutorial-status",
             method: .get
@@ -546,12 +564,12 @@ class OnboardingManager {
                     self.shouldShowTutorial = true
                 }
                 
-                completion(needsTutorial)
+                completion(needsTutorial, true)
                 
             case .failure(let error):
                 Logger.error("Failed to check tutorial status: \(error)")
                 // On error, check local state
-                completion(self.shouldShowTutorial && !self.hasCompletedOnboarding)
+                completion(self.shouldShowTutorial && !self.hasCompletedOnboarding, false)
             }
         }
     }
@@ -561,6 +579,8 @@ class OnboardingManager {
     /// (`replaySafe`). This used to retry twice more on top of that, each
     /// with its own inner retry.
     func markTutorialCompleted() {
+        // The kept "still needs it" answer is about to be wrong
+        DispatchQueue.main.async { self.tutorialStatus = nil }
         APIService.shared.request(
             endpoint: "users/me/complete-tutorial",
             method: .post,

@@ -99,6 +99,12 @@ struct RealtimePolicyTests {
         #expect(RealtimePolicy.bellPollInterval(streamHealthy: false) == 30)
     }
 
+    @Test func activityEventsDoNotFetchTheBellWhileTheStreamIsHealthy() {
+        // The stream sends new_notification / notification_count itself
+        #expect(!RealtimePolicy.bellFetchOnActivityEvent(streamHealthy: true))
+        #expect(RealtimePolicy.bellFetchOnActivityEvent(streamHealthy: false))
+    }
+
     @Test func aPlannedEndingComesBackQuicklyButSpread() {
         #expect(RealtimePolicy.resumeDelay(random: 0) == 0.5)
         #expect(RealtimePolicy.resumeDelay(random: 1) == 3)
