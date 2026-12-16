@@ -21,6 +21,15 @@ enum NextStepNavigator {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { then(home) }
     }
 
+    /// A paused home tour carries on, if Home is what's on screen (never
+    /// navigates; Home's own checks decide)
+    static func resumeHomeTour() {
+        guard let tabs = tabBar, tabs.selectedIndex == 0, tabs.presentedViewController == nil,
+              let nav = tabs.viewControllers?.first as? UINavigationController,
+              let home = nav.viewControllers.first as? CirclesHomeViewController else { return }
+        home.resumeHomeTourIfPaused()
+    }
+
     /// Pushed on the current tab
     static func push(_ controller: UIViewController) {
         guard let nav = tabBar?.selectedViewController as? UINavigationController else { return }

@@ -901,6 +901,18 @@ class AddPlaceViewController: UIViewController, LegacyCategoryPickerDelegate {
         // Dismiss any tutorial bubble when leaving
         OnboardingManager.shared.dismissCurrentBubble()
 
+        // Leaving for good (not to a picker on top): a tour that sent them
+        // here carries on at Home if nothing was saved. Before Home's
+        // viewDidAppear, which is where the tour resumes.
+        let leaving = isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true
+        if leaving {
+            OnboardingManager.shared.addPlaceClosedWithoutSaving()
+            // A sheet's dismissal doesn't re-appear Home: ask it directly
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                NextStepNavigator.resumeHomeTour()
+            }
+        }
+
         // The saving overlay lives on the WINDOW so it can block the nav bar —
         // which means it would outlive this screen if we leave (e.g. the
         // post-save navigation to the circle). Never let it strand the app.

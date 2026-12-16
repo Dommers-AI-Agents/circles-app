@@ -243,6 +243,17 @@ class OnboardingManager {
         NextStepNavigator.addPlace()
     }
 
+    /// Add Place closed without a save (the X, Back, a swipe) while a guide
+    /// was waiting on their new place: stop waiting, so Home picks the tour
+    /// up again at the next bubble. The tour only ends on Skip or Done
+    /// (Wes, 2026-12-16: X'd out of Add Place from the first bubble and the
+    /// tour never came back).
+    func addPlaceClosedWithoutSaving() {
+        guard awaitingOwnPlace else { return }
+        awaitingOwnPlace = false
+        if pendingGuide == .addPlace { pendingGuide = nil }
+    }
+
     /// "Show me" or the video took them off Home mid-tour: Home picks the
     /// tour up again when it's back on screen (2026-11-01)
     var isTourPaused = false
