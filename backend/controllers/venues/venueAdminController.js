@@ -283,7 +283,9 @@ const ROUND_LABEL_PRINTS = {
   totem: { render: printAssetService.renderTotemLabels, file: 'Totem labels', failed: 'Could not build the Totem labels' },
   table: { render: printAssetService.renderTableStickers, file: 'table stickers', failed: 'Could not build the table stickers' },
   // Small table tents on Avery 5302: one stock, so the sheet's name is fixed
-  tent: { render: printAssetService.renderTentCards, file: 'table tents', failed: 'Could not build the table tents', sheet: 'Avery 5302' }
+  tent: { render: printAssetService.renderTentCards, file: 'table tents', failed: 'Could not build the table tents', sheet: 'Avery 5302' },
+  // Cup sleeve labels on Avery 5163 (2 × 4 in), for blank kraft sleeves
+  sleeve: { render: printAssetService.renderSleeveLabels, file: 'cup sleeve labels', failed: 'Could not build the cup sleeve labels', sheet: 'Avery 5163' }
 };
 const printRoundLabels = (design) => async (req, res) => {
   const { render, file, failed, sheet: fixedSheet } = ROUND_LABEL_PRINTS[design];
@@ -325,6 +327,8 @@ exports.printTotemLabels = printRoundLabels('totem');
 exports.printTableStickers = printRoundLabels('table');
 // GET /api/rewards/stickers/tents?venueIds=a,b&startAt=1&copies=4 (super user)
 exports.printTentCards = printRoundLabels('tent');
+// GET /api/rewards/stickers/sleeves?venueIds=a,b&startAt=1&copies=10 (super user)
+exports.printSleeveLabels = printRoundLabels('sleeve');
 
 // @desc    Coaster stickers: the generic "Join FavCircles" App Clip code on
 //          ¾ in Avery 94102 squares, two per coaster (one each side)

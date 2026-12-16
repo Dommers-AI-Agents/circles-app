@@ -29,6 +29,7 @@ const { coverJPEG } = require('./storeCoverPhoto');
 const rewardConfig = require('../config/rewardConfig');
 const roundLabelArt = require('./roundLabelArt');
 const tentCardArt = require('./tentCardArt');
+const sleeveLabelArt = require('./sleeveLabelArt');
 
 // The FavCircles palette (the App Clip card's): navy and blue, the yellow
 // call-to-action pill, warm white
@@ -575,10 +576,12 @@ function sheetEntries(venues, { startAt = 1, copies = 1, maxCopies, perSheet, ur
   if (venues.length * each > maxTotal) {
     throw new ServiceError(400, 'TOO_MANY_LABELS', `At most ${maxTotal} at a time: fewer stores or fewer of each`);
   }
-  const entries = venues.flatMap((venue) => Array(each).fill({
+  // `copy` counts a store's own (0 first): sleeve labels alternate their saying by it
+  const entries = venues.flatMap((venue) => Array.from({ length: each }, (_, copy) => ({
     url: url(codeFor('window', venue)),
-    name: String(venue.venueName || '').trim()
-  }));
+    name: String(venue.venueName || '').trim(),
+    copy
+  })));
   return { entries, start };
 }
 
@@ -626,6 +629,34 @@ async function renderTentCards(venues, { startAt = 1, copies = 1 } = {}) {
     else if (slot >= tentCardArt.TENTS_PER_SHEET) { doc.addPage(); slot = 0; header(); }
     const { x, y } = tentCardArt.tentPosition(slot);
     tentCardArt.drawTentCard(doc, x, y, entry.url, entry.name);
+    slot += 1;
+  });
+  return pdfToBuffer(doc);
+}
+
+// Cup sleeve labels (Wes, 2026-12-16): the tents' sayings for someone holding
+// the cup, on Avery 5163 (2 × 4 in, 10 per sheet), to stick on blank sleeves.
+// Each carries the store's window code; a store's labels alternate the two
+// sayings. The drawing is services/sleeveLabelArt.js.
+const MAX_SLEEVE_COPIES = 100;
+const MAX_SLEEVE_LABELS = 400; // 40 sheets
+async function renderSleeveLabels(venues, { startAt = 1, copies = 1 } = {}) {
+  const { entries, start } = sheetEntries(venues, {
+    startAt, copies, maxCopies: MAX_SLEEVE_COPIES, perSheet: sleeveLabelArt.SLEEVES_PER_SHEET,
+    url: (code) => rewardService.stickerUrl(code), maxTotal: MAX_SLEEVE_LABELS
+  });
+  const page = GEOMETRY.stickers.page;
+  const doc = new PDFDocument({ size: page, margin: 0, autoFirstPage: false });
+  // The sheet's top margin is only ½ in: the note sits above the first row
+  const header = () => doc.fillColor(GUIDE_TEXT).font('Helvetica').fontSize(7)
+    .text(`${sleeveLabelArt.SLEEVE_SHEET.label} · print at 100% / Actual size · try one on plain paper first`,
+      0, 0.22 * IN, { width: page[0], align: 'center', lineBreak: false });
+  let slot = 0;
+  entries.forEach((entry, i) => {
+    if (i === 0) { doc.addPage(); slot = start - 1; header(); }
+    else if (slot >= sleeveLabelArt.SLEEVES_PER_SHEET) { doc.addPage(); slot = 0; header(); }
+    const { x, y } = sleeveLabelArt.sleevePosition(slot);
+    sleeveLabelArt.drawSleeveLabel(doc, x, y, entry.url, entry.name, sleeveLabelArt.sleeveSide(entry.copy));
     slot += 1;
   });
   return pdfToBuffer(doc);
@@ -685,8 +716,8 @@ const registerCardPDF = (venue) => renderPDF(venue, { kind: 'register', format: 
 const tableTentPDF = (venue) => renderPDF(venue, { kind: 'register', format: 'tent', qr: 'medium' });
 
 module.exports = {
-  renderPDF, renderStoreStickers, renderCoasterStickers, renderTotemLabels, renderTableStickers, renderTentCards, roundLabelStock, totemUrl,
-  MAX_TENT_COPIES, MAX_TENTS,
+  renderPDF, renderStoreStickers, renderCoasterStickers, renderTotemLabels, renderTableStickers, renderTentCards, renderSleeveLabels, roundLabelStock, totemUrl,
+  MAX_TENT_COPIES, MAX_TENTS, MAX_SLEEVE_COPIES, MAX_SLEEVE_LABELS,
   TOTEM_LABELS_PER_SHEET, MAX_TOTEM_LABELS, MAX_TABLE_COPIES, MAX_ROUND_LABELS, TOTEM_SHEET, TOTEM_TAG, printOptions, fileName, KINDS, FORMATS, QR_INCHES,
   STICKERS_PER_SHEET, MAX_STORE_STICKERS, COASTER_STICKERS_PER_SHEET, MAX_COASTERS, STICKER_SHEETS,
   windowSignPDF, registerCardPDF, tableTentPDF

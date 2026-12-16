@@ -140,6 +140,21 @@ describe('printAssetService', () => {
     await expect(svc.renderTentCards([{ ...venue, windowCode: null }])).rejects.toMatchObject({ status: 404 });
   });
 
+  test('cup sleeve labels: Avery 5163, ten to a sheet, several of each store, from any spot', async () => {
+    const stores = Array.from({ length: 3 }, (_, i) => ({ ...venue, venueId: `v${i}`, windowCode: `W${i}` }));
+    const pageCount = (pdf) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+    const one = await svc.renderSleeveLabels(stores.slice(0, 1));
+    expect(mediaBox(one)).toEqual([612, 792]);
+    expect(pageCount(one)).toBe(1);
+    expect(pageCount(await svc.renderSleeveLabels(stores.slice(0, 1), { copies: 10 }))).toBe(1);
+    expect(pageCount(await svc.renderSleeveLabels(stores.slice(0, 1), { copies: 10, startAt: 2 }))).toBe(2);
+    expect(pageCount(await svc.renderSleeveLabels(stores, { copies: '7' }))).toBe(3);
+    await expect(svc.renderSleeveLabels(stores.slice(0, 1), { startAt: 11 })).rejects.toMatchObject({ status: 400, code: 'BAD_START' });
+    await expect(svc.renderSleeveLabels(stores.slice(0, 1), { copies: svc.MAX_SLEEVE_COPIES + 1 })).rejects.toMatchObject({ status: 400, code: 'BAD_COPIES' });
+    await expect(svc.renderSleeveLabels(Array.from({ length: 5 }, (_, i) => ({ ...venue, venueId: `s${i}` })), { copies: 100 }))
+      .rejects.toMatchObject({ status: 400, code: 'TOO_MANY_LABELS' });
+  });
+
   test('table stickers: several of each store, one for every table; a Totem label stays one per store', async () => {
     const stores = Array.from({ length: 5 }, (_, i) => ({ ...venue, venueId: `v${i}`, windowCode: `W${i}` }));
     const pageCount = (pdf) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length;

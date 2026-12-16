@@ -28,6 +28,7 @@ const {
   printTotemLabels,
   printTableStickers,
   printTentCards,
+  printSleeveLabels,
   getVenueAdminDetail,
   syncAppClipExperiences
 } = require('../controllers/venues/venueAdminController');
@@ -157,6 +158,7 @@ router.get('/stickers/coasters', requireSuperUser, printCoasterStickers); // the
 router.get('/stickers/totem', requireSuperUser, printTotemLabels); // round Totem QR labels, one per store (Avery 8293)
 router.get('/stickers/table', requireSuperUser, printTableStickers); // round table stickers, one per store (Avery 8293)
 router.get('/stickers/tents', requireSuperUser, printTentCards); // small table tents, several per store (Avery 5302)
+router.get('/stickers/sleeves', requireSuperUser, printSleeveLabels); // cup sleeve labels, several per store (Avery 5163)
 router.post('/superusers', requireSuperUser, setSuperUser);
 router.post('/venues/:venueId/owner', requireSuperUser, setVenueOwner);
 // Literal segment, like by-place: a super-user gets (or mints) the codes for any place

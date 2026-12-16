@@ -342,12 +342,13 @@ extension VenueAdminViewController {
     @objc private func stickersTapped() {
         AlertPresenter.showActionSheet(
             title: "Print stickers",
-            message: "Pick stores and print stickers, labels or table tents for each, starting at any spot on a sheet.",
+            message: "Pick stores and print stickers, labels, table tents or cup sleeve labels for each, starting at any spot on a sheet.",
             actions: [
                 ("Window stickers for several stores…", .default, { [weak self] in self?.startStickerPicking(.windowStickers) }),
                 ("Totem QR labels for several stores…", .default, { [weak self] in self?.startStickerPicking(.totemLabels) }),
                 ("Table stickers for several stores…", .default, { [weak self] in self?.startStickerPicking(.tableStickers) }),
                 ("Table tents for several stores…", .default, { [weak self] in self?.startStickerPicking(.tableTents) }),
+                ("Cup sleeve labels for several stores…", .default, { [weak self] in self?.startStickerPicking(.sleeveLabels) }),
                 ("Coaster stickers (2 per coaster)…", .default, { [weak self] in self?.askCoasterCount() })
             ],
             from: self,

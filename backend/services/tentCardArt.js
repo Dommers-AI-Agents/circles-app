@@ -81,10 +81,16 @@ function drawPin(doc, x, y, h, color) {
   doc.restore();
 }
 
-/** One 3½ × 2 in face ('A' or 'B') with its top-left corner at (0, 0). */
-function drawTentFace(doc, face, modules, name) {
+const TENT_HOOK = ['You’re sitting in', 'someone’s', 'favorite place.'];
+
+/**
+ * One 2 in tall face ('A' or 'B') with its top-left corner at (0, 0). A tent's
+ * is 3½ in wide; the cup sleeve label (sleeveLabelArt) passes its own `width`
+ * and face A's three `hook` lines.
+ */
+function drawTentFace(doc, face, modules, name, { width = TENT_SHEET.width, hook = TENT_HOOK } = {}) {
   const C = TENT_CARD;
-  const W = TENT_SHEET.width, H = TENT_SHEET.face;
+  const W = width, H = TENT_SHEET.face;
   // The code: black, straight on the white card, at the right
   const tx = W - C.pad - C.tile, ty = 17;
   drawModules(doc, modules, tx + (C.tile - C.qr) / 2, ty + (C.tile - C.qr) / 2, C.qr, '#000000');
@@ -104,9 +110,9 @@ function drawTentFace(doc, face, modules, name) {
     const oneLine = !clean || isW + width(clean, C.sansBold, 9) + restW <= room;
     const up = oneLine ? 0 : 4;
     doc.font(C.sansBold).fontSize(6.5).fillColor(C.gold).text('PSST.', left, 20.5 - up, { characterSpacing: 2.6, lineBreak: false });
-    doc.font(C.serif).fontSize(15.5).fillColor(C.ink).text('You’re sitting in', left, 35 - up, { lineBreak: false });
-    doc.fillColor(C.gold).text('someone’s', left, 53.5 - up, { lineBreak: false });
-    doc.text('favorite place.', left, 72 - up, { lineBreak: false });
+    doc.font(C.serif).fontSize(15.5).fillColor(C.ink).text(hook[0], left, 35 - up, { lineBreak: false });
+    doc.fillColor(C.gold).text(hook[1], left, 53.5 - up, { lineBreak: false });
+    doc.text(hook[2], left, 72 - up, { lineBreak: false });
     const y = 97.5 - up * 1.5;
     if (!clean) {
       doc.font(C.sans).fontSize(9).fillColor(C.mist).text('Is it one of yours?', left, y, { lineBreak: false });
@@ -163,4 +169,4 @@ function tentPosition(slot) {
   return { x: TENT_SHEET.x[slot % TENT_SHEET.cols], y: TENT_SHEET.y[Math.floor(slot / TENT_SHEET.cols)] };
 }
 
-module.exports = { TENT_SHEET, TENTS_PER_SHEET, TENT_CARD, fitLine, drawTentFace, drawTentCard, tentPosition };
+module.exports = { TENT_SHEET, TENTS_PER_SHEET, TENT_CARD, TENT_HOOK, fitLine, drawTentFace, drawTentCard, tentPosition };

@@ -102,6 +102,27 @@ struct RoundLabelSheetTests {
         #expect(StorePickPrint.tableStickers.startMessage(count: 2).contains("2 round stickers"))
     }
 
+    @Test func cupSleeveLabelsAreTenToASheetWithSeveralPerStore() {
+        let sheet = RoundLabelSheet(design: .sleeve, venueIds: ["a", "b"], startAt: 3, copies: 12)
+        #expect(RoundLabelSheet.Design.sleeve.endpoint == "rewards/stickers/sleeves")
+        #expect(sheet.queryParams == ["venueIds": "a,b", "startAt": "3", "copies": "12"])
+        #expect(sheet.labelCount == 24)
+        #expect(sheet.sheetCount == 3)   // 2 spots skipped + 24 labels = 26 → 3 sheets of 10
+        #expect(sheet.fileName == "FavCircles cup sleeve labels - 2 stores, 12 each - Avery 5163.pdf")
+        #expect(RoundLabelSheet.startPosition(from: "10", design: .sleeve) == 10)
+        #expect(RoundLabelSheet.startPosition(from: "11", design: .sleeve) == nil)
+        #expect(RoundLabelSheet.maxCopies(stores: 8, design: .sleeve) == 50)
+
+        let pick = StorePickPrint.sleeveLabels
+        #expect(pick.roundDesign == .sleeve)
+        #expect(pick.asksCopies)
+        #expect(!pick.asksStock)
+        #expect(pick.perSheet == 10)
+        #expect(pick.startTitle == "Start at label #")
+        #expect(pick.copiesMessage(count: 1).contains("One label for every cup sleeve. How many for this store? A sheet holds 10; up to 100."))
+        #expect(pick.startMessage(count: 2, copies: 12).contains("24 cup sleeve labels, 12 for each of 2 stores, on Avery 5163"))
+    }
+
     @Test func tableTentsAreFourToASheetWithSeveralPerStore() {
         let sheet = RoundLabelSheet(design: .tent, venueIds: ["a", "b"], startAt: 3, copies: 6)
         #expect(RoundLabelSheet.Design.tent.endpoint == "rewards/stickers/tents")
