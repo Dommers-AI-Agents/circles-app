@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 @testable import Circles_iOS
 
 /// Reels ready ahead (Wes, 2026-12-15: "the videos run immediately").
@@ -49,5 +50,43 @@ struct ReelPrefetchPlanTests {
     @Test func severalInARowOrNothingNextShowsTheNotice() {
         #expect(ReelSkipPolicy.action(consecutiveFailures: 3, hasNext: true) == .showNotice)
         #expect(ReelSkipPolicy.action(consecutiveFailures: 1, hasNext: false) == .showNotice)
+    }
+}
+
+/// Shared reels (Wes, 2026-12-15: "share the video and bring the user back
+/// to circles to watch it").
+struct ReelShareLinkTests {
+    @Test func aClipSharesAFavCirclesLinkWithTheSharer() {
+        #expect(ReelShareLink.url(videoId: "abcdefghijk", fromUserId: "u1")?.absoluteString
+                == "https://api.favcircles.com/app/reel/abcdefghijk?from=u1")
+        #expect(ReelShareLink.url(videoId: "abcdefghijk", fromUserId: nil)?.absoluteString
+                == "https://api.favcircles.com/app/reel/abcdefghijk")
+    }
+
+    @Test func aBadIdSharesNothingAndAnOddSharerIsLeftOff() {
+        #expect(ReelShareLink.url(videoId: "../x", fromUserId: "u1") == nil)
+        #expect(ReelShareLink.url(videoId: "abcdefghijk", fromUserId: "a b")?.absoluteString
+                == "https://api.favcircles.com/app/reel/abcdefghijk")
+    }
+
+    @Test func theCardTitleFallsBack() {
+        #expect(ReelShareLink.title(for: " Best pizza ") == "Best pizza")
+        #expect(ReelShareLink.title(for: nil) == "A reel on FavCircles")
+    }
+
+    @Test func everyFormOfTheLinkOpensTheClip() {
+        let router = DeepLinkRouter()
+        let expected = DeepLinkDestination.reel(videoId: "abcdefghijk", fromUserId: "u1")
+        #expect(router.destination(for: URL(string: "https://api.favcircles.com/app/reel/abcdefghijk?from=u1")!) == expected)
+        #expect(router.destination(for: URL(string: "circles://reel/abcdefghijk?from=u1")!) == expected)
+        #expect(router.destination(for: URL(string: "circles:///reel/abcdefghijk?from=u1")!) == expected)
+        #expect(router.destination(for: URL(string: "https://api.favcircles.com/app/reel/abcdefghijk")!)
+                == .reel(videoId: "abcdefghijk", fromUserId: nil))
+    }
+
+    @Test func aStashedReelLinkParses() {
+        #expect(PendingLinkParser.parse("reel:abcdefghijk:u1") == .reel(videoId: "abcdefghijk", fromUserId: "u1"))
+        #expect(PendingLinkParser.parse("reel:abcdefghijk") == .reel(videoId: "abcdefghijk", fromUserId: nil))
+        #expect(PendingLink.reel(videoId: "abcdefghijk", fromUserId: nil).opensInTabBar)
     }
 }

@@ -55,6 +55,10 @@ enum DeepLinkDestination: Equatable {
     /// A shared quote — `/app/quote/<id>` or `circles://quote/<id>`. Opens the
     /// Quotes reel on that quote, with more like it a swipe away.
     case quote(id: String)
+    /// A shared reel — `/app/reel/<videoId>?from=<uid>` or
+    /// `circles://reel/<videoId>`. Opens Reels for You on that clip first
+    /// (Wes, 2026-12-15: "bring the user back to circles to watch it").
+    case reel(videoId: String, fromUserId: String?)
     /// A texted workout — `/app/workout/<token>` or `circles://workout/<token>`.
     /// Opens it in the Workouts widget (view, copy as a routine, try the widget).
     case workout(token: String)
@@ -135,6 +139,8 @@ struct DeepLinkRouter {
                 return parts.count >= 3 ? widgetDestination(id: parts[2], url: url) : nil
             case "quote":
                 return parts.count >= 3 ? .quote(id: parts[2]) : nil
+            case "reel":
+                return parts.count >= 3 ? .reel(videoId: parts[2], fromUserId: query(url, "from")) : nil
             case "workout":
                 return parts.count >= 3 ? .workout(token: parts[2]) : nil
             case "postcard":
@@ -235,6 +241,8 @@ struct DeepLinkRouter {
             return widgetDestination(id: hostPathId, url: url)
         case "quote" where !hostPathId.isEmpty:
             return .quote(id: hostPathId)
+        case "reel" where !hostPathId.isEmpty:
+            return .reel(videoId: hostPathId, fromUserId: query(url, "from"))
         case "workout" where !hostPathId.isEmpty:
             return .workout(token: hostPathId)
         case "postcard" where !hostPathId.isEmpty:
@@ -275,6 +283,8 @@ struct DeepLinkRouter {
             return widgetDestination(id: parts[2], url: url)
         case "quote" where parts.count >= 3:
             return .quote(id: parts[2])
+        case "reel" where parts.count >= 3:
+            return .reel(videoId: parts[2], fromUserId: query(url, "from"))
         case "workout" where parts.count >= 3:
             return .workout(token: parts[2])
         case "postcard" where parts.count >= 3:

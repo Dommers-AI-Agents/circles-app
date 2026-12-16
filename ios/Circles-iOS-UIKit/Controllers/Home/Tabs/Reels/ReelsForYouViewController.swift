@@ -398,6 +398,49 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         }
     }
 
+    /// A shared clip (a link from a friend): put it first and play it, then
+    /// the person's own stream after it. A clip that's gone says so once and
+    /// leaves the stream as it was.
+    func showSharedClip(videoId: String, fromUserId: String?) {
+        loadViewIfNeeded()
+        pool.warmUp()
+        // The shared clip replaces the first-open flow (no interests sheet in its way)
+        hasLoadedOnce = true
+        if items.isEmpty { showLoading() }
+        ReelsService.shared.fetchSharedClip(videoId: videoId, fromUserId: fromUserId) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let shared):
+                    self.putFirst(shared.item)
+                    if let name = shared.sharedBy?.name { self.showSuccess("Shared by \(name)") }
+                case .failure:
+                    self.showError("That clip isn't available anymore. Here's more like it.")
+                    if self.items.isEmpty { self.reload() }
+                }
+            }
+        }
+    }
+
+    private func putFirst(_ item: ReelItem) {
+        endSession()
+        pauseAll()
+        items.removeAll { $0 == item }
+        items.insert(item, at: 0)
+        currentIndex = 0
+        consecutiveFailures = 0
+        pendingSkipKey = nil
+        showStatus(nil)
+        collectionView.reloadData()
+        collectionView.layoutIfNeeded()
+        collectionView.setContentOffset(.zero, animated: false)
+        if isActive { startSession() }
+        prepareAhead()
+        playCurrent()
+        // The person's own stream after it
+        if items.count < 4 { loadMore() }
+    }
+
     /// Players cued for the reels around the current one; Moments buffered.
     private func prepareAhead() {
         let entries = items.map { ReelPrefetchPlan.Entry(videoId: $0.kind == .youtube ? $0.videoId : nil,
@@ -505,13 +548,20 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
     }
 
     private func share(_ item: ReelItem, from cell: UICollectionViewCell) {
-        let url: URL?
+        // A YouTube clip shares a FavCircles link that opens it in Reels for
+        // You (or plays it on our page without the app), as one card
+        let activityItem: Any
         switch item.kind {
-        case .youtube: url = item.videoId.flatMap { URL(string: "https://www.youtube.com/shorts/\($0)") }
-        case .moment: url = item.moment.flatMap { URL(string: "\(ShareLinks.base)/video/\($0.id)") }
+        case .youtube:
+            guard let videoId = item.videoId,
+                  let url = ReelShareLink.url(videoId: videoId, fromUserId: AuthService.shared.currentUser?.id) else { return }
+            activityItem = LinkPreviewItem(url: url, title: ReelShareLink.title(for: item.title),
+                                           image: (cell as? YouTubeReelCell)?.thumbnailImage)
+        case .moment:
+            guard let url = item.moment.flatMap({ URL(string: "\(ShareLinks.base)/video/\($0.id)") }) else { return }
+            activityItem = url
         }
-        guard let url else { return }
-        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let sheet = UIActivityViewController(activityItems: [activityItem], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = cell
         present(sheet, animated: true)
         AnalyticsService.shared.logEvent("reels_shared", parameters: ["kind": item.kind.rawValue])

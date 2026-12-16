@@ -12,6 +12,8 @@ enum PendingLink: Equatable {
     case openPath(String)
     /// "quote:<id>": the Quotes page opened on that quote in the reel
     case quote(id: String)
+    /// "reel:<videoId>" or "reel:<videoId>:<fromUserId>": Reels for You on a shared clip
+    case reel(videoId: String, fromUserId: String?)
     /// "workout:<token>": a texted workout, opened in the Workouts widget
     case workout(token: String)
     /// "widget:<id>": the Widgets segment with one widget's page open
@@ -114,7 +116,7 @@ extension PendingLink {
     /// navigateToWidget belongs here.
     var opensInTabBar: Bool {
         switch self {
-        case .widget, .homeTab, .quote, .workout, .postcardOrder, .motivationSend, .postcardShare,
+        case .widget, .homeTab, .quote, .reel, .workout, .postcardOrder, .motivationSend, .postcardShare,
              .eventInvite, .eventOpen, .clubJoin, .clubOpen, .dogPost, .dailyDog, .brewsRating, .careHealth, .motivationVideo,
              .runOpen, .runJoin, .careAnswer, .fridgeMailCard:
             return true
@@ -156,6 +158,7 @@ enum PendingLinkParser {
         case "connect": return .connect(fromUserId: payload)
         case "widget": return .widget(id: payload)
         case "quote": return .quote(id: payload)
+        case "reel": return .reel(videoId: payload, fromUserId: components.count >= 3 ? String(components[2]) : nil)
         case "workout": return .workout(token: payload)
         case "postcard-order": return .postcardOrder(id: payload)
         case "motivation-send": return .motivationSend(lineId: payload)

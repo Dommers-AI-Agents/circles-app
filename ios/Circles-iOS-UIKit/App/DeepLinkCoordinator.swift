@@ -238,6 +238,8 @@ final class DeepLinkCoordinator: SceneCoordinator {
             navigateToWidget(id: id)
         case .quote(let id):
             navigateToWidget(id: "quotes", quoteId: id)
+        case .reel(let videoId, let fromUserId):
+            navigateToSharedReel(videoId: videoId, fromUserId: fromUserId)
         case .workout(let token):
             navigateToWidget(id: "workouts", workoutPostId: token)
         case .postcardShare(let token):
@@ -502,6 +504,7 @@ final class DeepLinkCoordinator: SceneCoordinator {
             case .createWallet: self.navigateToCreateWallet()
             case .widget(let id): self.navigateToWidget(id: id)
             case .quote(let id): self.navigateToWidget(id: "quotes", quoteId: id)
+            case .reel(let videoId, let fromUserId): self.navigateToSharedReel(videoId: videoId, fromUserId: fromUserId)
             case .workout(let token): self.navigateToWidget(id: "workouts", workoutPostId: token)
             case .postcardOrder(let id): self.navigateToWidget(id: "postcard", postcardOrderId: id)
             case .motivationSend(let lineId): self.navigateToWidget(id: "motivation", motivationLineId: lineId, motivationSend: true)
@@ -796,6 +799,22 @@ final class DeepLinkCoordinator: SceneCoordinator {
     /// A shared tab link: Home → that segment. Stashed like a widget link
     /// when nobody is signed in or the tab bar isn't up yet, which is the
     /// usual case for a link someone was sent.
+    /// A shared reel: Home → Activity → Reels for You, that clip first.
+    private func navigateToSharedReel(videoId: String, fromUserId: String?) {
+        guard AuthService.shared.isLoggedIn,
+              let tabBar = window?.rootViewController as? CirclesTabBarController else {
+            UserDefaults.standard.set("reel:\(videoId)" + (fromUserId.map { ":\($0)" } ?? ""), forKey: "pendingDeepLink")
+            return
+        }
+        tabBar.presentedViewController?.dismiss(animated: false)
+        tabBar.selectedIndex = 0
+        guard let nav = tabBar.viewControllers?.first as? UINavigationController,
+              let home = nav.viewControllers.first as? CirclesHomeViewController else { return }
+        nav.popToRootViewController(animated: false)
+        home.showHomeTab(.activity)
+        home.activityTab.openSharedReel(videoId: videoId, fromUserId: fromUserId)
+    }
+
     private func navigateToHomeTab(_ segment: HomeContentSegment) {
         guard AuthService.shared.isLoggedIn,
               let tabBar = window?.rootViewController as? CirclesTabBarController else {

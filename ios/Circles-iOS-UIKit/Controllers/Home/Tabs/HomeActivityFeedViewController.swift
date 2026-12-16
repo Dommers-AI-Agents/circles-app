@@ -370,6 +370,14 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         AnalyticsService.shared.logEvent("reels_fullscreen_opened", parameters: [:])
     }
 
+    /// A shared reel link: the reels open on that clip (DeepLinkCoordinator).
+    func openSharedReel(videoId: String, fromUserId: String?) {
+        loadViewIfNeeded()
+        guard reelsSetUp else { return }
+        reelsViewController.showSharedClip(videoId: videoId, fromUserId: fromUserId)
+        if !showingReels { showReels(true) }
+    }
+
     /// The reels get their first clips ready a moment after Activity shows
     /// (after the feed's own load), so tapping Reels for You plays at once
     /// (Wes, 2026-12-15: "keep a buffer … even before the user ever taps").

@@ -41,6 +41,16 @@ struct ReelItem: Decodable, Equatable {
     static func == (lhs: ReelItem, rhs: ReelItem) -> Bool { lhs.key == rhs.key }
 }
 
+/// A clip someone shared (GET /api/reels/clip/:videoId) and who shared it.
+struct ReelSharedClip: Decodable {
+    struct Sharer: Decodable, Equatable {
+        let id: String
+        let name: String
+    }
+    let item: ReelItem
+    let sharedBy: Sharer?
+}
+
 /// The Modify sheet (GET/PUT /api/reels/interests).
 struct ReelInterests: Codable, Equatable {
     struct Option: Codable, Equatable {

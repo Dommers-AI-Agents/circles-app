@@ -22,6 +22,17 @@ final class ReelsService {
         }
     }
 
+    /// A shared clip, to show first (and who shared it).
+    func fetchSharedClip(videoId: String, fromUserId: String?,
+                         completion: @escaping (Result<ReelSharedClip, APIError>) -> Void) {
+        var query: [String: String] = [:]
+        if let fromUserId, !fromUserId.isEmpty { query["from"] = fromUserId }
+        APIService.shared.request(endpoint: "reels/clip/\(videoId)", method: .get, queryParams: query, requiresAuth: true) {
+            (result: Result<Envelope<ReelSharedClip>, APIError>) in
+            completion(result.map(\.data))
+        }
+    }
+
     func fetchInterests(completion: @escaping (Result<ReelInterests, APIError>) -> Void) {
         APIService.shared.request(endpoint: "reels/interests", method: .get, requiresAuth: true) {
             (result: Result<Envelope<ReelInterests>, APIError>) in

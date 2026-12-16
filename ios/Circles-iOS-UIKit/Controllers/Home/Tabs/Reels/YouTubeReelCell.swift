@@ -112,6 +112,9 @@ final class YouTubeReelCell: UICollectionViewCell, ReelPlayerHost {
         accessibilityLabel = "\(item.title ?? "Clip"), by \(item.channel ?? "YouTube"), on YouTube"
     }
 
+    /// The clip's thumbnail (the share card's picture)
+    var thumbnailImage: UIImage? { thumbnail.image }
+
     /// Puts a pooled player (holding this cell's clip) under the thumbnail.
     func attach(_ next: YouTubeShortPlayerView) {
         if player === next, next.superview === contentView { return }
