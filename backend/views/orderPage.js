@@ -324,7 +324,9 @@ function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false, card
   const mode = (canOrder && p.ordering.fulfilment && p.ordering.fulfilment.mode) || 'pickup';
   const counter = mode === 'pickup';
   const shippingCents = (canOrder && p.ordering.fulfilment && p.ordering.fulfilment.shippingCents) || 0;
-  const title = canOrder ? `Order from ${p.name}` : `${p.name}${p.address ? ` · ${p.address.split(',').slice(-2).join(',').trim()}` : ''}`;
+  // "Finders' Coffee · Charlotte, NC" (the last two address parts read "28203, United States", 2026-12-16)
+  const titleCity = p.address ? require('../services/storeAbout').cityOf(p.address) : null;
+  const title = canOrder ? `Order from ${p.name}` : `${p.name}${titleCity ? ` · ${titleCity}` : ''}`;
   const description = p.description
     ? p.description.slice(0, 155)
     : site.tagline ? site.tagline.slice(0, 155)
