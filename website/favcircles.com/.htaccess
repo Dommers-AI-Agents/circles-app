@@ -17,4 +17,13 @@
   RewriteEngine On
   RewriteRule ^postcard/([A-Za-z0-9_-]+)/?$ https://api.favcircles.com/postcard/$1 [R=302,L]
   RewriteRule ^postcard/([A-Za-z0-9_-]+)/(image|download|qr\.png)$ https://api.favcircles.com/postcard/$1/$2 [R=302,L]
+
+  # The store-owner coaster's printed QR (store-owners.html?src=handout, Wes
+  # 2026-12-16): iPhones go to the owner App Clip flow (pitch, Find my store,
+  # claim) through the API, which sends them back here with web=1 until that
+  # flow is live (OWNER_COASTER_CLIP). Computers and Android keep this page.
+  RewriteCond %{QUERY_STRING} (^|&)src=handout(&|$)
+  RewriteCond %{QUERY_STRING} !(^|&)web=1(&|$)
+  RewriteCond %{HTTP_USER_AGENT} iPhone [NC]
+  RewriteRule ^store-owners\.html$ https://api.favcircles.com/owner-start?src=handout [R=302,L]
 </IfModule>
