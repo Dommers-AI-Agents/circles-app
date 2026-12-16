@@ -12,7 +12,7 @@ const linesHtml = (o) => o.lines.map((l) =>
 ).join('');
 const linesText = (o) => o.lines.map((l) => `${l.qty}x ${l.name}${l.note ? ` (${l.note})` : ''} ${l.price || ''}`.trim()).join('\n');
 const estimateText = (o) => (o.payment
-  ? require('../payments/paymentRules').customerPayLine(o.payment)
+  ? require('../payments/paymentRules').customerPayLine(o.payment, { mode: (o.fulfilment && o.fulfilment.mode) || null })
   : o.estimate
     ? `About $${Number(o.estimate).toFixed(2)}${o.estimateIsPartial ? ' (plus items priced at the counter)' : ''}, paid at pickup.`
     : 'Paid at pickup.');
@@ -33,7 +33,12 @@ ${extra}
 /** The receipt right after placing. */
 function guestPlacedEmail(o, statusUrl) {
   const when = o.pickup && !o.pickup.asap && o.pickup.at ? 'at the time you picked' : 'as soon as it’s ready';
-  const body = wrap(`Order sent to ${o.venueName}`, `We’ll email you when they accept it. Pickup ${when}${o.payment ? '' : '; pay at the counter'}.`, o, statusUrl);
+  // A shipped or service order (orders/fulfilmentRules) has no pickup
+  const mode = o.fulfilment && o.fulfilment.mode;
+  const how = mode === 'ship' ? `It ships to ${require('./fulfilmentRules').addressLine(o.fulfilment.shipTo)}.`
+    : mode === 'service' ? 'They’ll be in touch to arrange it.'
+      : `Pickup ${when}${o.payment ? '' : '; pay at the counter'}.`;
+  const body = wrap(`Order sent to ${o.venueName}`, `We’ll email you when they accept it. ${how}`, o, statusUrl);
   return { subject: `Your order at ${o.venueName}`, ...body };
 }
 

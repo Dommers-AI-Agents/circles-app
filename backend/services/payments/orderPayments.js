@@ -139,12 +139,12 @@ async function openPayments(venueId, { db = getFirestore() } = {}) {
  */
 async function prepareIntent({ venue, payment, lines, tip, requester }, { db = getFirestore(), now = new Date() } = {}) {
   if (payment.provider !== 'stripe') throw new ServiceError(409, 'not_needed', 'This store doesn’t need that step.');
-  const amount = rules.totals(lines, { taxRateBps: payment.taxRateBps, tip: payment.tips ? tip : null });
+  const amount = rules.totals(lines, { taxRateBps: payment.taxRateBps, tip: payment.tips ? tip : null, shippingCents: payment.shippingCents || 0 });
   const budget = await require('../dailyBudget').consume('posPayIntent', String(requester).replace(/[^A-Za-z0-9_:-]/g, '_'), 1, { now });
   if (!budget.allowed) throw new ServiceError(429, 'pay_limit', 'That’s a lot of payment tries for one day. Call the store to order.');
   await guardStart(venue.venueId, { db, now });
   const conn = await connFor(venue.venueId, { db });
-  const prepared = await providers.adapter('stripe').prepare({ conn, amount, venueId: venue.venueId, requester, description: `FavCircles pickup order at ${venue.name || venue.venueName || 'the store'}` });
+  const prepared = await providers.adapter('stripe').prepare({ conn, amount, venueId: venue.venueId, requester, description: `FavCircles ${payment.fulfilment ? '' : 'pickup '}order at ${venue.name || venue.venueName || 'the store'}` });
   await db.collection(INTENTS).doc(prepared.paymentId).set({
     paymentId: prepared.paymentId, venueId: venue.venueId, requester, amount, status: 'started', createdAt: now.toISOString()
   });
@@ -185,7 +185,7 @@ async function sweepIntents({ db = getFirestore(), now = new Date() } = {}) {
 }
 
 async function holdForOrder({ venue, payment, lines, tip, client, orderRef, customerName, requester = null, pickup = null, note = null, customerIp = null }, { db = getFirestore() } = {}) {
-  const amount = rules.totals(lines, { taxRateBps: payment.taxRateBps, tip: payment.tips ? tip : null });
+  const amount = rules.totals(lines, { taxRateBps: payment.taxRateBps, tip: payment.tips ? tip : null, shippingCents: payment.shippingCents || 0 });
   const conn = await connFor(venue.venueId, { db });
   if (conn.provider !== payment.provider) throw new ServiceError(409, 'pos_changed', 'This store changed how it takes payments. Reload and try again.');
   const a = providers.adapter(conn.provider);

@@ -298,7 +298,13 @@ exports.verifySubscription = async (req, res) => {
                 finalExpiryIso = storedOwnerExpiry.toISOString();
             }
 
+            // Business paid by card (services/businessBilling) is running on
+            // this account: an App Store receipt must not overwrite it
+            if (!require('../services/businessBillingRules').mayWrite(existing, 'apple')) {
+                console.warn(`💳 Ignoring App Store business receipt for ${userId}: a card subscription is running`);
+            } else {
             await ownerRef.set({
+                ownerSubscriptionSource: 'apple',
                 ownerSubscriptionStatus: finalStatus,
                 ownerSubscriptionExpiryDate: finalExpiryIso,
                 ownerSubscriptionProductId: businessEntry.product_id,
@@ -307,6 +313,7 @@ exports.verifySubscription = async (req, res) => {
                 ownerSubscriptionEnvironment: environment,
                 lastOwnerReceiptVerification: new Date().toISOString()
             }, { merge: true });
+            }
             invalidateUserCache(userId);
 
             await consumePendingSubscriptions({
@@ -930,6 +937,12 @@ async function handleBusinessWebhook({ notificationType, originalTransactionId, 
             return;
     }
 
+    // Business paid by card is running on this account: App Store events leave it alone
+    if (!require('../services/businessBillingRules').mayWrite(userData, 'apple')) {
+        console.warn(`💳 Ignoring App Store business ${notificationType} for ${userDoc.id}: a card subscription is running`);
+        return;
+    }
+    updateData.ownerSubscriptionSource = 'apple';
     updateData.lastOwnerWebhookReceived = new Date().toISOString();
     await userDoc.ref.update(updateData);
     invalidateUserCache(userDoc.id);

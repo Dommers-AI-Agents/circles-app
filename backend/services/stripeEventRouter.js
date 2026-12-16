@@ -3,7 +3,8 @@
 // Attribution is by the event's object type and `metadata.kind`: printed
 // postcard orders own payment intents carrying `metadata.orderId` (and the
 // charge refunds that follow them); Fridge Mail owns pack payments
-// (`metadata.kind = 'fridgemail_pack'`), invoices and subscriptions.
+// (`metadata.kind = 'fridgemail_pack'`), invoices and subscriptions; FavCircles
+// Business by card owns checkout sessions and its own invoices and subscriptions.
 const postcardMailService = require('./postcardMailService');
 const fridgeMailService = require('./fridgeMailService');
 
@@ -24,8 +25,15 @@ async function route(event) {
         return { ignored: true };
       }
       return { ignored: true };
+    case 'checkout.session':
+      // FavCircles Business by card (services/businessBilling); nothing else uses Checkout
+      if (kind === 'business') return require('./businessBilling').handleStripeEvent(event);
+      return { ignored: true };
     case 'invoice':
     case 'subscription':
+      // Business subscriptions carry metadata.kind = 'business' and their own
+      // Stripe customer; everything else here is Fridge Mail's
+      if (await require('./businessBilling').owns(obj)) return require('./businessBilling').handleStripeEvent(event);
       return fridgeMailService.handleStripeEvent(event);
     default:
       return { ignored: true };

@@ -62,6 +62,22 @@ exports.placeDecision = async (req, res) => {
   }
 };
 
+// Online stores to approve, domains to register, and what people asked their
+// AI assistant for that FavCircles can't do yet (Wes, 2026-12-16)
+const onlineStores = () => require('../services/onlineStore/onlineStoreService');
+const domainRequests = () => require('../services/onlineStore/domainRequests');
+const featureRequests = () => require('../services/featureRequests');
+exports.requests = handle(async () => {
+  const [pending, approved, domains, features] = await Promise.all([
+    onlineStores().listForReview({ status: 'pending' }), onlineStores().listForReview({ status: 'approved' }),
+    domainRequests().list(), featureRequests().list()
+  ]);
+  return { onlineStores: { pending, approved }, domainRequests: domains, featureRequests: features };
+});
+exports.onlineStoreDecision = handle(async (req) => ({ store: await onlineStores().decide(req.params.id, (req.body || {}).decision, { adminUid: req.user.uid, reason: (req.body || {}).reason || null }) }));
+exports.domainRequestStatus = handle(async (req) => ({ request: await domainRequests().setStatus(req.params.id, { status: (req.body || {}).status, note: (req.body || {}).note || null, adminUid: req.user.uid }) }));
+exports.featureRequestStatus = handle(async (req) => ({ request: await featureRequests().setStatus(req.params.id, { status: (req.body || {}).status, note: (req.body || {}).note || null, tellThem: (req.body || {}).tellThem === true, adminUid: req.user.uid }) }));
+
 // Friend coins (Wes, 2026-12-05): a 3D-printed coin for an early power user
 // (services/scanActionService friendCoin). Make one, list them, switch one off.
 const scanActions = () => require('../services/scanActionService');

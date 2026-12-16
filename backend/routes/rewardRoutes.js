@@ -2,7 +2,8 @@
 const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/firebaseAuth');
-const { requireOwnerPremium, requireLoyaltySetup } = require('../middleware/ownerPremium');
+const { requireOwnerPremium, requireLoyaltySetup, requireOwnerPremiumOrOnlineStoreSetup } = require('../middleware/ownerPremium');
+const { perUserLimit } = require('../middleware/security');
 const {
   scan,
   confirmStickerSave,
@@ -130,6 +131,12 @@ router.post('/redeem-code', appAttestMonitor, redeemCode);
 router.put('/storefront', updateStorefront);
 router.get('/storefront/:userId', getStorefront);
 router.post('/venues/virtual', createVirtualVenue);
+// An online store made without the app (services/onlineStore): free to create and
+// preview, a person at FavCircles approves it, Business takes it live. Its owner's
+// sign-in decides who it belongs to, so nothing here takes a user id.
+const onlineStore = require('../controllers/venues/onlineStoreController');
+const onlineStoreLimit = perUserLimit({ bucket: 'online-store-create', windowMs: 24 * 60 * 60 * 1000, max: 5, message: 'Too many tries today. Email wesley@favcircles.com and we’ll set the store up with you.' });
+router.post('/online-store', onlineStoreLimit, onlineStore.create);
 // `by-place` is a literal segment, so this can't shadow /venues/:venueId/* routes
 router.get('/venues/by-place/:placeId', getVenueByPlace);
 router.post('/venues/:venueId/claim', claimVenue);
@@ -241,6 +248,8 @@ router.get('/venues/:venueId/codes', requireVenueOwner, listRedemptionCodes);
 // paying. Menu and gallery are Business-tier, like announcements.
 const storefront = require('../controllers/venues/venueStorefrontController');
 router.get('/venues/:venueId/storefront', requireVenueOwner, storefront.getStorefront);
+router.get('/venues/:venueId/online-store', requireVenueOwner, (req, res) => require('../controllers/venues/onlineStoreController').get(req, res));
+router.put('/venues/:venueId/online-store', requireVenueOwner, (req, res) => require('../controllers/venues/onlineStoreController').update(req, res));
 router.put('/venues/:venueId/slug', requireVenueOwner, storefront.setSlug); // the store's web address (order.favcircles.com/<slug>)
 router.put('/venues/:venueId/storefront/actions', requireVenueOwner, storefront.updateActions);
 router.put('/venues/:venueId/storefront/site', requireVenueOwner, storefront.updateSite); // the owner's choices about the store's website
@@ -253,15 +262,31 @@ router.post('/venues/:venueId/site-design/publish', requireVenueOwner, siteDesig
 router.post('/venues/:venueId/site-design/reset', requireVenueOwner, siteDesignLimiter, siteDesign.reset);
 router.post('/venues/:venueId/site-design/images', requireVenueOwner, siteDesignLimiter, siteDesign.importImage);
 router.put('/venues/:venueId/storefront/offerings', requireVenueOwner, requireOwnerPremium, storefront.updateOfferings);
-router.put('/venues/:venueId/storefront/gallery', requireVenueOwner, requireOwnerPremium, storefront.updateGallery);
+router.put('/venues/:venueId/storefront/gallery', requireVenueOwner, requireOwnerPremiumOrOnlineStoreSetup, storefront.updateGallery);
 // The full menu, and scans (menu photo / hours sign / flyer → a draft), Business
-router.put('/venues/:venueId/storefront/menu', requireVenueOwner, requireOwnerPremium, storefront.updateMenu);
+router.put('/venues/:venueId/storefront/menu', requireVenueOwner, requireOwnerPremiumOrOnlineStoreSetup, storefront.updateMenu);
 router.post('/venues/:venueId/scan', requireVenueOwner, requireOwnerPremium, storefront.scan);
 // Order ahead (pay at pickup): the store's orders and its on/off setting, Business
 const venueOrders = require('../controllers/venues/venueOrdersController');
 router.get('/venues/:venueId/orders', requireVenueOwner, requireOwnerPremium, venueOrders.list);
 router.post('/venues/:venueId/orders/:orderId/:action', requireVenueOwner, requireOwnerPremium, venueOrders.act);
-router.put('/venues/:venueId/ordering', requireVenueOwner, requireOwnerPremium, venueOrders.saveSettings);
+// An online store sets its ordering and shipping up while it's still in preview; selling waits for paid Business (storeState)
+router.put('/venues/:venueId/ordering', requireVenueOwner, requireOwnerPremiumOrOnlineStoreSetup, venueOrders.saveSettings);
+// Ask FavCircles for a domain for the store's website (services/onlineStore/domainRequests)
+router.get('/venues/:venueId/domain-request', requireVenueOwner, async (req, res) => {
+  const domains = require('../services/onlineStore/domainRequests');
+  try {
+    const check = req.query.domain ? await domains.check(String(req.query.domain)) : null;
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: { check, requests: await domains.forVenue(req.venue.venueId), ownDomain: req.venue.siteDomain || null, contact: domains.CONTACT, endings: domains.TLDS } });
+  } catch (error) { require('../utils/serviceError').sendServiceError(res, error, { log: 'Domain check failed', fallbackMessage: 'Couldn’t check that name. Try again.' }); }
+});
+router.post('/venues/:venueId/domain-request', requireVenueOwner, perUserLimit({ bucket: 'domain-request', windowMs: 24 * 60 * 60 * 1000, max: 10, message: 'Too many tries today. Email wesley@favcircles.com.' }), async (req, res) => {
+  try {
+    if (!req.isPrimaryVenueOwner && req.user.isSuperUser !== true) return res.status(403).json({ success: false, code: 'owner_only', message: 'Only the store’s owner can ask for its domain.' });
+    res.status(201).json({ success: true, data: await require('../services/onlineStore/domainRequests').request(req.venue, req.user, req.body || {}) });
+  } catch (error) { require('../utils/serviceError').sendServiceError(res, error, { log: 'Domain request failed', fallbackMessage: 'Couldn’t send that request. Try again.' }); }
+});
 // The store's own payment system for online orders (services/payments, phase 2)
 const venuePayments = require('../controllers/venues/venuePaymentsController');
 router.get('/venues/:venueId/payments', requireVenueOwner, venuePayments.status);

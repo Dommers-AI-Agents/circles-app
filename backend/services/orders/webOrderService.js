@@ -65,7 +65,11 @@ async function pageFor(slug, { db = getFirestore() } = {}) {
     const status = await subs.venueLoyaltyStatus(venue).catch(() => ({ active: true }));
     paused = !status.active && status.reason === 'lapsed' && !(await subs.loyaltyNeverStarted(venue));
   }
-  return { venue, place, live, paused, ordering: rules.orderingFor(venue, { live }), isTestStore: venue.isTestStore === true };
+  // An online store (services/onlineStore): one rule says whether its
+  // address opens, whether it is marked "Preview", and whether it may sell
+  const store = await require('../onlineStore/onlineStoreService').stateFor(venue, { db });
+  const sells = store.online ? store.canSell === true : live;
+  return { venue, place, live, paused, store, ordering: rules.orderingFor(venue, { live: sells }), isTestStore: venue.isTestStore === true };
 }
 
 const MAX_PHOTOS = 8;
@@ -196,7 +200,8 @@ async function siteProjection(venue, place, { live = true } = {}) {
     description: about.text,
     aboutSource: about.source,
     aboutFrom: about.from,
-    photos: photosOf(place),
+    // A store with no place record shows the gallery its owner built
+    photos: place ? photosOf(place) : ((venue.storefront && venue.storefront.gallery) || []).map((x) => x && x.url).filter(Boolean).slice(0, MAX_PHOTOS),
     announcements: announcementsOf(venue),
     score: scoreOf(venue, place),
     earn: live ? await earnOf(venue) : null,
@@ -214,6 +219,11 @@ async function sitemapSlugs({ db = getFirestore() } = {}) {
   for (const doc of snap.docs) {
     const v = doc.data();
     if (!v.slug || v.isTestStore === true) continue;
+    // An online store is listed once it is approved and paid for (storeState)
+    if (v.onlineStore && v.onlineStore.status) {
+      const store = await require('../onlineStore/onlineStoreService').stateFor({ venueId: doc.id, ...v }, { db }).catch(() => null);
+      if (!store || !store.indexable) continue;
+    }
     out.push({ slug: v.slug, siteDomain: v.siteDomain || null, updatedAt: v.updatedAt || null });
   }
   return out.sort((a, b) => a.slug.localeCompare(b.slug));
@@ -223,13 +233,18 @@ async function sitemapSlugs({ db = getFirestore() } = {}) {
 function projection(venue, place, { live = true, ordering = null } = {}) {
   const g = (place && place.googleData) || {};
   const menu = venue.storefront && venue.storefront.menu;
+  // An online store has no place record: its own profile fills in (services/onlineStore)
+  const own = (venue.onlineStore && venue.onlineStore.status && venue.onlineStore) || {};
+  const gallery = ((venue.storefront && venue.storefront.gallery) || []).map((x) => x && x.url).filter(Boolean);
   return {
     slug: venue.slug,
     name: venue.venueName || venue.placeName || 'This store',
     address: venue.placeAddress || (place && place.address) || null,
-    phone: g.phone || (place && place.phone) || null,
-    website: g.website || (place && place.website) || null,
-    coverPhotoUrl: coverPhotoOf(place),
+    phone: g.phone || (place && place.phone) || own.phone || null,
+    website: g.website || (place && place.website) || own.website || null,
+    email: own.contactEmail || null,
+    onlineOnly: venue.isVirtual === true,
+    coverPhotoUrl: coverPhotoOf(place) || own.coverPhotoUrl || gallery[0] || null,
     hours: formatHours(g.openingHours || (place && place.openingHours) || null),
     // The website's hero line (2026-12-10): "Open now · until 4 PM"
     openNow: openState(g.openingHours || (place && place.openingHours) || null, g.utcOffsetMinutes),
@@ -242,7 +257,7 @@ function projection(venue, place, { live = true, ordering = null } = {}) {
     menu: {
       sections: ((menu && menu.sections) || []).map((s) => ({
         id: s.id, name: s.name,
-        items: (s.items || []).map((i) => ({ id: i.id, name: i.name, price: i.price || null, description: i.description || null, tags: i.tags || [] }))
+        items: (s.items || []).map((i) => ({ id: i.id, name: i.name, price: i.price || null, description: i.description || null, tags: i.tags || [], ...(i.photoUrl ? { photoUrl: i.photoUrl } : {}) }))
       })).filter((s) => s.items.length),
       updatedAt: (menu && menu.updatedAt) || null
     },
@@ -286,7 +301,18 @@ function guestView(orderId, o, venuePhone = null) {
  * Guest checkout. `honeypot` is the hidden form field bots fill in: a
  * filled one is quietly ignored (nothing written, bare success).
  */
-async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardCheckId = null, pay = null, ip = null }, { db = getFirestore(), now = new Date() } = {}) {
+/**
+ * The pickup time for a pickup order, the address for a shipped one; a
+ * service order needs neither (orders/fulfilmentRules). Throws when missing or wrong.
+ */
+function checkHowItArrives(ordering, { pickup, shipTo, now }) {
+  const fulfilment = require('./fulfilmentRules');
+  const mode = (ordering.fulfilment && ordering.fulfilment.mode) || fulfilment.MODE.PICKUP;
+  if (mode === fulfilment.MODE.PICKUP) rules.pickupFor(pickup, { leadMinutes: ordering.leadMinutes, now });
+  else if (mode === fulfilment.MODE.SHIP) fulfilment.shipToFor(shipTo);
+}
+
+async function placeGuest({ slug, guest, items, note, pickup, shipTo = null, honeypot, cardCheckId = null, pay = null, ip = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (honeypot) return { ignored: true };
   // A Square card token placed here authorizes on the store's account: counted per connection
   if (pay && pay.client && pay.client.sourceId) await guardIp(ip, now);
@@ -296,7 +322,7 @@ async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardChec
   const customer = cleanGuest(guest);
   // Validate the cart before any limit is spent
   rules.priceCart(page.venue.storefront.menu, items);
-  rules.pickupFor(pickup, { leadMinutes: page.ordering.leadMinutes, now });
+  checkHowItArrives(page.ordering, { pickup, shipTo, now });
   const guestKey = guestKeyFor(customer.phone);
 
   const open = await db.collection(orders.ORDERS).where('guestKey', '==', guestKey).where('status', 'in', [...OPEN]).get();
@@ -307,7 +333,7 @@ async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardChec
   if (!budget.allowed) throw new ServiceError(429, 'order_limit', 'That’s a lot of orders for one day. Try again tomorrow.');
 
   const made = await orders.createOrder(page.venue, {
-    ordering: page.ordering, customerId: null, customerName: customer.name, customer, guestKey, channel: 'web', items, note, pickup, cardCheckId, pay
+    ordering: page.ordering, customerId: null, customerName: customer.name, customer, guestKey, channel: 'web', items, note, pickup, shipTo, cardCheckId, pay
   }, { db, now });
   // The slug rides on the doc so the status page can offer "Order again"
   await db.collection(orders.ORDERS).doc(made.orderId).update({ slug: page.venue.slug }).catch(() => {});
@@ -324,7 +350,7 @@ async function placeGuest({ slug, guest, items, note, pickup, honeypot, cardChec
  * account. The page confirms it (Apple Pay, Google Pay or a typed card) and
  * sends its id with the order. Keyed by the guest's phone, like the order.
  */
-async function startGuestCardCheck({ slug, guest, items, pickup, honeypot }, { db = getFirestore(), now = new Date() } = {}) {
+async function startGuestCardCheck({ slug, guest, items, pickup, shipTo = null, honeypot }, { db = getFirestore(), now = new Date() } = {}) {
   if (honeypot) throw new ServiceError(400, 'card_check_refused', 'That didn’t go through. Try again.');
   const page = await pageFor(slug, { db });
   if (!page || page.redirectTo || page.paused) throw new ServiceError(404, 'store_not_found', 'That store isn’t taking online orders.');
@@ -332,7 +358,7 @@ async function startGuestCardCheck({ slug, guest, items, pickup, honeypot }, { d
   if (!page.ordering.requireCard) throw new ServiceError(409, 'card_not_needed', 'This store doesn’t need a card. Place the order.');
   const customer = cleanGuest(guest);
   rules.priceCart(page.venue.storefront.menu, items);
-  rules.pickupFor(pickup, { leadMinutes: page.ordering.leadMinutes, now });
+  checkHowItArrives(page.ordering, { pickup, shipTo, now });
   const guestKey = guestKeyFor(customer.phone);
   return require('./cardCheckService').start({
     venueId: page.venue.venueId, requester: require('./cardCheckRules').requesterOf({ guestKey }), channel: 'web'
@@ -347,7 +373,7 @@ async function guardIp(ip, now) {
 }
 
 /** A store paid through its own Stripe: the held payment the page's card form confirms. */
-async function startGuestPayment({ slug, guest, items, pickup, tip = null, honeypot, ip = null }, { db = getFirestore(), now = new Date() } = {}) {
+async function startGuestPayment({ slug, guest, items, pickup, shipTo = null, tip = null, honeypot, ip = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (honeypot) throw new ServiceError(400, 'pay_refused', 'That didn’t go through. Try again.');
   await guardIp(ip, now);
   const page = await pageFor(slug, { db });
@@ -355,7 +381,7 @@ async function startGuestPayment({ slug, guest, items, pickup, tip = null, honey
   if (!page.ordering || !page.ordering.payment || page.ordering.payment.provider !== 'stripe') throw new ServiceError(409, 'not_needed', 'This store doesn’t need that step.');
   const customer = cleanGuest(guest);
   const priced = rules.priceCart(page.venue.storefront.menu, items);
-  rules.pickupFor(pickup, { leadMinutes: page.ordering.leadMinutes, now });
+  checkHowItArrives(page.ordering, { pickup, shipTo, now });
   const requester = require('./cardCheckRules').requesterOf({ guestKey: guestKeyFor(customer.phone) });
   return require('../payments/orderPayments').prepareIntent({ venue: page.venue, payment: page.ordering.payment, lines: priced.lines, tip, requester }, { db, now });
 }

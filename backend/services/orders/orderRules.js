@@ -5,6 +5,7 @@
 const { ServiceError } = require('../../utils/serviceError');
 const cardRules = require('./cardCheckRules');
 const paymentRules = require('../payments/paymentRules');
+const fulfilmentRules = require('./fulfilmentRules');
 
 const STATUS = {
   PLACED: 'placed',        // sent, waiting for the store
@@ -41,13 +42,17 @@ const TRANSITIONS = {
 function transition(order, action, by) {
   const t = TRANSITIONS[action];
   if (!t || ![].concat(t.by).includes(by)) throw new ServiceError(400, 'bad_action', 'That can’t be done to an order.');
+  const mode = order.fulfilment && order.fulfilment.mode;
   if (!t.from.includes(order.status)) {
-    throw new ServiceError(409, 'order_moved_on', `This order is already ${label(order.status).toLowerCase()}.`);
+    throw new ServiceError(409, 'order_moved_on', `This order is already ${label(order.status, mode).toLowerCase()}.`);
   }
+  // A shipped or service order is never "ready at the counter" (fulfilmentRules)
+  const no = fulfilmentRules.refuses(mode, action, by);
+  if (no) throw new ServiceError(400, 'bad_action', no);
   return t.to;
 }
 
-const label = (status) => ({
+const label = (status, mode = null) => fulfilmentRules.label(status, mode) || ({
   placed: 'Waiting for the store', accepted: 'Accepted', ready: 'Ready for pickup', picked_up: 'Picked up',
   declined: 'Declined', cancelled: 'Cancelled', expired: 'Not answered'
 }[status] || status);
@@ -67,10 +72,18 @@ function orderingFor(venue, { live, cardMode = cardRules.mode(), stripeReady = c
   // Paid on the store's own Square/Stripe (services/payments): the card is
   // held there, so the $0 card check isn't asked for as well
   const payment = paymentRules.paymentFor(venue, { posMode });
+  // How orders reach customers (fulfilmentRules). Shipped and service orders
+  // have no counter to pay at: they need the store's own Stripe, are charged
+  // when the store accepts, carry the store's flat shipping, and aren't tipped.
+  const fulfilment = fulfilmentRules.fulfilmentFor(venue);
+  const counter = fulfilment.mode === fulfilmentRules.MODE.PICKUP;
+  if (!counter && !(payment && payment.provider === 'stripe')) return null;
   if (payment) {
-    return { enabled: true, leadMinutes: Number.isFinite(o.leadMinutes) ? o.leadMinutes : DEFAULT_LEAD_MINUTES, note: o.note || null, requireCard: false, payment };
+    const pay = counter ? payment : { ...payment, tips: false, captureOn: 'accept', shippingCents: fulfilment.shippingCents, fulfilment: fulfilment.mode };
+    return { enabled: true, leadMinutes: Number.isFinite(o.leadMinutes) ? o.leadMinutes : DEFAULT_LEAD_MINUTES, note: o.note || null, requireCard: false, payment: pay, fulfilment };
   }
   return {
+    fulfilment,
     enabled: true,
     leadMinutes: Number.isFinite(o.leadMinutes) ? o.leadMinutes : DEFAULT_LEAD_MINUTES,
     note: o.note || null,

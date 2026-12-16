@@ -16,17 +16,17 @@ exports.list = async (req, res) => {
 };
 
 // @route POST /api/rewards/venues/:venueId/orders/:orderId/:action   (accept|ready|picked_up|decline)
-//        body: { readyInMinutes? (accept), reason? (decline) }
+//        body: { readyInMinutes? (accept), reason? (decline), tracking? (picked_up on a shipped order) }
 exports.act = async (req, res) => {
   try {
-    const { readyInMinutes, reason } = req.body || {};
+    const { readyInMinutes, reason, tracking } = req.body || {};
     const data = await orders.storeAction(req.venue.venueId, req.params.orderId, req.params.action,
-      { actorId: req.user.uid, readyInMinutes, reason });
+      { actorId: req.user.uid, readyInMinutes, reason, tracking });
     res.json({ success: true, data });
   } catch (error) { fail(res, error); }
 };
 
-// @route PUT /api/rewards/venues/:venueId/ordering   body: { enabled, leadMinutes, note?, requireCard? }
+// @route PUT /api/rewards/venues/:venueId/ordering   body: { enabled, leadMinutes, note?, requireCard?, fulfilment?: { mode, shipping, note } }
 exports.saveSettings = async (req, res) => {
   try { res.json({ success: true, data: await orders.saveSettings(req.venue, req.body || {}, { isSuperUser: req.user.isSuperUser === true }) }); } catch (error) { fail(res, error); }
 };

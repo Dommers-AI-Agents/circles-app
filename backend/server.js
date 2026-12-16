@@ -383,6 +383,10 @@ app.use('/api/home', require('./routes/dashboardRoutes'));
 app.use('/api/orders', require('./routes/orderRoutes'));
 // Store payment systems send the owner back here after connecting (services/payments)
 app.use('/api/pos', require('./routes/posRoutes'));
+// FavCircles Business paid by card on the web (services/businessBilling); never linked from the iPhone app
+app.use('/api/billing', require('./routes/billingRoutes'));
+// "FavCircles can't do that yet": what people asked their AI assistant for (services/featureRequests)
+app.use('/api/feature-requests', require('./routes/featureRequestRoutes'));
 app.use('/api/oura', require('./routes/ouraRoutes')); // Oura sends people back here after connecting their ring
 app.use('/api/waitlist', require('./routes/waitlistRoutes')); // a store's waitlist, customer side (2026-11-09)
 app.use('/api/widgets', require('./routes/widgetRoutes')); // Home Widgets tab: per-widget JSON docs + postcard send

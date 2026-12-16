@@ -44,6 +44,8 @@ function slugify(name) {
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+    // "Maya's Candles" reads mayas-candles, not maya-s-candles
+    .replace(/['’‘`]/g, '')
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -146,11 +148,11 @@ async function claim(venueId, slug, { db = getFirestore(), now = nowIso() } = {}
   });
 }
 
-/** The venue's slug, minting one from its name when it has none. Null for virtual stores. */
+/** The venue's slug, minting one from its name when it has none. Null for virtual stores that aren't online stores (services/onlineStore). */
 async function ensureSlug(venue, { db = getFirestore() } = {}) {
   if (!venue || !venue.venueId) return null;
   if (venue.slug) return venue.slug;
-  if (venue.isVirtual === true) return null;
+  if (venue.isVirtual === true && !(venue.onlineStore && venue.onlineStore.status)) return null;
   for (const candidate of slugCandidates(venue)) {
     try {
       const slug = await claim(venue.venueId, candidate, { db });

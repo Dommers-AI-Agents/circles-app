@@ -45,7 +45,13 @@
     var sub;
     var paid = o.payment && o.payment.status === 'charged';
     var payLine = payText(o.payment);
-    if (o.status === 'placed') sub = 'Waiting for the store to accept it. ' + payLine;
+    // A shipped or service order (no counter): its own words
+    var mode = o.fulfilment && o.fulfilment.mode;
+    if (mode && !o.payment) payLine = '';
+    if (mode && o.status === 'accepted') sub = (mode === 'ship' ? 'It’s being packed. ' : 'They’ll be in touch to arrange it. ') + payLine;
+    else if (mode && o.status === 'picked_up') sub = mode === 'ship' ? (o.tracking ? 'On its way. Tracking: ' + o.tracking : 'On its way.') : 'Completed. Thanks for your order.';
+    else if (mode && o.status === 'expired') sub = 'Nobody answered in time, and nothing was charged.';
+    else if (o.status === 'placed') sub = 'Waiting for the store to accept it. ' + payLine;
     else if (o.status === 'accepted') sub = (o.readyAt ? 'Ready around ' + time(o.readyAt) + '. ' : 'They’re on it. ') + payLine;
     else if (o.status === 'ready') sub = paid ? 'Head to the counter to pick it up. It’s paid.' : 'Head to the counter to pick it up and pay.';
     else if (o.status === 'declined') sub = (o.declineReason || 'The store couldn’t take this one.') + (o.payment ? ' ' + payLine : '');
@@ -60,9 +66,9 @@
     });
     var tot = el('li'); tot.appendChild(el('b', null, 'Estimate'));
     tot.appendChild(el('b', null, o.estimate ? 'About $' + Number(o.estimate).toFixed(2) + (o.estimateIsPartial ? '+' : '') : 'At the counter'));
-    ul.appendChild(tot);
+    if (!mode) ul.appendChild(tot);
     statusEl.appendChild(ul);
-    var pick = el('p', 'sub', o.pickup && !o.pickup.asap && o.pickup.at ? 'Pickup at ' + time(o.pickup.at) : 'Pickup as soon as it’s ready');
+    var pick = el('p', 'sub', mode === 'ship' ? 'Ships to ' + (o.fulfilment.shipToSummary || 'your address') : mode === 'service' ? '' : o.pickup && !o.pickup.asap && o.pickup.at ? 'Pickup at ' + time(o.pickup.at) : 'Pickup as soon as it’s ready');
     statusEl.appendChild(pick);
     cancelBtn.hidden = o.status !== 'placed';
     if (o.slug) { again.href = base + '/' + o.slug; again.hidden = false; }

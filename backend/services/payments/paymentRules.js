@@ -44,7 +44,7 @@ function taxBps(rate) {
  * (a POS that prices the order itself replaces it), tip as chosen.
  * `tip` = { percent } or { cents } or nothing. Returns cents.
  */
-function totals(lines, { taxRateBps = 0, tip = null } = {}) {
+function totals(lines, { taxRateBps = 0, tip = null, shippingCents = 0 } = {}) {
   let subtotal = 0;
   for (const l of lines) {
     const each = priceCents(l.price);
@@ -62,10 +62,12 @@ function totals(lines, { taxRateBps = 0, tip = null } = {}) {
     tipCents = Math.max(0, Math.round(Number(tip.cents)));
   }
   if (tipCents > LIMITS.maxTipCents) throw new ServiceError(400, 'bad_tip', 'That tip is more than we can take online.');
-  const total = subtotal + tax + tipCents;
+  // The store's flat shipping charge for a shipped order (orders/fulfilmentRules); never taxed here
+  const shipping = Number.isInteger(shippingCents) && shippingCents > 0 ? shippingCents : 0;
+  const total = subtotal + tax + tipCents + shipping;
   if (total <= 0) throw new ServiceError(400, 'nothing_to_pay', 'There’s nothing to pay for.');
   if (total > LIMITS.maxOrderCents) throw new ServiceError(400, 'order_too_large', 'Orders over $1,000 are paid at the store.');
-  return { subtotal, tax, tip: tipCents, total, currency: 'usd' };
+  return { subtotal, tax, tip: tipCents, ...(shipping ? { shipping } : {}), total, currency: 'usd' };
 }
 
 /**
@@ -122,15 +124,16 @@ const money = (c) => `$${(c / 100).toFixed(2)}`;
  * status page: where it stands for an order paid online, or "Pay at pickup."
  * Pure.
  */
-function customerPayLine(payment) {
-  if (!payment || !payment.amount) return 'Pay at pickup.';
+function customerPayLine(payment, { mode = null } = {}) {
+  const counter = !mode || mode === 'pickup';
+  if (!payment || !payment.amount) return counter ? 'Pay at pickup.' : '';
   const total = money(payment.amount.total);
   switch (payment.status) {
-    case 'held': return payment.captureOn === 'pickup' ? `Your card is charged ${total} when you pick it up.` : `Your card is charged ${total} when the store accepts it.`;
+    case 'held': return payment.captureOn === 'pickup' && counter ? `Your card is charged ${total} when you pick it up.` : `Your card is charged ${total} when the store accepts it.`;
     case 'charged': return `Paid ${total}.`;
     case 'released': return 'Nothing was charged.';
     case 'refunded': return `Your ${total} was refunded.`;
-    case 'charge_failed': return 'Your card didn’t go through; pay at the counter.';
+    case 'charge_failed': return counter ? 'Your card didn’t go through; pay at the counter.' : 'Your card didn’t go through. The store will be in touch.';
     default: return '';
   }
 }

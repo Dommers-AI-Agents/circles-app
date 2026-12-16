@@ -16,6 +16,7 @@ const dailyBudget = require('../dailyBudget');
 const { sendInBackground } = require('../notifyQuiet');
 const { escapeHtml } = require('../../utils/text');
 const rules = require('./orderRules');
+const fulfilmentRules = require('./fulfilmentRules');
 const cardRules = require('./cardCheckRules');
 const orderPayments = require('../payments/orderPayments');
 const { fetchUsersById, nameOf } = require('../userLookup');
@@ -62,7 +63,11 @@ const view = (id, o, { forTeam = false, users = null } = {}) => ({
   estimate: o.estimate,
   estimateIsPartial: !!o.estimateIsPartial,
   status: o.status,
-  statusLabel: rules.label(o.status),
+  statusLabel: rules.label(o.status, o.fulfilment && o.fulfilment.mode),
+  // A shipped or service order (fulfilmentRules): how it gets there, and the
+  // address for the store's team only
+  ...(o.fulfilment ? { fulfilment: { mode: o.fulfilment.mode, shippingCents: o.fulfilment.shippingCents || 0, ...(forTeam && o.fulfilment.shipTo ? { shipTo: o.fulfilment.shipTo } : {}), shipToSummary: o.fulfilment.shipTo ? `${o.fulfilment.shipTo.city}, ${o.fulfilment.shipTo.state}` : null } } : {}),
+  tracking: o.tracking || null,
   readyAt: o.readyAt || null,
   declineReason: o.declineReason || null,
   createdAt: o.createdAt,
@@ -118,6 +123,10 @@ async function orderableFor({ customerId, venueId, test = false }, { db = getFir
       test ? 'Add your full menu first; customers order from it.' : 'This store isn’t taking orders in the app right now.');
   }
   if (!test && onTeam) throw new ServiceError(400, 'own_store', 'To try your own store, use “Try it as a customer” in Online ordering.');
+  // Shipped and service orders are placed on the store's website (it asks for the address)
+  if (ordering.fulfilment && ordering.fulfilment.mode !== fulfilmentRules.MODE.PICKUP) {
+    throw new ServiceError(409, 'web_only', 'This store takes orders on its website.');
+  }
   return { venue, ordering };
 }
 
@@ -154,10 +163,14 @@ async function startCardCheck({ customerId, venueId, items, pickup, test = false
  * `place` (app, signed in) and webOrderService.placeGuest (web, no account)
  * both end here. `ordering` is the store's live setting (rules.orderingFor).
  */
-async function createOrder(venue, { ordering, customerId = null, customerName, customer = null, guestKey = null, channel = 'app', items, note, pickup, test = false, cardCheckId = null, pay = null }, { db = getFirestore(), now = new Date() } = {}) {
+async function createOrder(venue, { ordering, customerId = null, customerName, customer = null, guestKey = null, channel = 'app', items, note, pickup, shipTo = null, test = false, cardCheckId = null, pay = null }, { db = getFirestore(), now = new Date() } = {}) {
   if (!ordering) throw new ServiceError(409, 'ordering_off', 'This store isn’t taking orders right now.');
   const priced = rules.priceCart(venue.storefront.menu, items);
-  const when = rules.pickupFor(pickup, { leadMinutes: ordering.leadMinutes, now });
+  // Pickup has a time; a shipped order has an address; a service order has neither
+  const mode = (ordering.fulfilment && ordering.fulfilment.mode) || fulfilmentRules.MODE.PICKUP;
+  const counter = mode === fulfilmentRules.MODE.PICKUP;
+  const when = counter ? rules.pickupFor(pickup, { leadMinutes: ordering.leadMinutes, now }) : { asap: true, at: null };
+  const sendTo = mode === fulfilmentRules.MODE.SHIP ? fulfilmentRules.shipToFor(shipTo) : null;
   const ref = db.collection(ORDERS).doc();
   // Every way in (app, web guest) ends here, so this is the one gate: a
   // store that requires a card gets no order without a passed, unused check.
@@ -205,6 +218,7 @@ async function createOrder(venue, { ordering, customerId = null, customerName, c
     lines: priced.lines,
     note: String(note || '').trim().slice(0, LIMITS.orderNote) || null,
     pickup: when,
+    ...(counter ? {} : { fulfilment: { mode, shippingCents: (ordering.fulfilment && ordering.fulfilment.shippingCents) || 0, ...(sendTo ? { shipTo: sendTo } : {}) } }),
     estimate: priced.estimate,
     estimateIsPartial: priced.estimateIsPartial,
     ...(card ? { card } : {}),
@@ -364,11 +378,11 @@ async function forVenue(venueId, { db = getFirestore(), open = true } = {}) {
  * picked_up, decline (with an optional reason). `venueId` must be the
  * order's store (the route already checked the caller is on its team).
  */
-async function storeAction(venueId, orderId, action, { actorId, readyInMinutes, reason, db = getFirestore() } = {}) {
-  return act(orderId, action, { by: 'store', venueId, actorId, readyInMinutes, reason, db });
+async function storeAction(venueId, orderId, action, { actorId, readyInMinutes, reason, tracking, db = getFirestore() } = {}) {
+  return act(orderId, action, { by: 'store', venueId, actorId, readyInMinutes, reason, tracking, db });
 }
 
-async function act(orderId, action, { by, asGuest = false, venueId, actorId, readyInMinutes, reason, db, now = new Date() }) {
+async function act(orderId, action, { by, asGuest = false, venueId, actorId, readyInMinutes, reason, tracking = null, db, now = new Date() }) {
   const ref = db.collection(ORDERS).doc(String(orderId || ''));
   const result = await db.runTransaction(async (tx) => {
     const doc = await tx.get(ref);
@@ -379,7 +393,10 @@ async function act(orderId, action, { by, asGuest = false, venueId, actorId, rea
     if (by === 'store' && o.venueId !== venueId) throw new ServiceError(404, 'order_not_found', 'That order wasn’t found.');
     const to = rules.transition(o, action, by);
     const patch = { status: to, updatedAt: now.toISOString(), history: [...(o.history || []), { status: to, at: now.toISOString(), by: actorId }] };
-    if (action === 'accept') {
+    const shipped = o.fulfilment && o.fulfilment.mode !== fulfilmentRules.MODE.PICKUP;
+    // The store's words when it marks a shipped order: the carrier and tracking number
+    if (shipped && action === 'picked_up') patch.tracking = String(tracking || '').replace(/\s+/g, ' ').trim().slice(0, fulfilmentRules.LIMITS.tracking) || null;
+    if (action === 'accept' && !shipped) {
       const minutes = Math.min(LIMITS.maxReadyMinutes, Math.max(0, Math.round(Number(readyInMinutes) || 0)));
       const base = o.pickup && !o.pickup.asap && o.pickup.at ? new Date(o.pickup.at) : now;
       patch.readyAt = new Date(Math.max(base.getTime(), now.getTime() + minutes * 60000)).toISOString();
@@ -422,6 +439,9 @@ const cardCheckSetting = (venue, opts) => cardRules.setting(venue, opts);
 async function saveSettings(venue, input, { db = getFirestore(), isSuperUser = false } = {}) {
   const existing = venue.ordering || {};
   const value = normalizeSettings(input, existing);
+  // How orders reach customers (fulfilmentRules): only when sent, so an app
+  // that doesn't know about it never resets it
+  const fulfilment = input && input.fulfilment ? fulfilmentRules.normalizeFulfilment(input.fulfilment, venue) : null;
   const sections = (venue.storefront && venue.storefront.menu && venue.storefront.menu.sections) || [];
   if (value.enabled && !sections.some((s) => (s.items || []).length)) {
     throw new ServiceError(400, 'no_menu', 'Add your full menu first; customers order from it.');
@@ -435,11 +455,12 @@ async function saveSettings(venue, input, { db = getFirestore(), isSuperUser = f
   // so a manager saving prep time turned online payment off (review 2026-12-08)
   await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(venue.venueId).update({
     'ordering.enabled': value.enabled, 'ordering.leadMinutes': value.leadMinutes, 'ordering.note': value.note,
-    'ordering.requireCard': value.requireCard, 'ordering.updatedAt': value.updatedAt, updatedAt: nowIso()
+    'ordering.requireCard': value.requireCard, 'ordering.updatedAt': value.updatedAt, updatedAt: nowIso(),
+    ...(fulfilment ? { 'ordering.fulfilment': fulfilment } : {})
   });
   // Apple Pay on the store's own web address needs it registered with Stripe
   if (value.requireCard && changingCard) require('./cardCheckService').registerStoreDomain(venue).catch(() => {});
-  return { ...value, cardCheck: cardCheckSetting({ ...venue, ordering: value }, { isSuperUser }) };
+  return { ...value, fulfilment: fulfilmentRules.fulfilmentFor({ ...venue, ordering: { ...existing, ...(fulfilment ? { fulfilment } : {}) } }), cardCheck: cardCheckSetting({ ...venue, ordering: value }, { isSuperUser }) };
 }
 
 // ---------------------------------------------------------------- notices
@@ -449,7 +470,12 @@ async function notifyTeamOfNewOrder(db, orderId, o) {
   const web = isGuest(o);
   const title = `${o.test ? 'Test order' : (web ? 'New web order' : 'New order')}: ${o.customerName}`;
   const cardLine = o.card ? ` Card checked: ${cardRules.cardLabel(o.card)}${o.card.name ? `, ${o.card.name}` : ''}.` : '';
-  const body = `${summary(o.lines)}. Pickup ${when}.${web && o.customer && o.customer.phone ? ` Call ${o.customer.phone}.` : ''}${cardLine} Tap to accept.`;
+  const mode = o.fulfilment && o.fulfilment.mode;
+  // A shipped order says where it goes; a service order says to get in touch
+  const how = mode === fulfilmentRules.MODE.SHIP ? `Ship to ${fulfilmentRules.addressLine(o.fulfilment.shipTo)}`
+    : mode === fulfilmentRules.MODE.SERVICE ? 'Service order' : `Pickup ${when}`;
+  const answerIn = mode ? `${fulfilmentRules.LIMITS.answerHours / 24} days` : '30 minutes';
+  const body = `${summary(o.lines)}. ${how}.${web && o.customer && o.customer.phone ? ` Call ${o.customer.phone}.` : ''}${cardLine} Tap to accept.`;
   for (const uid of o.team) {
     sendInBackground(uid, { type: 'order_new', title, body, data: { orderId, venueId: o.venueId } }, 'order_new');
   }
@@ -462,14 +488,14 @@ async function notifyTeamOfNewOrder(db, orderId, o) {
   const estimate = require('../payments/paymentRules').teamPayLine(o.payment, { estimate: o.estimate, estimateIsPartial: o.estimateIsPartial });
   const html = `<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:520px">
 <h2 style="margin:0 0 6px">New ${web ? 'web ' : ''}order from ${escapeHtml(o.customerName)}</h2>
-<p style="margin:0 0 14px;color:#555">${escapeHtml(o.venueName)} · pickup ${escapeHtml(when)}${web && o.customer && o.customer.phone ? ` · call ${escapeHtml(o.customer.phone)}` : ''}</p>
+<p style="margin:0 0 14px;color:#555">${escapeHtml(o.venueName)} · ${escapeHtml(mode ? how : `pickup ${when}`)}${web && o.customer && o.customer.phone ? ` · call ${escapeHtml(o.customer.phone)}` : ''}</p>
 <table style="border-collapse:collapse;font-size:15px">${rows}</table>
 ${o.note ? `<p style="margin:14px 0 0"><b>Note:</b> ${escapeHtml(o.note)}</p>` : ''}
 <p style="margin:14px 0">${escapeHtml(estimate)}</p>
 ${o.card ? `<p style="margin:14px 0">✓ <b>Card checked:</b> ${escapeHtml(cardRules.cardLabel(o.card))}${o.card.name ? ` · ${escapeHtml(o.card.name)}` : ''}. Nothing was charged; they pay at the counter.</p>` : ''}
-<p style="margin:18px 0"><b>Open FavCircles to accept it</b> (your store → Orders). If nobody answers in 30 minutes, the customer is told the order wasn’t taken.</p>
+<p style="margin:18px 0"><b>Open FavCircles to accept it</b> (your store → Orders). If nobody answers in ${answerIn}, the customer is told the order wasn’t taken.</p>
 </div>`;
-  const text = `New order from ${o.customerName} (${o.venueName}), pickup ${when}\n${o.lines.map((l) => `${l.qty}x ${l.name}${l.note ? ` (${l.note})` : ''} ${l.price || ''}`).join('\n')}${o.note ? `\nNote: ${o.note}` : ''}\n${estimate}${o.card ? `\nCard checked: ${cardRules.cardLabel(o.card)}${o.card.name ? `, ${o.card.name}` : ''} (not charged).` : ''}\nOpen FavCircles to accept it (your store -> Orders).`;
+  const text = `New order from ${o.customerName} (${o.venueName}), ${mode ? how : `pickup ${when}`}\n${o.lines.map((l) => `${l.qty}x ${l.name}${l.note ? ` (${l.note})` : ''} ${l.price || ''}`).join('\n')}${o.note ? `\nNote: ${o.note}` : ''}\n${estimate}${o.card ? `\nCard checked: ${cardRules.cardLabel(o.card)}${o.card.name ? `, ${o.card.name}` : ''} (not charged).` : ''}\nOpen FavCircles to accept it (your store -> Orders).`;
   for (const d of docs) {
     const email = d.exists && d.data().email;
     if (!email) continue;
@@ -488,8 +514,19 @@ function notifyChargeFailed(orderId, o) {
 function notifyStep(orderId, o, action, by = 'store') {
   const place = o.venueName;
   // Where the money stands for an order paid online, or "Pay at pickup."
-  const payLine = require('../payments/paymentRules').customerPayLine(o.payment);
-  const notice = {
+  const mode = (o.fulfilment && o.fulfilment.mode) || null;
+  const payLine = require('../payments/paymentRules').customerPayLine(o.payment, { mode });
+  // A shipped or service order: no counter, no ready time (fulfilmentRules)
+  const away = mode === fulfilmentRules.MODE.SHIP ? {
+    accept: { title: `${place} accepted your order`, body: `It’s being packed. ${payLine}`.trim() },
+    picked_up: by === 'store' ? { title: `Your order from ${place} has shipped`, body: o.tracking ? `Tracking: ${o.tracking}` : 'It’s on its way.' } : null,
+    expire: { title: `${place} didn’t answer your order`, body: 'It wasn’t taken, and nothing was charged.' }
+  } : mode === fulfilmentRules.MODE.SERVICE ? {
+    accept: { title: `${place} confirmed your order`, body: `They’ll be in touch to arrange it. ${payLine}`.trim() },
+    picked_up: by === 'store' ? { title: `${place} marked your order completed`, body: 'Thanks for your order.' } : null,
+    expire: { title: `${place} didn’t answer your order`, body: 'It wasn’t taken, and nothing was charged.' }
+  } : {};
+  const notice = Object.prototype.hasOwnProperty.call(away, action) ? away[action] : {
     accept: { title: `${place} accepted your order`, body: `Ready around ${timeText(o.readyAt, o.timeZone)}. ${payLine}`.trim() },
     ready: { title: `Your order is ready at ${place}`, body: o.payment && o.payment.status === 'charged' ? 'Head to the counter to pick it up. It’s paid.' : 'Head to the counter to pick it up and pay.' },
     decline: { title: `${place} couldn’t take your order`, body: [o.declineReason || 'They can’t make it right now.', o.payment ? payLine : ''].filter(Boolean).join(' ') },
@@ -521,6 +558,10 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
   const answerBy = new Date(now.getTime() - LIMITS.answerMinutes * 60000).toISOString();
   const stale = await db.collection(ORDERS).where('status', '==', STATUS.PLACED).where('createdAt', '<=', answerBy).limit(200).get();
   for (const doc of stale.docs) {
+    // A shipped or service order waits days for the store, not minutes (fulfilmentRules)
+    const d = doc.data();
+    const waitMinutes = fulfilmentRules.answerMinutes(d.fulfilment && d.fulfilment.mode, LIMITS.answerMinutes);
+    if (waitMinutes > LIMITS.answerMinutes && Date.parse(d.createdAt) > now.getTime() - waitMinutes * 60000) continue;
     // Re-read inside a transaction: the store may have accepted it since the
     // query (security review 2026-12-08: an accepted, charged order was being
     // overwritten as expired)

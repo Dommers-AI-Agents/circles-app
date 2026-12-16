@@ -30,7 +30,9 @@
     cart.forEach(function (l) { var c = cents(items[l.itemId].price); if (c === null) unpriced = items[l.itemId].name; else sub += c * l.qty; });
     var tax = Math.round(sub * (pay.taxRateBps || 0) / 10000);
     var tip = pay.tips ? Math.round(sub * tipPercent / 100) : 0;
-    return { subtotal: sub, tax: tax, tip: tip, total: sub + tax + tip, unpriced: unpriced };
+    // A shipped order adds the store's flat shipping charge (orders/fulfilmentRules)
+    var ship = data.fulfilment === 'ship' ? (data.shippingCents || 0) : 0;
+    return { subtotal: sub, tax: tax, tip: tip, shipping: ship, total: sub + tax + tip + ship, unpriced: unpriced };
   }
   function dollars(c) { return '$' + (c / 100).toFixed(2); }
   function renderPay() {
@@ -39,6 +41,7 @@
     document.getElementById('paySubtotal').textContent = dollars(t.subtotal);
     var taxEl = document.getElementById('payTax'); if (taxEl) taxEl.textContent = dollars(t.tax);
     var tipEl = document.getElementById('payTip'); if (tipEl) tipEl.textContent = dollars(t.tip);
+    var shipEl = document.getElementById('payShipping'); if (shipEl) shipEl.textContent = t.shipping ? dollars(t.shipping) : 'Free';
     document.getElementById('payTotal').textContent = dollars(t.total);
     var btn = document.getElementById('placeBtn');
     if (btn && !btn.disabled) btn.textContent = 'Pay ' + dollars(t.total) + ' · place order';
@@ -251,6 +254,7 @@
   }
   function fillPickupSlots() {
     var sel = document.getElementById('pickup');
+    if (!sel) return; // a shipped or service order has no pickup time
     while (sel.options.length > 1) sel.remove(1);
     var now = new Date();
     var first = new Date(now.getTime() + (data.leadMinutes + 5) * 60000);
@@ -271,7 +275,7 @@
     cartDialog.hidden = false;
     if (pay) {
       var t = renderPay();
-      if (t && t.unpriced) errEl.textContent = '“' + t.unpriced + '” is priced at the counter, so this order can’t be paid online. Remove it or call the store.';
+      if (t && t.unpriced) errEl.textContent = '“' + t.unpriced + '” has no set price, so this order can’t be paid online. Remove it or contact the store.';
       payFormReady().catch(function (e) { errEl.textContent = (e && e.message) || 'The card form didn’t load. Reload the page.'; });
     }
     if (data.cardCheck && !cardReady()) errEl.textContent = 'The card form didn’t load. Check your connection and reload the page.';
@@ -294,9 +298,15 @@
       guest: { name: form.elements.name.value, phone: form.elements.phone.value, email: form.elements.email.value },
       items: cart.map(function (l) { return { itemId: l.itemId, qty: l.qty, note: l.note || undefined }; }),
       note: form.elements.note.value,
-      pickup: form.elements.pickup.value,
+      pickup: form.elements.pickup ? form.elements.pickup.value : 'asap',
       website: form.elements.website.value
     };
+    if (data.fulfilment === 'ship') {
+      var f = form.elements;
+      body.shipTo = { name: f.shipName.value, line1: f.shipLine1.value, line2: f.shipLine2.value, city: f.shipCity.value, state: f.shipState.value, zip: f.shipZip.value };
+      if (!body.shipTo.line1.trim() || !body.shipTo.city.trim() || !body.shipTo.state.trim() || !body.shipTo.zip.trim()) { errEl.textContent = 'Add the address to ship to.'; return; }
+      if (!body.shipTo.name.trim()) body.shipTo.name = body.guest.name;
+    }
     if (!body.guest.name.trim()) { errEl.textContent = 'Tell the store who the order is for.'; return; }
     if (!body.guest.phone.trim()) { errEl.textContent = 'Add a phone number the store can call.'; return; }
     btn.disabled = true; btn.textContent = data.cardCheck ? 'Checking your card…' : 'Sending…';
@@ -365,7 +375,7 @@
       var tip = { percent: tipPercent };
       return stripeReady().then(function () { return st.elements.submit(); }).then(function (r) {
         if (r.error) throw { message: r.error.message };
-        return post('/pay-intent', { guest: body.guest, items: body.items, pickup: body.pickup, tip: tip, website: body.website });
+        return post('/pay-intent', { guest: body.guest, items: body.items, pickup: body.pickup, shipTo: body.shipTo, tip: tip, website: body.website });
       }).then(function (res) {
         if (!res.ok || !res.body.success) throw { message: res.body.message || 'Couldn’t start the payment. Try again.' };
         var d = res.body.data;

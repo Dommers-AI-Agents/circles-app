@@ -75,6 +75,11 @@ exports.page = async (req, res) => {
     const page = await web.pageFor(req.params.slug);
     if (page && page.redirectTo) return res.redirect(301, req.siteSlug ? slugs.siteUrl(page.redirectTo) : `${baseFor(req)}/${page.redirectTo}`);
     if (!page) return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
+    // An online store that hasn't been approved opens only with its owner's preview link (services/onlineStore/storeState)
+    const store = page.store || {};
+    const ownerPreview = !!req.query.preview && siteDesigns.previewVenue(String(req.query.preview)) === String(page.venue.venueId || page.venue.id);
+    if (store.online && !store.reachable && !ownerPreview) return html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 404, cache: 'no-store', noindex: true });
+    const hidden = !!(store.online && !store.indexable);
     // Business ran out: the site waits, nothing is lost (web.pageFor)
     if (page.paused) {
       const g = (page.place && page.place.googleData) || {};
@@ -96,7 +101,8 @@ exports.page = async (req, res) => {
       ? { publishableKey: require('../../services/stripeClient').publishableKey() } : null;
     // Paid on the store's own Square: its card form (services/payments)
     const payOnline = p.ordering && page.ordering && page.ordering.payment && page.ordering.payment.client ? page.ordering.payment : null;
-    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.venuePageUrl(page.venue) || slugs.pageUrl(p.slug), noindex: page.isTestStore || preview, cardCheck, payment: payOnline });
+    const body = pages.renderOrderPage(p, { base: baseFor(req), canonicalUrl: slugs.venuePageUrl(page.venue) || slugs.pageUrl(p.slug), noindex: page.isTestStore || preview || hidden, cardCheck, payment: payOnline,
+      storePreview: store.online && store.preview ? (store.reachable ? 'unpaid' : 'pending') : null });
     // A designed page loads pictures from our hosts only, and Google Fonts when it names fonts
     if (design) res.setHeader('Content-Security-Policy', designRules.designCsp(res.getHeader('Content-Security-Policy'), { fonts: design.fonts || [] }));
     if (cardCheck) allowStripe(res);
@@ -104,7 +110,7 @@ exports.page = async (req, res) => {
     if (payOnline && payOnline.provider === 'stripe') allowStripe(res);
     if (payOnline && payOnline.provider === 'clover') allowClover(res);
     // The card form's page must not be cached past a switch flip, nor a draft's preview past its next save
-    html(res, body, { noindex: page.isTestStore || preview, ...(cardCheck || payOnline || preview ? { cache: 'no-store' } : {}) });
+    html(res, body, { noindex: page.isTestStore || preview || hidden, ...(cardCheck || payOnline || preview || hidden ? { cache: 'no-store' } : {}) });
   } catch (error) {
     console.error('Order page failed:', error.message);
     html(res, pages.renderNotFound({ base: baseFor(req) }), { status: 500, cache: 'no-store', noindex: true });
@@ -115,8 +121,8 @@ exports.page = async (req, res) => {
 exports.menu = async (req, res) => {
   try {
     const page = await web.pageFor(req.params.slug);
-    if (!page || page.redirectTo || page.paused) return res.status(404).json({ success: false, code: 'store_not_found', message: 'That store isn’t taking online orders.' });
-    res.set('Cache-Control', 'public, max-age=60');
+    if (!page || page.redirectTo || page.paused || (page.store && page.store.online && !page.store.reachable)) return res.status(404).json({ success: false, code: 'store_not_found', message: 'That store isn’t taking online orders.' });
+    res.set('Cache-Control', page.store && page.store.online && page.store.preview ? 'no-store' : 'public, max-age=60');
     res.json({ success: true, data: web.projection(page.venue, page.place, { live: page.live, ordering: page.ordering }) });
   } catch (error) { fail(res, error); }
 };
@@ -124,10 +130,10 @@ exports.menu = async (req, res) => {
 // @route POST /order/:slug/orders   body: { guest:{name,phone,email}, items, note, pickup, website (honeypot) }
 exports.place = async (req, res) => {
   try {
-    const { guest, items, note, pickup, website, cardCheckId, pay } = req.body || {};
+    const { guest, items, note, pickup, shipTo, website, cardCheckId, pay } = req.body || {};
     const ip = req.siteClientIp || req.ip;
     const payWithIp = pay && typeof pay === 'object' ? { client: pay.client, tip: pay.tip, customerIp: ip } : null;
-    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, honeypot: website, cardCheckId: cardCheckId || null, pay: payWithIp, ip });
+    const result = await web.placeGuest({ slug: req.params.slug, guest, items, note, pickup, shipTo: shipTo || null, honeypot: website, cardCheckId: cardCheckId || null, pay: payWithIp, ip });
     if (result.ignored) return res.json({ success: true });
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: { order: result.order, token: result.token, statusUrl: `${hostFor(req)}/o/${result.order.orderId}?t=${result.token}` } });
@@ -148,9 +154,9 @@ exports.cardCheck = async (req, res) => {
 // A store paid through its own Stripe: the held payment the page confirms
 exports.payIntent = async (req, res) => {
   try {
-    const { guest, items, pickup, tip, website } = req.body || {};
+    const { guest, items, pickup, shipTo, tip, website } = req.body || {};
     res.set('Cache-Control', 'no-store');
-    res.json({ success: true, data: await web.startGuestPayment({ slug: req.params.slug, guest, items, pickup, tip: tip || null, honeypot: website, ip: req.siteClientIp || req.ip }) });
+    res.json({ success: true, data: await web.startGuestPayment({ slug: req.params.slug, guest, items, pickup, shipTo: shipTo || null, tip: tip || null, honeypot: website, ip: req.siteClientIp || req.ip }) });
   } catch (error) { fail(res, error); }
 };
 

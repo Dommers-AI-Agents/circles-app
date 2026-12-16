@@ -34,6 +34,9 @@ a{color:var(--brand)}button{font:inherit}
 section.menu{margin-top:18px;scroll-margin-top:64px}section.menu h2{font-size:20px;margin:0 0 8px}
 .item{display:flex;width:100%;max-width:100%;text-align:left;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;color:inherit;cursor:pointer;min-height:44px}
 .item:disabled{cursor:default}.item .t{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}.item .n{display:block;font-weight:600;font-size:16px;overflow-wrap:anywhere}.item .d{display:block;color:var(--muted);font-size:14px;margin-top:2px;overflow-wrap:anywhere}.item .p{flex:0 0 auto;font-weight:600;white-space:nowrap}
+.shipto{border:0;padding:0;margin:0}.shipto legend{font-weight:700;margin:6px 0 2px;padding:0}.two{display:flex;gap:10px}.two .field{flex:1 1 0;min-width:0}
+.item .ph{flex:0 0 64px;width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--line)}
+.preview-note{margin:0;padding:8px 16px;background:#1A202C;color:#fff;font:600 14px/1.4 -apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;text-align:center}
 .item .q{display:none;background:var(--brand);color:#fff;border-radius:999px;font-size:13px;font-weight:700;padding:2px 9px;margin-left:6px}.item.inCart .q{display:inline-block}
 .tags{display:block;color:var(--muted);font-size:12px;margin-top:4px}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
@@ -140,7 +143,7 @@ ${extraMeta}
 // code keeps the plain App Store link. People who already have the app also
 // get a link straight to this store's place page.
 const getAppUrl = (p) => (p.windowUrl && /^https:\/\//.test(p.windowUrl) ? p.windowUrl : APP_STORE_URL);
-const footer = (p) => `<footer>Powered by <b>FavCircles</b> · save ${esc(p.name)} to your map and earn rewards there<br>
+const footer = (p) => `<footer>Powered by <b>FavCircles</b> · ${p.onlineOnly ? `follow ${esc(p.name)} for its news and offers` : `save ${esc(p.name)} to your map and earn rewards there`}<br>
 <a class="get" href="${esc(getAppUrl(p))}" target="_blank" rel="noopener">Get the app</a>${p.globalPlaceId ? `<br><a class="inapp" href="${API_BASE}/place/${esc(p.globalPlaceId)}" target="_blank" rel="noopener">Have the app? Open this store</a>` : ''}</footer>`;
 
 const hoursHtml = (hours) => {
@@ -158,7 +161,7 @@ const priceText = (price) => {
 };
 
 const itemHtml = (item, canOrder) => `<button class="item" type="button" data-item-id="${esc(item.id)}"${canOrder ? '' : ' disabled'}>
-<span class="t"><span class="n">${esc(item.name)}<span class="q" data-qty></span></span>${item.description ? `<span class="d">${esc(item.description)}</span>` : ''}${item.tags && item.tags.length ? `<span class="tags">${esc(item.tags.join(' · '))}</span>` : ''}</span>
+${item.photoUrl ? `<img class="ph" src="${esc(item.photoUrl)}" alt="" loading="lazy">` : ''}<span class="t"><span class="n">${esc(item.name)}<span class="q" data-qty></span></span>${item.description ? `<span class="d">${esc(item.description)}</span>` : ''}${item.tags && item.tags.length ? `<span class="tags">${esc(item.tags.join(' · '))}</span>` : ''}</span>
 <span class="p">${esc(priceText(item.price))}</span></button>`;
 
 /**
@@ -170,7 +173,8 @@ const dayText = (event) => [event.localDate, event.localTime].filter(Boolean).jo
 /** schema.org LocalBusiness for search engines: what the page already shows, nothing more. */
 const jsonLd = (p, url) => {
   const data = {
-    '@context': 'https://schema.org', '@type': 'LocalBusiness', name: p.name, url,
+    '@context': 'https://schema.org', '@type': p.onlineOnly ? 'OnlineStore' : 'LocalBusiness', name: p.name, url,
+    ...(p.email ? { email: p.email } : {}),
     ...(p.address ? { address: p.address } : {}),
     ...(p.phone ? { telephone: p.phone } : {}),
     ...(p.description ? { description: p.description } : {}),
@@ -261,7 +265,8 @@ function storefrontBody(p, { site, canOrder, hasMenu, mapsHref, actions, block, 
   const heroButtons = [
     canOrder ? `<a class="cta" href="#menu-top">Order online</a>` : '',
     mapsHref ? `<a class="cta${canOrder ? ' glass' : ''}" href="${esc(mapsHref)}" target="_blank" rel="noopener">Directions</a>` : '',
-    telHref ? `<a class="cta glass" href="${esc(telHref)}">Call</a>` : ''
+    telHref ? `<a class="cta glass" href="${esc(telHref)}">Call</a>` : '',
+    p.onlineOnly && p.email ? `<a class="cta${canOrder ? ' glass' : ''}" href="mailto:${esc(p.email)}">Email us</a>` : ''
   ].join('');
   const facts = [
     p.openNow ? `<span class="${p.openNow.open ? 'open' : 'closed'}">${esc(p.openNow.text)}</span>` : '',
@@ -270,7 +275,7 @@ function storefrontBody(p, { site, canOrder, hasMenu, mapsHref, actions, block, 
   // The menu when the store has one (to read, or to order from); nothing otherwise
   const menuSection = hasMenu ? `<section class="sf" id="menu-wrap">${lead}${block.menu}</section>` : '';
   const hoursRows = (p.hours || []).map((h) => `<tr${h.day === today ? ' class="today"' : ''}><td>${esc(h.day === today ? 'Today' : h.label)}</td><td>${esc(h.text)}</td></tr>`).join('');
-  const visit = (p.hours || p.address || p.phone) ? `<section class="sf" id="visit"><h2>Visit us</h2><div class="visit">
+  const visit = (p.hours || p.address || p.phone || (p.onlineOnly && actions.length)) ? `<section class="sf" id="visit"><h2>${p.onlineOnly ? 'Contact' : 'Visit us'}</h2><div class="visit">
 ${hoursRows ? `<table>${hoursRows}</table>` : ''}
 ${p.address ? `<p class="addr"><a href="${esc(mapsHref)}" target="_blank" rel="noopener">${esc(p.address)}</a></p>` : ''}
 ${actions.length ? `<div class="actions">${actions.map((a) => `<a${a.go ? ' class="go"' : ''} href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)}</a>`).join('')}</div>` : ''}
@@ -286,7 +291,9 @@ ${actions.length ? `<div class="actions">${actions.map((a) => `<a${a.go ? ' clas
   const order = ['news', 'waitlist', 'menu', 'photos', 'rewards'];
   if (site.first && order.includes(site.first)) order.unshift(...order.splice(order.indexOf(site.first), 1));
   const join = p.earn ? block.rewards
-    : `<div class="joinCard"><b>Love ${esc(p.name)}?</b><p>Save it on FavCircles: it goes on your map, and you hear about its specials and events first.</p><a href="${esc(getAppUrl(p))}" target="_blank" rel="noopener">Save ${esc(p.name)}</a></div>`;
+    : p.onlineOnly
+      ? `<div class="joinCard"><b>Love ${esc(p.name)}?</b><p>Follow it on FavCircles and you hear about its news and offers first.</p><a href="${esc(getAppUrl(p))}" target="_blank" rel="noopener">Follow ${esc(p.name)}</a></div>`
+      : `<div class="joinCard"><b>Love ${esc(p.name)}?</b><p>Save it on FavCircles: it goes on your map, and you hear about its specials and events first.</p><a href="${esc(getAppUrl(p))}" target="_blank" rel="noopener">Save ${esc(p.name)}</a></div>`;
   sectionOf.rewards = `<section class="sf" id="rewards">${join}</section>`;
   return `<div class="hero${p.coverPhotoUrl ? '' : ' noimg'}"${p.coverPhotoUrl ? ` style="background-image:url('${esc(p.coverPhotoUrl)}')"` : ''} role="img" aria-label="${esc(p.name)}">
 <div class="hero-in">
@@ -302,29 +309,34 @@ ${scoreHtml(p.score, { placeUrl: p.globalPlaceId ? `${API_BASE}/place/${p.global
 ${p.description ? `<section class="sf" id="about"><h2>About</h2><p class="about">${esc(p.description)}</p>${p.aboutSource === 'website' && p.aboutFrom ? `<p class="aboutFrom">From ${esc(p.aboutFrom)}</p>` : ''}</section>` : ''}
 ${order.map((k) => sectionOf[k]).join('\n')}
 ${visit}
-<div class="sf-foot"><p class="nm">${esc(p.name)}</p>${p.address ? `<div>${esc(p.address)}</div>` : ''}${p.phone ? `<div><a href="${esc(telHref)}">${esc(p.phone)}</a></div>` : ''}
+<div class="sf-foot"><p class="nm">${esc(p.name)}</p>${p.address ? `<div>${esc(p.address)}</div>` : ''}${p.phone ? `<div><a href="${esc(telHref)}">${esc(p.phone)}</a></div>` : ''}${p.onlineOnly && p.email ? `<div><a href="mailto:${esc(p.email)}">${esc(p.email)}</a></div>` : ''}
 ${footer(p)}</div>
 </div>`;
 }
 
-function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false, cardCheck = null, payment = null } = {}) {
+function renderOrderPage(shown, { base = '', canonicalUrl, noindex = false, cardCheck = null, payment = null, storePreview = null } = {}) {
   const p = withoutHidden(shown);
   const site = p.site || {};
   const canOrder = !!(p.ordering && p.ordering.enabled);
   const sections = (p.menu && p.menu.sections) || [];
   const hasMenu = sections.length > 0;
+  // How orders reach customers (orders/fulfilmentRules): pickup, shipped, or a service
+  const mode = (canOrder && p.ordering.fulfilment && p.ordering.fulfilment.mode) || 'pickup';
+  const counter = mode === 'pickup';
+  const shippingCents = (canOrder && p.ordering.fulfilment && p.ordering.fulfilment.shippingCents) || 0;
   const title = canOrder ? `Order from ${p.name}` : `${p.name}${p.address ? ` · ${p.address.split(',').slice(-2).join(',').trim()}` : ''}`;
   const description = p.description
     ? p.description.slice(0, 155)
     : site.tagline ? site.tagline.slice(0, 155)
     : canOrder
-      ? `Order ahead from ${p.name} and pay at pickup.${p.address ? ` ${p.address}.` : ''}`
+      ? (counter ? `Order ahead from ${p.name} and pay at pickup.${p.address ? ` ${p.address}.` : ''}` : `Order online from ${p.name}.`)
       : `${p.name}: hours, photos, what's on${hasMenu ? `, the ${p.offeringsLabel.toLowerCase()}` : ''} and rewards.${p.address ? ` ${p.address}.` : ''}`;
   const mapsHref = p.address ? `https://maps.apple.com/?q=${encodeURIComponent(p.address)}` : null;
   const photos = (p.photos || []).filter((u) => u !== p.coverPhotoUrl);
   const actions = [
     ...(mapsHref ? [{ label: 'Directions', url: mapsHref, go: false }] : []),
     ...(p.phone ? [{ label: 'Call', url: `tel:${p.phone.replace(/[^+\d]/g, '')}`, go: false }] : []),
+    ...(p.onlineOnly && p.email ? [{ label: 'Email', url: `mailto:${p.email}`, go: false }] : []),
     ...(p.website ? [{ label: 'Website', url: p.website, go: false }] : []),
     ...((p.actions || []).map((a) => ({ label: a.label, url: a.url, go: a.key === 'reserve' || a.key === 'order' })))
   ];
@@ -343,7 +355,10 @@ ${sections.map((s) => `<section class="menu" id="s-${esc(s.id)}"><h2>${esc(s.nam
   const order = ['photos', 'news', 'waitlist', 'menu', 'rewards'];
   if (site.first && order.includes(site.first)) order.unshift(...order.splice(order.indexOf(site.first), 1));
   const blocks = order.map((k) => block[k]);
-  const lead = canOrder ? `<p class="lead">Order ahead · <b>${p.ordering.payment ? 'pay online' : 'pay at pickup'}</b> · usually ready in ${p.ordering.leadMinutes} min${p.ordering.note ? `<br><span class="meta">${esc(p.ordering.note)}</span>` : ''}</p>` : '';
+  const shipNote = canOrder && p.ordering.fulfilment && p.ordering.fulfilment.note;
+  const lead = !canOrder ? ''
+    : counter ? `<p class="lead">Order ahead · <b>${p.ordering.payment ? 'pay online' : 'pay at pickup'}</b> · usually ready in ${p.ordering.leadMinutes} min${p.ordering.note ? `<br><span class="meta">${esc(p.ordering.note)}</span>` : ''}</p>`
+      : `<p class="lead">${mode === 'ship' ? `Order online · <b>${shippingCents ? `$${(shippingCents / 100).toFixed(2)} shipping` : 'free shipping'}</b> · ships in the U.S.` : 'Order online · <b>pay by card</b>'}${shipNote || p.ordering.note ? `<br><span class="meta">${esc(shipNote || p.ordering.note)}</span>` : ''}</p>`;
   // The header's parts, named so a store's own design can place each one (services/storeSiteDesign BLOCKS)
   const part = {
     cover: p.coverPhotoUrl ? `<div class="cover" style="background-image:url('${esc(p.coverPhotoUrl)}')" role="img" aria-label="${esc(p.name)}"></div>` : '',
@@ -393,6 +408,7 @@ ${footer(p)}
 </div>`;
   return `${pageHead}
 <body${design ? ' class="designed"' : ''}>
+${storePreview ? `<p class="preview-note store-preview">${storePreview === 'pending' ? 'Preview: this store is waiting for FavCircles to approve it. Only people with this link can see it.' : 'Preview: this store isn’t open yet.'}</p>` : ''}
 ${middle}
 ${canOrder ? `
 <div class="bar" id="bar" hidden><button type="button" id="viewOrder"><span>View order · <span id="barCount">0</span> items</span><span id="barTotal"></span></button></div>
@@ -409,10 +425,11 @@ ${canOrder ? `
 ${payment ? `<div id="payTotals">
 <div class="row"><span>Subtotal</span><span id="paySubtotal"></span></div>
 ${payment.taxRateBps ? `<div class="row"><span>Tax</span><span id="payTax"></span></div>` : ''}
+${mode === 'ship' ? `<div class="row"><span>Shipping</span><span id="payShipping"></span></div>` : ''}
 ${payment.tips ? `<div class="field"><span>Tip the staff</span><div class="tips" id="payTips" role="radiogroup" aria-label="Tip">${[0, ...payment.tipPercents].map((t) => `<button type="button" class="chip${t === 0 ? ' on' : ''}" data-tip="${t}" role="radio" aria-checked="${t === 0}">${t === 0 ? 'No tip' : `${t}%`}</button>`).join('')}</div></div>
 <div class="row"><span>Tip</span><span id="payTip"></span></div>` : ''}
 <div class="total"><span>Total</span><span id="payTotal"></span></div>
-<p class="d">${payment.captureOn === 'pickup'
+<p class="d">${payment.captureOn === 'pickup' && counter
     ? `Your card is charged when you pick up your order. If ${esc(p.name)} can’t take it, nothing is charged.`
     : `Your card is charged when ${esc(p.name)} accepts your order. If they can’t take it, nothing is charged.`}</p>
 </div>` : `<div class="total"><span>Estimate</span><span id="cartTotal"></span></div>
@@ -421,7 +438,15 @@ ${payment.tips ? `<div class="field"><span>Tip the staff</span><div class="tips"
 <label class="field"><span>Your name</span><input name="name" autocomplete="name" required maxlength="60"></label>
 <label class="field"><span>Phone (the store may call about your order)</span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" required></label>
 <label class="field"><span>Email for updates (optional)</span><input name="email" type="email" autocomplete="email" maxlength="120"></label>
-<label class="field"><span>Pickup</span><select name="pickup" id="pickup"><option value="asap">As soon as it's ready (about ${p.ordering.leadMinutes} min)</option></select></label>
+${counter ? `<label class="field"><span>Pickup</span><select name="pickup" id="pickup"><option value="asap">As soon as it's ready (about ${p.ordering.leadMinutes} min)</option></select></label>` : ''}
+${mode === 'ship' ? `<fieldset class="shipto"><legend>Ship to</legend>
+<label class="field"><span>Name on the package</span><input name="shipName" autocomplete="shipping name" maxlength="80" required></label>
+<label class="field"><span>Street address</span><input name="shipLine1" autocomplete="shipping address-line1" maxlength="120" required></label>
+<label class="field"><span>Apartment, suite (optional)</span><input name="shipLine2" autocomplete="shipping address-line2" maxlength="120"></label>
+<label class="field"><span>City</span><input name="shipCity" autocomplete="shipping address-level2" maxlength="80" required></label>
+<div class="two"><label class="field"><span>State</span><input name="shipState" autocomplete="shipping address-level1" maxlength="2" placeholder="NC" required></label>
+<label class="field"><span>Zip</span><input name="shipZip" autocomplete="shipping postal-code" inputmode="numeric" maxlength="10" required></label></div>
+</fieldset>` : ''}
 <label class="field"><span>Note for the store (optional)</span><textarea name="note" maxlength="300"></textarea></label>
 ${cardCheck ? `<div class="field" id="cardBox"><span>Card to hold your order</span>
 <p class="d">${esc(p.name)} asks for a card with each order. We check it for $0 and never charge it; you pay at the counter as usual.</p>
@@ -440,7 +465,7 @@ ${payment && payment.provider === 'square' ? `<div class="field" id="payBox"><sp
 <div style="text-align:center"><button type="button" class="ghost" id="cartClose">Keep browsing</button></div>
 </form>
 </div></div>
-<script type="application/json" id="menu-data">${jsonBlock({ slug: p.slug, base, leadMinutes: p.ordering.leadMinutes, sections, cardCheck: cardCheck ? { publishableKey: cardCheck.publishableKey } : null,
+<script type="application/json" id="menu-data">${jsonBlock({ slug: p.slug, base, leadMinutes: p.ordering.leadMinutes, fulfilment: mode, shippingCents, sections, cardCheck: cardCheck ? { publishableKey: cardCheck.publishableKey } : null,
     payment: payment ? {
       provider: payment.provider, tips: payment.tips, taxRateBps: payment.taxRateBps, captureOn: payment.captureOn, storeName: p.name,
       ...(payment.provider === 'stripe'

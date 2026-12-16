@@ -43,4 +43,16 @@ const requireLoyaltySetup = (req, res, next) => {
   return requireOwnerPremium(req, res, next);
 };
 
-module.exports = { requireOwnerPremium, requireLoyaltySetup };
+/**
+ * Building an online store before paying (Wes, 2026-12-16: preview free,
+ * pay to go live): its owner may fill the catalog and gallery while the
+ * store is waiting or approved. Selling still needs paid Business
+ * (services/onlineStore/storeState). Every other store stays on Business.
+ */
+const requireOwnerPremiumOrOnlineStoreSetup = (req, res, next) => {
+  const o = req.venue && req.venue.onlineStore;
+  if (o && (o.status === 'pending' || o.status === 'approved') && require('../services/onlineStore/storeState').enabled()) return next();
+  return requireOwnerPremium(req, res, next);
+};
+
+module.exports = { requireOwnerPremium, requireLoyaltySetup, requireOwnerPremiumOrOnlineStoreSetup };

@@ -11,7 +11,8 @@ describe('slugify', () => {
   test('names become addresses', () => {
     expect(slugs.slugify('Wooden Robot Brewery')).toBe('wooden-robot-brewery');
     expect(slugs.slugify('Café & Co.')).toBe('cafe-and-co');
-    expect(slugs.slugify("Sal's Pizzeria!!")).toBe('sal-s-pizzeria');
+    expect(slugs.slugify("Sal's Pizzeria!!")).toBe('sals-pizzeria');
+    expect(slugs.slugify('Maya’s Candles')).toBe('mayas-candles');
     expect(slugs.slugify('   ')).toBe('');
     expect(slugs.slugify('x'.repeat(80)).length).toBe(48);
   });

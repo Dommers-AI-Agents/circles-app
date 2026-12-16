@@ -103,6 +103,14 @@ const normalizeOfferings = (input = {}) => {
  * description, tags }] }] }. Empty sections and nameless items are dropped;
  * over the limits is an error so the editor can say so.
  */
+/** An item's picture: an address on our own storage, or nothing (an error says which item). */
+const itemPhoto = (url, errors, name) => {
+  const u = cleanText(url, 600);
+  if (!u) return null;
+  if (!require('./storeSiteDesign').imageUrlAllowed(u)) { errors.push(`the picture for “${name}” has to be one stored with FavCircles (add it with the website image tool first)`); return null; }
+  return u;
+};
+
 const normalizeMenu = (input = {}) => {
   const errors = [];
   const sections = Array.isArray(input.sections) ? input.sections : [];
@@ -115,12 +123,15 @@ const normalizeMenu = (input = {}) => {
     (Array.isArray(s && s.items) ? s.items : []).forEach((it, ii) => {
       const name = cleanText(it && it.name, 80);
       if (!name) return;
+      // A product's picture (online stores, 2026-12-16): only one stored with us, like a design's pictures
+      const photoUrl = itemPhoto(it.photoUrl, errors, name);
       items.push({
         id: cleanText(it.id, 40) || `i_${Date.now().toString(36)}_${si}_${ii}`,
         name,
         price: cleanText(it.price, 20) || null,
         description: cleanText(it.description, 300) || null,
-        tags: (Array.isArray(it.tags) ? it.tags : []).map((t) => cleanText(t, 24)).filter(Boolean).slice(0, MAX_TAGS_PER_ITEM)
+        tags: (Array.isArray(it.tags) ? it.tags : []).map((t) => cleanText(t, 24)).filter(Boolean).slice(0, MAX_TAGS_PER_ITEM),
+        ...(photoUrl ? { photoUrl } : {})
       });
     });
     if (!items.length) return;

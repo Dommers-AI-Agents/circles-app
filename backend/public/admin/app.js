@@ -205,7 +205,7 @@
         renderEmailEngagement(ee);
       }
       if (tab === 'kit') renderKit(await api('/admin/dashboard/sales-kit'));
-      if (tab === 'approvals') renderApprovals(await api('/admin/dashboard/place-approvals'));
+      if (tab === 'approvals') { renderApprovals(await api('/admin/dashboard/place-approvals')); renderRequests(await api('/admin/dashboard/requests')); }
       if (tab === 'instagram') renderInstagram(await api('/admin/dashboard/instagram'));
     } catch (err) {
       if (err.message !== 'not admin') console.warn(err);
@@ -603,6 +603,70 @@
       b.disabled = true;
       try { await apiPost(`/admin/dashboard/place-approvals/${encodeURIComponent(b.dataset.ap)}`, { decision: b.dataset.decision }); load(); }
       catch (err) { $('#apMsg').textContent = err.message; b.disabled = false; }
+    }));
+  }
+
+  // Online stores to approve, domains to register, feature requests (Wes, 2026-12-16)
+  function renderRequests(d) {
+    const pending = (d.onlineStores && d.onlineStores.pending) || [];
+    const approved = (d.onlineStores && d.onlineStores.approved) || [];
+    $('#osMsg').textContent = `${pending.length} waiting · ${approved.length} approved (${approved.filter((s) => s.paid).length} paying)`;
+    const storeRow = (s, waiting) => `<tr>
+        <td><b>${esc(s.name)}</b> <span class="muted">${esc(s.category || '')}</span>
+          <div class="sub muted">${esc(s.about || '')}</div>
+          <div class="sub">${s.previewUrl ? `<a href="${esc(s.previewUrl)}" target="_blank" rel="noopener">Open its site</a>` : ''}${s.website ? ` · <a href="${esc(s.website)}" target="_blank" rel="noopener">their own site</a>` : ''}</div></td>
+        <td>${esc((s.owner && (s.owner.name || s.owner.email)) || '—')}<div class="sub muted">${esc(s.contactEmail || '')}${s.phone ? ` · ${esc(s.phone)}` : ''}</div></td>
+        <td class="muted">${s.requestedAt ? esc(ago(s.requestedAt)) : ''}</td>
+        <td style="white-space:nowrap">${waiting
+    ? `<button data-os="${esc(s.venueId)}" data-decision="approve">Approve</button> <button class="ghost" data-os="${esc(s.venueId)}" data-decision="decline">Decline</button>`
+    : `<span class="muted">${s.paid ? (s.ownDomain ? `Live on ${esc(s.ownDomain)}` : 'Paying · live') : 'Approved · preview'}</span> <button class="ghost" data-os="${esc(s.venueId)}" data-decision="decline">Take down</button>`}</td>
+      </tr>`;
+    $('#onlineStores').innerHTML = pending.length || approved.length
+      ? '<tr><th>Store</th><th>Owner</th><th>Asked</th><th></th></tr>' + pending.map((s) => storeRow(s, true)).join('') + approved.map((s) => storeRow(s, false)).join('')
+      : '<tr><td class="muted">None yet.</td></tr>';
+    document.querySelectorAll('[data-os]').forEach((b) => b.addEventListener('click', async () => {
+      const decline = b.dataset.decision === 'decline';
+      const reason = decline ? prompt('Why? (the owner is emailed this; leave empty to say nothing more)') : null;
+      if (decline && reason === null) return;
+      b.disabled = true;
+      try { await apiPost(`/admin/dashboard/requests/online-stores/${encodeURIComponent(b.dataset.os)}`, { decision: b.dataset.decision, reason }); load(); }
+      catch (err) { $('#osMsg').textContent = err.message; b.disabled = false; }
+    }));
+
+    const domains = d.domainRequests || [];
+    const open = domains.filter((r) => r.status === 'requested' || r.status === 'registered');
+    $('#drMsg').textContent = `${open.length} to do`;
+    $('#domainRequests').innerHTML = domains.length ? '<tr><th>Domain</th><th>Store</th><th>Asked</th><th>Status</th><th></th></tr>' + domains.map((r) => `<tr>
+        <td><b>${esc(r.domain)}</b><div class="sub muted">${r.available === true ? 'looked available' : 'could not check'}${r.note ? ` · ${esc(r.note)}` : ''}</div></td>
+        <td>${esc(r.venueName || r.venueId)}<div class="sub muted">${esc(r.email || '')}${r.slug ? ` · ${esc(r.slug)}` : ''}</div></td>
+        <td class="muted">${esc(ago(r.createdAt))}</td>
+        <td>${esc(r.status)}${r.adminNote ? `<div class="sub muted">${esc(r.adminNote)}</div>` : ''}</td>
+        <td style="white-space:nowrap">${r.status === 'requested' ? `<button data-dr="${esc(r.id)}" data-status="registered">Registered</button> ` : ''}${r.status === 'requested' || r.status === 'registered' ? `<button data-dr="${esc(r.id)}" data-status="live">Live (emails owner)</button> <button class="ghost" data-dr="${esc(r.id)}" data-status="declined">Decline</button>` : ''}</td>
+      </tr>`).join('') : '<tr><td class="muted">None yet.</td></tr>';
+    document.querySelectorAll('[data-dr]').forEach((b) => b.addEventListener('click', async () => {
+      const note = b.dataset.status === 'declined' ? prompt('What to tell the owner?') : null;
+      if (b.dataset.status === 'declined' && note === null) return;
+      b.disabled = true;
+      try { await apiPost(`/admin/dashboard/requests/domains/${encodeURIComponent(b.dataset.dr)}`, { status: b.dataset.status, note }); load(); }
+      catch (err) { $('#drMsg').textContent = err.message; b.disabled = false; }
+    }));
+
+    const features = d.featureRequests || [];
+    $('#frMsg').textContent = `${features.filter((r) => r.status === 'new').length} new · ${features.length} in all`;
+    $('#featureRequests').innerHTML = features.length ? '<tr><th>They asked for</th><th>Who</th><th>When</th><th>Status</th><th></th></tr>' + features.map((r) => `<tr>
+        <td>${esc(r.text)}${r.goal ? `<div class="sub muted">Doing: ${esc(r.goal)}</div>` : ''}</td>
+        <td>${esc(r.displayName || '—')}<div class="sub muted">${esc(r.email || '')}${r.assistant ? ` · via ${esc(r.assistant)}` : ''}</div></td>
+        <td class="muted">${esc(ago(r.createdAt))}</td>
+        <td>${esc(r.status)}${r.followedUpAt ? '<div class="sub muted">followed up</div>' : ''}${r.note ? `<div class="sub muted">${esc(r.note)}</div>` : ''}</td>
+        <td style="white-space:nowrap"><button class="ghost" data-fr="${esc(r.id)}" data-status="planned">Planned</button> <button data-fr="${esc(r.id)}" data-status="built">Built (email them)</button> <button class="ghost" data-fr="${esc(r.id)}" data-status="declined">Not doing</button></td>
+      </tr>`).join('') : '<tr><td class="muted">None yet.</td></tr>';
+    document.querySelectorAll('[data-fr]').forEach((b) => b.addEventListener('click', async () => {
+      const built = b.dataset.status === 'built';
+      const note = built ? prompt('What to email them (for example: “You can now do this: ask your assistant to …”)') : (b.dataset.status === 'declined' ? prompt('A note for yourself (not sent)') : null);
+      if (built && !note) return;
+      b.disabled = true;
+      try { await apiPost(`/admin/dashboard/requests/features/${encodeURIComponent(b.dataset.fr)}`, { status: b.dataset.status, note, tellThem: built }); load(); }
+      catch (err) { $('#frMsg').textContent = err.message; b.disabled = false; }
     }));
   }
 

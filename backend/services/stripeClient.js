@@ -125,6 +125,33 @@ async function createSubscription({ customerId, priceId, quantity, paymentMethod
   }, { idempotencyKey: `${kind}-sub-${userId}-${Date.now()}` });
 }
 
+/**
+ * FavCircles Business by card (services/businessBilling): Stripe's own
+ * checkout page for a monthly subscription. The metadata goes on the session
+ * AND the subscription, so every later event says whose it is.
+ */
+async function createSubscriptionCheckout({ customerId, priceId, metadata, successUrl, cancelUrl }) {
+  return stripe().checkout.sessions.create({
+    mode: 'subscription',
+    customer: customerId,
+    line_items: [{ price: priceId, quantity: 1 }],
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+    client_reference_id: metadata.userId,
+    metadata,
+    subscription_data: { metadata },
+    allow_promotion_codes: true
+  });
+}
+
+async function getCheckoutSession(id) {
+  return stripe().checkout.sessions.retrieve(id, { expand: ['subscription'] });
+}
+
+async function createBillingPortal({ customerId, returnUrl }) {
+  return stripe().billingPortal.sessions.create({ customer: customerId, return_url: returnUrl });
+}
+
 async function getSubscription(id) {
   return stripe().subscriptions.retrieve(id);
 }
@@ -209,5 +236,6 @@ module.exports = {
   getCardCheck,
   cancelSetupIntent,
   registerPaymentMethodDomain,
-  publishableKey: () => process.env.STRIPE_PUBLISHABLE_KEY || null
+  publishableKey: () => process.env.STRIPE_PUBLISHABLE_KEY || null,
+  createSubscriptionCheckout, getCheckoutSession, createBillingPortal
 };
