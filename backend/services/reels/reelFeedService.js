@@ -266,8 +266,45 @@ async function mergeReelData(secondaryId, primaryId) {
   return moved;
 }
 
+/**
+ * A clip someone shared (Wes, 2026-12-15: "share the video and bring the user
+ * back to circles to watch it"): the clip as a feed item, so the app can put
+ * it first in Reels for You, and who shared it. Only an active clip is handed
+ * out; a hidden one (gone from YouTube, reported) answers 404. The sharer is
+ * named only when they are a real, visible account.
+ */
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+async function getSharedClip(videoId, { fromUserId } = {}) {
+  const id = String(videoId || '');
+  if (!VIDEO_ID.test(id)) throw new ServiceError(400, 'bad_clip', 'That clip link isn\'t valid.');
+  const snap = await db().collection('reelClips').doc(id).get();
+  const c = snap.exists ? snap.data() : null;
+  if (!c || c.status !== 'active') throw new ServiceError(404, 'clip_gone', 'That clip isn\'t available anymore.');
+  const item = {
+    key: `yt:${id}`, kind: 'youtube', interests: c.interests || [], distanceKm: null, why: 'shared',
+    videoId: id, title: c.title || null, channel: c.channelTitle || null, durationSec: c.durationSec || null,
+    place: c.globalPlaceId ? { globalPlaceId: c.globalPlaceId, name: c.placeName || '' } : null
+  };
+  return { item, sharedBy: await sharerFor(fromUserId) };
+}
+
+/** The sharer's public name, or null (unknown, hidden or test account). */
+async function sharerFor(fromUserId) {
+  const uid = String(fromUserId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128);
+  if (!uid) return null;
+  try {
+    const { isHiddenAccount } = require('../hiddenAccounts');
+    const user = await db().collection(COLLECTIONS.USERS).doc(uid).get();
+    if (!user.exists || isHiddenAccount(user.data())) return null;
+    const name = String(user.data().displayName || '').trim();
+    return name ? { id: uid, name } : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 module.exports = {
   deleteReelData, mergeReelData,
-  getInterests, setInterests, defaultInterests, getFeed, recordEvents, cleanEvents,
+  getInterests, setInterests, defaultInterests, getFeed, recordEvents, cleanEvents, getSharedClip, sharerFor,
   encodeCursor, decodeCursor, youtubeCandidates, PROFILES, EVENTS, INTEREST_IDS
 };

@@ -427,6 +427,77 @@ ${copy.page && !query ? `<link rel="canonical" href="${esc(copy.page)}">` : ''}
 </body></html>`);
 });
 
+// Shared reel (AASA /app/*; Wes, 2026-12-15: "share the video and bring the
+// user back to circles to watch it"). With the app installed the Universal
+// Link opens Reels for You on this clip. Everyone else watches it right here
+// in YouTube's own player (the only way their terms allow), with who shared
+// it, its place, and the way to more like it. No automatic hop to the App
+// Store: the page is worth staying on.
+router.get('/app/reel/:videoId', async (req, res) => {
+  const videoId = String(req.params.videoId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 11);
+  const from = String(req.query.from || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128);
+  const appStoreUrl = APP_STORE_URL;
+  const esc = (s) => String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  let clip = null;
+  let sharedBy = null;
+  try {
+    ({ item: clip, sharedBy } = await require('../services/reels/reelFeedService').getSharedClip(videoId, { fromUserId: from }));
+  } catch (e) {
+    if (!e.status) console.warn('Reel share page: could not load clip:', e.message);
+  }
+
+  const appLink = `circles://reel/${videoId}${from ? `?from=${from}` : ''}`;
+  const pageUrl = `https://api.favcircles.com/app/reel/${videoId}${from ? `?from=${from}` : ''}`;
+  if (!clip) {
+    res.status(404).send(`<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reels for You on FavCircles</title>
+<meta property="og:title" content="Reels for You on FavCircles">
+<meta property="og:description" content="Short videos about the places around you, picked for what you're into.">
+<meta property="og:site_name" content="FavCircles">
+</head>
+<body style="font-family:-apple-system,Helvetica,Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#111;color:#fff;text-align:center;padding:24px">
+<div><h1 style="margin:0 0 8px">This clip isn't available anymore</h1>
+<p style="margin:0 0 24px;opacity:.85">There are plenty more like it in Reels for You.</p>
+<a href="${appStoreUrl}" style="background:#3182CE;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Get FavCircles</a></div>
+</body></html>`);
+    return;
+  }
+
+  const title = esc(clip.title || 'A clip on FavCircles');
+  const channel = esc(clip.channel || 'YouTube');
+  const who = sharedBy ? esc(sharedBy.name) : null;
+  const thumb = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  const place = clip.place && clip.place.globalPlaceId
+    ? `<a href="https://api.favcircles.com/place/${esc(clip.place.globalPlaceId)}" style="display:inline-block;margin:0 0 14px;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font-weight:600">📍 ${esc(clip.place.name || 'See the place')}</a><br>`
+    : '';
+
+  res.send(`<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${who ? `Shared by ${who} · ` : ''}Reels for You on FavCircles">
+<meta property="og:site_name" content="FavCircles">
+<meta property="og:type" content="video.other">
+<meta property="og:image" content="${thumb}">
+<meta property="og:url" content="${esc(pageUrl)}">
+</head>
+<body style="font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;background:#111;color:#fff;text-align:center;padding:20px 16px 32px">
+<div style="max-width:380px;margin:0 auto">
+${who ? `<p style="margin:0 0 12px;opacity:.85">${who} shared a reel with you</p>` : ''}
+<div style="position:relative;width:100%;padding-top:177.78%;border-radius:16px;overflow:hidden;background:#000">
+<iframe src="https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1" title="${title}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+</div>
+<h1 style="font-size:18px;margin:14px 0 4px">${title}</h1>
+<p style="margin:0 0 14px;opacity:.7;font-size:14px">${channel} · on YouTube</p>
+${place}<a href="${esc(appLink)}" style="background:#3182CE;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;margin:4px 0">Watch more like this in FavCircles</a>
+<p style="margin:14px 0 0"><a href="${appStoreUrl}" style="color:#fff;opacity:.85">Get FavCircles: short videos about the places around you</a></p>
+</div>
+</body></html>`);
+});
+
 // Shared home tab link (AASA /app/*): the header's Share button on the Locals
 // and Widgets tabs. With the app installed the Universal Link opens that tab
 // directly; everyone else gets the tab's pitch and the App Store.

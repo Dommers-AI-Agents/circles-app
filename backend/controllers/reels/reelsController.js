@@ -35,3 +35,11 @@ exports.recordEvents = async (req, res) => {
     sendServiceError(res, error, { log: 'reels events failed', fallbackMessage: 'Could not save what you watched.' });
   }
 };
+
+exports.getClip = async (req, res) => {
+  try {
+    res.json({ success: true, data: await reels.getSharedClip(req.params.videoId, { fromUserId: req.query.from }) });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'reels shared clip failed', fallbackMessage: 'Could not load that clip.' });
+  }
+};

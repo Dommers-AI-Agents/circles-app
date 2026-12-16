@@ -8,6 +8,7 @@ router.use(protect);
 router.get('/interests', controller.getInterests);
 router.put('/interests', controller.setInterests);
 router.get('/feed', controller.getFeed);
+router.get('/clip/:videoId', controller.getClip);
 router.post('/events', controller.recordEvents);
 
 module.exports = router;
