@@ -67,6 +67,7 @@ const sseService = require('../services/sseService');
 const { indexSavedPlace } = require('../services/circleLocationSummary');
 const { ensureGlobalPlaceLink, findCanonicalByNameAndLocation } = require('../services/globalPlaceResolver');
 const checkInStats = require('../services/checkInStatsService');
+const { findRepeatedCheckIn } = require('../services/checkInRepeat');
 const { sanitizeCheckInRecipients, capPlaceText, gatedPlacesLookup } = require('../services/checkInGuards');
 
 const db = getFirestore();
@@ -114,6 +115,50 @@ const { findExistingSaveOfVenue } = require('../services/ownSaveOfVenue');
 // canonical-first-then-Google enrichment)
 exports.enrichPlaceWithGoogleData = enrichPlaceWithGoogleData;
 
+// The person's running check-in that `checkIn` repeats, serialized, or null.
+// A failed lookup never blocks a check-in.
+async function findRunningRepeat(userId, checkIn) {
+  try {
+    const snap = await db.collection(COLLECTIONS.CHECK_INS)
+      .where('userId', '==', userId)
+      .where('endTime', '>', new Date().toISOString())   // index: userId + endTime
+      .get();
+    const repeated = findRepeatedCheckIn(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })), checkIn);
+    return repeated ? serializeDoc(snap.docs.find(doc => doc.id === repeated.id)) : null;
+  } catch (error) {
+    console.error('⚠️ Running check-in lookup failed:', error.message);
+    return null;
+  }
+}
+
+// A rating given on the check-in screen: latest wins, history kept, tied to
+// the check-in. Only ever written to the person's own save. Returns the score
+// applied, or null.
+async function applyCheckInRating({ userId, placeId, ratingInput, checkInId }) {
+  if (!placeId || ratingInput === undefined || ratingInput === null || ratingInput === '') return null;
+  try {
+    const { appendRating, sanitizeRating } = require('../utils/ratingHistory');
+    const score = sanitizeRating(ratingInput);
+    if (score === null) return null;
+    const saveRef = db.collection(COLLECTIONS.PLACES).doc(placeId);
+    const saveDoc = await saveRef.get();
+    if (!saveDoc.exists || saveDoc.data().addedBy !== userId) return null;
+    const save = saveDoc.data();
+    const now = new Date().toISOString();
+    const history = appendRating(save.ratingHistory, { rating: score, at: now, checkInId }, (
+      save.userRating === null || save.userRating === undefined ? null
+        : { rating: save.userRating, at: save.userRatedAt || save.updatedAt || save.createdAt || null }
+    ));
+    const update = { userRating: score, userRatedAt: now, updatedAt: now };
+    if (history) update.ratingHistory = history;
+    await saveRef.update(update);
+    return score;
+  } catch (ratingError) {
+    console.error('⚠️ Check-in rating not applied:', ratingError.message);
+    return null;
+  }
+}
+
 // Create a new check-in
 exports.createCheckIn = async (req, res) => {
   try {
@@ -156,6 +201,24 @@ exports.createCheckIn = async (req, res) => {
       });
     }
     
+    // Already checked in here and it's still running: the same visit. Answer
+    // with that check-in instead of a second feed row (services/checkInRepeat.js)
+    const repeated = await findRunningRepeat(userId, checkIn);
+    if (repeated) {
+      const ratingApplied = await applyCheckInRating({
+        userId, placeId: repeated.placeId, ratingInput: checkInData.rating, checkInId: repeated.id
+      });
+      return res.status(200).json({
+        success: true,
+        data: repeated,
+        myCheckInStats: await checkInStats.getMyCheckInStats(userId, repeated.globalPlaceId),
+        ratingApplied,
+        postedCommentId: null,
+        piggyBank: null,
+        alreadyCheckedIn: true
+      });
+    }
+
     // Save to Firestore
     const checkInRef = await db.collection(COLLECTIONS.CHECK_INS).add(checkIn);
     const checkInDoc = await checkInRef.get();
@@ -453,32 +516,9 @@ exports.createCheckIn = async (req, res) => {
 
     // A rating given on the check-in screen: latest wins, history kept, tied
     // to this check-in. finalPlaceId is always the user's own save here.
-    let ratingApplied = null;
-    const ratingInput = checkInData.rating;
-    if (finalPlaceId && ratingInput !== undefined && ratingInput !== null && ratingInput !== '') {
-      try {
-        const { appendRating, sanitizeRating } = require('../utils/ratingHistory');
-        const score = sanitizeRating(ratingInput);
-        if (score !== null) {
-          const saveRef = db.collection(COLLECTIONS.PLACES).doc(finalPlaceId);
-          const saveDoc = await saveRef.get();
-          if (saveDoc.exists && saveDoc.data().addedBy === userId) {
-            const save = saveDoc.data();
-            const now = new Date().toISOString();
-            const history = appendRating(save.ratingHistory, { rating: score, at: now, checkInId }, (
-              save.userRating === null || save.userRating === undefined ? null
-                : { rating: save.userRating, at: save.userRatedAt || save.updatedAt || save.createdAt || null }
-            ));
-            const update = { userRating: score, userRatedAt: now, updatedAt: now };
-            if (history) update.ratingHistory = history;
-            await saveRef.update(update);
-            ratingApplied = score;
-          }
-        }
-      } catch (ratingError) {
-        console.error('⚠️ Check-in rating not applied:', ratingError.message);
-      }
-    }
+    const ratingApplied = await applyCheckInRating({
+      userId, placeId: finalPlaceId, ratingInput: checkInData.rating, checkInId
+    });
 
     // The note is also a comment on the place ONLY when the client says so
     // (postComment:true — older app builds never send it, and their messages
