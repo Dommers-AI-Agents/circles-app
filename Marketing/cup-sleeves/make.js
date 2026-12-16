@@ -28,7 +28,8 @@ if (!url || !storeName || !outBase) { console.error('usage: node make.js <url> <
 const SIZE = { w: 3 * 72, h: 2.5 * 72 };   // the imprint, in points
 const SERIF = B + '/assets/fonts/Gelasio-Bold.ttf';
 const INK = '#000000', WHITE = '#FFFFFF', KRAFT = '#C9A27A';
-const QR = 68;                              // 0.94 in of dots: reads on a curved cup at arm's length
+const QR = 64;                              // 0.89 in of dots
+const CLEAR = 14;                           // nothing printed this close to the code (its quiet zone): reads on a curved cup at arm's length
 const PAD = 10;
 const modules = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules;
 
@@ -48,12 +49,12 @@ function side(doc, which, accent, paper) {
   drawModules(doc, modules, qx, qy, QR, INK);
   doc.font('Helvetica-Bold').fontSize(9).fillColor(INK)
     .text('Scan to save.', qx - 10, qy + QR + 5, { width: QR + 20, align: 'center', lineBreak: false });
-  const room = qx - left - 8;
+  const room = qx - left - CLEAR;
   if (which === 1) {
     doc.font('Helvetica-Bold').fontSize(7).fillColor(accent).text('PSST.', left, PAD, { characterSpacing: 2.8, lineBreak: false });
-    doc.font(SERIF).fontSize(18.5).fillColor(INK).text('You’re holding', left, 23, { lineBreak: false });
-    doc.fillColor(accent).text('someone’s', left, 44, { lineBreak: false });
-    doc.text('favorite coffee.', left, 65, { lineBreak: false });
+    doc.font(SERIF).fontSize(17).fillColor(INK).text('You’re holding', left, 22, { lineBreak: false });
+    doc.fillColor(accent).text('someone’s', left, 41, { lineBreak: false });
+    doc.text('favorite coffee.', left, 60, { lineBreak: false });
     doc.font('Helvetica').fontSize(10.5).fillColor(INK).text('Is it one', left, 112, { lineBreak: false });
     doc.text('of yours?', left, 125, { lineBreak: false });
   } else {
