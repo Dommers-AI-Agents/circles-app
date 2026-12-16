@@ -415,9 +415,9 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
                 switch result {
                 case .success(let shared):
                     self.putFirst(shared.item)
-                    if let name = shared.sharedBy?.name { self.showSuccess("Shared by \(name)") }
+                    if let name = shared.sharedBy?.name { self.showNote("Shared by \(name)") }
                 case .failure:
-                    self.showError("That clip isn't available anymore. Here's more like it.")
+                    self.showNote("That clip isn't available anymore. Here's more like it.")
                     if self.items.isEmpty { self.reload() }
                 }
             }
@@ -441,6 +441,51 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         playCurrent()
         // The person's own stream after it
         if items.count < 4 { loadMore() }
+    }
+
+    // MARK: - Notes
+
+    /// A quiet note over the reels that fades by itself: nothing to tap, the
+    /// clip keeps playing (Wes, 2026-12-15: "Can we get rid of the success
+    /// message?" — a "Shared by" alert that needed OK).
+    private let noteLabel: UILabel = {
+        let label = PaddedNoteLabel()
+        label.font = .systemFont(ofSize: 14, weight: .semibold)
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        label.layer.cornerRadius = 15
+        label.layer.cornerCurve = .continuous
+        label.clipsToBounds = true
+        label.numberOfLines = 2
+        label.textAlignment = .center
+        label.alpha = 0
+        label.isUserInteractionEnabled = false
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+    private var noteHide: DispatchWorkItem?
+
+    func showNote(_ text: String) {
+        loadViewIfNeeded()
+        if noteLabel.superview == nil {
+            view.addSubview(noteLabel)
+            NSLayoutConstraint.activate([
+                noteLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 14),
+                noteLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                noteLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48)
+            ])
+        }
+        view.bringSubviewToFront(noteLabel)
+        noteLabel.text = text
+        noteLabel.accessibilityLabel = text
+        UIAccessibility.post(notification: .announcement, argument: text)
+        noteHide?.cancel()
+        UIView.animate(withDuration: 0.2) { self.noteLabel.alpha = 1 }
+        let hide = DispatchWorkItem { [weak self] in
+            UIView.animate(withDuration: 0.35) { self?.noteLabel.alpha = 0 }
+        }
+        noteHide = hide
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: hide)
     }
 
     // MARK: - Hearts (Wes, 2026-12-15: "Is that a heart in FavCircles or YouTube?")
@@ -626,7 +671,7 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
             self.playCurrent()
             if self.currentIndex >= self.items.count - 3 { self.loadMore() }
         }
-        showSuccess(message)
+        showNote(message)
     }
 
     private func share(_ item: ReelItem, from cell: UICollectionViewCell) {
@@ -825,5 +870,19 @@ final class ReelPagesCollectionView: UICollectionView {
             contentOffset = CGPoint(x: 0, y: target)
         }
         needsLanding = false
+    }
+}
+
+/// The note's pill: room around the words
+private final class PaddedNoteLabel: UILabel {
+    private let insets = UIEdgeInsets(top: 7, left: 14, bottom: 7, right: 14)
+    override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: insets)) }
+    override var intrinsicContentSize: CGSize {
+        let size = super.intrinsicContentSize
+        return CGSize(width: size.width + insets.left + insets.right, height: size.height + insets.top + insets.bottom)
+    }
+    override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines numberOfLines: Int) -> CGRect {
+        let inner = super.textRect(forBounds: bounds.inset(by: insets), limitedToNumberOfLines: numberOfLines)
+        return inner.inset(by: UIEdgeInsets(top: -insets.top, left: -insets.left, bottom: -insets.bottom, right: -insets.right))
     }
 }

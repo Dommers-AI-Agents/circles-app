@@ -17,10 +17,12 @@ final class ReelsBarView: UIView {
     private let subtitleLabel = UILabel()
     private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
     private lazy var modifyButton: UIButton = {
-        let button = UIButton.smallActionButton(title: "Modify", style: .following)
-        button.setImage(UIImage(systemName: "slider.horizontal.3"), for: .normal)
-        button.imageEdgeInsets = UIEdgeInsets(top: 0, left: -4, bottom: 0, right: 4)
-        button.contentEdgeInsets = UIEdgeInsets(top: 6, left: 14, bottom: 6, right: 12)
+        // An icon beside ♡ and full screen: with the words the bar ran out of
+        // room and showed "…" (Wes's screenshot, 2026-12-15)
+        let button = UIButton.iconButton(systemName: "slider.horizontal.3", pointSize: 16)
+        button.tintColor = Constants.Colors.primary
+        button.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 34).isActive = true
         button.addTarget(self, action: #selector(modifyTapped), for: .touchUpInside)
         button.accessibilityLabel = "Modify your reel interests"
         return button
