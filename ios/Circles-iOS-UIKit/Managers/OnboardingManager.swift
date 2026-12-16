@@ -152,6 +152,8 @@ class OnboardingManager {
     
     /// The bubble on screen (the home tour's or a ScreenGuide's: never two)
     var currentBubbleView: BubbleView?
+    /// Over the home-tour bubble's target while it's up: a tap = "Show me"
+    private var targetCatcher: UIView?
 
     /// The screen "Show me" just opened explains itself (ScreenGuide)
     var pendingGuide: ScreenGuideKind?
@@ -418,6 +420,30 @@ class OnboardingManager {
             self?.completeOnboarding()
         }
 
+        // Tapping what the bubble points at is the same as "Show me" (Wes,
+        // 2026-12-16: tapped the Add Place button the first bubble pointed
+        // to, got Add Place with no guide, and the tour never came back).
+        // A clear control over the target, moving with it, while the bubble
+        // is up. Targets outside this screen's view (nav bar, tab bar) keep
+        // their own tap.
+        if onLearnMore != nil, let target = targetView, let holder = target.superview,
+           target.isDescendant(of: viewController.view) {
+            let catcher = UIControl()
+            catcher.backgroundColor = .clear
+            catcher.translatesAutoresizingMaskIntoConstraints = false
+            catcher.accessibilityLabel = target.accessibilityLabel
+            catcher.accessibilityTraits = .button
+            holder.addSubview(catcher)
+            NSLayoutConstraint.activate([
+                catcher.topAnchor.constraint(equalTo: target.topAnchor),
+                catcher.bottomAnchor.constraint(equalTo: target.bottomAnchor),
+                catcher.leadingAnchor.constraint(equalTo: target.leadingAnchor),
+                catcher.trailingAnchor.constraint(equalTo: target.trailingAnchor)
+            ])
+            catcher.addAction(UIAction { [weak bubble] _ in bubble?.onLearnMore?() }, for: .touchUpInside)
+            targetCatcher = catcher
+        }
+
         // Add to view hierarchy
         viewController.view.addSubview(bubble)
         bubble.pointTo(targetView, in: viewController.view)
@@ -465,6 +491,8 @@ class OnboardingManager {
 
     /// Dismiss current bubble if any
     func dismissCurrentBubble() {
+        targetCatcher?.removeFromSuperview()
+        targetCatcher = nil
         currentBubbleView?.dismiss { [weak self] in
             self?.currentBubbleView?.removeFromSuperview()
             self?.currentBubbleView = nil
