@@ -413,7 +413,13 @@ class NotificationService {
         type: 'new_message',
         senderId: senderId,
         messageId: message.id,
-        conversationId: message.conversationId
+        conversationId: message.conversationId,
+        // The phone's Notification Service Extension titles the banner with
+        // these (a communication notification); without them it said
+        // "Someone" (Wes, 2026-12-16: "it popped up on her phone as someone
+        // sent a message instead of Wesley"). FCM data is strings only.
+        ...(typeof senderName === 'string' && senderName.trim() && { senderName: senderName.trim() }),
+        ...(typeof senderPhoto === 'string' && /^https?:\/\//.test(senderPhoto) && { senderPhoto })
       }
     });
   }

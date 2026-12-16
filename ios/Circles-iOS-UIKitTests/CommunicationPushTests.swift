@@ -27,6 +27,15 @@ struct CommunicationPushTests {
         #expect(CommunicationPush.Sender(userInfo: anonymous) == nil)
     }
 
+    /// Wes, 2026-12-16: a message banner said "Someone" because the push's
+    /// data had no senderName; the alert title still has the name
+    @Test func noNameInTheDataUsesTheAlertTitle() {
+        var info = message
+        info["senderName"] = nil
+        info["aps"] = ["alert": ["title": "💬 Wesley Sgroi", "body": "Hi"]]
+        #expect(CommunicationPush.Sender(userInfo: info)?.name == "Wesley Sgroi")
+    }
+
     @Test func missingNameAndBadPhoto() {
         var info = message
         info["senderName"] = ""
