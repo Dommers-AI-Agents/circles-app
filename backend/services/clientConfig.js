@@ -108,7 +108,11 @@ function buildClientConfig() {
     // no release; Activity is then exactly as before. (Release builds treat a
     // missing switch as off, so an older server never shows the bar.)
     reels: {
-      forYou: process.env.REELS_FOR_YOU !== 'false'
+      forYou: process.env.REELS_FOR_YOU !== 'false',
+      // One bar that swaps Activity and Reels, the same in both views (Wes,
+      // 2026-12-17: "rather than have different looking nav bars"). Off
+      // (REELS_SWITCHER=false) puts back the two bars at the next launch.
+      switcher: process.env.REELS_SWITCHER !== 'false'
     },
     // How earning FavCoins looks (Wes, 2026-12-08: the dancing leprechaun
     // read as tacky; coins should feel like real money). One gold coin drops

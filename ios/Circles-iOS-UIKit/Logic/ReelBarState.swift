@@ -8,9 +8,13 @@ enum ReelBarState: Equatable {
     case activity(subtitle: String)
     /// In the reels: "Back to Activity" + Modify
     case reels
+    /// One bar for both views (Wes, 2026-12-17): "Activity | Reels" with the
+    /// current side lit; a tap swaps. The same bar in both views.
+    case switcher(showingReels: Bool, subtitle: String)
 
-    static func make(isOn: Bool, showingReels: Bool, interestTitles: [String]) -> ReelBarState {
+    static func make(isOn: Bool, showingReels: Bool, interestTitles: [String], switcher: Bool = false) -> ReelBarState {
         guard isOn else { return .off }
+        if switcher { return .switcher(showingReels: showingReels, subtitle: subtitle(for: interestTitles)) }
         if showingReels { return .reels }
         return .activity(subtitle: subtitle(for: interestTitles))
     }

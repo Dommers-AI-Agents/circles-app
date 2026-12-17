@@ -21,4 +21,20 @@ struct ReelBarStateTests {
     @Test func inTheReelsItIsTheWayBack() {
         #expect(ReelBarState.make(isOn: true, showingReels: true, interestTitles: []) == .reels)
     }
+
+    // Wes, 2026-12-17: one bar that swaps, the same in both views
+    @Test func switcherIsOneBarForBothViews() {
+        #expect(ReelBarState.make(isOn: true, showingReels: false, interestTitles: ["Coffee"], switcher: true)
+                == .switcher(showingReels: false, subtitle: "Coffee"))
+        #expect(ReelBarState.make(isOn: true, showingReels: true, interestTitles: ["Coffee"], switcher: true)
+                == .switcher(showingReels: true, subtitle: "Coffee"))
+    }
+
+    @Test func switchedOffReelsHideTheSwitcherToo() {
+        #expect(ReelBarState.make(isOn: false, showingReels: false, interestTitles: [], switcher: true) == .off)
+    }
+
+    @Test func withoutTheSwitcherTheTwoBarsAreBack() {
+        #expect(ReelBarState.make(isOn: true, showingReels: true, interestTitles: [], switcher: false) == .reels)
+    }
 }

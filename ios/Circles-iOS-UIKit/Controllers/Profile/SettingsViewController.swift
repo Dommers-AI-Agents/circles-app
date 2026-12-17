@@ -75,6 +75,8 @@ class SettingsViewController: BaseTableViewController {
         case groupByPlace
         /// The Reels for You bar at the top of Activity, on this phone (2026-12-15)
         case reelsForYou
+        /// One bar that swaps Activity and Reels, on this phone (2026-12-17)
+        case reelsSwitcher
         /// Order, the line, rewards and Check in as tiles under a place's photo (2026-12-04)
         case placeActionBar
         /// A store owner's welcome + owner tour after a store setup code (2026-12-12)
@@ -102,6 +104,7 @@ class SettingsViewController: BaseTableViewController {
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
             case .groupByPlace: return ActivityFeedPreference.groupByPlaceRowTitle
             case .reelsForYou: return ReelsForYouPreference.rowTitle
+            case .reelsSwitcher: return ReelsForYouPreference.switcherRowTitle
             case .placeActionBar: return PlaceActionBarPreference.rowTitle
             case .ownerTour: return StoreOwnerTourPreference.rowTitle
             case .homeStoreCard: return HomeStoreCardPreference.rowTitle
@@ -319,6 +322,11 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func groupByPlaceToggled(_ toggle: UISwitch) {
         ActivityFeedPreference.groupByPlaceOnThisPhone = toggle.isOn
+    }
+
+    @objc private func reelsSwitcherToggled(_ toggle: UISwitch) {
+        ReelsForYouPreference.switcherOnThisPhone = toggle.isOn
+        AnalyticsService.shared.logEvent("reels_switcher_switch", parameters: ["on": toggle.isOn ? "1" : "0"])
     }
 
     @objc private func reelsForYouToggled(_ toggle: UISwitch) {
@@ -1001,6 +1009,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .reelsSwitcher:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = ReelsForYouPreference.switcherRowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "arrow.left.arrow.right")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = ReelsForYouPreference.switcherOnThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(reelsSwitcherToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 case .reelsForYou:
                     var config = cell.defaultContentConfiguration()
                     config.text = row.title
@@ -1364,7 +1388,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .groupByPlace, .reelsForYou, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
+                case .livelyFeed, .chatLook, .groupPages, .groupByPlace, .reelsForYou, .reelsSwitcher, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
                     break
                 }
             }
@@ -1501,6 +1525,7 @@ extension SettingsViewController {
             case .groupPages: return ("rectangle.stack.fill", RichStyle.Tint.indigo)
             case .groupByPlace: return ("person.2.fill", RichStyle.Tint.indigo)
             case .reelsForYou: return ("play.rectangle.on.rectangle.fill", RichStyle.Tint.indigo)
+            case .reelsSwitcher: return ("arrow.left.arrow.right", RichStyle.Tint.indigo)
             case .placeActionBar: return ("square.grid.4x3.fill", RichStyle.Tint.teal)
             case .ownerTour: return ("list.bullet.rectangle.portrait.fill", RichStyle.Tint.teal)
             case .homeStoreCard: return ("storefront.fill", RichStyle.Tint.teal)

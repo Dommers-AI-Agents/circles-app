@@ -72,6 +72,8 @@ struct ReelInterests: Codable, Equatable {
     var nearMe: Bool
     var familyOnly: Bool
     var sound: Bool
+    /// Home opens on the reels instead of Activity (2026-12-17); nil from an older server
+    var homeFirst: Bool? = nil
     var options: [Option]
 
     /// Titles of the picked interests, in list order (the bar's subtitle)

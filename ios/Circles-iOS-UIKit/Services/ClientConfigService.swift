@@ -53,6 +53,8 @@ struct ClientConfig: Codable, Equatable {
     /// once a server that serves reels says so.
     struct Reels: Codable, Equatable {
         var forYou: Bool?
+        /// One bar that swaps Activity and Reels (2026-12-17). Missing = off.
+        var switcher: Bool? = nil
     }
 
     /// The place page's row of tiles under the photo (2026-12-04). Missing = on.

@@ -30,6 +30,51 @@ enum ReelsForYouPreference {
 
     static var isOn: Bool { onServer && onThisPhone }
 
+    // MARK: One bar for both views (Wes, 2026-12-17)
+
+    /// "Rather than have different looking nav bars to swap between reels and
+    /// my network activity, it would be ideal if it was intuitive that tapping
+    /// that bar swapped you back and forth." Two switches like the bar itself:
+    /// the server's `reels.switcher` and this phone's toggle. Off, the two
+    /// earlier bars ("Reels for You" / "Back to Activity") are back.
+    static let switcherDeviceKey = "reels.switcher"
+
+    static var switcherOnThisPhone: Bool {
+        get { UserDefaults.standard.object(forKey: switcherDeviceKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: switcherDeviceKey)
+            NotificationCenter.default.post(name: changed, object: nil)
+        }
+    }
+
+    static var switcherOnServer: Bool {
+        #if DEBUG
+        return ClientConfigService.shared.config.reels?.switcher ?? true
+        #else
+        return ClientConfigService.shared.config.reels?.switcher ?? false
+        #endif
+    }
+
+    static var usesSwitcher: Bool { switcherOnServer && switcherOnThisPhone }
+
+    static let switcherRowTitle = "One bar for Activity and Reels"
+    static let switcherRowDetail = "Tap the bar at the top of Activity to swap between your network's activity and your reels"
+
+    // MARK: Which one Home opens on
+
+    /// The account's choice (`homeFirst` in the reel settings), kept here so
+    /// launch doesn't wait for the network. The account is the truth: this is
+    /// rewritten whenever the settings load or save.
+    static let homeFirstCacheKey = "reels.homeFirst"
+
+    static var opensHomeOnReels: Bool {
+        get { UserDefaults.standard.bool(forKey: homeFirstCacheKey) }
+        set { UserDefaults.standard.set(newValue, forKey: homeFirstCacheKey) }
+    }
+
+    /// Home starts on the reels: their choice, and the reels are on at all.
+    static var startsHomeOnReels: Bool { isOn && opensHomeOnReels }
+
     static let rowTitle = "Reels for You"
     static let rowDetail = "Short videos at the top of Activity, picked from your interests and places near you"
 }

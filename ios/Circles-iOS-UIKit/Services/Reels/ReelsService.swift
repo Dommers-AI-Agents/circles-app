@@ -60,7 +60,8 @@ final class ReelsService {
 
     func saveInterests(_ interests: ReelInterests, completion: @escaping (Result<ReelInterests, APIError>) -> Void) {
         let body: [String: Any] = ["interests": interests.interests, "nearMe": interests.nearMe,
-                                   "familyOnly": interests.familyOnly, "sound": interests.sound]
+                                   "familyOnly": interests.familyOnly, "sound": interests.sound,
+                                   "homeFirst": interests.homeFirst ?? false]
         APIService.shared.request(endpoint: "reels/interests", method: .put, body: body, requiresAuth: true) {
             (result: Result<Envelope<ReelInterests>, APIError>) in
             completion(result.map(\.data))

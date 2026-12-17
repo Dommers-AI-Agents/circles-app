@@ -173,6 +173,25 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         }
     }
 
+    /// Which view Home opens on, saved to the account with the other reel
+    /// settings (the bar's hold menu). Nothing else about the reels changes.
+    func setHomeFirst(_ on: Bool) {
+        ReelsForYouPreference.opensHomeOnReels = on
+        let save = { [weak self] (current: ReelInterests) in
+            var next = current
+            next.homeFirst = on
+            self?.interests = next
+            ReelsService.shared.saveInterests(next) { _ in }
+        }
+        if let interests { save(interests) } else {
+            loadInterests { interests in
+                // The load wrote the account's older value over the choice just made
+                ReelsForYouPreference.opensHomeOnReels = on
+                if let interests { save(interests) }
+            }
+        }
+    }
+
     /// Modify: the interests sheet. Saving reloads the stream from the top.
     func presentInterestsSheet() {
         let open = { [weak self] (interests: ReelInterests) in

@@ -34,6 +34,7 @@ final class ReelInterestsSheetViewController: BaseViewController {
     private let nearMeSwitch = UISwitch()
     private let familySwitch = UISwitch()
     private let soundSwitch = UISwitch()
+    private let homeFirstSwitch = UISwitch()
     private lazy var doneButton = UIButton.primaryButton(title: "Done")
 
     init(interests: ReelInterests) {
@@ -60,12 +61,15 @@ final class ReelInterestsSheetViewController: BaseViewController {
         nearMeSwitch.isOn = interests.nearMe
         familySwitch.isOn = interests.familyOnly
         soundSwitch.isOn = interests.sound
-        [nearMeSwitch, familySwitch, soundSwitch].forEach { $0.onTintColor = Constants.Colors.primary }
+        homeFirstSwitch.isOn = interests.homeFirst ?? ReelsForYouPreference.opensHomeOnReels
+        [nearMeSwitch, familySwitch, soundSwitch, homeFirstSwitch].forEach { $0.onTintColor = Constants.Colors.primary }
 
         let toggles = UIStackView(arrangedSubviews: [
             row("Show places near me first", detail: "Clips from around you, then farther out", toggle: nearMeSwitch),
             row("Family-friendly only", detail: nil, toggle: familySwitch),
-            row("Start with sound", detail: nil, toggle: soundSwitch)
+            row("Start with sound", detail: nil, toggle: soundSwitch),
+            // Wes, 2026-12-17: "allow a user to make the reels the default first view"
+            row("Open Home on Reels", detail: "Home starts on your reels. Tap the bar to swap to your network's activity.", toggle: homeFirstSwitch)
         ])
         toggles.axis = .vertical
         toggles.spacing = 14
@@ -152,6 +156,7 @@ final class ReelInterestsSheetViewController: BaseViewController {
         next.nearMe = nearMeSwitch.isOn
         next.familyOnly = familySwitch.isOn
         next.sound = soundSwitch.isOn
+        next.homeFirst = homeFirstSwitch.isOn
         guard !next.interests.isEmpty else { return }
         doneButton.isEnabled = false
         ReelsService.shared.saveInterests(next) { [weak self] result in

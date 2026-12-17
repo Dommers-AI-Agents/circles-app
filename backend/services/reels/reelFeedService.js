@@ -65,6 +65,9 @@ async function getInterests(userId) {
     nearMe: profile ? profile.nearMe !== false : true,
     familyOnly: profile ? profile.familyOnly === true : false,
     sound: profile ? profile.sound !== false : true,
+    // Home opens on the reels instead of Activity (Wes, 2026-12-17). Kept on
+    // the account so it survives a reinstall.
+    homeFirst: profile ? profile.homeFirst === true : false,
     options: REEL_INTERESTS.map((i) => ({ id: i.id, title: i.title }))
   };
 }
@@ -74,7 +77,7 @@ async function setInterests(userId, body = {}) {
   if (!Array.isArray(body.interests)) throw new ServiceError(400, 'interests_required', 'Pick at least one interest.');
   if (interests.length === 0) throw new ServiceError(400, 'interests_empty', 'Pick at least one interest.');
   const update = { interests, updatedAt: new Date().toISOString() };
-  for (const key of ['nearMe', 'familyOnly', 'sound']) {
+  for (const key of ['nearMe', 'familyOnly', 'sound', 'homeFirst']) {
     if (typeof body[key] === 'boolean') update[key] = body[key];
   }
   await db().collection(PROFILES).doc(userId).set(update, { merge: true });
