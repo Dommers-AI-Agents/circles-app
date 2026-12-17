@@ -178,6 +178,16 @@ final class ClipAPIClient {
         let _: ClipSimpleResponse = try await request(path: "rewards/businesses/claim", method: "POST", body: body, bearerToken: bearer)
     }
 
+    /// A one-time code the connector's sign-in page takes instead of a password (2026-12-17)
+    func mintConnectCode(app: String, venueId: String?, bearer: String) async throws -> String {
+        struct Minted: Decodable { let code: String }
+        struct Envelope: Decodable { let success: Bool; let data: Minted }
+        var body: [String: Any] = ["app": app]
+        if let venueId { body["venueId"] = venueId }
+        let response: Envelope = try await request(path: "mcp-connect/code", method: "POST", body: body, bearerToken: bearer)
+        return response.data.code
+    }
+
     /// What the owner said matters most (2026-12-12): saved on their store
     func updateOwnerGoals(venueId: String, goals: [String], bearer: String) async throws {
         let _: ClipSimpleResponse = try await request(path: "rewards/venues/\(venueId)/owner-goals", method: "PUT",

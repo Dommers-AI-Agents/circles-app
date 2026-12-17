@@ -431,6 +431,8 @@ struct ClipScanAction: Decodable {
         let goals: [Goal]?
         /// The store-owner coaster (2026-12-16): no store yet; "Find my store" then a claim
         let findStore: Bool?
+        /// "Continue in ChatGPT"'s first message, from the server (2026-12-17)
+        let aiPrompt: String?
 
         struct Spot: Decodable { let lat: Double; let lng: Double }
         struct Goal: Decodable, Equatable { let id: String; let title: String }

@@ -422,30 +422,51 @@ final class ClipStoreOwnerViewController: UIViewController, UITextFieldDelegate,
     }
 }
 
-// MARK: - "It's yours": what the app walks them through, then the app
+// MARK: - "It's yours": continue in ChatGPT, or get the app
 
-/// After the code is redeemed: the store is theirs, here is what the app
-/// walks them through (the same chapters as the app's outline), get the app.
+/// After the code is redeemed (and the zip, favorites and goals steps): the
+/// store is theirs. Two ways on (Wes, 2026-12-17: "when the clip is over they
+/// continue either in ChatGPT or by downloading the app"): ChatGPT leads, with
+/// a one-time code copied so connecting FavCircles needs no password and the
+/// first message typed in; or the app, which walks them through step by step.
 final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelegate {
+
+    enum AIApp: String, CaseIterable {
+        case chatgpt, claude, grok
+        var title: String { self == .chatgpt ? "ChatGPT" : self == .claude ? "Claude" : "Grok" }
+        func url(prompt: String) -> URL? {
+            var allowed = CharacterSet.urlQueryAllowed
+            allowed.remove(charactersIn: "&=+#?")
+            let base = self == .chatgpt ? "https://chatgpt.com/" : self == .claude ? "https://claude.ai/new" : "https://grok.com/"
+            return URL(string: base + "?q=" + (prompt.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""))
+        }
+    }
 
     private let intro: ClipScanAction.OwnerIntro
     private let websiteUrl: String?
     private let coverURL: URL?
-    /// What they said matters most (titles): the app starts there
+    /// What they said matters most (titles): the app and the first message start there
     private let goals: [String]
+    private let session: ClipSession?
+    private let venueId: String?
     private let backdrop = ClipBackdropView()
     private let scrim = CAGradientLayer()
     private let brandMark = ClipTheme.brandMarkView(side: 40)
     private lazy var brandHeader = ClipTheme.brandHeader(mark: brandMark)
     private let stack = UIStackView()
+    private let codeLabel = ClipTheme.label(.systemFont(ofSize: 15, weight: .semibold), color: ClipTheme.gold)
     private var stackBottom: NSLayoutConstraint?
     private var overlayPresented = false
+    private var opening = false
 
-    init(intro: ClipScanAction.OwnerIntro, websiteUrl: String?, coverURL: URL?, goals: [String] = []) {
+    init(intro: ClipScanAction.OwnerIntro, websiteUrl: String?, coverURL: URL?, goals: [String] = [],
+         session: ClipSession? = nil, venueId: String? = nil) {
         self.intro = intro
         self.websiteUrl = websiteUrl
         self.coverURL = coverURL
         self.goals = goals
+        self.session = session
+        self.venueId = venueId
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -459,50 +480,61 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         navigationController?.setNavigationBarHidden(true, animated: false)
         view.addSubview(backdrop)
         scrim.colors = [UIColor.black.withAlphaComponent(0.2).cgColor, ClipTheme.ink.withAlphaComponent(0.94).cgColor]
-        scrim.locations = [0, 0.5]
+        scrim.locations = [0, 0.45]
         view.layer.addSublayer(scrim)
         view.addSubview(brandHeader)
 
-        let hook = ClipTheme.label(ClipTheme.serif(40))
+        let hook = ClipTheme.label(ClipTheme.serif(36))
         hook.adjustsFontSizeToFitWidth = true
         hook.minimumScaleFactor = 0.6
         hook.attributedText = ClipTheme.hookText("It's yours.", "\(intro.storeName) is on FavCircles.", size: 36)
-        let line = ClipTheme.label(.systemFont(ofSize: 17), color: UIColor.white.withAlphaComponent(0.9))
-        line.text = "\(intro.ownerFirstName.map { "\($0), get" } ?? "Get") the app and it walks you through your store, one step at a time"
-            + (goals.isEmpty ? ":" : ", starting with what you said matters most:")
 
-        let outline = UIStackView()
-        outline.axis = .vertical
-        outline.spacing = 4
-        for (index, title) in (intro.appTour ?? []).enumerated() {
-            let row = ClipTheme.label(.systemFont(ofSize: 14, weight: .medium), color: .white)
-            let text = NSMutableAttributedString(string: "\(index + 1)  ", attributes: [.foregroundColor: ClipTheme.gold,
-                                                                                    .font: UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)])
-            text.append(NSAttributedString(string: title))
-            row.attributedText = text
-            outline.addArrangedSubview(row)
+        // Path 1: ChatGPT does the setup with them
+        let aiTitle = ClipTheme.label(.systemFont(ofSize: 18, weight: .bold))
+        aiTitle.text = "Set it all up by chatting"
+        let aiLine = ClipTheme.label(.systemFont(ofSize: 15), color: UIColor.white.withAlphaComponent(0.88))
+        aiLine.text = "Tell ChatGPT about \(intro.storeName) and it sets up your page, specials and menu with you. We copy a code so connecting FavCircles takes no password."
+        let chatgpt = ClipTheme.primaryButton("Continue in ChatGPT")
+        chatgpt.addAction(UIAction { [weak self] _ in self?.open(.chatgpt) }, for: .touchUpInside)
+        let others = UIStackView()
+        others.axis = .horizontal
+        others.spacing = 18
+        others.alignment = .center
+        let orLabel = ClipTheme.label(.systemFont(ofSize: 14), color: UIColor.white.withAlphaComponent(0.7))
+        orLabel.text = "Or use"
+        orLabel.setContentHuggingPriority(.required, for: .horizontal)
+        others.addArrangedSubview(orLabel)
+        for app in [AIApp.claude, .grok] {
+            let link = ClipTheme.linkButton(app.title)
+            link.addAction(UIAction { [weak self] _ in self?.open(app) }, for: .touchUpInside)
+            others.addArrangedSubview(link)
         }
+        others.addArrangedSubview(UIView())
+        codeLabel.isHidden = true
 
-        let getApp = ClipTheme.primaryButton("Get the app")
+        // Path 2: the app walks them through, step by step
+        let appTitle = ClipTheme.label(.systemFont(ofSize: 18, weight: .bold))
+        appTitle.text = "Or let the app walk you through"
+        let appLine = ClipTheme.label(.systemFont(ofSize: 15), color: UIColor.white.withAlphaComponent(0.88))
+        let steps = (intro.appTour ?? []).count
+        appLine.text = (goals.isEmpty ? "" : "Starting with what matters most to you. ")
+            + "\(steps > 0 ? "\(steps) short steps" : "Short steps"), each on the real screen."
+        let getApp = ClipTheme.glassButton("Get the app")
         getApp.addTarget(self, action: #selector(getAppTapped), for: .touchUpInside)
-        let website = ClipTheme.glassButton("See your website")
+        let website = ClipTheme.linkButton("See your website")
         website.addTarget(self, action: #selector(websiteTapped), for: .touchUpInside)
         website.isHidden = websiteUrl == nil
-        let note = ClipTheme.label(.systemFont(ofSize: 13), color: UIColor.white.withAlphaComponent(0.65))
-        note.textAlignment = .center
-        note.text = "The tour is in Manage Store whenever you want it again. You can also set it all up by chatting with Claude, ChatGPT or Grok."
 
-        [hook, line, outline, getApp, website, note].forEach { stack.addArrangedSubview($0) }
-        if !goals.isEmpty {
-            let picked = ClipTheme.label(.systemFont(ofSize: 14, weight: .semibold), color: ClipTheme.gold)
-            picked.text = goals.map { "★ \($0)" }.joined(separator: "\n")
-            ClipTheme.lift(picked)
-            stack.insertArrangedSubview(picked, at: 2)
-        }
-        [hook, line, note].forEach(ClipTheme.lift)
+        [hook, aiTitle, aiLine, chatgpt, others, codeLabel, appTitle, appLine, getApp, website].forEach { stack.addArrangedSubview($0) }
+        [hook, aiTitle, aiLine, appTitle, appLine, codeLabel].forEach(ClipTheme.lift)
         stack.axis = .vertical
-        stack.spacing = 12
-        stack.setCustomSpacing(20, after: outline)
+        stack.spacing = 10
+        stack.setCustomSpacing(22, after: hook)
+        stack.setCustomSpacing(4, after: aiTitle)
+        stack.setCustomSpacing(14, after: aiLine)
+        stack.setCustomSpacing(26, after: codeLabel)
+        stack.setCustomSpacing(4, after: appTitle)
+        stack.setCustomSpacing(14, after: appLine)
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
 
@@ -520,7 +552,8 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
             stack.topAnchor.constraint(greaterThanOrEqualTo: brandHeader.bottomAnchor, constant: 16),
             bottom
         ])
-        ClipTheme.animateIn([brandHeader, hook, line, outline, getApp, website, note])
+        ClipTheme.animateIn([brandHeader, hook, aiTitle, aiLine, chatgpt, others, appTitle, appLine, getApp, website])
+        ClipTheme.pulse(chatgpt)
         Task { _ = await backdrop.loadPhoto(from: coverURL) }
     }
 
@@ -538,6 +571,32 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
             let overlay = SKOverlay(configuration: SKOverlay.AppClipConfiguration(position: .bottom))
             overlay.delegate = self
             overlay.present(in: scene)
+        }
+    }
+
+    /// The first message: the server's (store, city), plus what they said matters most
+    private var prompt: String {
+        var text = intro.aiPrompt ?? "I own \(intro.storeName) and I just joined FavCircles. Using the FavCircles connector, look at my store, tell me what's left to set up, and walk me through it one step at a time. Ask me about my store and what I want before you change anything."
+        if !goals.isEmpty {
+            text += " What matters most to me: " + goals.map { $0.lowercased() }.joined(separator: ", ") + "."
+        }
+        return text
+    }
+
+    /// A one-time code copied (the connector's sign-in page takes it), then the app with the first message
+    private func open(_ app: AIApp) {
+        guard !opening, let url = app.url(prompt: prompt) else { return }
+        opening = true
+        Task { @MainActor in
+            defer { opening = false }
+            if let session, let code = try? await ClipAPIClient.shared.mintConnectCode(app: app.rawValue, venueId: venueId, bearer: session.token) {
+                UIPasteboard.general.string = code
+                codeLabel.text = "Your code \(code) is copied. If \(app.title) asks you to connect FavCircles, paste it."
+                codeLabel.isHidden = false
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                try? await Task.sleep(nanoseconds: 1_400_000_000)
+            }
+            await UIApplication.shared.open(url)
         }
     }
 

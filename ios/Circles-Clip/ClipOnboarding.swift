@@ -202,7 +202,8 @@ final class ClipOnboardingFlow {
         guard let owner else { return ClipAllSetViewController(flow: self) }
         finish()
         let picked = (owner.intro.goals ?? []).filter { ownerGoals.contains($0.id) }.map(\.title)
-        return ClipStoreOwnerReadyViewController(intro: owner.intro, websiteUrl: owner.websiteUrl, coverURL: coverURL, goals: picked)
+        return ClipStoreOwnerReadyViewController(intro: owner.intro, websiteUrl: owner.websiteUrl, coverURL: coverURL, goals: picked,
+                                                 session: session, venueId: owner.venueId)
     }
 
     /// After the friend's profile: the steps, or (already had an account) the app
