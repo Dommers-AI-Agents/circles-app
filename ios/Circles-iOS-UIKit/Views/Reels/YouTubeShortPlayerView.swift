@@ -36,10 +36,10 @@ final class YouTubeShortPlayerView: UIView {
     /// 2026-12-17: "sound started playing from the new reels section when I
     /// wasn't even in that area").
     ///
-    /// Pausing is the whole lock on purpose. Muting the player from code, or
-    /// holding the web view's media with `setAllMediaPlaybackSuspended`, each
-    /// make YouTube draw its own Shorts buttons over the clip from then on
-    /// (both tried and seen in the simulator, 2026-12-17).
+    /// Pausing is the whole lock: YouTube's mute stays the person's own sound
+    /// setting. (YouTube sometimes draws its Shorts buttons over a clip; six
+    /// alternating launches on 2026-12-17 showed that with this guard and
+    /// without it alike, so it is YouTube's doing, not this code's.)
     private(set) var wantsPlayback = false
 
     private lazy var webView: WKWebView = {
