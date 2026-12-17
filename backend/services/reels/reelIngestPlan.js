@@ -26,14 +26,32 @@ function rotate(list, day, n) {
   return Array.from({ length: Math.min(n, list.length) }, (_, k) => list[(start + k) % list.length]);
 }
 
+/** The other cities' searches, query by query, so one night touches many cities. */
+function localSearchesAcrossCities(metros, interests = REEL_INTERESTS) {
+  return interests.filter((i) => i.localFriendly).flatMap((i) => i.queries.flatMap((query) => metros.map((metro) => (
+    { interestId: i.id, query: `${query} ${metro.city}${metro.stateCode ? ` ${metro.stateCode}` : ''}`, metro: metro.cityKey }))));
+}
+
+/** The first city (the launch market) keeps this share of the night's local searches. */
+const LEAD_SHARE = 0.3;
+
 /**
  * Tonight's searches. `metros`: [{cityKey, city}] in priority order (Charlotte
- * first). `day`: days since epoch. Interleaved local / general so a budget cut
- * short still covers both.
+ * first). `day`: days since epoch. Half local, half general, interleaved so a
+ * budget cut short still covers both. The first city gets LEAD_SHARE of the
+ * local half; the others share the rest, a few cities each night.
  */
 function planSearches({ metros = [], day = 0, maxSearches = 40, interests = REEL_INTERESTS } = {}) {
   const localBudget = metros.length ? Math.ceil(maxSearches / 2) : 0;
-  const local = rotate(localSearches(metros, interests), day, localBudget);
+  const others = metros.slice(1);
+  const leadBudget = others.length ? Math.ceil(localBudget * LEAD_SHARE) : localBudget;
+  const lead = rotate(localSearches(metros.slice(0, 1), interests), day, leadBudget);
+  const rest = rotate(localSearchesAcrossCities(others, interests), day, localBudget - lead.length);
+  const local = [];
+  for (let i = 0; i < lead.length || i < rest.length; i++) {
+    if (i < lead.length) local.push(lead[i]);
+    if (i < rest.length) local.push(rest[i]);
+  }
   const general = rotate(generalSearches(interests), day, maxSearches - local.length);
   const out = [];
   for (let i = 0; out.length < maxSearches && (i < local.length || i < general.length); i++) {
@@ -52,4 +70,4 @@ function publishedAfterFor(search, now) {
 /** Alternate the sort by day: most-viewed one night, newest the next. */
 const orderFor = (day) => (day % 2 === 0 ? 'viewCount' : 'relevance');
 
-module.exports = { planSearches, generalSearches, localSearches, rotate, publishedAfterFor, orderFor };
+module.exports = { planSearches, generalSearches, localSearches, localSearchesAcrossCities, rotate, publishedAfterFor, orderFor, LEAD_SHARE };

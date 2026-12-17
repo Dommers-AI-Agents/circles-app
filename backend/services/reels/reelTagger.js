@@ -51,12 +51,15 @@ const SYSTEM = 'You tag short videos for a feed people browse by interest. ' +
 const isEnabled = () => flags.reelsTagging();
 
 /** clips: [{videoId, title, description, tags}] → { byId: Map(id → {interests, familySafe, places}), costCents } */
-async function tagClips(clips, { batchSize = 25, fetchImpl = fetch } = {}) {
+async function tagClips(clips, { batchSize = 25, fetchImpl = fetch, untilMs = Infinity, clock = Date.now } = {}) {
   const byId = new Map();
   let cents = 0;
   if (!isEnabled() || clips.length === 0) return { byId, costCents: 0, enabled: isEnabled() };
   const model = modelFor('reelTagger');
+  let stoppedEarly = false;
   for (let i = 0; i < clips.length; i += batchSize) {
+    // Out of time: what's tagged so far is kept, the rest waits for another night
+    if (clock() >= untilMs) { stoppedEarly = true; break; }
     const batch = clips.slice(i, i + batchSize).map((c) => ({
       id: c.videoId, title: c.title, description: String(c.description || '').slice(0, 400), tags: (c.tags || []).slice(0, 10)
     }));
@@ -89,7 +92,7 @@ async function tagClips(clips, { batchSize = 25, fetchImpl = fetch } = {}) {
       console.warn(`⚠️ [reels] tagging batch failed: ${error.message}`);
     }
   }
-  return { byId, costCents: Math.round(cents * 100) / 100, enabled: true };
+  return { byId, costCents: Math.round(cents * 100) / 100, enabled: true, stoppedEarly };
 }
 
 module.exports = { tagClips, isEnabled, TOOL };

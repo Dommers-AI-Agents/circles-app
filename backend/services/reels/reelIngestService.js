@@ -17,14 +17,26 @@ const { tagClips } = require('./reelTagger');
 const { rebuildCatalog } = require('./reelCatalog');
 
 const CLIPS = 'reelClips';
-const DEFAULT_METROS = [{ cityKey: 'charlotte|NC', city: 'Charlotte' }];
-const MAX_METROS = 6;
+const { PRIORITY_METROS, MAX_METROS } = require('../../config/reelMetros');
+const { recentRequests } = require('./reelCityRequests');
 
 /**
- * The cities our people's places cluster in, busiest first, Charlotte always
- * first (the home market), each with a centre point averaged from its venues.
+ * Tonight's cities, in order: the launch list (config/reelMetros, Charlotte
+ * first, each with its own centre), then the cities people opened the reels
+ * in lately (reelCityRequests), then the ones our people's places cluster in,
+ * busiest first, each with a centre averaged from its venues.
  */
-async function topMetros(db, { max = MAX_METROS } = {}) {
+async function topMetros(db, { max = MAX_METROS, now = new Date() } = {}) {
+  const metros = PRIORITY_METROS.map((m) => ({ ...m }));
+  const have = new Set(metros.map((m) => m.cityKey));
+  const add = (m) => { if (metros.length < max && !have.has(m.cityKey)) { have.add(m.cityKey); metros.push(m); } };
+  try {
+    (await recentRequests(db, { now })).forEach(add);
+  } catch (error) {
+    console.warn(`⚠️ [reels] city requests unread: ${error.message}`);
+  }
+  if (metros.length >= max) return metros;
+
   const totals = new Map();
   const names = new Map();
   const snap = await db.collection('circleLocationSummaries').get();
@@ -33,19 +45,18 @@ async function topMetros(db, { max = MAX_METROS } = {}) {
     for (const [key, n] of Object.entries(d.cityCounts || {})) totals.set(key, (totals.get(key) || 0) + (n || 0));
     for (const [key, meta] of Object.entries(d.cityMeta || {})) if (meta && meta.city) names.set(key, meta.city);
   });
-  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([cityKey]) => cityKey);
-  const keys = ['charlotte|NC', ...ranked.filter((k) => k !== 'charlotte|NC')].slice(0, max);
-  const metros = [];
-  for (const cityKey of keys) {
+  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([cityKey]) => cityKey).filter((k) => !have.has(k));
+  for (const cityKey of ranked) {
+    if (metros.length >= max) break;
     const places = await db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES).where('cityKey', '==', cityKey).limit(40).get();
     const points = places.docs.map((d) => d.data().location && d.data().location.coordinates).filter((c) => Array.isArray(c) && c.length === 2);
     if (!points.length) continue;
     const lng = points.reduce((s, c) => s + c[0], 0) / points.length;
     const lat = points.reduce((s, c) => s + c[1], 0) / points.length;
     const city = names.get(cityKey) || cityKey.split('|')[0].replace(/\b\w/g, (c) => c.toUpperCase());
-    metros.push({ cityKey, city, stateCode: cityKey.split('|')[1] || null, lat, lng });
+    add({ cityKey, city, stateCode: cityKey.split('|')[1] || null, lat, lng });
   }
-  return metros.length ? metros : DEFAULT_METROS.map((m) => ({ ...m, stateCode: 'NC', lat: 35.2271, lng: -80.8431 }));
+  return metros;
 }
 
 /** A named place in a city → our venue there, by name (no coordinates to go on). */
@@ -81,10 +92,10 @@ function aboutMetro(aboutCity, metro) {
   return !state || !metro.stateCode || state === String(metro.stateCode).toLowerCase();
 }
 
-async function ingest({ dryRun = false, maxSearches = 40, now = new Date(), db = getFirestore(), youtube = null, tagger = tagClips,
-  searchUntilMs = Infinity, clock = Date.now } = {}) {
+async function ingest({ dryRun = false, maxSearches = 60, now = new Date(), db = getFirestore(), youtube = null, tagger = tagClips,
+  searchUntilMs = Infinity, tagUntilMs = Infinity, clock = Date.now } = {}) {
   const yt = youtube || makeYouTubeClient({ ledger: new QuotaLedger(maxSearches * 100 + 200) });
-  const metros = await topMetros(db);
+  const metros = await topMetros(db, { now });
   const searches = planSearches({ metros, day: dayNumber(now), maxSearches });
   const report = { dryRun, metros: metros.map((m) => m.city), searches: 0, found: 0, alreadyHad: 0, eligible: 0,
     skipped: {}, added: 0, placesLinked: 0, quotaUsed: 0, taggingCents: 0, sample: [] };
@@ -131,8 +142,17 @@ async function ingest({ dryRun = false, maxSearches = 40, now = new Date(), db =
   report.eligible = clips.length;
 
   // 4. Claude tags them (falls back to the searched interest)
-  const tags = await tagger(clips);
+  const tags = await tagger(clips, { untilMs: tagUntilMs, clock });
   report.taggingCents = tags.costCents || 0;
+  // Tagging ran out of time (many new clips on a night with many cities):
+  // write the tagged ones; the others aren't saved, so a later night finds
+  // and tags them. Nothing is half-tagged and the job always answers in time.
+  if (tags.stoppedEarly) {
+    const tagged = clips.filter((c) => tags.byId.has(c.videoId));
+    report.leftForLater = clips.length - tagged.length;
+    clips.length = 0;
+    clips.push(...tagged);
+  }
 
   // 5. Build the docs; a local clip that names one of our venues gets its place
   const nowIso = now.toISOString();

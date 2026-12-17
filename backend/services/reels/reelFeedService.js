@@ -21,6 +21,7 @@ const EVENTS = 'reelEvents';
 const PAGE = 10;
 const MAX_EVENTS = 100;
 const MOMENT_POOL = 60;
+const { noteViewerCity } = require('./reelCityRequests');
 const db = () => getFirestore();
 
 // MARK: - Interests
@@ -161,6 +162,9 @@ async function getFeed(userId, { lat, lng, cursor, session, limit = PAGE, rng = 
   ]);
   const profile = stored && Array.isArray(stored.interests) ? stored : { ...(stored || {}), interests: await defaultInterests(userId) };
   const excluded = decodeCursor(cursor);
+  // Few clips near this viewer: their city joins the next import (never waited on)
+  const here = validOrigin(lat, lng);
+  if (here && !cursor) noteViewerCity({ db: db(), origin: here, catalog, now }).catch(() => {});
   const page = rankPage({
     candidates: [...youtubeCandidates(catalog), ...moments.candidates],
     profile, origin: validOrigin(lat, lng), now, limit: pageSize, rng,
