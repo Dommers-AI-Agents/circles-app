@@ -72,6 +72,8 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
     }()
     private var isAdjustingRegion = false // Prevent concurrent region adjustments
     private var hasInitiallyZoomed = false // Track if we've done the initial zoom
+    /// The default view was framed without a live position; the first fix re-centres it once
+    private var awaitingUserLocation = false
     /// The camera has been framed around actual places (not just the user's
     /// spot before anything loaded). From then on, data arriving never moves it.
     private var hasFramedPlaces = false
@@ -1216,6 +1218,12 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
         userLocationButton.backgroundColor = UIColor.black.withAlphaComponent(0.6)
         userLocationButton.layer.cornerRadius = 5
         view.addSubview(userLocationButton)
+        // The system button only spins when it has no position to go to. With
+        // Location off it would spin for good (Wes, 2026-12-17: "the spinner
+        // is just spinning"), so a tap also checks the permission.
+        let locationTap = UITapGestureRecognizer(target: self, action: #selector(locationButtonTapped))
+        locationTap.cancelsTouchesInView = false
+        userLocationButton.addGestureRecognizer(locationTap)
         
         NSLayoutConstraint.activate([
             userLocationButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
@@ -1223,6 +1231,27 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
         ])
     }
     
+    /// Not asked yet: ask. Off: say so with the way to Settings, and stop the
+    /// button's spinner. On: the system button does the rest.
+    @objc private func locationButtonTapped() {
+        switch locationManager.authorizationStatus {
+        case .notDetermined:
+            locationManager.requestWhenInUseAuthorization()
+        case .denied, .restricted:
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.mapView.setUserTrackingMode(.none, animated: false)
+            }
+            AlertPresenter.showConfirmation(
+                title: "Location is off",
+                message: "Turn on Location for FavCircles in Settings to see where you are on the map.",
+                confirmTitle: "Open Settings", cancelTitle: "Not now", from: self) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+        default:
+            break
+        }
+    }
+
     private func setupMap() {
         mapView.delegate = self
         applyPOIFilter()
@@ -1396,47 +1425,44 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
         } else {
             // Default behavior: center on the user in a usable radius that shows
             // their own favorite places (falling back to all visible places)
-            let userLocation = locationManager.location ?? mapView.userLocation.location
+            // Always a usable area around where the person is, never the whole
+            // world stretched to hold every place (Wes, 2026-12-17: "the map
+            // should always open with an appropriate range around the users
+            // location, not a worldwide view"). Where they are isn't known yet
+            // (Location off, or the first fix hasn't come): the last place the
+            // app knew them, else Charlotte, and the map re-centres once when
+            // the real position arrives (didUpdateLocations).
+            let liveLocation = locationManager.location ?? mapView.userLocation.location
+            awaitingUserLocation = liveLocation == nil
+            let userLocation = liveLocation ?? LocationService.shared.cachedLocation
+                ?? CLLocation(latitude: Constants.DefaultLocation.coordinate.latitude,
+                              longitude: Constants.DefaultLocation.coordinate.longitude)
 
             let ownPlaces = filteredPlaces.filter { ownPlaceIds.contains($0.id) }
             let focusPlaces = ownPlaces.isEmpty ? filteredPlaces : ownPlaces
 
-            if let userLocation = userLocation {
-                let distances = focusPlaces.compactMap { place -> CLLocationDistance? in
-                    guard let placeLocation = place.location?.clLocation else { return nil }
-                    return userLocation.distance(from: placeLocation)
-                }
-                let radius = MapRegionFitter.focusRadius(distances: distances)
-
-                Logger.debug("  - Default region: \(focusPlaces.count) focus places (\(ownPlaces.count) own), radius \(Int(radius))m")
-
-                let region = MKCoordinateRegion(
-                    center: userLocation.coordinate,
-                    latitudinalMeters: radius * 2,
-                    longitudinalMeters: radius * 2
-                )
-                mapView.setRegion(region, animated: !hasInitiallyZoomed)
-                issuedRegionChange = true
-                hasInitiallyZoomed = true
-                // Framed before any places loaded is a placeholder: the first
-                // arrival with places still gets to frame the map
-                if !focusPlaces.isEmpty { hasFramedPlaces = true }
-            } else if filteredPlaces.count > 0 {
-                // No user location - fit the focus places instead
-                var coordinates: [CLLocationCoordinate2D] = []
-                for place in focusPlaces {
-                    if let location = place.location?.clLocation {
-                        coordinates.append(location.coordinate)
-                    }
-                }
-                
-                if let region = MapRegionFitter.boundingRegion(coordinates, clampSpan: false) {
-                    mapView.setRegion(region, animated: !hasInitiallyZoomed)
-                    issuedRegionChange = true
-                    hasInitiallyZoomed = true
-                    hasFramedPlaces = true
-                }
+            let distances = focusPlaces.compactMap { place -> CLLocationDistance? in
+                guard let placeLocation = place.location?.clLocation else { return nil }
+                return userLocation.distance(from: placeLocation)
             }
+            // Around a stand-in spot the view never widens past the usual
+            // limit to reach places that are far from it
+            let fitted = MapRegionFitter.focusRadius(distances: distances)
+            let radius = liveLocation == nil ? min(fitted, MapRegionFitter.maxFocusRadius) : fitted
+
+            Logger.debug("  - Default region: \(focusPlaces.count) focus places (\(ownPlaces.count) own), radius \(Int(radius))m, live fix \(liveLocation != nil)")
+
+            let region = MKCoordinateRegion(
+                center: userLocation.coordinate,
+                latitudinalMeters: radius * 2,
+                longitudinalMeters: radius * 2
+            )
+            mapView.setRegion(region, animated: !hasInitiallyZoomed)
+            issuedRegionChange = true
+            hasInitiallyZoomed = true
+            // Framed before any places loaded is a placeholder: the first
+            // arrival with places still gets to frame the map
+            if !focusPlaces.isEmpty { hasFramedPlaces = true }
         }
 
         if issuedRegionChange {
@@ -2171,6 +2197,12 @@ extension FullScreenMapViewController: CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
         
+        // The map opened around a stand-in (last known spot or Charlotte)
+        // because the position wasn't known yet: now it is, centre on it once
+        if awaitingUserLocation && !hasExplicitInitialRegion {
+            awaitingUserLocation = false
+            adjustMapRegion()
+        }
         // Only zoom to user location if we haven't initially zoomed yet
         if !hasInitiallyZoomed {
             let region = MKCoordinateRegion(
