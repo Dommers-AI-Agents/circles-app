@@ -10,7 +10,7 @@ const code = (over = {}) => ({ code: 'YQX85YCX', kind: 'storeSetup', ownerName: 
 test('greets the owner by first name and names the store', () => {
   const copy = cards.copyFor(ownerCardVenue(code()), 'window');
   expect(copy.title).toBe('Paul, your store is here');
-  expect(copy.subtitle).toBe('See who saves Finders Coffee and bring them back.');
+  expect(copy.subtitle).toBe('Turn your regulars into your best marketing.');
   expect(copy.name).toBe('Finders Coffee');
   expect(copy.hook).toEqual(['Your store.', 'Your regulars.']);
 });
@@ -18,7 +18,7 @@ test('greets the owner by first name and names the store', () => {
 test('no name, or words too long for Apple, fall back without them', () => {
   const copy = cards.copyFor(ownerCardVenue(code({ ownerName: null, store: { name: 'The Extraordinarily Long Name Coffee Roasting Company Downtown' } })), 'window');
   expect(copy.title).toBe('Your store is on FavCircles');
-  expect(copy.subtitle).toBe('See who saves your store and bring them back.');
+  expect(copy.subtitle).toBe('Turn your regulars into your best marketing.');
   expect(copy.title.length).toBeLessThanOrEqual(cards.TITLE_MAX);
 });
 

@@ -234,7 +234,8 @@ describe('store owner welcome (2026-12-12)', () => {
     });
     expect(seen.ownerIntro.photoUrls).toEqual(['https://img/cover.jpg', 'https://img/2.jpg']);
     expect(seen.ownerIntro.welcomeLine).toMatch(/^FavCircles is where people keep the places they love/);
-    expect(seen.ownerIntro.welcomeLine).toMatch(/12 people already have Sal’s Bakery on their map/);
+    // Never a save count, even with 12 saves (2026-12-17)
+    expect(seen.ownerIntro.welcomeLine).not.toMatch(/\d/);
     expect(seen.ownerIntro.websiteUrl).toMatch(/sals-bakery/);
     // ChatGPT comes early (third), the things stores often have come last as included
     expect(seen.ownerIntro.benefits[2]).toMatchObject({ kind: 'ai', title: 'Set it all up with ChatGPT' });

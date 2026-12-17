@@ -107,10 +107,12 @@ function copyFor(venue, kind, { live = true } = {}) {
     const first = String(venue.ownerSetup.firstName || '').trim();
     const named = `${first}, your store is here`;
     const store = String(venue.venueName || '').trim();
-    const saves = `See who saves ${store} and bring them back.`;
+    // Never "see who saves your store": the app is new and few have yet
+    // (Wes, 2026-12-17: "something else like turn your regulars into your
+    // best marketing")
     return {
       title: first && named.length <= TITLE_MAX ? named : 'Your store is on FavCircles',
-      subtitle: store && saves.length <= SUBTITLE_MAX ? saves : 'See who saves your store and bring them back.',
+      subtitle: 'Turn your regulars into your best marketing.',
       name: clip(store || 'Your store', TITLE_MAX),
       hook: ['Your store.', 'Your regulars.'],
       lead: null

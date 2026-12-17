@@ -2,7 +2,7 @@
 // wrote to saw the shared /q card, "Saw it on their phone? Save it."). Apple
 // matches the longest registered link, so a card at
 // https://api.favcircles.com/q/<CODE> beats the shared /q card for that code:
-// "<First>, your store is here" / "See who saves <Store> and bring them back."
+// "<First>, your store is here" / "Turn your regulars into your best marketing."
 // over the store's own photo, the store's name big.
 //
 // Made when the code is made. Once the code is used (or it expired) the card

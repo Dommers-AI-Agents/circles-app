@@ -14,8 +14,8 @@
 // Copy rules (store-owner pitch, Wes 2026-11-27): a save puts the store on the
 // customer's map and their friends' maps, then the owner can reach everyone
 // who saved it. Circles are not the owner's benefit. "Saves your store",
-// never "saves you". No price and no "free for 3 months". No counts unless
-// they're real and worth saying.
+// never "saves you". No price and no "free for 3 months". No save counts at
+// all while the app is new (Wes, 2026-12-17).
 
 const MIN_SAVES_TO_SAY = 5;
 
@@ -133,7 +133,6 @@ function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery =
   const storeName = str(store.name, 80) || str(venue && venue.venueName, 80) || 'your store';
   const firstName = firstNameOf(ownerName);
   const photos = (gallery && Array.isArray(gallery.photoUrls) ? gallery.photoUrls : []).filter((u) => typeof u === 'string' && /^https:\/\//.test(u));
-  const saves = Number(venue && venue.stats && venue.stats.saves) || 0;
   const city = cityOf(store.address || (venue && venue.placeAddress));
   const from = firstNameOf(madeByName);
   return {
@@ -144,9 +143,8 @@ function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery =
     photoUrls: photos.slice(0, 4),
     hook: firstName ? [`${firstName},`, `this is for ${storeName}.`] : [`${storeName},`, 'this is yours.'],
     // What FavCircles is, then what it does for this store (2026-12-17)
-    welcomeLine: saves >= MIN_SAVES_TO_SAY
-      ? `FavCircles is where people keep the places they love and share them with friends. ${saves} people already have ${storeName} on their map.`
-      : `FavCircles is where people keep the places they love and share them with friends. Here’s what that does for ${storeName}.`,
+    // Never a save count (Wes, 2026-12-17: the app is new, few have saved any store yet)
+    welcomeLine: `FavCircles is where people keep the places they love and share them with friends. Here’s what that does for ${storeName}.`,
     fromLine: from ? `${from} from FavCircles set this up for you.` : null,
     benefits: benefitRows(storeName, { websiteUrl }),
     websiteUrl: websiteUrl || null,
