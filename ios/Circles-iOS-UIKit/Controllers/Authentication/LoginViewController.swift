@@ -887,12 +887,20 @@ class LoginViewController: BaseViewController {
     }
 
     // MARK: - Helper Methods
+    /// The account that signed in most recently (any way), never an older
+    /// account's saved password login (Wes, 2026-12-17)
     private func loadSavedEmail() {
-        if let credentials = KeychainManager.shared.retrieveCredentials() {
-            emailTextField.text = credentials.email
-            passwordTextField.text = credentials.password
-        } else if let savedEmail = UserDefaults.standard.string(forKey: savedEmailKey) {
-            emailTextField.text = savedEmail
+        let saved = KeychainManager.shared.retrieveCredentials()
+        let recent = AuthService.shared.lastSignIn?.email.flatMap { $0.isEmpty ? nil : $0 }
+            ?? UserDefaults.standard.string(forKey: savedEmailKey)
+        switch LoginEmailPrefill.choose(recentEmail: recent, savedEmail: saved?.email) {
+        case .savedLogin:
+            emailTextField.text = saved?.email
+            passwordTextField.text = saved?.password
+        case .email(let email):
+            emailTextField.text = email
+        case .none:
+            break
         }
     }
 

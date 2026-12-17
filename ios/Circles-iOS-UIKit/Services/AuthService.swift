@@ -85,6 +85,14 @@ class AuthService {
     /// Remembers which account this device last authenticated as, so a
     /// different sign-in method creating a SECOND account can be caught.
     private func rememberAccountOnDevice(_ user: User) {
+        // Another account's saved password login (Wes, 2026-12-17: an old
+        // test account's email kept filling the login screen after every
+        // sign-out; it lives in the keychain, which survives a reinstall)
+        if let saved = KeychainManager.shared.retrieveCredentials(),
+           let email = user.email?.lowercased(), !email.isEmpty,
+           saved.email.lowercased() != email {
+            KeychainManager.shared.deleteCredentials()
+        }
         UserDefaults.standard.set([
             "id": user.id,
             "email": user.email ?? "",
@@ -147,6 +155,9 @@ class AuthService {
     // Authentication state
     private var _currentUser: User? {
         didSet {
+            // A different account is now signed in (any way, the App Clip's
+            // hand-off too): it's the one the login screen offers next time
+            if let user = _currentUser, oldValue?.id != user.id { rememberAccountOnDevice(user) }
             // The "Me" tab and chips wear this person's face (MeAvatar)
             guard oldValue?.id != _currentUser?.id
                     || oldValue?.profilePicture != _currentUser?.profilePicture else { return }
