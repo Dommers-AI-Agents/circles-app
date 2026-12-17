@@ -53,6 +53,24 @@ final class ReelsBarView: UIView {
     static let slimHeight: CGFloat = 28
     static let fullHeight: CGFloat = 52
     private let text = UIStackView()
+    private let row = UIStackView()
+    private let spacer = UIView()
+    private var buttonsAreFirst: Bool?
+
+    /// The usual order is name, then the reel buttons. When the reels ARE the
+    /// Home view, their buttons lead and "My network activity ›" sits at the
+    /// right with its arrow (Wes, 2026-12-17: "the reels configurations should
+    /// be to the left and the My network activity should be to the right
+    /// along with the arrow to the right of it").
+    private func arrange(buttonsFirst: Bool) {
+        guard buttonsAreFirst != buttonsFirst else { return }
+        buttonsAreFirst = buttonsFirst
+        row.arrangedSubviews.forEach { row.removeArrangedSubview($0) }
+        let order: [UIView] = buttonsFirst
+            ? [likedButton, expandButton, modifyButton, spacer, icon, text, chevron]
+            : [icon, text, spacer, likedButton, expandButton, modifyButton, chevron]
+        order.forEach { row.addArrangedSubview($0) }
+    }
     private var iconWidth: NSLayoutConstraint!
     private var iconHeight: NSLayoutConstraint!
     private var rowTop: NSLayoutConstraint!
@@ -82,9 +100,9 @@ final class ReelsBarView: UIView {
         text.spacing = 1
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [icon, text, UIView(), likedButton, expandButton, modifyButton, chevron])
         row.alignment = .center
         row.spacing = 10
+        arrange(buttonsFirst: false)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         iconWidth = icon.widthAnchor.constraint(equalToConstant: 30)
@@ -145,6 +163,7 @@ final class ReelsBarView: UIView {
         case .off:
             isHidden = true
         case .switcher(let showingReels, let subtitle, let isWayBack):
+            arrange(buttonsFirst: showingReels && !isWayBack)
             // One bar, one look: it names where a tap takes you (Wes,
             // 2026-12-17: "no need to show activity when you are in the
             // activity … just have the reels info when you're in your network
@@ -189,6 +208,7 @@ final class ReelsBarView: UIView {
             accessibilityLabel = showingReels ? "My network activity. Tap to leave the reels" : "Reels for You. \(subtitle)"
         case .activity(let subtitle):
             isHidden = false
+            arrange(buttonsFirst: false)
             setSlim(true)
             icon.contentMode = .center
             icon.image = UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .bold))
@@ -208,6 +228,7 @@ final class ReelsBarView: UIView {
             accessibilityLabel = "Reels for You. \(subtitle)"
         case .reels:
             isHidden = false
+            arrange(buttonsFirst: false)
             setSlim(false)
             icon.contentMode = .center
             icon.image = UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))

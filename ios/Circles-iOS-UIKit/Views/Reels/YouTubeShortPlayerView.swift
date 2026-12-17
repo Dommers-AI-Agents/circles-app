@@ -30,11 +30,16 @@ final class YouTubeShortPlayerView: UIView {
     /// A command issued before the player finished loading, run once it has
     private var pending: [String] = []
     /// True only between `play()` and the next `pause()` or `cue`. A player
-    /// that reports playing while this is false started on its own (YouTube's
-    /// page, a pause that didn't stick, WebKit resuming after the app comes
-    /// back) and is stopped and silenced at once (Wes, 2026-12-17: "sound
-    /// started playing from the new reels section when I wasn't even in that
-    /// area").
+    /// that reports buffering or playing while this is false started on its
+    /// own (YouTube's page, a pause that didn't stick, WebKit resuming after
+    /// the app comes back) and is paused at once, here and in the page (Wes,
+    /// 2026-12-17: "sound started playing from the new reels section when I
+    /// wasn't even in that area").
+    ///
+    /// Pausing is the whole lock on purpose. Muting the player from code, or
+    /// holding the web view's media with `setAllMediaPlaybackSuspended`, each
+    /// make YouTube draw its own Shorts buttons over the clip from then on
+    /// (both tried and seen in the simulator, 2026-12-17).
     private(set) var wantsPlayback = false
 
     private lazy var webView: WKWebView = {
@@ -123,8 +128,8 @@ final class YouTubeShortPlayerView: UIView {
             switch message["s"] as? Int {
             case 0: setState(.ended)
             case 1, 3:
-                // Nobody asked for this: stop it and keep it silent (the page
-                // does the same; this is the second lock)
+                // Nobody asked for this: stop it (the page does the same; this
+                // is the second lock)
                 guard wantsPlayback else {
                     Logger.debug("🔇 Reels: a clip started on its own (\(videoId ?? "-"), hosted \(host != nil)); stopped")
                     run("silence()")
@@ -162,7 +167,7 @@ final class YouTubeShortPlayerView: UIView {
     <script>
     var player, ticker;
     // Only play() turns this on. Anything that starts while it is off is
-    // stopped and muted: a clip never plays unless the app asked for it.
+    // stopped: a clip never plays unless the app asked for it.
     var wanted = false;
     function post(m){ try { window.webkit.messageHandlers.reel.postMessage(m); } catch(e){} }
     function onYouTubeIframeAPIReady(){
@@ -171,7 +176,7 @@ final class YouTubeShortPlayerView: UIView {
         playerVars: { playsinline: 1, controls: 0, rel: 0, fs: 0, modestbranding: 1,
                       iv_load_policy: 3, disablekb: 1, autoplay: 0, origin: '\(origin)' },
         events: {
-          onReady: function(){ try { player.mute(); } catch(e){} post({t:'ready'}); },
+          onReady: function(){ post({t:'ready'}); },
           onStateChange: function(e){
             if (!wanted && (e.data === 1 || e.data === 3)) { silence(); }
             post({t:'state', s:e.data});
@@ -187,8 +192,8 @@ final class YouTubeShortPlayerView: UIView {
         }
       });
     }
-    function silence(){ wanted = false; try { player.mute(); player.pauseVideo(); } catch(e){} }
-    function cue(id){ wanted = false; if (player && player.cueVideoById) { player.mute(); player.cueVideoById(id); } }
+    function silence(){ wanted = false; try { player.pauseVideo(); } catch(e){} }
+    function cue(id){ wanted = false; if (player && player.cueVideoById) player.cueVideoById(id); }
     function play(){ wanted = true; if (player && player.playVideo) player.playVideo(); }
     function pause(){ wanted = false; if (player && player.pauseVideo) player.pauseVideo(); }
     function mute(){ if (player && player.mute) player.mute(); }
