@@ -224,7 +224,7 @@ final class ClipFindStoreViewController: UIViewController, UITextFieldDelegate, 
 
     private func showSent(storeName: String) {
         hookLabel.attributedText = ClipTheme.hookText("Claim sent.", "\(storeName) is almost yours.", size: 38)
-        detailLabel.text = "We check every claim, usually within a day. When it's approved you'll get a notification: tap it and the app welcomes you and walks you through your store, step by step.\n\nYou can also set it all up by chatting with Claude, ChatGPT or Grok."
+        detailLabel.text = "We check every claim, usually within a day. When it's approved you'll get a notification: tap it and the app welcomes you and walks you through your store, step by step.\n\nYou can also set it all up by chatting with an AI assistant."
         [searchField, results, nameField, emailField, phoneField, changeButton, errorLabel].forEach { $0.isHidden = true }
         statusLabel.text = nil
         claimButton.configuration?.attributedTitle = AttributedString("Get the app", attributes: AttributeContainer([.font: ClipTheme.primaryFont]))

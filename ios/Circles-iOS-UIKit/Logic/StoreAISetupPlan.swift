@@ -8,6 +8,11 @@ import Foundation
 enum StoreAIApp: String, CaseIterable {
     case claude, chatgpt, grok
 
+    /// The links offered today (Wes, 2026-12-17: "only offer a claude link at
+    /// this point"; ChatGPT's FavCircles listing is in review). The words stay
+    /// general: any assistant with the FavCircles connector works.
+    static let offered: [StoreAIApp] = [.claude]
+
     var title: String {
         switch self {
         case .claude: return "Claude"
@@ -46,17 +51,17 @@ enum StoreAIApp: String, CaseIterable {
 
 enum StoreAISetupCopy {
     static let rowTitle = "Set up with AI"
-    static let rowDetail = "Chat with Claude, ChatGPT or Grok to set up your menu, website and rewards"
+    static let rowDetail = "Chat with an AI assistant to set up your menu, website and rewards"
     static let cardTitle = "Prefer to talk it through?"
 
     static func cardMessage(storeName: String) -> String {
-        "Set up \(storeName) by chatting with Claude, ChatGPT or Grok: tell it about your store, and it sets up your menu, website and rewards with you."
+        "Set up \(storeName) by chatting with an AI assistant: tell it about your store, and it sets up your menu, website and rewards with you."
     }
 
     static func title(storeName: String) -> String { "Set up \(storeName) by chatting" }
 
     static let howItWorks = [
-        "Pick Claude, ChatGPT or Grok. We copy a one-time code for you.",
+        "Tap Set up with Claude. We copy a one-time code for you.",
         "It opens with your first message ready. Send it.",
         "First time only: connect FavCircles in that app and paste your code. No password needed."
     ]

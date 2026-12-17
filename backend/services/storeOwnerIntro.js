@@ -93,7 +93,8 @@ function benefitRows(storeName, { websiteUrl, offerings = 'menu' } = {}) {
       kind: 'ai',
       symbol: 'bubble.left.and.text.bubble.right.fill',
       title: 'Or set it all up by chatting',
-      detail: `Prefer chatting? Tell ChatGPT, Claude or Grok about ${storeName} and it sets up your page, specials and ${offerings} with you.`
+      // One link for now, to Claude (Wes, 2026-12-17: "only offer a claude link at this point"); the words stay general
+      detail: `Prefer chatting? Tell an AI assistant about ${storeName} and it sets up your page, specials and ${offerings} with you.`
     },
     {
       kind: 'included',

@@ -159,6 +159,8 @@ struct StoreAISetupTests {
         #expect(StoreAIApp.grok.openURL(prompt: "Hi")?.absoluteString == "https://grok.com/?q=Hi")
         let titles = StoreAIApp.allCases.map { $0.title }
         #expect(titles == ["Claude", "ChatGPT", "Grok"])
+        // Only Claude is offered for now (2026-12-17)
+        #expect(StoreAIApp.offered == [.claude])
     }
 
     @Test func theCityComesFromTheAddress() {

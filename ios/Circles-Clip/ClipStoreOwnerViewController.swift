@@ -440,6 +440,8 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
 
     enum AIApp: String, CaseIterable {
         case chatgpt, claude, grok
+        /// The links the screen shows today
+        static let offered: [AIApp] = [.claude]
         var title: String { self == .chatgpt ? "ChatGPT" : self == .claude ? "Claude" : "Grok" }
         func url(prompt: String) -> URL? {
             var allowed = CharacterSet.urlQueryAllowed
@@ -511,13 +513,13 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         let aiTitle = ClipTheme.label(.systemFont(ofSize: 17, weight: .bold))
         aiTitle.text = "Prefer to chat?"
         let aiLine = ClipTheme.label(.systemFont(ofSize: 15), color: UIColor.white.withAlphaComponent(0.85))
-        aiLine.text = "Tell ChatGPT, Claude or Grok about \(intro.storeName) and it sets up your page, specials and \(offerings) with you."
+        aiLine.text = "Tell an AI assistant about \(intro.storeName) and it sets up your page, specials and \(offerings) with you."
+        // One link for now (Wes, 2026-12-17: "only offer a claude link at this point"; ChatGPT's
+        // iPhone app dropped the message, and its FavCircles listing is still in review)
         let aiButtons = UIStackView()
         aiButtons.axis = .horizontal
-        aiButtons.spacing = 8
-        aiButtons.distribution = .fillEqually
-        for app in AIApp.allCases {
-            let button = ClipTheme.glassButton(app.title)
+        for app in AIApp.offered {
+            let button = ClipTheme.glassButton("Set up with \(app.title)")
             button.addAction(UIAction { [weak self] _ in self?.open(app) }, for: .touchUpInside)
             aiButtons.addArrangedSubview(button)
         }

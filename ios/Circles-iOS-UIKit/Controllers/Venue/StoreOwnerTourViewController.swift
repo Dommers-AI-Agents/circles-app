@@ -254,7 +254,7 @@ final class StoreOwnerTourViewController: BaseViewController, UITableViewDataSou
         let top = UIStackView(arrangedSubviews: [tile, words])
         top.alignment = .top
         top.spacing = 12
-        let button = UIButton.secondaryButton(title: "Set up with Claude, ChatGPT or Grok")
+        let button = UIButton.secondaryButton(title: "Set up by chatting")
         button.addTarget(self, action: #selector(aiSetupTapped), for: .touchUpInside)
         let stack = UIStackView(arrangedSubviews: [top, button])
         stack.axis = .vertical

@@ -54,7 +54,7 @@ final class StoreAISetupViewController: BaseViewController {
         intro.textColor = Constants.Colors.secondaryLabel
         intro.numberOfLines = 0
 
-        let appButtons = StoreAIApp.allCases.map { app -> UIButton in
+        let appButtons = StoreAIApp.offered.map { app -> UIButton in
             let button = UIButton.primaryButton(title: "Set up with \(app.title)")
             button.addAction(UIAction { [weak self] _ in self?.start(app) }, for: .touchUpInside)
             buttons[app] = button
@@ -93,7 +93,7 @@ final class StoreAISetupViewController: BaseViewController {
         firstTime.numberOfLines = 0
         firstTime.font = .preferredFont(forTextStyle: .footnote)
         firstTime.textColor = Constants.Colors.secondaryLabel
-        firstTime.text = StoreAIApp.allCases.map(\.connectSteps).joined(separator: "\n\n")
+        firstTime.text = StoreAIApp.offered.map(\.connectSteps).joined(separator: "\n\n")
         steps.addArrangedSubview(firstTime)
         let stepsCard = VenueRichRows.formCard(title: "Good to know", symbol: "info.circle.fill", tint: RichStyle.Tint.purple, views: [steps])
 
