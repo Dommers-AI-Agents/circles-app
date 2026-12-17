@@ -497,49 +497,41 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         hook.numberOfLines = 3
         hook.attributedText = ClipTheme.hookText("It's yours.", intro.storeName, size: 32)
 
-        // Path 1: ChatGPT does the setup with them
-        let aiTitle = ClipTheme.label(.systemFont(ofSize: 18, weight: .bold))
-        aiTitle.text = "Set it all up by chatting"
-        let aiLine = ClipTheme.label(.systemFont(ofSize: 15), color: UIColor.white.withAlphaComponent(0.88))
-        aiLine.text = "Tell ChatGPT about \(intro.storeName) and it sets up your page, specials and menu with you. We copy a code so connecting FavCircles takes no password."
-        let chatgpt = ClipTheme.primaryButton("Continue in ChatGPT")
-        chatgpt.addAction(UIAction { [weak self] _ in self?.open(.chatgpt) }, for: .touchUpInside)
-        let others = UIStackView()
-        others.axis = .horizontal
-        others.spacing = 18
-        others.alignment = .center
-        let orLabel = ClipTheme.label(.systemFont(ofSize: 14), color: UIColor.white.withAlphaComponent(0.7))
-        orLabel.text = "Or use"
-        orLabel.setContentHuggingPriority(.required, for: .horizontal)
-        others.addArrangedSubview(orLabel)
-        for app in [AIApp.claude, .grok] {
-            let link = ClipTheme.linkButton(app.title)
-            link.addAction(UIAction { [weak self] _ in self?.open(app) }, for: .touchUpInside)
-            others.addArrangedSubview(link)
+        let offerings = intro.offerings ?? "menu"
+
+        // The main way on (Wes, 2026-12-17: not every owner has ChatGPT): the
+        // app, which walks them through starting with what matters to them
+        let appLine = ClipTheme.label(.systemFont(ofSize: 17), color: UIColor.white.withAlphaComponent(0.9))
+        appLine.text = "Get the app and it walks you through \(intro.storeName), step by step"
+            + (goals.isEmpty ? "." : ", starting with what matters most to you.")
+        let getApp = ClipTheme.primaryButton("Get the app")
+        getApp.addTarget(self, action: #selector(getAppTapped), for: .touchUpInside)
+
+        // The option: set it up by chatting
+        let aiTitle = ClipTheme.label(.systemFont(ofSize: 17, weight: .bold))
+        aiTitle.text = "Prefer to chat?"
+        let aiLine = ClipTheme.label(.systemFont(ofSize: 15), color: UIColor.white.withAlphaComponent(0.85))
+        aiLine.text = "Tell ChatGPT, Claude or Grok about \(intro.storeName) and it sets up your page, specials and \(offerings) with you."
+        let aiButtons = UIStackView()
+        aiButtons.axis = .horizontal
+        aiButtons.spacing = 8
+        aiButtons.distribution = .fillEqually
+        for app in AIApp.allCases {
+            let button = ClipTheme.glassButton(app.title)
+            button.addAction(UIAction { [weak self] _ in self?.open(app) }, for: .touchUpInside)
+            aiButtons.addArrangedSubview(button)
         }
-        others.addArrangedSubview(UIView())
         codeLabel.isHidden = true
 
-        // Path 2: the app walks them through, step by step
-        let appTitle = ClipTheme.label(.systemFont(ofSize: 18, weight: .bold))
-        appTitle.text = "Or let the app walk you through"
-        let appLine = ClipTheme.label(.systemFont(ofSize: 15), color: UIColor.white.withAlphaComponent(0.88))
-        let steps = (intro.appTour ?? []).count
-        appLine.text = (goals.isEmpty ? "" : "Starting with what matters most to you. ")
-            + "\(steps > 0 ? "\(steps) short steps" : "Short steps"), each on the real screen."
-        let getApp = ClipTheme.glassButton("Get the app")
-        getApp.addTarget(self, action: #selector(getAppTapped), for: .touchUpInside)
-        // (Their website is on the first screen; here it would sit under Apple's install banner)
-        [hook, aiTitle, aiLine, chatgpt, others, codeLabel, appTitle, appLine, getApp].forEach { stack.addArrangedSubview($0) }
-        [hook, aiTitle, aiLine, appTitle, appLine, codeLabel].forEach(ClipTheme.lift)
+        [hook, appLine, getApp, aiTitle, aiLine, aiButtons, codeLabel].forEach { stack.addArrangedSubview($0) }
+        [hook, appLine, aiTitle, aiLine, codeLabel].forEach(ClipTheme.lift)
         stack.axis = .vertical
         stack.spacing = 10
-        stack.setCustomSpacing(18, after: hook)
-        stack.setCustomSpacing(4, after: aiTitle)
-        stack.setCustomSpacing(14, after: aiLine)
-        stack.setCustomSpacing(26, after: codeLabel)
-        stack.setCustomSpacing(4, after: appTitle)
+        stack.setCustomSpacing(16, after: hook)
         stack.setCustomSpacing(14, after: appLine)
+        stack.setCustomSpacing(30, after: getApp)
+        stack.setCustomSpacing(4, after: aiTitle)
+        stack.setCustomSpacing(12, after: aiLine)
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
 
@@ -558,8 +550,8 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
             stack.topAnchor.constraint(greaterThanOrEqualTo: brandHeader.bottomAnchor, constant: 16),
             bottom
         ])
-        ClipTheme.animateIn([brandHeader, hook, aiTitle, aiLine, chatgpt, others, appTitle, appLine, getApp])
-        ClipTheme.pulse(chatgpt)
+        ClipTheme.animateIn([brandHeader, hook, appLine, getApp, aiTitle, aiLine, aiButtons])
+        ClipTheme.pulse(getApp)
         Task { _ = await backdrop.loadPhoto(from: coverURL) }
     }
 
@@ -597,20 +589,34 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         return text
     }
 
-    /// A one-time code copied (the connector's sign-in page takes it), then the app with the first message
+    /// A one-time code (the connector's sign-in page takes it), then the app.
+    /// Claude and Grok take the first message in the link, so the code is
+    /// what's copied. ChatGPT's iPhone app drops a message in a link (Wes's
+    /// phone, 2026-12-17), so for it the message is copied to paste and the
+    /// code is shown to type.
     private func open(_ app: AIApp) {
-        guard !opening, let url = app.url(prompt: prompt) else { return }
+        guard !opening else { return }
         opening = true
         Task { @MainActor in
             defer { opening = false }
-            if let session, let code = try? await ClipAPIClient.shared.mintConnectCode(app: app.rawValue, venueId: venueId, bearer: session.token) {
-                UIPasteboard.general.string = code
-                codeLabel.text = "Your code \(code) is copied. If \(app.title) asks you to connect FavCircles, paste it."
-                codeLabel.isHidden = false
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                try? await Task.sleep(nanoseconds: 1_400_000_000)
+            var code: String?
+            if let session { code = try? await ClipAPIClient.shared.mintConnectCode(app: app.rawValue, venueId: venueId, bearer: session.token) }
+            let url: URL?
+            if app == .chatgpt {
+                UIPasteboard.general.string = prompt
+                codeLabel.text = "Your first message is copied: paste it in ChatGPT and send."
+                    + (code.map { " If ChatGPT asks you to connect FavCircles, type the code \($0)." } ?? "")
+                url = URL(string: "https://chatgpt.com/")
+            } else {
+                if let code { UIPasteboard.general.string = code }
+                codeLabel.text = code.map { "Your code \($0) is copied. If \(app.title) asks you to connect FavCircles, paste it." }
+                    ?? "\(app.title) opens with your first message. Connect FavCircles when it asks."
+                url = app.url(prompt: prompt)
             }
-            await UIApplication.shared.open(url)
+            codeLabel.isHidden = false
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if let url { await UIApplication.shared.open(url) }
         }
     }
 
