@@ -29,6 +29,13 @@ final class YouTubeShortPlayerView: UIView {
     private var isPlayerReady = false
     /// A command issued before the player finished loading, run once it has
     private var pending: [String] = []
+    /// True only between `play()` and the next `pause()` or `cue`. A player
+    /// that reports playing while this is false started on its own (YouTube's
+    /// page, a pause that didn't stick, WebKit resuming after the app comes
+    /// back) and is stopped and silenced at once (Wes, 2026-12-17: "sound
+    /// started playing from the new reels section when I wasn't even in that
+    /// area").
+    private(set) var wantsPlayback = false
 
     private lazy var webView: WKWebView = {
         let config = WKWebViewConfiguration()
@@ -78,11 +85,12 @@ final class YouTubeShortPlayerView: UIView {
         guard videoId != self.videoId else { return }
         self.videoId = videoId
         state = .idle
+        wantsPlayback = false
         run("cue('\(videoId)')")
     }
 
-    func play() { run("play()") }
-    func pause() { run("pause()") }
+    func play() { wantsPlayback = true; run("play()") }
+    func pause() { wantsPlayback = false; run("pause()") }
     func mute() { run("mute()") }
     func unmute() { run("unmute()") }
     func seekToStart() { run("restart()") }
@@ -114,9 +122,16 @@ final class YouTubeShortPlayerView: UIView {
             // YT.PlayerState: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
             switch message["s"] as? Int {
             case 0: setState(.ended)
-            case 1: setState(.playing)
+            case 1, 3:
+                // Nobody asked for this: stop it and keep it silent (the page
+                // does the same; this is the second lock)
+                guard wantsPlayback else {
+                    Logger.debug("🔇 Reels: a clip started on its own (\(videoId ?? "-"), hosted \(host != nil)); stopped")
+                    run("silence()")
+                    return
+                }
+                setState(message["s"] as? Int == 1 ? .playing : .buffering)
             case 2: setState(.paused)
-            case 3: setState(.buffering)
             case 5: setState(.ready)
             default: break
             }
@@ -146,6 +161,9 @@ final class YouTubeShortPlayerView: UIView {
     <script src="https://www.youtube.com/iframe_api"></script>
     <script>
     var player, ticker;
+    // Only play() turns this on. Anything that starts while it is off is
+    // stopped and muted: a clip never plays unless the app asked for it.
+    var wanted = false;
     function post(m){ try { window.webkit.messageHandlers.reel.postMessage(m); } catch(e){} }
     function onYouTubeIframeAPIReady(){
       player = new YT.Player('p', {
@@ -153,8 +171,9 @@ final class YouTubeShortPlayerView: UIView {
         playerVars: { playsinline: 1, controls: 0, rel: 0, fs: 0, modestbranding: 1,
                       iv_load_policy: 3, disablekb: 1, autoplay: 0, origin: '\(origin)' },
         events: {
-          onReady: function(){ post({t:'ready'}); },
+          onReady: function(){ try { player.mute(); } catch(e){} post({t:'ready'}); },
           onStateChange: function(e){
+            if (!wanted && (e.data === 1 || e.data === 3)) { silence(); }
             post({t:'state', s:e.data});
             clearInterval(ticker);
             if (e.data === 1) {
@@ -162,15 +181,16 @@ final class YouTubeShortPlayerView: UIView {
                 post({t:'progress', c:player.getCurrentTime(), d:player.getDuration()});
               }, 250);
             }
-            if (e.data === 0) { player.seekTo(0, true); player.playVideo(); }
+            if (e.data === 0 && wanted) { player.seekTo(0, true); player.playVideo(); }
           },
           onError: function(e){ post({t:'error', e:e.data}); }
         }
       });
     }
-    function cue(id){ if (player && player.cueVideoById) player.cueVideoById(id); }
-    function play(){ if (player && player.playVideo) player.playVideo(); }
-    function pause(){ if (player && player.pauseVideo) player.pauseVideo(); }
+    function silence(){ wanted = false; try { player.mute(); player.pauseVideo(); } catch(e){} }
+    function cue(id){ wanted = false; if (player && player.cueVideoById) { player.mute(); player.cueVideoById(id); } }
+    function play(){ wanted = true; if (player && player.playVideo) player.playVideo(); }
+    function pause(){ wanted = false; if (player && player.pauseVideo) player.pauseVideo(); }
     function mute(){ if (player && player.mute) player.mute(); }
     function unmute(){ if (player && player.unMute) player.unMute(); }
     function restart(){ if (player && player.seekTo) player.seekTo(0, true); }

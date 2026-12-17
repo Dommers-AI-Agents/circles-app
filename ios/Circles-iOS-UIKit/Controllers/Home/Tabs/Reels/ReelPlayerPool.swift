@@ -62,6 +62,7 @@ final class ReelPlayerPool {
     /// Back in the parking spot, paused (its cell was reused or it was taken).
     func park(_ player: YouTubeShortPlayerView) {
         player.pause()
+        player.mute()   // a parked player is never heard; the current reel sets its own sound
         player.removeFromSuperview()
         player.translatesAutoresizingMaskIntoConstraints = true
         player.frame = parking.bounds
@@ -69,7 +70,7 @@ final class ReelPlayerPool {
         parking.addSubview(player)
     }
 
-    func pauseAll() { players.forEach { $0.pause() } }
+    func pauseAll() { players.forEach { $0.pause(); $0.mute() } }
 
     private func holder(of id: String) -> YouTubeShortPlayerView? {
         players.first { $0.videoId == id }
