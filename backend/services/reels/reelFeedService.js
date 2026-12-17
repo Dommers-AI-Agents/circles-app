@@ -99,7 +99,7 @@ function decodeCursor(text) {
 const youtubeCandidates = (catalog) => catalog.map((c) => ({
   key: `yt:${c.id}`, kind: 'youtube', videoId: c.id, title: c.t, channel: c.ci || c.ch, channelTitle: c.ch,
   durationSec: c.s, interests: c.i || [], familySafe: c.f, quality: c.q || 0, publishedAt: c.p,
-  lat: c.la, lng: c.lo, place: c.g ? { globalPlaceId: c.g, name: c.gn } : null
+  lat: c.la, lng: c.lo, elsewhere: c.e === 1, place: c.g ? { globalPlaceId: c.g, name: c.gn } : null
 }));
 
 /**

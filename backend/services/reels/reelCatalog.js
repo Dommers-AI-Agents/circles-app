@@ -4,6 +4,8 @@
 // ranks from those. Rebuilt after every import and recheck.
 const { getFirestore } = require('../../config/firebase');
 
+const { isElsewhere } = require('./reelCityLocator');
+
 const CATALOG = 'reelCatalog';
 const CHUNK = 2000;
 const MAX_CLIPS = 8000;
@@ -22,6 +24,8 @@ function catalogEntry(id, d) {
     q: d.quality || 0,
     p: d.publishedAt || null,
     ...(d.location ? { la: d.location.lat, lo: d.location.lng } : {}),
+    // Names a place we couldn't put on the map: far away, not "anywhere"
+    ...(isElsewhere(d) ? { e: 1 } : {}),
     ...(d.globalPlaceId ? { g: d.globalPlaceId, gn: d.placeName } : {})
   };
 }

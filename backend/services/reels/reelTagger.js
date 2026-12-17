@@ -26,7 +26,7 @@ const TOOL = {
             interests: { type: 'array', items: { type: 'string', enum: [...INTEREST_IDS] }, description: '1 to 3 that truly fit' },
             familySafe: { type: 'boolean', description: 'Fine for a 10-year-old: no swearing, sexual content, gore or drinking games' },
             english: { type: 'boolean', description: 'The title and spoken/written content are in English' },
-            aboutCity: { type: ['string', 'null'], description: 'The one city the video is clearly about or filmed in, as "City, ST" for the US; null if none or unclear. A person or thing named after a city does not count.' },
+            aboutCity: { type: ['string', 'null'], description: 'The one place the video is clearly about or filmed in: the city as "City, ST" for the US or "City, Country" elsewhere, or just the region or country ("Japan", "India") when no single city is clear; null if it is not about any particular place. A person or thing named after a place does not count.' },
             places: {
               type: 'array',
               description: 'Real, named businesses or venues the video is about (not cities, not brands sold everywhere)',

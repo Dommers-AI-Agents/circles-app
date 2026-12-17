@@ -12,7 +12,10 @@
 // Near first: the page fills from within 25 km, widens to 150 km, then
 // anywhere, only when the nearer pool can't fill two pages. Clips with no
 // place (comedy, pets) are "anywhere" and hold at most 40% of a page while
-// near content exists. About 1 in 7 slots explores outside your interests.
+// near content exists, and never before the page's first 3 near clips
+// (Wes, 2026-12-17: "always supposed to start with content selected and
+// nearest to you first"). A clip that names a place we couldn't put on the
+// map (`elsewhere`: Amritsar, Xi'an) is FAR, not anywhere. About 1 in 7 slots explores outside your interests.
 // Never the same channel twice in a row, at most 3 in a row on one interest
 // (when you picked two or more),
 // at least one friend's Moment in every 5 when there are any, at most 2. Session rules:
@@ -25,6 +28,7 @@ const SEEN_HIDE_DAYS = 7;
 const SEEN_SOFT_DAYS = 30;
 const EXPLORE_EVERY = 7;
 const MAX_UNLOCATED_SHARE = 0.4;
+const NEAR_FIRST = 3;
 const MAX_INTEREST_RUN = 3;
 const MOMENT_EVERY = 5;
 const MAX_MOMENTS_PER_FIVE = 2;
@@ -103,7 +107,7 @@ function rankPage({ candidates, profile = {}, origin = null, now = Date.now(), l
     const affinity = Math.max(-1, squash(channelScores[c.channel]));
     // About one particular faraway city (Charlotte coffee shops, seen from
     // Seattle): still eligible once the feed widens, below general clips
-    const farAway = nearMe && km !== null && tier === ANYWHERE ? 0.15 : 0;
+    const farAway = nearMe && ((km !== null && tier === ANYWHERE) || c.elsewhere) ? 0.15 : 0;
     const seenDays = daysSince(seen[c.key], now);
     const seenPenalty = seenDays <= SEEN_HIDE_DAYS ? 1 : seenDays <= SEEN_SOFT_DAYS ? 0.4 : 0;
     const score = 0.35 * interestMatch + 0.25 * (c.quality || 0) + 0.20 * nearness + 0.10 * freshness
@@ -124,7 +128,8 @@ function rankPage({ candidates, profile = {}, origin = null, now = Date.now(), l
   // place 800 km away is FAR, and waits until the feed has to widen
   // (2026-12-15 probe: a friend's NJ Moment on a Charlotte first page).
   const located = scored.filter((c) => c.distanceKm !== null && c.tier <= maxTier);
-  const unlocated = scored.filter((c) => c.distanceKm === null);
+  // No place at all. A clip about a named place elsewhere is not one of these
+  const unlocated = scored.filter((c) => c.distanceKm === null && !c.elsewhere);
   const inRange = maxTier === ANYWHERE ? scored : [...located, ...unlocated];
   const byScore = (a, b) => b.score - a.score;
   const main = inRange.filter((c) => c.matches || picked.size === 0).sort(byScore);
@@ -139,14 +144,18 @@ function rankPage({ candidates, profile = {}, origin = null, now = Date.now(), l
   const page = [];
   const used = new Set();
   let unlocatedUsed = 0;
+  let nearUsed = 0;
+  // The page opens near you: nothing placeless before the first near clips
+  const nearFirst = nearContent ? Math.min(NEAR_FIRST, located.length) : 0;
   const primary = (c) => (c.interests || [])[0] || null;
   const runOf = (interest) => {
     let n = 0;
     for (let i = page.length - 1; i >= 0 && primary(page[i]) === interest; i--) n++;
     return n;
   };
-  const fits = (c, { ignoreRun = false } = {}) => {
+  const fits = (c, { ignoreRun = false, ignoreNearFirst = false } = {}) => {
     if (used.has(c.key)) return false;
+    if (!ignoreNearFirst && c.distanceKm === null && nearUsed < nearFirst) return false;
     const prev = page[page.length - 1];
     if (prev && prev.channel && prev.channel === c.channel) return false;
     // Variety between YOUR interests: with only one picked there's nothing
@@ -159,7 +168,7 @@ function rankPage({ candidates, profile = {}, origin = null, now = Date.now(), l
   };
   const take = (c, why) => {
     used.add(c.key);
-    if (c.distanceKm === null) unlocatedUsed++;
+    if (c.distanceKm === null) unlocatedUsed++; else nearUsed++;
     page.push({ ...c, why });
   };
 
@@ -190,7 +199,9 @@ function rankPage({ candidates, profile = {}, origin = null, now = Date.now(), l
       if (pick) { take(pick, 'explore'); continue; }
     }
     pick = main.find((c) => fits(c)) || explore.find((c) => fits(c))
-      || [...main, ...explore].find((c) => !used.has(c.key) && fits(c, { ignoreRun: true }));
+      || [...main, ...explore].find((c) => !used.has(c.key) && fits(c, { ignoreRun: true }))
+      // Near clips that can't go next (same channel twice): don't cut the page short
+      || [...main, ...explore].find((c) => !used.has(c.key) && fits(c, { ignoreRun: true, ignoreNearFirst: true }));
     if (!pick) break;
     take(pick, pick.matches ? 'interest' : 'explore');
   }

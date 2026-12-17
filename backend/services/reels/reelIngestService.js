@@ -4,6 +4,7 @@
 // clip names to our venue, writes them to `reelClips`, then rebuilds the
 // served catalog. About 40 searches = ~4,000 of YouTube's free 10,000 daily
 // units. ?dryRun reports what it would add and writes nothing.
+const { locateCity } = require('./reelCityLocator');
 const geofire = require('geofire-common');
 const { getFirestore } = require('../../config/firebase');
 const { GLOBAL_COLLECTIONS } = require('../../models/GlobalPlace');
@@ -136,6 +137,7 @@ async function ingest({ dryRun = false, maxSearches = 40, now = new Date(), db =
   // 5. Build the docs; a local clip that names one of our venues gets its place
   const nowIso = now.toISOString();
   const metroByKey = new Map(metros.map((m) => [m.cityKey, m]));
+  const cityCache = new Map();
   const docs = [];
   for (const clip of clips) {
     const tag = tags.byId.get(clip.videoId);
@@ -151,12 +153,16 @@ async function ingest({ dryRun = false, maxSearches = 40, now = new Date(), db =
     if (place) report.placesLinked++;
     // Local only when Claude says it's about that city, or it names our venue there
     const metro = searched && (place || aboutMetro(tag && tag.aboutCity, searched)) ? searched : null;
+    // About another city we have venues in (a Phoenix search that found a
+    // Tempe clip): it sits there. A named place we can't put on the map stays
+    // without a position and the feed treats it as far away (reelCityLocator).
+    const city = !place && !metro && tag && tag.aboutCity ? await locateCity(db, tag.aboutCity, cityCache) : null;
     let interests = tag && tag.interests.length ? [...tag.interests] : [clip.search.interestId];
-    if (metro && !interests.includes('local')) interests.push('local');
-    if (!metro) interests = interests.filter((i) => i !== 'local');
+    if ((metro || city) && !interests.includes('local')) interests.push('local');
+    if (!metro && !city) interests = interests.filter((i) => i !== 'local');
     if (!interests.length) interests = [clip.search.interestId === 'local' ? 'food' : clip.search.interestId];
-    const lat = place ? place.lat : metro ? metro.lat : null;
-    const lng = place ? place.lng : metro ? metro.lng : null;
+    const lat = place ? place.lat : metro ? metro.lat : city ? city.lat : null;
+    const lng = place ? place.lng : metro ? metro.lng : city ? city.lng : null;
     const { search, ...rest } = clip;
     docs.push({
       ...rest,
@@ -167,10 +173,10 @@ async function ingest({ dryRun = false, maxSearches = 40, now = new Date(), db =
       tagSource: tag ? 'claude' : 'search',
       globalPlaceId: place ? place.globalPlaceId : null,
       placeName: place ? place.placeName : null,
-      metro: metro ? metro.cityKey : null,
+      metro: metro ? metro.cityKey : city ? city.cityKey : null,
       location: lat !== null ? { lat, lng } : null,
       geohash: lat !== null ? geofire.geohashForLocation([lat, lng], 7) : null,
-      locationKind: place ? 'venue' : metro ? 'city' : null,
+      locationKind: place ? 'venue' : (metro || city) ? 'city' : null,
       foundBy: { query: search.query, interestId: search.interestId },
       quality: clip.youtubeQuality,
       stats: { impressions: 0, watchMs: 0, completes: 0, skips: 0, likes: 0, hides: 0, reports: 0, unplayable: 0 },

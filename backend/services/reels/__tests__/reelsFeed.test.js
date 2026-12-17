@@ -228,3 +228,42 @@ describe('the service edges', () => {
     expect(saved).toMatchObject({ chosen: true, interests: ['pets'], nearMe: false, sound: false, familyOnly: false });
   });
 });
+
+// Wes, 2026-12-17: "the first three reels were of content from India while
+// I'm in charlotte … always supposed to start with content selected and
+// nearest to you first".
+describe('the page opens near you', () => {
+  const profile = { interests: ['coffee', 'food'], scores: { food: 9 } };
+
+  test('placeless clips never come before the first three near ones, however well they score', () => {
+    const near = Array.from({ length: 30 }, () => clip({ ...at(CLT), quality: 0.3 }));
+    const loved = Array.from({ length: 10 }, () => clip({ interests: ['food'], quality: 1 }));
+    const page = rankPage({ candidates: [...loved, ...near], profile, origin: CLT, now: NOW, rng: seeded() });
+    expect(page.slice(0, 3).every((c) => c.distanceKm !== null && c.distanceKm <= 25)).toBe(true);
+    expect(page.filter((c) => c.distanceKm === null).length).toBeLessThanOrEqual(4);
+  });
+
+  test('a clip about a named place elsewhere is far, not "anywhere": it stays off a page that has near clips', () => {
+    const near = Array.from({ length: 30 }, () => clip({ ...at(CLT), quality: 0.3 }));
+    const amritsar = Array.from({ length: 10 }, () => clip({ interests: ['food'], quality: 1, elsewhere: true }));
+    const page = rankPage({ candidates: [...amritsar, ...near], profile, origin: CLT, now: NOW, rng: seeded() });
+    expect(page).toHaveLength(10);
+    expect(page.some((c) => c.elsewhere)).toBe(false);
+  });
+
+  test('with nothing near, clips about elsewhere still fill the page, below general ones', () => {
+    const general = Array.from({ length: 5 }, () => clip({ interests: ['food'], quality: 0.6 }));
+    const amritsar = Array.from({ length: 10 }, () => clip({ interests: ['food'], quality: 0.6, elsewhere: true }));
+    const page = rankPage({ candidates: [...amritsar, ...general], profile, origin: CLT, now: NOW, rng: seeded() });
+    expect(page).toHaveLength(10);
+    expect(page.slice(0, 3).every((c) => !c.elsewhere)).toBe(true);
+  });
+
+  test('near clips all from one channel: the page is still full', () => {
+    const near = Array.from({ length: 30 }, () => clip({ ...at(CLT), channel: 'one' }));
+    const other = Array.from({ length: 10 }, () => clip({ interests: ['food'] }));
+    const page = rankPage({ candidates: [...near, ...other], profile, origin: CLT, now: NOW, rng: seeded() });
+    expect(page.length).toBeGreaterThanOrEqual(8);
+    expect(page[0].distanceKm).not.toBeNull();
+  });
+});
