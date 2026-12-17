@@ -233,10 +233,14 @@ describe('store owner welcome (2026-12-12)', () => {
       fromLine: 'Wes from FavCircles set this up for you.'
     });
     expect(seen.ownerIntro.photoUrls).toEqual(['https://img/cover.jpg', 'https://img/2.jpg']);
-    expect(seen.ownerIntro.welcomeLine).toMatch(/^12 people already have Sal’s Bakery/);
+    expect(seen.ownerIntro.welcomeLine).toMatch(/^FavCircles is where people keep the places they love/);
+    expect(seen.ownerIntro.welcomeLine).toMatch(/12 people already have Sal’s Bakery on their map/);
     expect(seen.ownerIntro.websiteUrl).toMatch(/sals-bakery/);
+    // ChatGPT comes early (third), the things stores often have come last as included
+    expect(seen.ownerIntro.benefits[2]).toMatchObject({ kind: 'ai', title: 'Set it all up with ChatGPT' });
+    expect(seen.ownerIntro.benefits[5].detail).toMatch(/sals-bakery.*already up.*Keep them/);
     // Friends saving and sharing lead; rewards and ordering are the extras (2026-12-16)
-    expect(seen.ownerIntro.benefits.map((b) => b.kind)).toEqual(['map', 'share', 'reach', 'website', 'insights', 'extras']);
+    expect(seen.ownerIntro.benefits.map((b) => b.kind)).toEqual(['map', 'share', 'ai', 'reach', 'insights', 'included']);
     // The outline the clip previews matches the app that will run it
     expect(seen.ownerIntro.appTour).toHaveLength(8);
     expect((await svc.resolve(code, null, { tourVersion: 2 })).ownerIntro.appTour).toContain('Turn on Business');
