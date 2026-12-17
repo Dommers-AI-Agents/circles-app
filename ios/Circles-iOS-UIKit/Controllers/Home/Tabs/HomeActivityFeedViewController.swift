@@ -1231,7 +1231,9 @@ extension HomeActivityFeedViewController: UITableViewDelegate, UITableViewDataSo
                 if layout(for: groupActivities) == .pages {
                     cell.pageLikedBy = { [weak self] page in PhotoLikeFolding.line(self?.photoLikers[page.id] ?? []) }
                     cell.configure(pages: groupActivities, index: groupPageIndex[key] ?? 0)
-                    cell.setSharedPlace(ActivityPlaceGroupCopy.badge(for: groupActivities, viewerId: AuthService.shared.getUserId()))
+                    // No "You and a friend here" pill (Wes, 2026-12-16: "doesn't make
+                    // sense"): the pictures page through, and each page names its own person
+                    cell.setSharedPlace(nil)
                     cell.onPageChange = { [weak self] page in self?.groupPageTurned(key: key, to: page) }
                 } else {
                     cell.configure(group: groupActivities, hero: hero,
