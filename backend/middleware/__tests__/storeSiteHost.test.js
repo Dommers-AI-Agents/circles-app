@@ -116,3 +116,42 @@ describe('a store’s own domain', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+// The addresses shared links carry (Wes, 2026-12-17)
+describe('a share address (places., reels. …)', () => {
+  const run = (host, { method = 'GET', url = '/place/abc', key = KEY } = {}) => {
+    const old = process.env.SITE_PROXY_KEY;
+    process.env.SITE_PROXY_KEY = KEY;
+    const req = { headers: { 'x-fc-site-key': key, 'x-fc-site-host': host, 'x-fc-client-ip': '203.0.113.9' }, method, url };
+    const sent = [];
+    const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, set() { return this; }, send(b) { sent.push(b); return this; } };
+    let nexted = false;
+    storeSiteHost(req, res, () => { nexted = true; });
+    process.env.SITE_PROXY_KEY = old;
+    return { req, res, sent, nexted };
+  };
+
+  test('is not a store: the page answers as it is, and its card names the address asked', () => {
+    for (const label of ['places', 'circles', 'friends', 'moments', 'reels', 'widgets']) {
+      const { req, res, sent, nexted } = run(`${label}.favcircles.com`);
+      expect(nexted).toBe(true);
+      expect(req.siteSlug).toBeUndefined();
+      expect(req.url).toBe('/place/abc');
+      expect(req.shareHost).toBe(`https://${label}.favcircles.com`);
+      res.send('<meta property="og:url" content="https://api.favcircles.com/place/abc"><a href="https://api.favcircles.com/place/abc">x</a>');
+      expect(sent[0]).toBe(`<meta property="og:url" content="https://${label}.favcircles.com/place/abc"><a href="https://api.favcircles.com/place/abc">x</a>`);
+    }
+    expect(run('reels.favcircles.com').req.reelsHost).toBe(true);
+  });
+
+  test('never serves the app\'s API or takes writes', () => {
+    expect(run('places.favcircles.com', { url: '/api/auth/login', method: 'POST' }).res.statusCode).toBe(404);
+    expect(run('places.favcircles.com', { url: '/api/places/x' }).nexted).toBe(false);
+    expect(run('places.favcircles.com', { url: '/place/abc', method: 'DELETE' }).nexted).toBe(false);
+    expect(run('places.favcircles.com', { url: '/public/t', method: 'POST' }).nexted).toBe(true);
+  });
+
+  test('without the Worker\'s key the host header means nothing', () => {
+    expect(run('places.favcircles.com', { key: 'wrong' }).req.shareHost).toBeUndefined();
+  });
+});

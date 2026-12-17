@@ -12,6 +12,12 @@ const slugs = require('../services/venueSlugService');
 
 const MIN_KEY = 24;
 const REELS_HOST = `reels.${slugs.SITE_DOMAIN}`;
+// The addresses shared links carry, by what is shared (Wes, 2026-12-17: "api
+// is a large term while order and reels etc are more understandable to a
+// layman receiving a share"). The same pages as on api., at the same paths;
+// the app claims each as a link domain (ios Logic/ShareAddress).
+const SHARE_LABELS = ['places', 'circles', 'friends', 'moments', 'reels', 'widgets'];
+const SHARE_HOSTS = new Set(SHARE_LABELS.map((label) => `${label}.${slugs.SITE_DOMAIN}`));
 
 const sameKey = (given, key) => {
   const a = Buffer.from(String(given || ''));
@@ -64,6 +70,19 @@ function storeSiteHost(req, res, next) {
   // reels.favcircles.com: the address a shared reel carries (Wes, 2026-12-17).
   // Not a store; the share page and the app-link file answer on it as they are.
   if (keyed && keyed.host === REELS_HOST) req.reelsHost = true;
+  if (keyed && SHARE_HOSTS.has(keyed.host)) {
+    // Share pages only: the app's API is never served on a share address
+    const path = req.url.split('?')[0];
+    const reading = req.method === 'GET' || req.method === 'HEAD';
+    if (/^\/api(\/|$)/.test(path) || !(reading || (req.method === 'POST' && path === '/public/t'))) return notFound(res);
+    const origin = `https://${keyed.host}`;
+    req.shareHost = origin;
+    // The page's card names the address it was asked at (pages write api.)
+    const send = res.send.bind(res);
+    res.send = (body) => send(typeof body === 'string'
+      ? body.replace(/(property="og:url" content=")https:\/\/api\.favcircles\.com/g, `$1${origin}`) : body);
+    return next();
+  }
   if (!keyed || !keyed.host || slugs.slugFromHost(keyed.host) || keyed.host === slugs.SITE_DOMAIN || keyed.host.endsWith(`.${slugs.SITE_DOMAIN}`)) return next();
   const domains = require('../services/storeSiteDomains');
   if (!domains.enabled()) return notFound(res);
@@ -79,4 +98,4 @@ function storeSiteHost(req, res, next) {
   });
 }
 
-module.exports = { storeSiteHost, readSiteRequest, sitePath, REELS_HOST };
+module.exports = { storeSiteHost, readSiteRequest, sitePath, REELS_HOST, SHARE_LABELS, SHARE_HOSTS };
