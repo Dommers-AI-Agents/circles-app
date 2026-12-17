@@ -152,17 +152,29 @@ final class ReelsBarView: UIView {
             isHidden = false
             setSlim(true)
             titleLabel.font = .systemFont(ofSize: 14, weight: .bold)
-            iconWidth.constant = 24
-            iconHeight.constant = 24
-            icon.layer.cornerRadius = 6
             layer.cornerRadius = 12
-            // Away from the Home view the bar is the way back: a back arrow on
-            // the left, no forward one. On the Home view it points forward.
-            let symbol = isWayBack ? "chevron.left" : (showingReels ? "person.2.fill" : "play.fill")
-            icon.image = UIImage(systemName: symbol,
-                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: isWayBack ? 12 : 10, weight: .bold))
-            icon.tintColor = .white
-            icon.backgroundColor = Constants.Colors.primary
+            if isWayBack {
+                // Away from the Home view the bar is the way back: a back arrow
+                // on the left, drawn exactly like the forward one (Wes,
+                // 2026-12-17: "don't put the back arrow in a blue square. Keep
+                // all the navigation arrows the same")
+                icon.image = UIImage(systemName: "chevron.left")
+                icon.contentMode = .scaleAspectFit
+                icon.tintColor = .secondaryLabel
+                icon.backgroundColor = .clear
+                iconWidth.constant = 12
+                iconHeight.constant = 18
+                icon.layer.cornerRadius = 0
+            } else {
+                icon.image = UIImage(systemName: showingReels ? "person.2.fill" : "play.fill",
+                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))
+                icon.contentMode = .center
+                icon.tintColor = .white
+                icon.backgroundColor = Constants.Colors.primary
+                iconWidth.constant = 24
+                iconHeight.constant = 24
+                icon.layer.cornerRadius = 6
+            }
             titleLabel.text = showingReels ? "My network activity" : "Reels for You"
             subtitleLabel.text = subtitle
             subtitleLabel.textColor = .secondaryLabel
@@ -178,6 +190,7 @@ final class ReelsBarView: UIView {
         case .activity(let subtitle):
             isHidden = false
             setSlim(true)
+            icon.contentMode = .center
             icon.image = UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .bold))
             icon.tintColor = .white
             icon.backgroundColor = Constants.Colors.primary
@@ -196,6 +209,7 @@ final class ReelsBarView: UIView {
         case .reels:
             isHidden = false
             setSlim(false)
+            icon.contentMode = .center
             icon.image = UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
             icon.tintColor = Constants.Colors.primary
             icon.backgroundColor = .clear
