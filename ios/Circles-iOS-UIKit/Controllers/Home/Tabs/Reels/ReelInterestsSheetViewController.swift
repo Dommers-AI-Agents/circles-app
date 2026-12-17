@@ -69,7 +69,7 @@ final class ReelInterestsSheetViewController: BaseViewController {
             row("Family-friendly only", detail: nil, toggle: familySwitch),
             row("Start with sound", detail: nil, toggle: soundSwitch),
             // Wes, 2026-12-17: "allow a user to make the reels the default first view"
-            row("Open Home on Reels", detail: "Home starts on your reels. Tap the bar to swap to your network's activity.", toggle: homeFirstSwitch)
+            row("Open Home on Reels", detail: "Home starts on your reels. Tap the bar for your network activity.", toggle: homeFirstSwitch)
         ])
         toggles.axis = .vertical
         toggles.spacing = 14

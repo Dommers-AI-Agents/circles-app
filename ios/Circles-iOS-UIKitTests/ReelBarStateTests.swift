@@ -22,12 +22,19 @@ struct ReelBarStateTests {
         #expect(ReelBarState.make(isOn: true, showingReels: true, interestTitles: []) == .reels)
     }
 
-    // Wes, 2026-12-17: one bar that swaps, the same in both views
-    @Test func switcherIsOneBarForBothViews() {
+    // Wes, 2026-12-17: one bar, and "both have a back arrow to whichever view is the default"
+    @Test func homeOnActivityTheReelsCarryTheBackArrow() {
         #expect(ReelBarState.make(isOn: true, showingReels: false, interestTitles: ["Coffee"], switcher: true)
-                == .switcher(showingReels: false, subtitle: "Coffee"))
+                == .switcher(showingReels: false, subtitle: "Coffee", isWayBack: false))
         #expect(ReelBarState.make(isOn: true, showingReels: true, interestTitles: ["Coffee"], switcher: true)
-                == .switcher(showingReels: true, subtitle: "Coffee"))
+                == .switcher(showingReels: true, subtitle: "Coffee", isWayBack: true))
+    }
+
+    @Test func homeOnReelsActivityCarriesTheBackArrow() {
+        #expect(ReelBarState.make(isOn: true, showingReels: true, interestTitles: [], switcher: true, homeOpensOnReels: true)
+                == .switcher(showingReels: true, subtitle: ReelBarState.subtitle(for: []), isWayBack: false))
+        #expect(ReelBarState.make(isOn: true, showingReels: false, interestTitles: [], switcher: true, homeOpensOnReels: true)
+                == .switcher(showingReels: false, subtitle: ReelBarState.subtitle(for: []), isWayBack: true))
     }
 
     @Test func switchedOffReelsHideTheSwitcherToo() {

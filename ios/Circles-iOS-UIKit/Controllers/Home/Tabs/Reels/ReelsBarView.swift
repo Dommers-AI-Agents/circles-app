@@ -15,22 +15,6 @@ final class ReelsBarView: UIView {
     var onSetHomeDefault: ((_ reels: Bool) -> Void)?
     var homeOpensOnReels: (() -> Bool)?
 
-    // The two sides of the switcher, the current one lit
-    private let activitySide = SwitcherSide(title: "Activity", symbol: "person.2.fill")
-    private let reelsSide = SwitcherSide(title: "Reels", symbol: "play.fill")
-    private lazy var switcher: UIStackView = {
-        let stack = UIStackView(arrangedSubviews: [activitySide, reelsSide])
-        stack.spacing = 2
-        stack.isLayoutMarginsRelativeArrangement = true
-        stack.layoutMargins = UIEdgeInsets(top: 2, left: 2, bottom: 2, right: 2)
-        stack.backgroundColor = UIColor.tertiarySystemFill
-        stack.layer.cornerRadius = 10
-        stack.layer.cornerCurve = .continuous
-        stack.setContentHuggingPriority(.required, for: .horizontal)
-        stack.setContentCompressionResistancePriority(.required, for: .horizontal)
-        stack.isHidden = true
-        return stack
-    }()
     static let switcherHeight: CGFloat = 40
 
     private let icon = UIImageView()
@@ -98,7 +82,7 @@ final class ReelsBarView: UIView {
         text.spacing = 1
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [switcher, icon, text, UIView(), likedButton, expandButton, modifyButton, chevron])
+        let row = UIStackView(arrangedSubviews: [icon, text, UIView(), likedButton, expandButton, modifyButton, chevron])
         row.alignment = .center
         row.spacing = 10
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -157,36 +141,40 @@ final class ReelsBarView: UIView {
 
     func apply(_ next: ReelBarState) {
         state = next
-        if case .switcher = next {} else {
-            switcher.isHidden = true
-            icon.isHidden = false
-            titleLabel.isHidden = false
-        }
         switch next {
         case .off:
             isHidden = true
-        case .switcher(let showingReels, let subtitle):
-            // The same bar in both views: only the lit side and the right end change
+        case .switcher(let showingReels, let subtitle, let isWayBack):
+            // One bar, one look: it names where a tap takes you (Wes,
+            // 2026-12-17: "no need to show activity when you are in the
+            // activity … just have the reels info when you're in your network
+            // activity and the my network activity when you are in the reels")
             isHidden = false
             setSlim(true)
-            rowTop.constant = 4
-            rowBottom.constant = -4
+            titleLabel.font = .systemFont(ofSize: 14, weight: .bold)
+            iconWidth.constant = 24
+            iconHeight.constant = 24
+            icon.layer.cornerRadius = 6
             layer.cornerRadius = 12
-            switcher.isHidden = false
-            icon.isHidden = true
-            titleLabel.isHidden = true
-            chevron.isHidden = true
-            activitySide.setSelected(!showingReels)
-            reelsSide.setSelected(showingReels)
+            // Away from the Home view the bar is the way back: a back arrow on
+            // the left, no forward one. On the Home view it points forward.
+            let symbol = isWayBack ? "chevron.left" : (showingReels ? "person.2.fill" : "play.fill")
+            icon.image = UIImage(systemName: symbol,
+                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: isWayBack ? 12 : 10, weight: .bold))
+            icon.tintColor = .white
+            icon.backgroundColor = Constants.Colors.primary
+            titleLabel.text = showingReels ? "My network activity" : "Reels for You"
             subtitleLabel.text = subtitle
             subtitleLabel.textColor = .secondaryLabel
             subtitleLabel.isHidden = showingReels
             modifyButton.isHidden = !showingReels
             expandButton.isHidden = !showingReels
             likedButton.isHidden = !showingReels
-            gradient.colors = nil
+            chevron.isHidden = isWayBack
+            gradient.colors = [Constants.Colors.primary.withAlphaComponent(0.22).cgColor,
+                               UIColor.systemPurple.withAlphaComponent(0.18).cgColor]
             backgroundColor = Constants.Colors.secondaryBackground
-            accessibilityLabel = showingReels ? "Reels. Tap for your network's activity" : "Activity. Tap for your reels"
+            accessibilityLabel = showingReels ? "My network activity. Tap to leave the reels" : "Reels for You. \(subtitle)"
         case .activity(let subtitle):
             isHidden = false
             setSlim(true)
@@ -227,7 +215,7 @@ final class ReelsBarView: UIView {
         switch state {
         case .activity: onOpen?()
         case .reels: onBack?()
-        case .switcher(let showingReels, _): showingReels ? onBack?() : onOpen?()
+        case .switcher(let showingReels, _, _): showingReels ? onBack?() : onOpen?()
         case .off: break
         }
     }
@@ -260,42 +248,5 @@ extension ReelsBarView: UIContextMenuInteractionDelegate {
                                  state: onReels ? .on : .off) { _ in self?.onSetHomeDefault?(true) }
             return UIMenu(title: "Home opens on", children: [activity, reels])
         }
-    }
-}
-
-/// One side of the switcher: a symbol and a word, lit when it's the view on screen.
-private final class SwitcherSide: UIView {
-    private let label = UILabel()
-    private let symbol = UIImageView()
-
-    init(title: String, symbol name: String) {
-        super.init(frame: .zero)
-        layer.cornerRadius = 8
-        layer.cornerCurve = .continuous
-        symbol.image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))
-        symbol.contentMode = .center
-        label.text = title
-        label.font = .systemFont(ofSize: 13, weight: .semibold)
-        let stack = UIStackView(arrangedSubviews: [symbol, label])
-        stack.spacing = 5
-        stack.alignment = .center
-        stack.isUserInteractionEnabled = false
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
-        ])
-        setSelected(false)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func setSelected(_ selected: Bool) {
-        backgroundColor = selected ? Constants.Colors.primary : .clear
-        label.textColor = selected ? .white : .secondaryLabel
-        symbol.tintColor = selected ? .white : .secondaryLabel
     }
 }

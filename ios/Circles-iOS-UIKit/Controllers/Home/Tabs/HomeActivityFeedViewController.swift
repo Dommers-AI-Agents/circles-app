@@ -11,11 +11,7 @@ import UIKit
 /// circles/places and are shared with deep links.
 final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     weak var host: HomeContentTabHost?
-    var isActiveTab = false {
-        // At launch the home screen sets this directly (no tab hook), after
-        // this view first appeared: the Home default is applied from here too
-        didSet { if isActiveTab && !oldValue { DispatchQueue.main.async { [weak self] in self?.applyHomeDefaultOnce() } } }
-    }
+    var isActiveTab = false
 
     // Any mutation re-derives the grouped feed rows — several load paths
     // (preload, loader) set `activities` then reload the table directly, and
@@ -291,7 +287,9 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     /// screen marks this tab active without calling `tabDidBecomeVisible`, so
     /// `viewDidAppear` asks too.
     private func applyHomeDefaultOnce() {
-        guard !appliedHomeDefault, isActiveTab, isViewLoaded, reelsSetUp else { return }
+        // Only when Activity is really on screen: a launch that lands somewhere
+        // else (a push, a link, another tab) must not start a reel underneath
+        guard !appliedHomeDefault, isActiveTab, isViewLoaded, reelsSetUp, view.window != nil else { return }
         appliedHomeDefault = true
         if ReelsForYouPreference.startsHomeOnReels, !showingReels { showReels(true) }
     }
@@ -332,6 +330,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         reelsBar.homeOpensOnReels = { ReelsForYouPreference.opensHomeOnReels }
         reelsBar.onSetHomeDefault = { [weak self] reels in
             self?.reelsViewController.setHomeFirst(reels)
+            self?.applyReelsBar()   // the back arrow follows the Home view
             AnalyticsService.shared.logEvent("reels_home_default", parameters: ["reels": reels ? "1" : "0"])
         }
         reelsViewController.onInterestsChanged = { [weak self] interests in
@@ -438,7 +437,8 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
 
     private func applyReelsBar() {
         let state = ReelBarState.make(isOn: ReelsForYouPreference.isOn, showingReels: showingReels,
-                                      interestTitles: reelInterestTitles, switcher: ReelsForYouPreference.usesSwitcher)
+                                      interestTitles: reelInterestTitles, switcher: ReelsForYouPreference.usesSwitcher,
+                                      homeOpensOnReels: ReelsForYouPreference.opensHomeOnReels)
         reelsBar.apply(state)
         let on = state != .off
         reelsBarHeight?.constant = ReelsBarView.height(for: state)

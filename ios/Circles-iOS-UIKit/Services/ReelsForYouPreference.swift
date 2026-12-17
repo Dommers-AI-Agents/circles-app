@@ -58,7 +58,7 @@ enum ReelsForYouPreference {
     static var usesSwitcher: Bool { switcherOnServer && switcherOnThisPhone }
 
     static let switcherRowTitle = "One bar for Activity and Reels"
-    static let switcherRowDetail = "Tap the bar at the top of Activity to swap between your network's activity and your reels"
+    static let switcherRowDetail = "The same bar in Activity and in the reels; tap it to swap between them"
 
     // MARK: Which one Home opens on
 
