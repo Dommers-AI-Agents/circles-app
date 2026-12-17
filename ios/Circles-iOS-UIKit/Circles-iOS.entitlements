@@ -12,6 +12,7 @@
 	<array>
 		<string>applinks:circles-backend-196924649787.us-central1.run.app</string>
 		<string>applinks:api.favcircles.com</string>
+		<string>applinks:reels.favcircles.com</string>
 	</array>
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
 	<true/>

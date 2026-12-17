@@ -106,6 +106,8 @@ struct DeepLinkRouter {
     /// keep working.
     static let universalLinkHosts: Set<String> = [
         "api.favcircles.com",
+        // The address shared reels carry (2026-12-17)
+        "reels.favcircles.com",
         "circles-backend-196924649787.us-central1.run.app"
     ]
 

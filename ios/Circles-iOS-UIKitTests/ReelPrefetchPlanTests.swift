@@ -58,15 +58,24 @@ struct ReelPrefetchPlanTests {
 struct ReelShareLinkTests {
     @Test func aClipSharesAFavCirclesLinkWithTheSharer() {
         #expect(ReelShareLink.url(videoId: "abcdefghijk", fromUserId: "u1")?.absoluteString
-                == "https://api.favcircles.com/app/reel/abcdefghijk?from=u1")
+                == "https://reels.favcircles.com/app/reel/abcdefghijk?from=u1")
         #expect(ReelShareLink.url(videoId: "abcdefghijk", fromUserId: nil)?.absoluteString
-                == "https://api.favcircles.com/app/reel/abcdefghijk")
+                == "https://reels.favcircles.com/app/reel/abcdefghijk")
+    }
+
+    // Wes, 2026-12-17: the link's own address, opened by the app like the api one
+    @Test func theReelsAddressOpensTheSameClip() {
+        let router = DeepLinkRouter()
+        let onReels = router.destination(for: URL(string: "https://reels.favcircles.com/app/reel/abcdefghijk?from=u1")!)
+        let onApi = router.destination(for: URL(string: "https://api.favcircles.com/app/reel/abcdefghijk?from=u1")!)
+        #expect(onReels == onApi)
+        #expect(onReels != nil)
     }
 
     @Test func aBadIdSharesNothingAndAnOddSharerIsLeftOff() {
         #expect(ReelShareLink.url(videoId: "../x", fromUserId: "u1") == nil)
         #expect(ReelShareLink.url(videoId: "abcdefghijk", fromUserId: "a b")?.absoluteString
-                == "https://api.favcircles.com/app/reel/abcdefghijk")
+                == "https://reels.favcircles.com/app/reel/abcdefghijk")
     }
 
     @Test func theCardTitleFallsBack() {

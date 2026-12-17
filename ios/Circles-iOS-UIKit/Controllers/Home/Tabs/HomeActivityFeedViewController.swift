@@ -168,6 +168,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     private var reelsAreFullScreen: Bool { reelsFullScreen != nil }
     private var reelsSetUp = false
     private var appliedHomeDefault = false
+    private var wantsFullScreenForSharedReel = false
     /// Bar row height: 0 when the switch is off, so Activity is exactly as before
     private var reelsBarHeight: NSLayoutConstraint?
     private var reelsBarTop: NSLayoutConstraint?
@@ -304,6 +305,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         super.viewDidAppear(animated)
         reclaimOrphanedReels()
         applyHomeDefaultOnce()
+        expandForSharedReelIfReady()
         if showingReels && isActiveTab && !reelsAreFullScreen { reelsViewController.setActive(true) }
     }
 
@@ -376,6 +378,14 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     /// Full screen (Wes, 2026-12-15): the same reels, same clip, move into a
     /// full-screen cover; X hands them back here, still on the clip they
     /// reached.
+    /// Runs once Activity is on screen (a link can arrive before it is).
+    private func expandForSharedReelIfReady() {
+        guard wantsFullScreenForSharedReel, isActiveTab, view.window != nil else { return }
+        guard presentedViewController == nil, (parent ?? self).presentedViewController == nil else { return }
+        wantsFullScreenForSharedReel = false
+        expandReels()
+    }
+
     private func expandReels() {
         guard showingReels, !reelsAreFullScreen, presentedViewController == nil else { return }
         reelsViewController.setActive(false)
@@ -411,6 +421,10 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         guard reelsSetUp else { return }
         reelsViewController.showSharedClip(videoId: videoId, fromUserId: fromUserId)
         if !showingReels { showReels(true) }
+        // A reel someone sent opens full screen, not in the slot under the bar
+        // (Wes, 2026-12-17: "open the reel in the full window view")
+        wantsFullScreenForSharedReel = true
+        DispatchQueue.main.async { [weak self] in self?.expandForSharedReelIfReady() }
     }
 
     /// The reels get their first clips ready a moment after Activity shows

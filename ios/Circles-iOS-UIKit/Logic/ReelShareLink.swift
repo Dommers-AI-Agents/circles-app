@@ -7,10 +7,14 @@ import Foundation
 /// player with who shared it. Friends' Moments keep their own video link.
 /// Pure.
 enum ReelShareLink {
+    /// Shared reels carry their own address (Wes, 2026-12-17: "can we have the
+    /// url show reels.favcircles.com instead of api"). Same page, same paths.
+    static let base = "https://reels.favcircles.com"
+
     /// nil for an id that isn't a YouTube video id
     static func url(videoId: String, fromUserId: String?) -> URL? {
         guard videoId.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else { return nil }
-        var components = URLComponents(string: "\(ShareLinks.base)/app/reel/\(videoId)")
+        var components = URLComponents(string: "\(base)/app/reel/\(videoId)")
         if let from = fromUserId, !from.isEmpty,
            from.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil {
             components?.queryItems = [URLQueryItem(name: "from", value: from)]
