@@ -71,6 +71,8 @@ class SettingsViewController: BaseTableViewController {
         case chatLook
         /// Grouped activities as one swipeable card, on this phone (2026-11-24)
         case groupPages
+        /// Different people's activity at one place as one card, on this phone (2026-12-16)
+        case groupByPlace
         /// The Reels for You bar at the top of Activity, on this phone (2026-12-15)
         case reelsForYou
         /// Order, the line, rewards and Check in as tiles under a place's photo (2026-12-04)
@@ -98,6 +100,7 @@ class SettingsViewController: BaseTableViewController {
             case .livelyFeed: return ActivityFeedPreference.rowTitle
             case .chatLook: return ChatLookPreference.rowTitle
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
+            case .groupByPlace: return ActivityFeedPreference.groupByPlaceRowTitle
             case .reelsForYou: return ReelsForYouPreference.rowTitle
             case .placeActionBar: return PlaceActionBarPreference.rowTitle
             case .ownerTour: return StoreOwnerTourPreference.rowTitle
@@ -312,6 +315,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func groupPagesToggled(_ toggle: UISwitch) {
         ActivityFeedPreference.groupPagesOnThisPhone = toggle.isOn
+    }
+
+    @objc private func groupByPlaceToggled(_ toggle: UISwitch) {
+        ActivityFeedPreference.groupByPlaceOnThisPhone = toggle.isOn
     }
 
     @objc private func reelsForYouToggled(_ toggle: UISwitch) {
@@ -978,6 +985,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .groupByPlace:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = ActivityFeedPreference.groupByPlaceRowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "person.2")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = ActivityFeedPreference.groupByPlaceOnThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(groupByPlaceToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 case .reelsForYou:
                     var config = cell.defaultContentConfiguration()
                     config.text = row.title
@@ -1341,7 +1364,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .reelsForYou, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
+                case .livelyFeed, .chatLook, .groupPages, .groupByPlace, .reelsForYou, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
                     break
                 }
             }
@@ -1476,6 +1499,7 @@ extension SettingsViewController {
             case .livelyFeed: return ("sparkles", RichStyle.Tint.purple)
             case .chatLook: return ("bubble.left.and.bubble.right.fill", RichStyle.Tint.blue)
             case .groupPages: return ("rectangle.stack.fill", RichStyle.Tint.indigo)
+            case .groupByPlace: return ("person.2.fill", RichStyle.Tint.indigo)
             case .reelsForYou: return ("play.rectangle.on.rectangle.fill", RichStyle.Tint.indigo)
             case .placeActionBar: return ("square.grid.4x3.fill", RichStyle.Tint.teal)
             case .ownerTour: return ("list.bullet.rectangle.portrait.fill", RichStyle.Tint.teal)

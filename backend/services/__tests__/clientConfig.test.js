@@ -43,16 +43,22 @@ test('the rich list screens are on unless the env turns them off (2026-12-08)', 
 });
 
 test('the lively Activity feed is on unless the env turns it off (2026-11-16)', () => {
-  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true });
+  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true, groupByPlace: true });
   process.env.ACTIVITY_FEED_ALIVE = 'false';
-  expect(buildClientConfig().activityFeed).toEqual({ alive: false, groupPages: true });
+  expect(buildClientConfig().activityFeed).toEqual({ alive: false, groupPages: true, groupByPlace: true });
   delete process.env.ACTIVITY_FEED_ALIVE;
 });
 
 test('grouped activities page as one card unless the env turns it off (2026-11-24)', () => {
   process.env.ACTIVITY_FEED_GROUP_PAGES = 'false';
-  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: false });
+  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: false, groupByPlace: true });
   delete process.env.ACTIVITY_FEED_GROUP_PAGES;
+});
+
+test('different people at one place share a card unless the env turns it off (2026-12-16)', () => {
+  process.env.ACTIVITY_FEED_GROUP_BY_PLACE = 'false';
+  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true, groupByPlace: false });
+  delete process.env.ACTIVITY_FEED_GROUP_BY_PLACE;
 });
 
 test('the "Did you know" tips are the weekly email\'s list, emoji and text only', () => {

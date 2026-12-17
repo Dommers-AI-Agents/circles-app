@@ -44,6 +44,8 @@ struct ClientConfig: Codable, Equatable {
         var alive: Bool?
         /// Grouped activities as one card you swipe (2026-11-24). Missing = on.
         var groupPages: Bool?
+        /// Different people's activity at one place as one card (2026-12-16). Missing = on.
+        var groupByPlace: Bool? = nil
     }
 
     /// Reels for You inside Activity (Wes, 2026-12-15: "make it easy to turn

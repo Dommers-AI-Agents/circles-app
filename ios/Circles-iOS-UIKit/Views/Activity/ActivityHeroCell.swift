@@ -47,6 +47,21 @@ final class ActivityHeroCell: UITableViewCell {
         return dots
     }()
     private var pageSwipes: [UISwipeGestureRecognizer] = []
+    /// "Liked by Wesley" for a page's activity (likes of an upload folded into its card)
+    var pageLikedBy: ((Activity) -> String?)?
+    /// "2 friends here": the pages are different people at one place
+    /// (Logic/ActivityPlaceGrouping). Under the chip, in its look.
+    let sharedPlacePill: PaddedPillLabel = {
+        let label = PaddedPillLabel()
+        label.font = .systemFont(ofSize: 12, weight: .bold)
+        label.textColor = .white
+        label.backgroundColor = Constants.Colors.primary.withAlphaComponent(0.9)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.isHidden = true
+        return label
+    }()
+    private var sharedPillUnderChip: NSLayoutConstraint!
+    private var sharedPillAtTop: NSLayoutConstraint!
 
     // MARK: Views
 
@@ -207,7 +222,7 @@ final class ActivityHeroCell: UITableViewCell {
     private func build() {
         contentView.addSubview(containerView)
         containerView.addSubview(mediaContainer)
-        for view in [mapView, photoView, clipView, stackView, posterView, insetPhotoView, pinView, chip, pageDots] as [UIView] {
+        for view in [mapView, photoView, clipView, stackView, posterView, insetPhotoView, pinView, chip, sharedPlacePill, pageDots] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             mediaContainer.addSubview(view)
         }
@@ -229,6 +244,8 @@ final class ActivityHeroCell: UITableViewCell {
         let pad = Constants.Spacing.small
         quoteTopConstraint = quoteLabel.topAnchor.constraint(equalTo: timestampLabel.bottomAnchor, constant: 6)
         pillsHeightConstraint = reactionPills.heightAnchor.constraint(equalToConstant: 0)
+        sharedPillUnderChip = sharedPlacePill.topAnchor.constraint(equalTo: chip.bottomAnchor, constant: 6)
+        sharedPillAtTop = sharedPlacePill.topAnchor.constraint(equalTo: mediaContainer.topAnchor, constant: 12)
         NSLayoutConstraint.activate([
             containerView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
             containerView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Constants.Spacing.medium),
@@ -248,6 +265,8 @@ final class ActivityHeroCell: UITableViewCell {
             insetPhotoView.heightAnchor.constraint(equalToConstant: 84),
             chip.leadingAnchor.constraint(equalTo: mediaContainer.leadingAnchor, constant: 12),
             chip.topAnchor.constraint(equalTo: mediaContainer.topAnchor, constant: 12),
+            sharedPlacePill.leadingAnchor.constraint(equalTo: mediaContainer.leadingAnchor, constant: 12),
+            sharedPillAtTop,
             pageDots.centerXAnchor.constraint(equalTo: mediaContainer.centerXAnchor),
             pageDots.bottomAnchor.constraint(equalTo: mediaContainer.bottomAnchor, constant: -8),
 
@@ -344,7 +363,31 @@ final class ActivityHeroCell: UITableViewCell {
         }
     }
 
+    /// The pill that says a paged card is different people at one place;
+    /// nil takes it off. Call after `configure(pages:index:)`.
+    func setSharedPlace(_ badge: String?) {
+        sharedPlacePill.text = badge
+        placeSharedPill()
+    }
+
+    /// Under the chip when the page has one, else where the chip would be
+    private func placeSharedPill() {
+        let shown = !(sharedPlacePill.text ?? "").isEmpty && pages.count > 1
+        sharedPlacePill.isHidden = !shown
+        guard shown else { return }
+        let underChip = !chip.isHidden
+        if underChip != sharedPillUnderChip.isActive {
+            sharedPillAtTop.isActive = !underChip
+            sharedPillUnderChip.isActive = underChip
+        }
+        mediaContainer.bringSubviewToFront(sharedPlacePill)
+    }
+
     private func setPages(_ activities: [Activity], index: Int) {
+        if activities.isEmpty {
+            sharedPlacePill.text = nil
+            sharedPlacePill.isHidden = true
+        }
         pages = activities
         pageIndex = ActivityGroupLayout.page(index, count: activities.count)
         let paged = activities.count > 1
@@ -366,8 +409,10 @@ final class ActivityHeroCell: UITableViewCell {
             hero = .poster(ActivityRowStyle.poster(for: activity))
         }
         render(activity: activity, hero: hero)
+        setLikedBy(pageLikedBy?(activity))
         pageDots.currentPage = pageIndex
         mediaContainer.bringSubviewToFront(pageDots)
+        placeSharedPill()
     }
 
     /// Turns the page; false at either end. The gesture calls this.
@@ -434,7 +479,9 @@ final class ActivityHeroCell: UITableViewCell {
         currentActivity = first
         currentGroup = activities
         self.hero = hero
-        words(for: first, name: first.actor?.displayName, description: activities.groupSummary)
+        // Different people at one place: "Brittany and Wes at Finders' Coffee"
+        let shared = ActivityPlaceGroupCopy.summary(of: activities, viewerId: AuthService.shared.getUserId())
+        words(for: first, name: shared?.people ?? first.actor?.displayName, description: shared?.place ?? activities.groupSummary)
         activityLabel.numberOfLines = 0 // the whole summary plus the Show all line
         let action = isExpanded ? "Show less ▴" : "Show all \(activities.count) activities ▾"
         let text = NSMutableAttributedString(attributedString: activityLabel.attributedText ?? NSAttributedString())
@@ -449,6 +496,9 @@ final class ActivityHeroCell: UITableViewCell {
         configureReactions(userReaction: mine, summary: summary, total: summary.reduce(0) { $0 + $1.count }, comments: 0)
         commentButton.isHidden = true
         commentCountLabel.isHidden = true
+        // One heart for a burst is one person's burst; different people's
+        // rows are hearted on their own cards
+        reactionButton.isHidden = shared != nil
         showMedia(hero)
     }
 
@@ -482,6 +532,7 @@ final class ActivityHeroCell: UITableViewCell {
 
     private func configureReactions(userReaction: String?, summary: [ReactionSummary], total: Int, comments: Int) {
         commentButton.isHidden = false
+        reactionButton.isHidden = false
         if let userReaction, let style = ReactionStyle(emoji: userReaction) {
             reactionButton.setImage(UIImage(systemName: "heart.fill"), for: .normal)
             reactionButton.tintColor = style.backgroundColor
@@ -696,6 +747,8 @@ final class ActivityHeroCell: UITableViewCell {
     }
 
     @objc private func mediaDoubleTapped(_ gesture: UITapGestureRecognizer) {
+        // A summary of different people has no heart of its own
+        if let group = currentGroup, ActivityPlaceGrouping.isShared(group) { return }
         HeartBurstView.show(at: gesture.location(in: mediaContainer), in: mediaContainer)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         if let group = currentGroup {
@@ -742,6 +795,7 @@ final class ActivityHeroCell: UITableViewCell {
         currentGroup = nil
         setPages([], index: 0)
         onPageChange = nil
+        pageLikedBy = nil
         shownAvatarKey = nil
         mediaContainer.layer.removeAnimation(forKey: "page")
         hero = nil

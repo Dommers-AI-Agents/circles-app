@@ -34,8 +34,9 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     private var hasMoreActivities = true
     private var isLoadingMoreActivities = false
 
-    /// A feed row: either one activity, or a burst of activities by the same
-    /// actor within an hour, collapsed into a summary row.
+    /// A feed row: either one activity, or a group: a burst of activities by
+    /// the same actor within an hour, or different people's activity at one
+    /// place (Logic/ActivityPlaceGrouping; more than one actor in the group).
     enum FeedItem {
         case single(Activity)
         case group([Activity])
@@ -54,6 +55,8 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     private var groupPageIndex: [String: Int] = [:]
     /// Small bursts as one card you swipe, big ones opening into full cards?
     private var pagesGroups: Bool { ActivityFeedPreference.pagesGroups }
+    /// Different people at one place as one card? (needs `pagesGroups`)
+    private var groupsByPlace: Bool { ActivityFeedPreference.groupsByPlace }
 
     /// How a burst is laid out; nil = the stack card with small rows under it
     private func layout(for group: [Activity]) -> ActivityGroupLayout? {
@@ -841,21 +844,35 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     ///
     /// `pagesSmallGroups`: a burst small enough to swipe through never opens
     /// rows under itself, whatever `expandedKeys` remembers.
-    static func group(_ activities: [Activity], expandedKeys: Set<String>, pagesSmallGroups: Bool = false) -> [FeedItem] {
+    ///
+    /// `placeGroups` (Logic/ActivityPlaceGrouping, keyed by the id of the
+    /// group's first row in the feed): different people at one place. They
+    /// are taken out first: the group's row goes where its first member is
+    /// (like a check-in, it doesn't break a burst around it), its other
+    /// members are skipped, and the same-actor bursts are made from what
+    /// remains. Every activity is in exactly one row. Empty = today's feed.
+    static func group(_ activities: [Activity], expandedKeys: Set<String>, pagesSmallGroups: Bool = false,
+                      placeGroups: [String: [Activity]] = [:]) -> [FeedItem] {
         var items: [FeedItem] = []
         var pendingGroup: [Activity] = []
         var pendingStartIndex: Int?
+        let inPlaceGroup = Set(placeGroups.values.flatMap { $0.map(\.id) })
+
+        /// A group's row, and its members under it when it is open
+        func rows(for group: [Activity]) -> [FeedItem] {
+            var groupRows: [FeedItem] = [.group(group)]
+            let paged = ActivityGroupLayout.layout(count: group.count, enabled: pagesSmallGroups) == .pages
+            if expandedKeys.contains(group[0].id), !paged {
+                groupRows.append(contentsOf: group.map { .groupChild($0) })
+            }
+            return groupRows
+        }
 
         func flushGroup() {
             guard !pendingGroup.isEmpty else { return }
             let insertAt = min(pendingStartIndex ?? items.count, items.count)
             if pendingGroup.count >= 2 {
-                var groupRows: [FeedItem] = [.group(pendingGroup)]
-                let paged = ActivityGroupLayout.layout(count: pendingGroup.count, enabled: pagesSmallGroups) == .pages
-                if expandedKeys.contains(pendingGroup[0].id), !paged {
-                    groupRows.append(contentsOf: pendingGroup.map { .groupChild($0) })
-                }
-                items.insert(contentsOf: groupRows, at: insertAt)
+                items.insert(contentsOf: rows(for: pendingGroup), at: insertAt)
             } else {
                 items.insert(.single(pendingGroup[0]), at: insertAt)
             }
@@ -864,6 +881,11 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         }
 
         for activity in activities {
+            if let shared = placeGroups[activity.id], shared.count >= 2 {
+                items.append(contentsOf: rows(for: shared))
+                continue
+            }
+            if inPlaceGroup.contains(activity.id) { continue }
             if isStandaloneActivity(activity) {
                 items.append(.single(activity))
                 continue
@@ -897,7 +919,9 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         })
         photoLikers = folding.likers
         let shown = folding.hiddenIds.isEmpty ? activities : activities.filter { !folding.hiddenIds.contains($0.id) }
-        feedItems = Self.group(shown, expandedKeys: expandedGroupKeys, pagesSmallGroups: pagesGroups)
+        // Different people at one place share a card (Logic/ActivityPlaceGrouping)
+        let placeGroups = groupsByPlace ? ActivityPlaceGrouping.placeGroups(in: shown) : [:]
+        feedItems = Self.group(shown, expandedKeys: expandedGroupKeys, pagesSmallGroups: pagesGroups, placeGroups: placeGroups)
     }
 
     private func feedItem(at row: Int) -> FeedItem? {
@@ -1205,7 +1229,9 @@ extension HomeActivityFeedViewController: UITableViewDelegate, UITableViewDataSo
             case .group(let groupActivities):
                 let key = groupActivities[0].id
                 if layout(for: groupActivities) == .pages {
+                    cell.pageLikedBy = { [weak self] page in PhotoLikeFolding.line(self?.photoLikers[page.id] ?? []) }
                     cell.configure(pages: groupActivities, index: groupPageIndex[key] ?? 0)
+                    cell.setSharedPlace(ActivityPlaceGroupCopy.badge(for: groupActivities, viewerId: AuthService.shared.getUserId()))
                     cell.onPageChange = { [weak self] page in self?.groupPageTurned(key: key, to: page) }
                 } else {
                     cell.configure(group: groupActivities, hero: hero,
@@ -1636,6 +1662,10 @@ extension HomeActivityFeedViewController: ActivityFeedCellDelegate {
     /// activity in the burst, one notification to its owner. Tapping the
     /// emoji the group already shows takes it off all of them.
     func didTapGroupReactionButton(activities group: [Activity], emoji: String) {
+        // One heart for a whole burst is for one person's burst (one owner,
+        // one notification). Different people at one place are hearted one
+        // at a time, on their own cards.
+        guard !ActivityPlaceGrouping.isShared(group) else { return }
         // The rows' latest state (a member may have been reacted to since)
         let current = group.map { member in activities.first { $0.id == member.id } ?? member }
         let removing = ActivityGroupReaction.removes(memberReactions: current.map(\.userReaction), tapped: emoji)
@@ -1678,6 +1708,7 @@ extension HomeActivityFeedViewController: ActivityFeedCellDelegate {
     }
 
     func didLongPressGroupReactionButton(activities group: [Activity], sourceView: UIView) {
+        guard !ActivityPlaceGrouping.isShared(group) else { return }
         let reactionPicker = ReactionPickerView()
         reactionPicker.delegate = self
         reactionPicker.translatesAutoresizingMaskIntoConstraints = false

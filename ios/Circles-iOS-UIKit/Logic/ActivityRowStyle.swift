@@ -134,6 +134,11 @@ enum ActivityRowStyle: Equatable {
         let photos = activities.compactMap(picture(of:)).filter { seen.insert($0).inserted }
         if !photos.isEmpty { return .hero(.photos(Array(photos.prefix(maxStackPhotos)))) }
         let lead = activities[0]
+        // Different people at one place: "Brittany and Wes at Finders' Coffee"
+        if let shared = ActivityPlaceGroupCopy.summary(of: activities, viewerId: nil) {
+            return .hero(.poster(Poster(symbol: "person.2.fill", title: shared.line,
+                                        detail: nil, chip: "\(activities.count) activities", tint: tint(for: lead.type))))
+        }
         return .hero(.poster(Poster(symbol: "square.stack.fill", title: activities.groupSummary.capitalizedFirst,
                                     detail: nil, chip: "\(activities.count) activities", tint: tint(for: lead.type))))
     }

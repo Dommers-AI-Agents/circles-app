@@ -333,7 +333,8 @@ class ActivityFeedCell: UITableViewCell {
         // Re-show chrome a grouped-summary render may have hidden (cells are reused)
         interactionButtonsContainer.isHidden = false
         reactionPillsContainer.isHidden = false
-        
+        reactionButton.isHidden = false
+
         // Configure avatar
         if let actor = activity.actor {
             avatarImageView.image = UIImage(systemName: "person.circle.fill")
@@ -565,14 +566,17 @@ class ActivityFeedCell: UITableViewCell {
 
         // Bold actor name + aggregated summary, then an explicit link-styled
         // action line so it's obvious the row expands/collapses on tap
+        // Different people at one place read "Brittany and Wes at Finders'
+        // Coffee" (Logic/ActivityPlaceGrouping)
+        let shared = ActivityPlaceGroupCopy.summary(of: activities, viewerId: AuthService.shared.getUserId())
         let attributedString = NSMutableAttributedString()
-        if let actorName = first.actor?.displayName {
+        if let actorName = shared?.people ?? first.actor?.displayName {
             attributedString.append(NSAttributedString(string: actorName + " ", attributes: [
                 .font: UIFont.systemFont(ofSize: 13, weight: .semibold),
                 .foregroundColor: Constants.Colors.label
             ]))
         }
-        attributedString.append(NSAttributedString(string: activities.groupSummary, attributes: [
+        attributedString.append(NSAttributedString(string: shared?.place ?? activities.groupSummary, attributes: [
             .font: UIFont.systemFont(ofSize: 13),
             .foregroundColor: Constants.Colors.label
         ]))
@@ -632,6 +636,9 @@ class ActivityFeedCell: UITableViewCell {
             reactionButton.tintColor = Constants.Colors.secondaryLabel
         }
         reactionButton.accessibilityLabel = mine == nil ? "Like all \(activities.count)" : "Unlike all \(activities.count)"
+        // One heart for a burst is one person's burst; different people's
+        // rows are hearted on their own cards
+        reactionButton.isHidden = ActivityPlaceGrouping.isShared(activities)
 
         reactionPillsContainer.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let summary = ActivityGroupReaction.summary(activities.map(\.reactionSummary))
@@ -778,6 +785,7 @@ class ActivityFeedCell: UITableViewCell {
         currentGroup = nil
         setGroupChildStyle(false)
         commentButton.isHidden = false
+        reactionButton.isHidden = false
         
         // Reset UI elements to default state
         avatarImageView.image = UIImage(systemName: "person.circle.fill")

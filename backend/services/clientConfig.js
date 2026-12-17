@@ -66,9 +66,14 @@ function buildClientConfig() {
     // groupPages (Wes, 2026-11-24): a few activities by one person are one
     // card you swipe through. ACTIVITY_FEED_GROUP_PAGES=false puts every
     // phone back on the small rows that open under a group, no release.
+    // groupByPlace (Wes, 2026-12-16): different people's activity at one
+    // place, close in time, is one card you swipe through.
+    // ACTIVITY_FEED_GROUP_BY_PLACE=false puts every phone back on one card
+    // per person, no release.
     activityFeed: {
       alive: process.env.ACTIVITY_FEED_ALIVE !== 'false',
-      groupPages: process.env.ACTIVITY_FEED_GROUP_PAGES !== 'false'
+      groupPages: process.env.ACTIVITY_FEED_GROUP_PAGES !== 'false',
+      groupByPlace: process.env.ACTIVITY_FEED_GROUP_BY_PLACE !== 'false'
     },
     // The chat screen's look (Wes, 2026-11-23): color wash, grouped bubbles,
     // day dividers. CHAT_POLISHED=false puts every phone back on the classic
