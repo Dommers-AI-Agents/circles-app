@@ -32,7 +32,9 @@ const RESERVED = new Set([
   'account', 'accounts', 'auth', 'oauth', 'sso', 'dashboard', 'widgets', 'site', 'sites', 'web', 'link', 'links',
   'o', 'api', 'public', 'admin', 'app', 's', 'place', 'user', 'connect', 'circle', 'video', 'share',
   'static', 'assets', 'health', 'order', 'orders', 'favcircles', 'www', 'demo', 'test', 'menu',
-  'favicon.ico', 'robots.txt', 'well-known', 'login', 'signup'
+  'favicon.ico', 'robots.txt', 'well-known', 'login', 'signup',
+  // reels.favcircles.com is the address shared reels carry (2026-12-17)
+  'reels', 'reel'
 ]);
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])?$/;
 const MIN = 3;

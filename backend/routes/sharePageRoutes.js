@@ -449,6 +449,9 @@ router.get('/app/reel/:videoId', async (req, res) => {
   const videoId = String(req.params.videoId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 11);
   const from = String(req.query.from || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128);
   const appStoreUrl = APP_STORE_URL;
+  // The page's own button lands here when the app isn't on the phone (with
+  // the app, the link never reaches the server): on to the App Store
+  if (req.query.get === '1') return res.redirect(302, appStoreUrl);
   const esc = (s) => String(s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -460,8 +463,18 @@ router.get('/app/reel/:videoId', async (req, res) => {
     if (!e.status) console.warn('Reel share page: could not load clip:', e.message);
   }
 
-  const appLink = `circles://reel/${videoId}${from ? `?from=${from}` : ''}`;
-  const pageUrl = `https://api.favcircles.com/app/reel/${videoId}${from ? `?from=${from}` : ''}`;
+  // "Watch more like this in FavCircles" is a Universal Link on ANOTHER of
+  // our hosts (iOS only opens the app for a link that leaves the page's own
+  // host): with the app it opens the reels on this clip, without it the
+  // server sends the visitor to the App Store. It used to be circles://,
+  // which a phone without the app answers with "couldn't be opened" (Wes,
+  // 2026-12-17). From api. the other host is the first address, which every
+  // build knows; from reels. it is api.
+  const query = `${from ? `from=${from}&` : ''}get=1`;
+  const pageHost = req.reelsHost ? 'https://reels.favcircles.com' : 'https://api.favcircles.com';
+  const otherHost = req.reelsHost ? 'https://api.favcircles.com' : 'https://circles-backend-196924649787.us-central1.run.app';
+  const appLink = `${otherHost}/app/reel/${videoId}?${query}`;
+  const pageUrl = `${pageHost}/app/reel/${videoId}${from ? `?from=${from}` : ''}`;
   if (!clip) {
     res.status(404).send(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -500,7 +513,7 @@ router.get('/app/reel/:videoId', async (req, res) => {
 <div style="max-width:380px;margin:0 auto">
 ${who ? `<p style="margin:0 0 12px;opacity:.85">${who} shared a reel with you</p>` : ''}
 <div style="position:relative;width:100%;padding-top:177.78%;border-radius:16px;overflow:hidden;background:#000">
-<iframe src="https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&origin=https%3A%2F%2Fapi.favcircles.com" title="${title}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+<iframe src="https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&origin=${encodeURIComponent(pageHost)}" title="${title}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 </div>
 <h1 style="font-size:18px;margin:14px 0 4px">${title}</h1>
 <p style="margin:0 0 14px;opacity:.7;font-size:14px">${channel} · on YouTube</p>

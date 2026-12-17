@@ -11,6 +11,7 @@ const net = require('net');
 const slugs = require('../services/venueSlugService');
 
 const MIN_KEY = 24;
+const REELS_HOST = `reels.${slugs.SITE_DOMAIN}`;
 
 const sameKey = (given, key) => {
   const a = Buffer.from(String(given || ''));
@@ -60,6 +61,9 @@ function storeSiteHost(req, res, next) {
   // A store's own domain (services/storeSiteDomains): the same Worker, a host
   // that isn't ours. Only this server knows which store it is.
   const keyed = readKeyed(req.headers);
+  // reels.favcircles.com: the address a shared reel carries (Wes, 2026-12-17).
+  // Not a store; the share page and the app-link file answer on it as they are.
+  if (keyed && keyed.host === REELS_HOST) req.reelsHost = true;
   if (!keyed || !keyed.host || slugs.slugFromHost(keyed.host) || keyed.host === slugs.SITE_DOMAIN || keyed.host.endsWith(`.${slugs.SITE_DOMAIN}`)) return next();
   const domains = require('../services/storeSiteDomains');
   if (!domains.enabled()) return notFound(res);
@@ -75,4 +79,4 @@ function storeSiteHost(req, res, next) {
   });
 }
 
-module.exports = { storeSiteHost, readSiteRequest, sitePath };
+module.exports = { storeSiteHost, readSiteRequest, sitePath, REELS_HOST };

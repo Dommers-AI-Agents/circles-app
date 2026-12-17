@@ -258,6 +258,8 @@ app.use(require('./routes/webAppRoutes').sharedLinksToWebApp);
 
 // Health check
 app.get('/', (req, res) => {
+  // reels.favcircles.com with no clip named: the main site
+  if (req.reelsHost) return res.redirect(302, 'https://favcircles.com');
   res.json({
     message: 'Circles API with Firebase is running! 🔥',
     timestamp: new Date().toISOString(),

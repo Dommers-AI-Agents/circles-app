@@ -53,6 +53,8 @@ describe('the share page', () => {
   let base;
   beforeAll(async () => {
     const app = express();
+    // Stands in for middleware/storeSiteHost marking reels.favcircles.com
+    app.use((req, res, next) => { if (req.headers['x-test-reels-host']) req.reelsHost = true; next(); });
     app.use(require('../../../routes/sharePageRoutes'));
     await new Promise((resolve) => { server = app.listen(0, resolve); });
     base = `http://127.0.0.1:${server.address().port}`;
@@ -60,12 +62,30 @@ describe('the share page', () => {
   afterAll(() => new Promise((resolve) => server.close(resolve)));
   const get = async (path) => { const res = await fetch(`${base}${path}`); return { status: res.status, text: await res.text() }; };
 
+  test('on reels.favcircles.com the card carries that address and the button leaves for api', async () => {
+    const res = await fetch(`${base}/app/reel/abcdefghijk?from=wes`, { headers: { 'x-test-reels-host': '1' } });
+    const text = await res.text();
+    expect(text).toContain('og:url" content="https://reels.favcircles.com/app/reel/abcdefghijk?from=wes"');
+    expect(text).toContain('href="https://api.favcircles.com/app/reel/abcdefghijk?from=wes&amp;get=1"');
+    expect(text).toContain('origin=https%3A%2F%2Freels.favcircles.com');
+  });
+
+  test('the button without the app: on to the App Store', async () => {
+    const res = await fetch(`${base}/app/reel/abcdefghijk?get=1`, { redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toMatch(/^https:\/\/apps\.apple\.com\//);
+  });
+
   test('plays the clip in YouTube\'s player, names the sharer and links back to the app', async () => {
     const res = await get('/app/reel/abcdefghijk?from=wes');
     expect(res.status).toBe(200);
     expect(res.text).toContain('https://www.youtube.com/embed/abcdefghijk');
     expect(res.text).toContain('Wes Sgroi shared a reel with you');
-    expect(res.text).toContain('circles://reel/abcdefghijk?from=wes');
+    // The button is a Universal Link on another of our hosts (a phone without
+    // the app can't open circles://, Wes 2026-12-17); every build knows this host
+    expect(res.text).toContain('href="https://circles-backend-196924649787.us-central1.run.app/app/reel/abcdefghijk?from=wes&amp;get=1"');
+    expect(res.text).not.toContain('circles://');
+    expect(res.text).toContain('og:url" content="https://api.favcircles.com/app/reel/abcdefghijk?from=wes"');
     expect(res.text).toContain('og:image" content="https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg');
     expect(res.text).toContain('/place/gp1');
     expect(res.text).not.toContain('<script>');
