@@ -104,12 +104,12 @@ struct DeepLinkRouter {
     static let customScheme = "circles"
     /// Branded domain plus the legacy run.app host — old shared links must
     /// keep working.
-    static let universalLinkHosts: Set<String> = [
+    static let universalLinkHosts: Set<String> = Set([
         "api.favcircles.com",
-        // The address shared reels carry (2026-12-17)
-        "reels.favcircles.com",
         "circles-backend-196924649787.us-central1.run.app"
-    ]
+        // plus the addresses shared links carry (places., circles., friends.,
+        // moments., reels., widgets.favcircles.com; 2026-12-17)
+    ] + ShareAddress.hosts)
 
     func destination(for url: URL) -> DeepLinkDestination? {
         if url.scheme == Self.customScheme {

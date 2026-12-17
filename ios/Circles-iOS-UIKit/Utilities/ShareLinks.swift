@@ -1,7 +1,8 @@
 import Foundation
 
 /// Canonical share URLs. Every outbound share uses an https universal link on
-/// api.favcircles.com: with the app installed iOS opens it directly in-app;
+/// its own address (`Logic/ShareAddress`: places., circles., friends. …; the
+/// same pages also answer on api.favcircles.com): with the app installed iOS opens it directly in-app;
 /// without it the backend serves a preview page with an App Store fallback.
 /// Never share raw circles:// scheme links — they aren't clickable in most
 /// messengers for people without the app.
@@ -20,7 +21,7 @@ enum ShareLinks {
         if let refUserId = refUserId, !refUserId.isEmpty {
             link += "?ref=\(refUserId)"
         }
-        return URL(string: link) ?? URL(string: base)!
+        return ShareAddress.branded(URL(string: link) ?? URL(string: base)!)
     }
 
     /// Circle page link, optionally carrying a share token for private access
@@ -29,7 +30,7 @@ enum ShareLinks {
         if let shareToken = shareToken, !shareToken.isEmpty {
             link += "?share=\(shareToken)"
         }
-        return URL(string: link) ?? URL(string: base)!
+        return ShareAddress.branded(URL(string: link) ?? URL(string: base)!)
     }
 
     /// Connection invite link (auto-connects when opened with the app installed)
@@ -39,7 +40,7 @@ enum ShareLinks {
 
     /// Public profile link (opens the profile in-app when installed)
     static func user(id: String) -> URL {
-        return URL(string: "\(base)/user/\(id)") ?? URL(string: base)!
+        return ShareAddress.branded(URL(string: "\(base)/user/\(id)") ?? URL(string: base)!)
     }
 
     /// The store's ordering page, order.favcircles.com/<slug>

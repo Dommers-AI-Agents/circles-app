@@ -705,7 +705,7 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
                                            image: (cell as? YouTubeReelCell)?.thumbnailImage)
         case .moment:
             guard let url = item.moment.flatMap({ URL(string: "\(ShareLinks.base)/video/\($0.id)") }) else { return }
-            activityItem = url
+            activityItem = ShareAddress.branded(url)
         }
         let sheet = UIActivityViewController(activityItems: [activityItem], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = cell

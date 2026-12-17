@@ -119,7 +119,10 @@ final class LinkPreviewItem: NSObject, UIActivityItemSource {
     private let url: URL
     private let metadata: LPLinkMetadata
 
-    init(url: URL, title: String, image: UIImage?) {
+    init(url shared: URL, title: String, image: UIImage?) {
+        // Every link bubble leaves on the address of what it shares
+        // (widgets, tabs, places … `Logic/ShareAddress`)
+        let url = ShareAddress.branded(shared)
         self.url = url
         let metadata = LPLinkMetadata()
         metadata.originalURL = url

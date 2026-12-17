@@ -11,7 +11,9 @@ final class MomentShareItem: NSObject, UIActivityItemSource {
     let title: String
     let image: UIImage?
 
-    init(url: URL, title: String, image: UIImage?) {
+    init(url shared: URL, title: String, image: UIImage?) {
+        // A Moment leaves on moments.favcircles.com (`Logic/ShareAddress`)
+        let url = ShareAddress.branded(shared)
         self.url = url
         self.title = title
         self.image = image

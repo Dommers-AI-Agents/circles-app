@@ -9,7 +9,7 @@ import Foundation
 enum ReelShareLink {
     /// Shared reels carry their own address (Wes, 2026-12-17: "can we have the
     /// url show reels.favcircles.com instead of api"). Same page, same paths.
-    static let base = "https://reels.favcircles.com"
+    static let base = "https://\(ShareAddress.Kind.reels.host)"
 
     /// nil for an id that isn't a YouTube video id
     static func url(videoId: String, fromUserId: String?) -> URL? {

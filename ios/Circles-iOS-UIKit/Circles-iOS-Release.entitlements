@@ -13,6 +13,11 @@
 		<string>applinks:circles-backend-196924649787.us-central1.run.app</string>
 		<string>applinks:api.favcircles.com</string>
 		<string>applinks:reels.favcircles.com</string>
+		<string>applinks:places.favcircles.com</string>
+		<string>applinks:circles.favcircles.com</string>
+		<string>applinks:friends.favcircles.com</string>
+		<string>applinks:moments.favcircles.com</string>
+		<string>applinks:widgets.favcircles.com</string>
 		<string>webcredentials:favcircles.com</string>
 	</array>
 	<key>com.apple.developer.devicecheck.appattest-environment</key>
