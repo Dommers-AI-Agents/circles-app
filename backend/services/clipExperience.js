@@ -42,12 +42,13 @@ function rewardsLine(firstReward, earnRate) {
 
 /** One row per kind; null when the store can't back it (no menu link, rewards off). */
 function rowFor(kind, ctx) {
-  const { name, showRewards, menuUrl, firstReward, earnRate } = ctx;
+  const { name, showRewards, menuUrl, firstReward, earnRate, offerings = 'menu' } = ctx;
   switch (kind) {
     case 'rewards':
       return showRewards ? { kind, title: 'Rewards', detail: rewardsLine(firstReward, earnRate) } : null;
     case 'menu':
-      return menuUrl ? { kind, title: 'See the menu', detail: `${name}'s menu, one tap away`, url: menuUrl } : null;
+      // A shop's are products, a café's a menu (2026-12-17: Abercrombie & Fitch said "See the menu")
+      return menuUrl ? { kind, title: `See the ${offerings}`, detail: `${name}'s ${offerings}, one tap away`, url: menuUrl } : null;
     case 'specials':
       return { kind, title: 'Specials', detail: 'New specials the moment they’re posted' };
     case 'events':
@@ -79,12 +80,14 @@ function buildClipExperience({ venue, globalPlace, loyaltyLive, offers, earnRate
   const showRewards = !!loyaltyLive && overrides.showRewards !== false;
   const menuUrl = httpUrl(overrides.menuUrl) || httpUrl(venue && venue.menuUrl) || httpUrl(google.website);
   const firstReward = (offers || [])[0] || null;
+  const word = require('./storeAISetup').offeringsWord((venue && venue.category) || (globalPlace && globalPlace.category));
+  const offerings = word === 'menu or products' ? 'menu' : word;
 
   const order = Array.isArray(overrides.rows) && overrides.rows.length
     ? overrides.rows.filter((kind) => ROW_KINDS.includes(kind))
     : ROW_KINDS;
   const rows = [...new Set(order)]
-    .map((kind) => rowFor(kind, { name, showRewards, menuUrl, firstReward, earnRate }))
+    .map((kind) => rowFor(kind, { name, showRewards, menuUrl, firstReward, earnRate, offerings }))
     .filter(Boolean);
 
   // The sign-in screen's photo: the owner's pick, else the store's second

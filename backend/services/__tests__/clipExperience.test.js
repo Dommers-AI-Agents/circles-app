@@ -87,3 +87,12 @@ describe('cleanOverrides', () => {
     expect(cleanOverrides({ menuUrl: 'https://caffeena.com/menu' }).overrides.menuUrl).toBe('https://caffeena.com/menu');
   });
 });
+
+test('a shop shows its products, never a menu (2026-12-17)', () => {
+  const { buildClipExperience } = require('../clipExperience');
+  const shop = buildClipExperience({ venue: { venueName: 'Abercrombie & Fitch', category: 'retail', menuUrl: 'https://www.abercrombie.com' }, loyaltyLive: false });
+  const row = shop.welcome.rows.find((r) => r.kind === 'menu');
+  expect(row).toMatchObject({ title: 'See the products', detail: 'Abercrombie & Fitch\'s products, one tap away' });
+  const cafe = buildClipExperience({ venue: { venueName: 'Finders', category: 'cafe', menuUrl: 'https://finderscoffee.com' }, loyaltyLive: false });
+  expect(cafe.welcome.rows.find((r) => r.kind === 'menu').title).toBe('See the menu');
+});
