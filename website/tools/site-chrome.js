@@ -16,9 +16,9 @@ const MENU = [
 
 const FOOTER_ROWS = [
   [['/widgets.html', 'Widgets'], ['/watch.html', 'Watch'], ['/faq.html', 'FAQ'], ['/store-owners.html', 'Store Owners'],
-    ['/rewards.html', 'Store Rewards'], ['/cactus.html', 'Cactus Blockchain'], ['/connect-claude.html', 'Connect to Claude'], ['/connect-grok.html', 'Connect to Grok']],
+    ['/rewards.html', 'Store Rewards'], ['/cactus.html', 'Cactus Blockchain'], ['/connect-chatgpt.html', 'Connect to ChatGPT'], ['/connect-claude.html', 'Connect to Claude'], ['/connect-grok.html', 'Connect to Grok']],
   [['/switch-from-google-maps.html', 'Switch from Google Maps'], ['/switch-from-mapstr.html', 'Switch from Mapstr'],
-    ['/switch-from-swarm.html', 'Switch from Swarm']],
+    ['/switch-from-swarm.html', 'Switch from Swarm'], ['/favcircles-vs-beli.html', 'FavCircles vs Beli'], ['/favcircles-vs-mapstr.html', 'FavCircles vs Mapstr']],
   [['/support.html', 'Support'], ['/privacy.html', 'Privacy Policy'], ['/terms.html', 'Terms of Service'],
     ['/delete-data.html', 'Delete Your Data']]
 ];

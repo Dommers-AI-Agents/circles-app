@@ -350,14 +350,27 @@ if (stray.length) console.warn(`⚠️  Old widget pages not built any more: ${s
 console.log(`Wrote ${written.length} widget pages in favcircles.com/widgets/`);
 
 // sitemap.xml and robots.txt: every public page plus the widget pages
-const hidden = new Set(['store-owner-tutorial.html', 'delete-data.html']);
+// online-store.html waits for the assistant store tools to be released
+// (written, not uploaded or linked yet): listing it would publish a 404
+const hidden = new Set(['store-owner-tutorial.html', 'delete-data.html', 'online-store.html']);
+// Each page's lastmod: when its file last changed in git (today when it has
+// uncommitted changes), so crawlers re-read what changed and skip the rest
+const { execFileSync } = require('child_process');
+const today = new Date().toISOString().slice(0, 10);
+const lastChanged = (file) => {
+  try {
+    const dirty = execFileSync('git', ['status', '--porcelain', '--', file], { cwd: root, encoding: 'utf8' }).trim();
+    if (dirty) return today;
+    return execFileSync('git', ['log', '-1', '--format=%cs', '--', file], { cwd: root, encoding: 'utf8' }).trim() || today;
+  } catch { return today; }
+};
 const sitePages = fs.readdirSync(path.join(root, 'favcircles.com'))
   .filter((f) => f.endsWith('.html') && !hidden.has(f))
   .map((f) => (f === 'index.html' ? '/' : `/${f}`));
 const urls = [...sitePages.sort(), ...written];
 fs.writeFileSync(path.join(root, 'favcircles.com/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${SITE}${u}</loc>${u.startsWith('/widgets') ? `<lastmod>${data.updated}</lastmod>` : ''}</url>`).join('\n')}
+${urls.map((u) => `  <url><loc>${SITE}${u}</loc><lastmod>${u.startsWith('/widgets/') ? data.updated : lastChanged(path.join('favcircles.com', u === '/' ? 'index.html' : u.slice(1)))}</lastmod></url>`).join('\n')}
 </urlset>
 `);
 fs.writeFileSync(path.join(root, 'favcircles.com/robots.txt'), `User-agent: *

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FavCircles vs Mapstr: A Map of Your Favorite Places, With Your Friends’ Maps</title>
+    <meta name="description" content="FavCircles vs Mapstr compared: both keep a personal map of places you love; FavCircles adds circles, your friends’ and family’s maps, Inner Circle and per-place privacy, free import from Mapstr, and local store rewards.">
+    <link rel="canonical" href="https://favcircles.com/favcircles-vs-mapstr.html">
+    <link rel="icon" href="/favicon.ico">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="FavCircles">
+    <meta property="og:title" content="FavCircles vs Mapstr">
+    <meta property="og:description" content="Both give you a map of places you love. FavCircles puts your friends’ and family’s maps next to yours.">
+    <meta property="og:url" content="https://favcircles.com/favcircles-vs-mapstr.html">
+    <meta property="og:image" content="https://favcircles.com/app-icon.png">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+        header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            transition: background 0.25s ease;
+            padding: 1rem 0;
+            position: fixed;
+            width: 100%;
+            top: 0;
+            z-index: 1000;
+        }
+        nav { display: flex; justify-content: space-between; align-items: center; }
+        .logo { font-size: 1.8rem; font-weight: bold; color: white; text-decoration: none; }
+        .nav-links { display: flex; list-style: none; gap: 1.6rem; }
+        .nav-links a { color: white; text-decoration: none; font-weight: 500; transition: opacity 0.3s; }
+        .nav-links a:hover { opacity: 0.8; }
+        header.scrolled { background: rgba(103, 124, 230, 0.94); }
+        main.container { margin-top: 112px; }
+        .page-hero {
+            display: flex;
+            align-items: center;
+            gap: 3rem;
+            padding: 3rem 0 2rem 0;
+            color: white;
+        }
+        .page-hero .copy { flex: 1 1 340px; }
+        .page-hero h1 { font-size: 2.7rem; line-height: 1.15; margin-bottom: 1rem; }
+        .page-hero p.lead { font-size: 1.2rem; opacity: 0.93; margin-bottom: 1.6rem; }
+        .page-hero .phone {
+            flex: 0 0 270px;
+            max-width: 270px;
+        }
+        .page-hero .phone img {
+            width: 100%;
+            border-radius: 26px;
+            border: 4px solid rgba(255, 255, 255, 0.35);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+            display: block;
+        }
+        .cta {
+            display: inline-block;
+            background: white;
+            color: #667eea;
+            padding: 0.9rem 1.8rem;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: 700;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .cta:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25); }
+        .cta-row { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
+        .cta-ghost {
+            display: inline-block;
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            color: white;
+            padding: 0.8rem 1.7rem;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: 700;
+            transition: background 0.3s, transform 0.3s;
+        }
+        .cta-ghost:hover { background: rgba(255, 255, 255, 0.15); transform: translateY(-2px); }
+        .band video {
+            width: 100%;
+            display: block;
+            border-radius: 14px;
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
+            background: #0E2A47;
+        }
+        .video-actions { text-align: right; margin-top: 0.9rem; }
+        .share-btn {
+            display: inline-block;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            cursor: pointer;
+            padding: 0.65rem 1.4rem;
+            border-radius: 50px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            font-family: inherit;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .share-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4); }
+        .band {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 2.6rem;
+            margin: 2rem 0;
+        }
+        .band h2 { color: #667eea; font-size: 1.7rem; margin-bottom: 0.8rem; }
+        .band h3 { color: #667eea; font-size: 1.15rem; margin: 1.2rem 0 0.5rem; }
+        .band p { margin-bottom: 1rem; color: #444; }
+        .band ul, .band ol { margin: 0 0 1rem 1.4rem; color: #444; }
+        .band li { margin-bottom: 0.6rem; }
+        .band[id] { scroll-margin-top: 96px; }
+        .grid3 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1.5rem;
+            margin: 2rem 0;
+        }
+        .card {
+            text-align: center;
+            padding: 2rem 1.4rem;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            color: white;
+        }
+        .card .icon { font-size: 2.5rem; margin-bottom: 0.7rem; }
+        .card h3 { margin-bottom: 0.5rem; font-size: 1.25rem; }
+        .card p { font-size: 0.97rem; opacity: 0.93; }
+        .band .cta2 {
+            display: inline-block;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 0.8rem 1.6rem;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: 600;
+        }
+        .band .cta2-outline {
+            display: inline-block;
+            border: 2px solid #667eea;
+            color: #667eea;
+            padding: 0.7rem 1.5rem;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: 600;
+            transition: background 0.3s, color 0.3s;
+        }
+        .band .cta2-outline:hover { background: #667eea; color: white; }
+        .also {
+            color: white;
+            text-align: center;
+            opacity: 0.92;
+            margin: 2.5rem 0 0;
+            font-size: 0.97rem;
+        }
+        .also a { color: white; }
+        footer {
+            background: rgba(0, 0, 0, 0.2);
+            color: white;
+            text-align: center;
+            padding: 2rem 0;
+            margin-top: 4rem;
+        }
+        footer a { color: white; text-decoration: underline; }
+        @media (max-width: 820px) {
+            header { position: static; padding: 0.7rem 0; }
+            nav { flex-direction: column; gap: 0.7rem; }
+            .nav-links { flex-wrap: wrap; justify-content: center; gap: 0.7rem 0.95rem; font-size: 0.9rem; }
+            main.container { margin-top: 0; }
+            .page-hero { flex-direction: column; text-align: center; padding-top: 1.6rem; gap: 2rem; }
+            .page-hero h1 { font-size: 2.1rem; }
+            .band { padding: 1.8rem 1.3rem; }
+        }
+    </style>
+    <style data-site-chrome>.nav-links a.active{text-decoration:underline;text-underline-offset:6px}</style>
+    <script defer src="https://api.favcircles.com/public/t.js"></script>
+    <style>
+        .vs-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+        .vs-table th, .vs-table td { text-align: left; vertical-align: top; padding: 0.7rem 0.6rem; border-bottom: 1px solid #e6e6f2; color: #444; }
+        .vs-table thead th { color: #667eea; font-size: 1rem; border-bottom: 2px solid #667eea; }
+        .vs-table tbody th { color: #333; font-weight: 600; width: 26%; }
+        .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .updated { font-size: 0.85rem; color: #777; margin-top: 0.6rem; }
+    </style>
+</head>
+<body>
+    <header>
+        <nav class="container">
+            <a href="/" class="logo">FavCircles</a>
+            <ul class="nav-links">
+                <li><a href="/">Home</a></li>
+                <li><a href="/widgets.html">Widgets</a></li>
+                <li><a href="/watch.html">Watch</a></li>
+                <li><a href="/faq.html">FAQ</a></li>
+                <li><a href="/store-owners.html">Store&nbsp;Owners</a></li>
+                <li><a href="/rewards.html">Store&nbsp;Rewards</a></li>
+                <li><a href="/cactus.html">Cactus&nbsp;Blockchain</a></li>
+                <li><a href="/support.html">Support</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section class="page-hero">
+            <div class="phone">
+                <img src="/img/screen-home.jpg" alt="FavCircles home screen: your map of saved places, your people and their activity">
+            </div>
+            <div class="copy">
+                <h1>FavCircles vs Mapstr: your map, with your people on it.</h1>
+                <p class="lead">Mapstr and FavCircles both give you a map of the places you love. FavCircles is built around the people you know: their maps sit next to yours, and you choose exactly who sees each circle and each place.</p>
+                <div class="cta-row">
+                    <a class="cta" href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener">Get FavCircles on the App Store</a>
+                    <a class="cta-ghost" href="#compare">See them side by side ↓</a>
+                </div>
+            </div>
+        </section>
+
+        <div class="band" id="compare">
+            <h2>FavCircles and Mapstr, side by side</h2>
+            <div class="table-wrap">
+            <table class="vs-table">
+                <thead><tr><th></th><th>FavCircles</th><th>Mapstr</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">What it's for</th><td>An iPhone app (and web app) for <strong>every kind of place</strong>: restaurants, coffee, bars, shops, parks, trails, fishing holes</td><td>A personal map of places you save, organized with tags</td></tr>
+                    <tr><th scope="row">Organizing</th><td><strong>Circles</strong> you name yourself ("Date Night", "Best Coffee"), with your own notes and tags</td><td>Tags and lists on your map</td></tr>
+                    <tr><th scope="row">Friends</th><td>Your friends' and family's <strong>maps of their favorite places</strong>; recommendations from people you know instead of strangers' reviews</td><td>Follow friends' maps and share places</td></tr>
+                    <tr><th scope="row">Privacy</th><td>Public, Connections, <strong>Inner Circle</strong> (a short list you pick) or Private, set <strong>per circle and per place</strong>; profiles can be private</td><td>Sharing settings for your map</td></tr>
+                    <tr><th scope="row">Bring your places</th><td>Free import from <strong>Google Maps</strong>, <strong>Mapstr</strong> and <strong>Swarm/Foursquare</strong>; your Mapstr tags come along</td><td>Import from Google Maps (Takeout), CSV or KML</td></tr>
+                    <tr><th scope="row">Beyond places</th><td>Moments (short videos and photos from places), the Locals tab (nearby specials and events), free Widgets, and points at local stores in Apple Wallet</td><td>Visit history and partner perks with Mapstr Plus</td></tr>
+                    <tr><th scope="row">AI assistants</th><td>Connects to <strong>ChatGPT, Claude and Grok</strong>: save places and ask about your friends' favorites by chatting</td><td>—</td></tr>
+                    <tr><th scope="row">Price</th><td>Free with 6 circles of 15 places each; Premium ($2.99/month or $29.99/year) removes the limits</td><td>Free up to 300 saved places; Mapstr Plus (monthly or yearly) for unlimited</td></tr>
+                    <tr><th scope="row">Where</th><td>iPhone, plus the web app at app.favcircles.com for Android and computers</td><td>iPhone and Android</td></tr>
+                </tbody>
+            </table>
+            </div>
+            <p class="updated">Checked December 2026 from each app's App Store listing and public pages. Apps change; tell us at <a href="mailto:wesley@favcircles.com">wesley@favcircles.com</a> if something here is out of date.</p>
+        </div>
+
+        <div class="band">
+            <h2>Which one is right for you?</h2>
+            <ul>
+                <li><strong>Choose Mapstr</strong> if you mostly want a private, well-tagged map for yourself and you travel a lot.</li>
+                <li><strong>Choose FavCircles</strong> if you want your friends' and family's favorite places on the same map as yours, with privacy you can set per place, and rewards at local stores.</li>
+                <li><strong>Moving over?</strong> Export from Mapstr and import into FavCircles for free; your tags survive. <a href="/switch-from-mapstr.html">Step-by-step guide →</a></li>
+            </ul>
+        </div>
+
+        <div class="band">
+            <h2>Questions</h2>
+            <h3>Is FavCircles a Mapstr alternative?</h3>
+            <p>Yes. It does the personal-map part, organizes places into circles, and adds your friends' and family's maps, with Inner Circle and per-place privacy.</p>
+            <h3>Can I move my Mapstr places to FavCircles?</h3>
+            <p>Yes, free: in Mapstr choose <strong>Export my data by email</strong>, then in FavCircles go to <strong>Settings → Data → Import Places</strong>, or hand the file to ChatGPT or Claude with FavCircles connected. <a href="/switch-from-mapstr.html">Full guide</a>.</p>
+            <h3>Is FavCircles free?</h3>
+            <p>Yes. The free plan has 6 circles of 15 places each; importing is free; Premium removes the limits.</p>
+        </div>
+
+        <div class="band">
+            <h2>Try FavCircles free</h2>
+            <p>Save your first few places, invite the friends whose taste you trust, and see their maps next to yours.</p>
+            <div class="cta-row" style="gap: 0.8rem;">
+                <a class="cta2" href="https://apps.apple.com/us/app/favcircles/id6746807095" target="_blank" rel="noopener">Download FavCircles →</a>
+                <a class="cta2-outline" href="/faq.html">Read the FAQ</a>
+            </div>
+        </div>
+
+        <p class="also">Also comparing… <a href="/favcircles-vs-beli.html">FavCircles vs Beli</a> · <a href="/switch-from-google-maps.html">Switch from Google Maps</a> · <a href="/switch-from-swarm.html">Switch from Swarm</a></p>
+    </main>
+
+    <script>
+        document.querySelectorAll('.share-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var data = {
+                    title: btn.getAttribute('data-share-title'),
+                    text: btn.getAttribute('data-share-text'),
+                    url: btn.getAttribute('data-share-url')
+                };
+                if (navigator.share) {
+                    navigator.share(data).catch(function () {});
+                } else if (navigator.clipboard) {
+                    navigator.clipboard.writeText(data.url).then(function () {
+                        var original = btn.textContent;
+                        btn.textContent = '✓ Link copied!';
+                        setTimeout(function () { btn.textContent = original; }, 2000);
+                    });
+                }
+            });
+        });
+    </script>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2026 FavCircles. All rights reserved.</p>
+            <p><a href="/widgets.html">Widgets</a> |
+               <a href="/watch.html">Watch</a> |
+               <a href="/faq.html">FAQ</a> |
+               <a href="/store-owners.html">Store Owners</a> |
+               <a href="/rewards.html">Store Rewards</a> |
+               <a href="/cactus.html">Cactus Blockchain</a> |
+               <a href="/connect-chatgpt.html">Connect to ChatGPT</a> |
+               <a href="/connect-claude.html">Connect to Claude</a> |
+               <a href="/connect-grok.html">Connect to Grok</a></p>
+            <p><a href="/switch-from-google-maps.html">Switch from Google Maps</a> |
+               <a href="/switch-from-mapstr.html">Switch from Mapstr</a> |
+               <a href="/switch-from-swarm.html">Switch from Swarm</a> |
+               <a href="/favcircles-vs-beli.html">FavCircles vs Beli</a> |
+               <a href="/favcircles-vs-mapstr.html">FavCircles vs Mapstr</a></p>
+            <p><a href="/support.html">Support</a> |
+               <a href="/privacy.html">Privacy Policy</a> |
+               <a href="/terms.html">Terms of Service</a> |
+               <a href="/delete-data.html">Delete Your Data</a></p>
+        </div>
+    </footer>
+    <script>
+        (function () {
+            var header = document.querySelector('header');
+            if (!header) return;
+            function onScroll() { header.classList.toggle('scrolled', window.scrollY > 10); }
+            window.addEventListener('scroll', onScroll, { passive: true });
+            onScroll();
+        })();
+    </script>
+</body>
+</html>

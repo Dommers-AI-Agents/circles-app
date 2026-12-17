@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { menuHTML, footerHTML, ACTIVE_STYLE, withTracker } = require('./site-chrome');
+const { withStructuredData, withOpenGraph } = require('./structured-data');
 
 const site = path.join(__dirname, '..', 'favcircles.com');
 let changed = 0;
@@ -17,6 +18,8 @@ for (const name of fs.readdirSync(site).filter((f) => f.endsWith('.html'))) {
   let html = before.replace(/<ul class="nav-links">[\s\S]*?<\/ul>/, menuHTML(current));
   html = html.replace(/<footer>[\s\S]*?<\/footer>/, footerHTML());
   if (!html.includes('data-site-chrome')) html = html.replace('</head>', `    ${ACTIVE_STYLE}\n</head>`);
+  // What search engines and AI assistants read (structured-data.js)
+  html = withStructuredData(name, withOpenGraph(html));
   if (html !== before) {
     fs.writeFileSync(file, html);
     changed += 1;
