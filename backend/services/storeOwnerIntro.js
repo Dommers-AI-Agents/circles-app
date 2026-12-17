@@ -57,11 +57,12 @@ function cityOf(address) {
 }
 
 /** What FavCircles does for the store, one row each (the clip and the app show the same rows). */
-function benefitRows(storeName, { websiteUrl } = {}) {
-  // Order (Wes, 2026-12-16/17): friends saving and sharing the store lead,
-  // setting it all up with ChatGPT comes early and is encouraged, and the
-  // things many stores already have (rewards, ordering, a website) are one
-  // "included at no extra cost" row at the end. Never sold on price.
+function benefitRows(storeName, { websiteUrl, offerings = 'menu' } = {}) {
+  // Order (Wes, 2026-12-16/17): friends saving and sharing the store lead;
+  // the app is the main way on, so chatting with an AI is offered as an
+  // option near the end; things many stores already have (rewards, online
+  // ordering, a website) are one "included at no extra cost" row last.
+  // Never sold on price, never a save count.
   const host = websiteUrl ? websiteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') : null;
   return [
     {
@@ -77,12 +78,6 @@ function benefitRows(storeName, { websiteUrl } = {}) {
       detail: `Customers send ${storeName} to a friend in one tap. A friend’s recommendation is the one people trust.`
     },
     {
-      kind: 'ai',
-      symbol: 'bubble.left.and.text.bubble.right.fill',
-      title: 'Set it all up with ChatGPT',
-      detail: 'Tell ChatGPT about your store and it does the setup with you: your page, specials, menu and more. Claude and Grok work too.'
-    },
-    {
       kind: 'reach',
       symbol: 'megaphone.fill',
       title: 'Yours to reach, any time',
@@ -95,12 +90,18 @@ function benefitRows(storeName, { websiteUrl } = {}) {
       detail: 'Who’s new, who came back, your busiest hours, and what customers tell you.'
     },
     {
+      kind: 'ai',
+      symbol: 'bubble.left.and.text.bubble.right.fill',
+      title: 'Or set it all up by chatting',
+      detail: `Prefer chatting? Tell ChatGPT, Claude or Grok about ${storeName} and it sets up your page, specials and ${offerings} with you.`
+    },
+    {
       kind: 'included',
       symbol: 'sparkles',
       title: 'Included at no extra cost',
       detail: host
-        ? `Rewards, order-ahead and your own website (${host} is already up). Already have your own? Keep them.`
-        : 'Rewards, order-ahead and your own website. Already have your own? Keep them.'
+        ? `Rewards, online ordering and your own website (${host} is already up). Already have your own? Keep them.`
+        : 'Rewards, online ordering and your own website. Already have your own? Keep them.'
     }
   ];
 }
@@ -135,6 +136,8 @@ function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery =
   const photos = (gallery && Array.isArray(gallery.photoUrls) ? gallery.photoUrls : []).filter((u) => typeof u === 'string' && /^https:\/\//.test(u));
   const city = cityOf(store.address || (venue && venue.placeAddress));
   const from = firstNameOf(madeByName);
+  // What the store sells, in its own word (a clothing store has products)
+  const offerings = require('./storeAISetup').offeringsWord((venue && venue.category) || (gallery && gallery.globalPlace && gallery.globalPlace.category));
   return {
     storeName,
     ownerFirstName: firstName,
@@ -146,12 +149,13 @@ function buildOwnerIntro({ store = {}, ownerName = null, venue = null, gallery =
     // Never a save count (Wes, 2026-12-17: the app is new, few have saved any store yet)
     welcomeLine: `FavCircles is where people keep the places they love and share them with friends. Here’s what that does for ${storeName}.`,
     fromLine: from ? `${from} from FavCircles set this up for you.` : null,
-    benefits: benefitRows(storeName, { websiteUrl }),
+    benefits: benefitRows(storeName, { websiteUrl, offerings }),
+    offerings,
     websiteUrl: websiteUrl || null,
     claimButton: `${storeName} is my store`,
-    afterLine: 'Next: set it up by chatting with ChatGPT, or step by step in the app.',
+    afterLine: 'Next, the app walks you through your store, step by step.',
     // The clip's "Continue in ChatGPT" (2026-12-17): the first message, one source with the app's and the web page's
-    aiPrompt: require('./storeAISetup').prompt(storeName, cityOf(store.address || (venue && venue.placeAddress))),
+    aiPrompt: require('./storeAISetup').prompt(storeName, city, offerings),
     appTour: appTourFor(tourVersion),
     // The clip's steps after the claim (2026-12-12): confirm the store's zip,
     // favorites near it, then what matters most to them
@@ -175,7 +179,8 @@ function buildFindStoreIntro({ tourVersion = 1 } = {}) {
     hook: ['Your store,', 'on everyone’s map.'],
     welcomeLine: 'FavCircles is where people keep the places they love and share them with friends. When a customer saves your store, it goes on their map and their friends’ maps.',
     fromLine: null,
-    benefits: benefitRows('your store'),
+    benefits: benefitRows('your store', { offerings: 'menu or products' }),
+    offerings: 'menu or products',
     websiteUrl: null,
     claimButton: 'Find my store',
     afterLine: 'Free to claim. We check every claim, usually within a day.',

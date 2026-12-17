@@ -237,11 +237,11 @@ describe('store owner welcome (2026-12-12)', () => {
     // Never a save count, even with 12 saves (2026-12-17)
     expect(seen.ownerIntro.welcomeLine).not.toMatch(/\d/);
     expect(seen.ownerIntro.websiteUrl).toMatch(/sals-bakery/);
-    // ChatGPT comes early (third), the things stores often have come last as included
-    expect(seen.ownerIntro.benefits[2]).toMatchObject({ kind: 'ai', title: 'Set it all up with ChatGPT' });
+    // The app leads; chatting is the option; the things stores often have come last as included
+    expect(seen.ownerIntro.benefits[4]).toMatchObject({ kind: 'ai', title: 'Or set it all up by chatting' });
     expect(seen.ownerIntro.benefits[5].detail).toMatch(/sals-bakery.*already up.*Keep them/);
     // Friends saving and sharing lead; rewards and ordering are the extras (2026-12-16)
-    expect(seen.ownerIntro.benefits.map((b) => b.kind)).toEqual(['map', 'share', 'ai', 'reach', 'insights', 'included']);
+    expect(seen.ownerIntro.benefits.map((b) => b.kind)).toEqual(['map', 'share', 'reach', 'insights', 'ai', 'included']);
     // The outline the clip previews matches the app that will run it
     expect(seen.ownerIntro.appTour).toHaveLength(8);
     expect((await svc.resolve(code, null, { tourVersion: 2 })).ownerIntro.appTour).toContain('Turn on Business');
@@ -364,4 +364,19 @@ test('the coaster code sells first, then finds the store (2026-12-16)', async ()
   expect(seen.ownerIntro.benefits[0].kind).toBe('map');
   expect(seen.ownerIntro.benefits[1].kind).toBe('share');
   expect(JSON.stringify(seen.ownerIntro)).not.toMatch(/\$|49\.99|free for 3|(?<!fav)circle/i);
+});
+
+test('a shop gets products, a café a menu, everywhere in the pitch (2026-12-17)', async () => {
+  const { offeringsWord } = require('../storeAISetup');
+  expect(offeringsWord('retail')).toBe('products');
+  expect(offeringsWord('cafe')).toBe('menu');
+  expect(offeringsWord('other')).toBe('menu or products');
+  await put('stickerVenues', 'vShop', { venueName: 'Abercrombie & Fitch', globalPlaceId: 'gCafe', category: 'retail' });
+  const staff = { uid: 'staff', email: 'staff@favcircles.com', isSuperUser: true };
+  const svc = makeService({ venueGallery: async () => ({ photoUrls: [] }) });
+  const { code } = await svc.create(staff, { kind: 'storeSetup', venueId: 'vShop' });
+  const { ownerIntro } = await svc.resolve(code, null);
+  expect(ownerIntro.offerings).toBe('products');
+  expect(ownerIntro.aiPrompt).toMatch(/my products, my website/);
+  expect(JSON.stringify(ownerIntro.benefits)).not.toMatch(/menu/);
 });
