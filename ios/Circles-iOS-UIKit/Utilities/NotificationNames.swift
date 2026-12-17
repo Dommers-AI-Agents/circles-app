@@ -161,6 +161,8 @@ extension Notification.Name {
     static let momentSharePreferenceChanged = Notification.Name("MomentSharePreferenceChanged")
     /// The store this person runs changed, or Settings → Data "Your store on Home" flipped (2026-12-14)
     static let ownedStoreChanged = Notification.Name("OwnedStoreChanged")
+    /// The account's Settings → Data switches were taken onto this phone (AccountSwitches)
+    static let accountSwitchesRestored = Notification.Name("AccountSwitchesRestored")
     /// This phone accepted a connection request; userInfo["userId"] = the other person (NewConnectionWalk)
     static let connectionAcceptedByMe = Notification.Name("ConnectionAcceptedByMe")
     static let navigateToHome = Notification.Name("NavigateToHome")

@@ -13,7 +13,7 @@ enum RichScreensPreference {
     /// This phone's toggle (default on)
     static var onThisPhone: Bool {
         get { UserDefaults.standard.object(forKey: deviceKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: deviceKey) }
+        set { AccountSwitches.set(deviceKey, newValue) }
     }
 
     /// The server's switch (missing = on)

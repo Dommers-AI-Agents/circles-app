@@ -810,6 +810,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         HomeShortcutSettings.restoreOnce()
         LastSaveCircleStore.restoreIfNeeded()
+        // Settings → Data switches: the account's onto this phone, this phone's newer ones up
+        AccountSwitches.sync()
     }
 
     /// Sleep Sounds is playing and the person just came back to the app —

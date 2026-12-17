@@ -93,6 +93,8 @@ class AuthService {
            saved.email.lowercased() != email {
             KeychainManager.shared.deleteCredentials()
         }
+        // This account's Settings → Data switches onto this phone (a reinstall, a new phone)
+        AccountSwitches.sync()
         UserDefaults.standard.set([
             "id": user.id,
             "email": user.email ?? "",

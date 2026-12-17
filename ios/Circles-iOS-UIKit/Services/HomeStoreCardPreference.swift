@@ -10,7 +10,7 @@ enum HomeStoreCardPreference {
     static var onThisPhone: Bool {
         get { UserDefaults.standard.object(forKey: deviceKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: deviceKey)
+            AccountSwitches.set(deviceKey, newValue)
             NotificationCenter.default.post(name: OwnedStoreCache.changed, object: nil)
         }
     }

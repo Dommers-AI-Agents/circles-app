@@ -14,7 +14,7 @@ enum ActivityFeedPreference {
     static var livelyOnThisPhone: Bool {
         get { UserDefaults.standard.object(forKey: deviceKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: deviceKey)
+            AccountSwitches.set(deviceKey, newValue)
             NotificationCenter.default.post(name: changed, object: nil)
         }
     }
@@ -41,7 +41,7 @@ enum ActivityFeedPreference {
     static var groupPagesOnThisPhone: Bool {
         get { UserDefaults.standard.object(forKey: groupPagesDeviceKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: groupPagesDeviceKey)
+            AccountSwitches.set(groupPagesDeviceKey, newValue)
             NotificationCenter.default.post(name: changed, object: nil)
         }
     }
@@ -67,7 +67,7 @@ enum ActivityFeedPreference {
     static var groupByPlaceOnThisPhone: Bool {
         get { UserDefaults.standard.object(forKey: groupByPlaceDeviceKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: groupByPlaceDeviceKey)
+            AccountSwitches.set(groupByPlaceDeviceKey, newValue)
             NotificationCenter.default.post(name: changed, object: nil)
         }
     }

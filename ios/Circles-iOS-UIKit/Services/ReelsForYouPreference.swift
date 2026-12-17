@@ -13,7 +13,7 @@ enum ReelsForYouPreference {
     static var onThisPhone: Bool {
         get { UserDefaults.standard.object(forKey: deviceKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: deviceKey)
+            AccountSwitches.set(deviceKey, newValue)
             NotificationCenter.default.post(name: changed, object: nil)
         }
     }
@@ -42,7 +42,7 @@ enum ReelsForYouPreference {
     static var switcherOnThisPhone: Bool {
         get { UserDefaults.standard.object(forKey: switcherDeviceKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: switcherDeviceKey)
+            AccountSwitches.set(switcherDeviceKey, newValue)
             NotificationCenter.default.post(name: changed, object: nil)
         }
     }
