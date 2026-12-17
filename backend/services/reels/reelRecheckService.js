@@ -8,9 +8,8 @@
 const { getFirestore } = require('../../config/firebase');
 const { makeYouTubeClient, QuotaLedger } = require('./youtubeDataApi');
 const { eligibility, clipFields, unescapeHtml, youtubeQuality } = require('./reelClipParser');
-const { rebuildCatalog } = require('./reelCatalog');
+const { rebuildCatalog, UNPLAYABLE_LIMIT } = require('./reelCatalog');
 
-const UNPLAYABLE_LIMIT = 5;
 
 /** Our viewers' completion rate nudges YouTube's own quality once there's enough to go on. Pure. */
 function blendedQuality(youtubeScore, stats = {}) {

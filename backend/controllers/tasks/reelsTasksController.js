@@ -31,6 +31,22 @@ exports.ingest = scheduledTask({
     } catch (error) {
       venues = { error: error.message };
     }
+    // Keeping an eye on it (Wes, 2026-12-17): a stale or thin catalog tells
+    // the admin, at most once every three days
+    try {
+      const { healthWarnings } = require('../../services/reels/reelCatalog');
+      const health = (venues && venues.catalog && venues.catalog.health) || (report.catalog && report.catalog.health);
+      const warnings = health && !dryRun ? healthWarnings(health) : [];
+      if (warnings.length) {
+        await require('../../services/adminAlerts').alertAdmin({
+          key: 'reels-catalog-stale', title: 'Reels for You needs a look', body: warnings.join(' '),
+          minIntervalMs: 3 * 24 * 60 * 60 * 1000
+        });
+      }
+      report.warnings = warnings;
+    } catch (error) {
+      report.warnings = [`health check failed: ${error.message}`];
+    }
     return { report, venues };
   }
 });
