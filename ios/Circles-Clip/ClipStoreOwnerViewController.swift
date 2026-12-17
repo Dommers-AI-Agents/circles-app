@@ -220,6 +220,13 @@ final class ClipStoreOwnerViewController: UIViewController, UITextFieldDelegate,
                              primaryButton, appleButton, emailField, emailButton, statusLabel])
         #if DEBUG
         ClipAutopilot.shared?.ready(self)
+        // Simulator preview of the last screen without claiming anything
+        if ProcessInfo.processInfo.environment["CLIP_OWNER_READY_PREVIEW"] == "1" {
+            let ready = ClipStoreOwnerReadyViewController(intro: intro, websiteUrl: intro.websiteUrl,
+                                                          coverURL: intro.coverPhotoUrl.flatMap(URL.init(string:)),
+                                                          goals: ["Know my top customers", "Regulars & word of mouth"])
+            navigationController?.setViewControllers([ready], animated: false)
+        }
         #endif
     }
 
@@ -484,10 +491,11 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         view.layer.addSublayer(scrim)
         view.addSubview(brandHeader)
 
-        let hook = ClipTheme.label(ClipTheme.serif(36))
+        let hook = ClipTheme.label(ClipTheme.serif(32))
         hook.adjustsFontSizeToFitWidth = true
         hook.minimumScaleFactor = 0.6
-        hook.attributedText = ClipTheme.hookText("It's yours.", "\(intro.storeName) is on FavCircles.", size: 36)
+        hook.numberOfLines = 3
+        hook.attributedText = ClipTheme.hookText("It's yours.", intro.storeName, size: 32)
 
         // Path 1: ChatGPT does the setup with them
         let aiTitle = ClipTheme.label(.systemFont(ofSize: 18, weight: .bold))
@@ -521,15 +529,12 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
             + "\(steps > 0 ? "\(steps) short steps" : "Short steps"), each on the real screen."
         let getApp = ClipTheme.glassButton("Get the app")
         getApp.addTarget(self, action: #selector(getAppTapped), for: .touchUpInside)
-        let website = ClipTheme.linkButton("See your website")
-        website.addTarget(self, action: #selector(websiteTapped), for: .touchUpInside)
-        website.isHidden = websiteUrl == nil
-
-        [hook, aiTitle, aiLine, chatgpt, others, codeLabel, appTitle, appLine, getApp, website].forEach { stack.addArrangedSubview($0) }
+        // (Their website is on the first screen; here it would sit under Apple's install banner)
+        [hook, aiTitle, aiLine, chatgpt, others, codeLabel, appTitle, appLine, getApp].forEach { stack.addArrangedSubview($0) }
         [hook, aiTitle, aiLine, appTitle, appLine, codeLabel].forEach(ClipTheme.lift)
         stack.axis = .vertical
         stack.spacing = 10
-        stack.setCustomSpacing(22, after: hook)
+        stack.setCustomSpacing(18, after: hook)
         stack.setCustomSpacing(4, after: aiTitle)
         stack.setCustomSpacing(14, after: aiLine)
         stack.setCustomSpacing(26, after: codeLabel)
@@ -538,7 +543,8 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
 
-        let bottom = stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -18)
+        // Apple's install banner always shows on this screen: its room is kept from the start
+        let bottom = stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -18 - Self.overlayAllowance)
         stackBottom = bottom
         NSLayoutConstraint.activate([
             backdrop.topAnchor.constraint(equalTo: view.topAnchor),
@@ -552,7 +558,7 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
             stack.topAnchor.constraint(greaterThanOrEqualTo: brandHeader.bottomAnchor, constant: 16),
             bottom
         ])
-        ClipTheme.animateIn([brandHeader, hook, aiTitle, aiLine, chatgpt, others, appTitle, appLine, getApp, website])
+        ClipTheme.animateIn([brandHeader, hook, aiTitle, aiLine, chatgpt, others, appTitle, appLine, getApp])
         ClipTheme.pulse(chatgpt)
         Task { _ = await backdrop.loadPhoto(from: coverURL) }
     }
@@ -568,11 +574,19 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         overlayPresented = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self else { return }
+            // Room for Apple's install banner up front: its own frame signal
+            // doesn't always come (the simulator never sent it), and the
+            // banner would sit over "Get the app"
+            self.stackBottom?.constant = -18 - Self.overlayAllowance
+            UIView.animate(withDuration: 0.3) { self.view.layoutIfNeeded() }
             let overlay = SKOverlay(configuration: SKOverlay.AppClipConfiguration(position: .bottom))
             overlay.delegate = self
             overlay.present(in: scene)
         }
     }
+
+    /// Room for the install banner above the safe area (it measured ~150 pt on an iPhone 17)
+    private static let overlayAllowance: CGFloat = 168
 
     /// The first message: the server's (store, city), plus what they said matters most
     private var prompt: String {
@@ -618,7 +632,9 @@ final class ClipStoreOwnerReadyViewController: UIViewController, SKOverlayDelega
         Task { @MainActor in
             guard let window = self.view.window else { return }
             let inView = self.view.convert(end, from: window)
-            self.stackBottom?.constant = -18 - max(0, self.view.bounds.maxY - self.view.safeAreaInsets.bottom - inView.minY)
+            // Its reported frame can run short of the banner it draws: never less than the allowance
+            let lift = max(Self.overlayAllowance, self.view.bounds.maxY - self.view.safeAreaInsets.bottom - inView.minY)
+            self.stackBottom?.constant = -18 - lift
             UIView.animate(withDuration: 0.3) { self.view.layoutIfNeeded() }
         }
     }
