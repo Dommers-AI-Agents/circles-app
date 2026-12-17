@@ -55,6 +55,13 @@ final class ReelsBarView: UIView {
     private let text = UIStackView()
     private let row = UIStackView()
     private let spacer = UIView()
+    private let divider: UIView = {
+        let line = UIView()
+        line.backgroundColor = UIColor.secondaryLabel.withAlphaComponent(0.45)
+        line.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        line.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        return line
+    }()
     private var buttonsAreFirst: Bool?
 
     /// The usual order is name, then the reel buttons. When the reels ARE the
@@ -67,9 +74,14 @@ final class ReelsBarView: UIView {
         buttonsAreFirst = buttonsFirst
         row.arrangedSubviews.forEach { row.removeArrangedSubview($0) }
         let order: [UIView] = buttonsFirst
-            ? [likedButton, expandButton, modifyButton, spacer, icon, text, chevron]
+            ? [likedButton, expandButton, modifyButton, spacer, divider, text, chevron]
             : [icon, text, spacer, likedButton, expandButton, modifyButton, chevron]
+        // A thin line instead of an icon: left of it is the reels' own
+        // buttons, right of it is only the way out (Wes, 2026-12-17: "put
+        // something like a | to separate the two")
+        for view in [icon, divider] where !order.contains(view) { view.removeFromSuperview() }
         order.forEach { row.addArrangedSubview($0) }
+        if buttonsFirst { row.setCustomSpacing(12, after: divider) }
     }
     private var iconWidth: NSLayoutConstraint!
     private var iconHeight: NSLayoutConstraint!
