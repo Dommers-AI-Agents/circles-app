@@ -75,9 +75,11 @@ function venueOf(activity, { savesById, venuesById } = {}) {
   const m = activity.metadata || {};
   const saveId = m.placeId || (activity.targetType === 'place' ? activity.targetId : null);
   const save = (saveId && savesById && savesById.get(String(saveId))) || null;
-  const venueId = m.globalPlaceId || (save && save.globalPlaceId) || null;
+  // A photo row's placeId can be the venue's own id, not a save's
+  const venueId = m.globalPlaceId || (save && save.globalPlaceId)
+    || (!save && saveId && venuesById && venuesById.has(String(saveId)) ? saveId : null);
   const venue = (venueId && venuesById && venuesById.get(String(venueId))) || null;
-  return { save, venue };
+  return { save, venue, venueId: venueId ? String(venueId) : null };
 }
 
 /** True when the row is about a place and lacks a picture or a pin: the rows worth a venue read. */
@@ -99,10 +101,13 @@ function wantsVenueFill(activity) {
  */
 function withCurrentVenue(activity, maps) {
   if (!wantsVenueFill(activity)) return activity;
-  const { save, venue } = venueOf(activity, maps);
+  const { save, venue, venueId } = venueOf(activity, maps);
   if (!save && !venue) return activity;
   const m = activity.metadata || {};
   const fill = {};
+  // Which venue the row is about, so the app can tell that two rows are at
+  // the same place (it groups them into one card; 2026-12-16)
+  if (!m.globalPlaceId && venueId) fill.globalPlaceId = venueId;
   if (!m.placePhoto) {
     const photo = placePictureUrl({ save, venue });
     if (photo) fill.placePhoto = photo;

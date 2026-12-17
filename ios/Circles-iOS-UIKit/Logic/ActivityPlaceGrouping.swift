@@ -126,7 +126,7 @@ enum ActivityPlaceGrouping {
     // MARK: Grouping
 
     /// The groups in `rows` (any order in, the feed's order is the tie-break):
-    /// each is its rows' ids newest first, with two or more different people.
+    /// each is its rows' ids newest first, two or more rows at one place.
     /// Groups come out newest first.
     static func groups(_ rows: [Row]) -> [[String]] {
         struct Open {
@@ -153,7 +153,11 @@ enum ActivityPlaceGrouping {
             }
         }
         return open
-            .filter { Set($0.members.map(\.actorId)).count >= 2 }
+            // Two or more rows at one place, whoever they are by: one person's
+            // check-in and the photo they posted there are one card too (Wes,
+            // 2026-12-16: "still seeing a separate … uploaded a photo … card
+            // immediately below the checked in to same place")
+            .filter { $0.members.count >= 2 }
             .map { $0.members.map(\.id) }
     }
 

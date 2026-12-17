@@ -32,7 +32,9 @@ async function venueFillFor(rows) {
     const saveIds = wanting.map((a) => (a.metadata && a.metadata.placeId) || (a.targetType === 'place' ? a.targetId : null));
     const savesById = await readAll(db, COLLECTIONS.PLACES, saveIds);
     const venueIds = wanting.map((a) => (a.metadata && a.metadata.globalPlaceId) || null)
-      .concat([...savesById.values()].map((s) => s.globalPlaceId || null));
+      .concat([...savesById.values()].map((s) => s.globalPlaceId || null))
+      // An id that is no save may be the venue's own (photo rows)
+      .concat(saveIds.filter((id) => id && !savesById.has(String(id))));
     const venuesById = await readAll(db, 'globalPlaces', venueIds);
     return { savesById, venuesById };
   } catch (error) {

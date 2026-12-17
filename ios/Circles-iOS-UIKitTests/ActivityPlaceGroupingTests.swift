@@ -148,14 +148,16 @@ struct ActivityPlaceGroupingTests {
         #expect(rows(feed) == ["group:b1+w1+s1"])
     }
 
-    @Test func onePersonAtOnePlaceIsNotAPlaceGroup() {
-        // Left to the same-person burst rule: grouped within the hour as before
-        let feed = [activity("a1", actor: "amy", minutesAgo: 0, global: "g1"),
+    @Test func onePersonsRowsAtOnePlaceAreOneCardToo() {
+        // A check-in and the photo posted there, hours apart: one card, with
+        // none of the "friends here" wording (it is one person)
+        let feed = [activity("a1", actor: "amy", minutesAgo: 0, type: .checkIn, global: "g1"),
                     activity("a2", actor: "amy", minutesAgo: 10, type: .photoUploaded, global: "g1"),
                     activity("a3", actor: "amy", minutesAgo: 200, type: .placeLiked, global: "g1")]
-        #expect(groups(feed).isEmpty)
-        #expect(rows(feed) == ["group:a1+a2", "single:a3"])
+        #expect(groups(feed) == [["a1", "a2", "a3"]])
+        #expect(rows(feed) == ["group:a1+a2+a3"])
         #expect(!G.isShared(feed))
+        #expect(ActivityPlaceGroupCopy.badge(for: feed, viewerId: nil) == nil)
         #expect(G.isShared(feed + [activity("b1", actor: "bob", minutesAgo: 300, global: "g1")]))
         #expect(!G.isShared([]))
     }
