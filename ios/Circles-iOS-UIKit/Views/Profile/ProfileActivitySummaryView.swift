@@ -6,6 +6,10 @@ import UIKit
 final class ProfileActivitySummaryView: UIView {
     var onTapCount: ((ProfileActivityTimeline.Filter) -> Void)?
     var onShare: (() -> Void)?
+    /// "Past months ›", or a tap on the month name / the line under the
+    /// numbers (Wes, 2026-12-18: "tap on my activity dashboard to see more
+    /// monthly history"). The numbers keep their own taps (filters).
+    var onShowHistory: (() -> Void)?
 
     private let monthLabel: UILabel = {
         let l = UILabel()
@@ -18,6 +22,22 @@ final class ProfileActivitySummaryView: UIView {
         b.tintColor = Constants.Colors.accent
         b.accessibilityLabel = "Share this month's recap"
         b.addTarget(self, action: #selector(shareTapped), for: .touchUpInside)
+        return b
+    }()
+    private lazy var historyButton: UIButton = {
+        var config = UIButton.Configuration.plain()
+        var title = AttributedString("Past months")
+        title.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        config.attributedTitle = title
+        config.image = UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold))
+        config.imagePlacement = .trailing
+        config.imagePadding = 4
+        config.baseForegroundColor = Constants.Colors.accent
+        config.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 4)
+        let b = UIButton(configuration: config)
+        b.accessibilityLabel = "Past months"
+        b.accessibilityHint = "Shows your activity month by month"
+        b.addTarget(self, action: #selector(historyTapped), for: .touchUpInside)
         return b
     }()
     private let numbersRow = UIStackView()
@@ -37,8 +57,13 @@ final class ProfileActivitySummaryView: UIView {
         layer.cornerCurve = .continuous
         translatesAutoresizingMaskIntoConstraints = false
 
-        let header = UIStackView(arrangedSubviews: [monthLabel, UIView(), shareButton])
+        let header = UIStackView(arrangedSubviews: [monthLabel, UIView(), historyButton, shareButton])
         header.alignment = .center
+        header.spacing = 4
+        for tappable in [monthLabel, footnote] {
+            tappable.isUserInteractionEnabled = true
+            tappable.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(historyTapped)))
+        }
         numbersRow.distribution = .fillEqually
         numbersRow.spacing = 8
         for filter in [ProfileActivityTimeline.Filter.checkins, .places, .moments, .sent] {
@@ -106,6 +131,9 @@ final class ProfileActivitySummaryView: UIView {
 
     /// The card as an image, for the share sheet.
     func renderImage() -> UIImage {
+        // The shared picture is the month, not the app's buttons
+        historyButton.alpha = 0
+        defer { historyButton.alpha = 1 }
         let renderer = UIGraphicsImageRenderer(bounds: bounds)
         return renderer.image { _ in drawHierarchy(in: bounds, afterScreenUpdates: true) }
     }
@@ -116,4 +144,6 @@ final class ProfileActivitySummaryView: UIView {
     }
 
     @objc private func shareTapped() { onShare?() }
+
+    @objc private func historyTapped() { onShowHistory?() }
 }

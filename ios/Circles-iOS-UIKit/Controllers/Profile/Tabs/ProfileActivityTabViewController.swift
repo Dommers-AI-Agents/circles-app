@@ -41,6 +41,10 @@ final class ProfileActivityTabViewController: BaseViewController {
     private var summary: OwnActivitySummary?
     private var lastLoadedAt: Date?
     private var expandedDigests: Set<String> = []
+    /// The page's rows in the Home feed's shape, by id: drawn with the Home
+    /// feed's cards while the lively feed is on (Wes, 2026-12-18)
+    private var cardsById: [String: Activity] = [:]
+    private var showsCards: Bool { ActivityFeedPreference.isLively }
 
     override var loadsDataOnViewDidLoad: Bool { false }
     override var reloadsDataOnAppear: Bool { false }
@@ -52,6 +56,12 @@ final class ProfileActivityTabViewController: BaseViewController {
         buildLayout()
         summaryView.onTapCount = { [weak self] filter in self?.select(filter) }
         summaryView.onShare = { [weak self] in self?.shareRecap() }
+        summaryView.onShowHistory = { [weak self] in
+            AnalyticsService.shared.logEvent("activity_history_opened", parameters: [:])
+            self?.navigationController?.pushViewController(ActivityMonthHistoryViewController(), animated: true)
+        }
+        // The lively-feed switch (server or Settings → Data) flips these cards too
+        NotificationCenter.default.addObserver(self, selector: #selector(livelinessChanged), name: ActivityFeedPreference.changed, object: nil)
         contentSizeObservation = tableView.observe(\.contentSize, options: [.new]) { [weak self] table, _ in
             DispatchQueue.main.async { self?.tableDidResize(table.contentSize.height) }
         }
@@ -105,6 +115,7 @@ final class ProfileActivityTabViewController: BaseViewController {
         tableView.estimatedRowHeight = 72
         tableView.sectionHeaderTopPadding = 0
         tableView.register(ProfileActivityRowCell.self, forCellReuseIdentifier: ProfileActivityRowCell.reuseIdentifier)
+        tableView.register(ActivityHeroCell.self, forCellReuseIdentifier: ActivityHeroCell.identifier)
         tableView.dataSource = self
         tableView.delegate = self
         tableHeight = tableView.heightAnchor.constraint(equalToConstant: 0)
@@ -205,7 +216,7 @@ final class ProfileActivityTabViewController: BaseViewController {
         }
         moreButton.isEnabled = false
         let requestedFilter = filter
-        ProfileActivityService.shared.fetchPage(filter: requestedFilter, cursor: reset ? nil : nextCursor) { [weak self] result in
+        ProfileActivityService.shared.fetchPage(filter: requestedFilter, cursor: reset ? nil : nextCursor, cards: showsCards) { [weak self] result in
             guard let self, requestedFilter == self.filter else { return }
             self.isLoading = false
             self.spinner.stopAnimating()
@@ -213,6 +224,8 @@ final class ProfileActivityTabViewController: BaseViewController {
             switch result {
             case .success(let page):
                 self.items = reset ? page.items : self.items + page.items
+                if reset { self.cardsById = [:] }
+                for card in page.cards { self.cardsById[card.id] = card }
                 self.nextCursor = page.nextCursor
                 self.hasMore = page.hasMore && page.nextCursor != nil
                 self.render()
@@ -268,6 +281,19 @@ final class ProfileActivityTabViewController: BaseViewController {
     }
 
     @objc private func moreTapped() { loadPage(reset: false) }
+
+    @objc private func livelinessChanged() {
+        guard isViewLoaded else { return }
+        lastLoadedAt = nil
+        if isActiveTab { reload() }
+    }
+
+    /// The Home feed's card for a row, when there is one to draw
+    fileprivate func card(for item: OwnActivityItem) -> (Activity, ActivityRowStyle.Hero)? {
+        guard showsCards, let activity = cardsById[item.id],
+              case .hero(let hero) = ActivityRowStyle.style(single: activity, enabled: true) else { return nil }
+        return (activity, hero)
+    }
 
     // MARK: - Share
 
@@ -405,6 +431,13 @@ extension ProfileActivityTabViewController: UITableViewDataSource, UITableViewDe
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 30 }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        // A single row with a card in the Home feed gets that card (2026-12-18)
+        if case .single(let item) = rows(in: indexPath.section)[indexPath.row], let (activity, hero) = card(for: item) {
+            let cell = tableView.dequeueReusableCell(withIdentifier: ActivityHeroCell.identifier, for: indexPath) as! ActivityHeroCell
+            cell.delegate = self
+            cell.configure(activity: activity, hero: hero)
+            return cell
+        }
         let cell = tableView.dequeueReusableCell(withIdentifier: ProfileActivityRowCell.reuseIdentifier, for: indexPath) as! ProfileActivityRowCell
         switch rows(in: indexPath.section)[indexPath.row] {
         case .single(let item): cell.configure(item: item)
@@ -414,6 +447,8 @@ extension ProfileActivityTabViewController: UITableViewDataSource, UITableViewDe
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        // A tap on a card's picture already went through the cell's own handler
+        if (tableView.cellForRow(at: indexPath) as? ActivityHeroCell)?.mediaWasJustTouched == true { return }
         switch rows(in: indexPath.section)[indexPath.row] {
         case .single(let item):
             open(item)
@@ -422,4 +457,37 @@ extension ProfileActivityTabViewController: UITableViewDataSource, UITableViewDe
             tableView.reloadSections(IndexSet(integer: indexPath.section), with: .fade)
         }
     }
+}
+
+// MARK: - The Home feed's cards (2026-12-18)
+
+extension ProfileActivityTabViewController: ActivityFeedCellDelegate {
+    private func item(for activity: Activity) -> OwnActivityItem? { items.first { $0.id == activity.id } }
+
+    func didTapUserProfile(user: User) {}   // it's you; you're already here
+
+    func didTapPlaceImage(activity: Activity) {
+        if let item = item(for: activity) { open(item) }
+    }
+
+    func didTapActivityContent(activity: Activity) {
+        if let item = item(for: activity) { open(item) }
+    }
+
+    func didTapActivityGroup(activities: [Activity]) {}
+
+    func didTapReactions(activity: Activity) {
+        let engagement = ActivityEngagementViewController(activity: activity)
+        present(UINavigationController(rootViewController: engagement), animated: true)
+    }
+
+    func didTapComments(activity: Activity) {
+        present(UINavigationController(rootViewController: ActivityCommentsViewController(activity: activity)), animated: true)
+    }
+
+    /// On your own activity the heart shows who reacted (reacting to yourself isn't a thing)
+    func didTapReactionButton(activity: Activity, emoji: String) { didTapReactions(activity: activity) }
+    func didLongPressReactionButton(activity: Activity, sourceView: UIView) { didTapReactions(activity: activity) }
+    func didTapGroupReactionButton(activities: [Activity], emoji: String) {}
+    func didLongPressGroupReactionButton(activities: [Activity], sourceView: UIView) {}
 }

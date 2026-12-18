@@ -75,6 +75,7 @@ router.use(protect);
 const ownActivityController = require('../controllers/users/ownActivityController');
 router.get('/me/activity', ownActivityController.list);
 router.get('/me/activity/summary', ownActivityController.summary);
+router.get('/me/activity/history', ownActivityController.history);
 // Your month of adding places (the top-contributor / milestone push's screen)
 router.get('/me/contributions', require('../controllers/users/contributionsController').mine);
 // Birthday, month and day: stores where they earn can send a treat (2026-11-09)

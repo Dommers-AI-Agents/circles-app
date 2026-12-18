@@ -108,6 +108,28 @@ function zonedMidnight(y, m, d, timezone) {
 }
 
 /** Local "YYYY-MM-DD" of an instant. */
+/** The last `count` local month keys, newest first: ["2026-12", "2026-11", …]. */
+function lastMonthKeys(now, timezone, count) {
+  const [y, m] = localMonthKey(now, timezone).split('-').map((n) => parseInt(n, 10));
+  return Array.from({ length: count }, (_, i) => {
+    const total = y * 12 + (m - 1) - i;
+    return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+  });
+}
+
+/** Rows grouped by the local month they happened in. */
+function groupByMonth(rows, timezone) {
+  const out = new Map();
+  for (const r of rows) {
+    const iso = toIso(r.timestamp || r.createdAt);
+    if (!iso) continue;
+    const key = localMonthKey(new Date(iso), timezone);
+    if (!out.has(key)) out.set(key, []);
+    out.get(key).push(r);
+  }
+  return out;
+}
+
 function localDateKey(date, timezone) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
   const get = (t) => parts.find((p) => p.type === t).value;
@@ -188,6 +210,6 @@ function summarize(rows, { now = new Date(), timezone = 'UTC', pastYearCheckIns 
 }
 
 module.exports = {
-  CATEGORY_TYPES, FILTERS, belongs, categoryOf, checkInStreakWeeks, localDateKey, monthBounds, mostVisited,
-  normalizeFilter, presentItem, summarize, weekKey, zonedMidnight
+  CATEGORY_TYPES, FILTERS, belongs, categoryOf, checkInStreakWeeks, groupByMonth, lastMonthKeys, localDateKey,
+  localMonthKey, monthBounds, mostVisited, normalizeFilter, presentItem, summarize, weekKey, zonedMidnight
 };

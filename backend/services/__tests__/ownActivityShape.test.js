@@ -79,3 +79,23 @@ describe('own activity: the month summary', () => {
     expect(s.onThisDay).toEqual([{ placeName: 'Pier 39', placeId: 'p9', at: '2025-09-25T18:00:00.000Z' }]);
   });
 });
+
+describe('monthly history (2026-12-18)', () => {
+  const shape = require('../ownActivity/shape');
+  test('the last N local months, newest first, across a year', () => {
+    expect(shape.lastMonthKeys(new Date('2026-02-10T12:00:00Z'), 'America/New_York', 4)).toEqual(['2026-02', '2026-01', '2025-12', '2025-11']);
+  });
+  test('the local month, not UTC: 11 PM Dec 31 in Charlotte is December', () => {
+    expect(shape.lastMonthKeys(new Date('2027-01-01T04:00:00Z'), 'America/New_York', 1)).toEqual(['2026-12']);
+  });
+  test('rows grouped by their local month', () => {
+    const rows = [
+      { id: 'a', type: 'check_in', timestamp: '2026-12-01T04:30:00Z' },  // Nov 30, 11:30 PM in Charlotte
+      { id: 'b', type: 'check_in', timestamp: '2026-12-05T15:00:00Z' },
+      { id: 'c', type: 'place_added', timestamp: '2026-11-20T15:00:00Z' }
+    ];
+    const by = shape.groupByMonth(rows, 'America/New_York');
+    expect(by.get('2026-11').map((r) => r.id).sort()).toEqual(['a', 'c']);
+    expect(by.get('2026-12').map((r) => r.id)).toEqual(['b']);
+  });
+});

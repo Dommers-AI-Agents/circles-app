@@ -77,6 +77,36 @@ struct OwnActivityPage: Decodable {
     let items: [OwnActivityItem]
     let nextCursor: String?
     let hasMore: Bool
+    /// The same rows in the Home feed's shape (`cards=1`, 2026-12-18), drawn
+    /// with the Home feed's cards. A row this build can't read is skipped.
+    let cards: [Activity]
+
+    enum CodingKeys: String, CodingKey { case success, filter, items, nextCursor, hasMore, cards }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        success = try c.decodeIfPresent(Bool.self, forKey: .success) ?? true
+        filter = try c.decodeIfPresent(String.self, forKey: .filter) ?? "all"
+        items = try c.decode([OwnActivityItem].self, forKey: .items)
+        nextCursor = try c.decodeIfPresent(String.self, forKey: .nextCursor)
+        hasMore = try c.decodeIfPresent(Bool.self, forKey: .hasMore) ?? false
+        cards = (try? c.decodeIfPresent(LossyDecodableArray<Activity>.self, forKey: .cards))?.elements ?? []
+    }
+}
+
+/// One month in the history (GET /api/users/me/activity/history, 2026-12-18).
+struct OwnActivityMonth: Decodable, Equatable {
+    let month: String
+    let counts: OwnActivitySummary.Counts
+    let streakWeeks: Int
+    let mostVisited: OwnActivitySummary.MostVisited?
+    let privateCheckIns: Int?
+}
+
+struct OwnActivityHistoryResponse: Decodable {
+    let success: Bool
+    let months: [OwnActivityMonth]
+    let capped: Bool?
 }
 
 /// The month at a glance: `GET /api/users/me/activity/summary`.

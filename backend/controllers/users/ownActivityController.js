@@ -9,10 +9,22 @@ const { sendServiceError } = require('../../utils/serviceError');
 exports.list = async (req, res) => {
   try {
     const { limit } = clampPagination(req.query, { defaultLimit: 30, maxLimit: 100 });
-    const page = await ownActivity.list({ userId: req.user.uid, filter: String(req.query.filter || 'all'), cursor: req.query.cursor || null, limit });
+    const page = await ownActivity.list({ userId: req.user.uid, filter: String(req.query.filter || 'all'), cursor: req.query.cursor || null, limit,
+      cards: req.query.cards === '1' });
     res.json({ success: true, ...page });
   } catch (error) {
     sendServiceError(res, error, { log: '[own-activity] list failed', fallbackMessage: 'Could not load your activity' });
+  }
+};
+
+// @route GET /api/users/me/activity/history?months=12&timezone=America/New_York
+exports.history = async (req, res) => {
+  try {
+    const months = parseInt(req.query.months, 10) || 12;
+    const history = await ownActivity.history({ userId: req.user.uid, months, timezone: String(req.query.timezone || 'UTC') });
+    res.json({ success: true, ...history });
+  } catch (error) {
+    sendServiceError(res, error, { log: '[own-activity] history failed', fallbackMessage: 'Could not load your months' });
   }
 };
 
