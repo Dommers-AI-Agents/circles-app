@@ -3055,7 +3055,13 @@ class ProfileViewController: BaseViewController, PlaceSearchable, FullScreenMapV
         activityTab.onContentHeightChanged = { [weak self] height in
             guard let self, abs((self.activityTabHeightConstraint?.constant ?? 0) - height) >= 1 else { return }
             self.activityTabHeightConstraint?.constant = height
-            UIView.animate(withDuration: 0.3) { self.view.layoutIfNeeded() }
+            // Cards ↔ list: the tab keeps its own place on screen, so no
+            // animated resize under it (Wes, 2026-12-18: "the whole page jumps")
+            if self.activityTab.isSwitchingLayout {
+                self.view.layoutIfNeeded()
+            } else {
+                UIView.animate(withDuration: 0.3) { self.view.layoutIfNeeded() }
+            }
         }
     }
 }

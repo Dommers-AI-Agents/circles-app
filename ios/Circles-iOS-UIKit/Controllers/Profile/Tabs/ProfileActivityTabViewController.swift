@@ -47,6 +47,11 @@ final class ProfileActivityTabViewController: BaseViewController {
     /// Cards need the lively feed; the person can still pick the compact list
     private var cardsAvailable: Bool { ActivityFeedPreference.isLively }
     private var showsCards: Bool { cardsAvailable && ProfileActivityLayoutPreference.prefersCards }
+    /// True while cards ↔ list redraws: the host resizes without animating
+    private(set) var isSwitchingLayout = false
+    /// Where the switch button sat on screen when tapped; kept there until
+    /// the new layout has settled (a refetch can come in later)
+    private var pinnedButtonY: CGFloat?
     private lazy var layoutButton: UIButton = {
         let b = UIButton.iconButton(systemName: "list.bullet", pointSize: 15)
         b.tintColor = Constants.Colors.primary
@@ -265,6 +270,10 @@ final class ProfileActivityTabViewController: BaseViewController {
 
     private func render() {
         sections = ProfileActivityTimeline.sections(from: items)
+        if pinnedButtonY != nil {
+            // A cards refetch after the switch: same steadiness
+            settleLayoutKeepingButton { tableView.reloadData() }
+        }
         tableView.reloadData()
         moreWrap?.isHidden = !hasMore
         if items.isEmpty {
@@ -308,16 +317,58 @@ final class ProfileActivityTabViewController: BaseViewController {
     /// Cards ↔ compact list (Wes, 2026-12-18). The page reloads only when
     /// the cards were never fetched for it.
     @objc private func layoutTapped() {
+        // Wes, 2026-12-18: "I don't like how the whole page jumps when you tap
+        // the compact tab." The button stays exactly where the finger is; the
+        // list under it changes, the page around it doesn't move.
+        pinnedButtonY = layoutButton.convert(CGPoint.zero, to: nil).y
         ProfileActivityLayoutPreference.prefersCards.toggle()
         UISelectionFeedbackGenerator().selectionChanged()
         AnalyticsService.shared.logEvent("profile_activity_layout", parameters: ["cards": showsCards ? "1" : "0"])
         paintLayoutButton()
         if showsCards && cardsById.isEmpty && !items.isEmpty {
-            loadPage(reset: true)
+            loadPage(reset: true)   // render() settles the layout and keeps the button put
         } else {
-            tableView.reloadData()
-            reportHeight()
+            settleLayoutKeepingButton {
+                UIView.transition(with: self.tableView, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2,
+                                  options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                    self.tableView.reloadData()
+                }
+            }
         }
+    }
+
+    /// Runs `change`, measures the table at once (no async resize later),
+    /// resizes the slot without animating, then scrolls the profile by
+    /// however far the switch button moved, so it stays under the finger.
+    private func settleLayoutKeepingButton(_ change: () -> Void) {
+        isSwitchingLayout = true
+        defer { isSwitchingLayout = false; pinnedButtonY = nil }
+        change()
+        // Self-sizing rows can take a pass or two to settle their heights
+        for _ in 0..<3 {
+            tableView.layoutIfNeeded()
+            let height = tableView.contentSize.height
+            if abs((tableHeight?.constant ?? 0) - height) < 1 { break }
+            tableHeight?.constant = height
+        }
+        reportHeight()
+        parent?.view.layoutIfNeeded()
+        guard let before = pinnedButtonY, let outer = outerScrollView() else { return }
+        let moved = layoutButton.convert(CGPoint.zero, to: nil).y - before
+        guard abs(moved) >= 0.5 else { return }
+        let top = -outer.adjustedContentInset.top
+        let bottom = max(top, outer.contentSize.height - outer.bounds.height + outer.adjustedContentInset.bottom)
+        outer.setContentOffset(CGPoint(x: outer.contentOffset.x, y: min(bottom, max(top, outer.contentOffset.y + moved))), animated: false)
+    }
+
+    /// The profile's scroll view this tab sits in
+    private func outerScrollView() -> UIScrollView? {
+        var view = self.view.superview
+        while let current = view {
+            if let scroll = current as? UIScrollView, scroll !== tableView, scroll !== chipsScroll { return scroll }
+            view = current.superview
+        }
+        return nil
     }
 
     private func paintLayoutButton() {
