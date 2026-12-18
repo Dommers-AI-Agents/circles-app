@@ -70,4 +70,22 @@ final class WorkoutsDashboardUITests: XCTestCase {
         hold(2)
         snap("home-scrolled")
     }
+
+    /// Coach Mane's gym video card (2026-12-18: our own card, plays in TikTok).
+    func testGymVideoCard() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["WORKOUTS_UI"] == "1")
+        if let dir = env["WORKOUTS_OUT"] { outDir = dir }
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        app.launch()
+        hold(4)
+        for _ in 0..<6 {
+            guard tapFirst(["Not now", "Not Now", "Skip", "Maybe later", "Got it"], wait: 2) else { break }
+        }
+        XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/motivation?video=gym")!)
+        hold(8)
+        _ = tapFirst(["Open"], wait: 3)
+        hold(5)
+        snap("gym-card")
+    }
 }
