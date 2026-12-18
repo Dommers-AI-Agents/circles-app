@@ -178,4 +178,106 @@ final class WorkoutsDashboardUITests: XCTestCase {
         hold(3)
         snap("picker-catalog")
     }
+
+    /// Wake Up + Apple Music, end to end with a sample library (the simulator
+    /// has none): pick music, it becomes a station, set an alarm to it, look
+    /// at every sheet, then ring one in a minute (2026-12-18).
+    func testWakeUpAppleMusicFlow() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["WORKOUTS_UI"] == "1")
+        if let dir = env["WORKOUTS_OUT"] { outDir = dir }
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        app.launchEnvironment["FAV_SAMPLE_MUSIC"] = "1"
+        app.launch()
+        hold(4)
+        for _ in 0..<6 {
+            guard tapFirst(["Not now", "Not Now", "Skip", "Maybe later", "Got it"], wait: 2) else { break }
+        }
+        XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/wakeup")!)
+        hold(2)
+        openFromSafari()
+        hold(3)
+        _ = tapFirst(["Skip"], wait: 2)
+        snap("1-wakeup-top")
+        for _ in 0..<4 where !app.buttons["From Apple Music"].isHittable { app.swipeUp(); hold(1) }
+        snap("2-stations")
+        app.buttons["From Apple Music"].tap()
+        hold(3)
+        snap("3-picker-mine")
+        app.searchFields.firstMatch.tap()
+        app.searchFields.firstMatch.typeText("sun")
+        hold(1.5)
+        snap("4-picker-search")
+        app.searchFields.firstMatch.buttons["Clear text"].firstMatch.tap()
+        hold(1)
+        _ = tapFirst(["Morning Mix"], wait: 3)
+        hold(3)
+        snap("5-station-added")
+        _ = tapFirst(["Morning Mix"], wait: 3)
+        hold(2)
+        snap("6-station-sheet")
+        _ = tapFirst(["Choose something else"], wait: 3)
+        hold(2)
+        snap("7-picker-again")
+        _ = tapFirst(["Abbey Road"], wait: 3)
+        hold(2)
+        snap("8-station-changed")
+        _ = tapFirst(["Save"], wait: 3)
+        hold(2)
+        app.swipeDown(); app.swipeDown()
+        hold(1)
+        _ = tapFirst(["Add an alarm"], wait: 3)
+        hold(2)
+        snap("9-alarm-sheet")
+        let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Station'")).firstMatch
+        if picker.exists { picker.tap(); hold(1); snap("10-station-menu"); _ = tapFirst(["Abbey Road"], wait: 2) }
+        hold(1)
+        snap("11-alarm-sheet-set")
+        _ = tapFirst(["Save"], wait: 3)
+        hold(2)
+        snap("12-alarm-saved")
+        for _ in 0..<4 where !app.buttons["Try it: ring in a minute"].isHittable { app.swipeUp(); hold(1) }
+        _ = tapFirst(["Try it: ring in a minute"], wait: 3)
+        hold(2)
+        for label in ["Allow", "OK"] where springboard.buttons[label].firstMatch.exists { springboard.buttons[label].firstMatch.tap(); hold(1) }
+        snap("13-try-it")
+        XCUIDevice.shared.press(.home)
+        hold(70)
+        snap("14-ringing")
+    }
+
+    /// Wake Up: a test alarm rings a minute later, and Stop is tapped (2026-12-18).
+    func testWakeUpRingAndStop() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["WORKOUTS_UI"] == "1")
+        if let dir = env["WORKOUTS_OUT"] { outDir = dir }
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        app.launchEnvironment["FAV_SAMPLE_MUSIC"] = "1"
+        app.launch()
+        hold(4)
+        for _ in 0..<6 {
+            guard tapFirst(["Not now", "Not Now", "Skip", "Maybe later", "Got it"], wait: 2) else { break }
+        }
+        XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/wakeup")!)
+        hold(2)
+        openFromSafari()
+        hold(3)
+        _ = tapFirst(["Skip"], wait: 2)
+        for _ in 0..<5 where !app.buttons["Try it: ring in a minute"].isHittable { app.swipeUp(); hold(1) }
+        app.buttons["Try it: ring in a minute"].tap()
+        hold(3)
+        snap("a-permission")
+        for label in ["Allow", "OK"] where springboard.buttons[label].firstMatch.exists { springboard.buttons[label].firstMatch.tap(); hold(1) }
+        hold(2)
+        snap("b-set")
+        XCUIDevice.shared.press(.home)
+        // Wait for it to ring (up to two minutes)
+        let stop = springboard.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Stop' OR label CONTAINS[c] 'Play'")).firstMatch
+        _ = stop.waitForExistence(timeout: 130)
+        hold(1)
+        snap("c-ringing")
+        if stop.exists { stop.tap() }
+        hold(6)
+        snap("d-after-stop")
+    }
 }
