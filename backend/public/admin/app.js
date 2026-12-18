@@ -261,7 +261,7 @@
     d.rows.slice().reverse().map((r) => `<tr><td>${esc(dayName(r.day))}</td><td class="num">${fmt(r.activePeople)}</td><td class="num">${fmt(r.newUsers)}</td>
       <td class="num">${fmt(r.placesSaved)}</td><td class="num">${fmt(r.checkIns)}</td><td class="num">${fmt(r.moments)}</td>
       <td class="num">${r.feedRows ? fmt(r.feedRows) : '<span class="muted">0</span>'}</td><td class="num">${fmt(r.favvyFeedRows)}</td>
-      <td>${r.favvyDid ? esc(r.favvyDid) : (r.favvySaves ? `${fmt(r.favvySaves)} places copied in` : '<span class="muted">–</span>')}</td></tr>`));
+      <td style="white-space:normal;min-width:240px">${r.favvyDid ? esc(r.favvyDid) : (r.favvySaves ? `${fmt(r.favvySaves)} places copied in` : '<span class="muted">–</span>')}</td></tr>`));
   }
 
   function renderWeb(d) {
