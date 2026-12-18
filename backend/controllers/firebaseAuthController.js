@@ -260,10 +260,6 @@ exports.firebaseAuth = async (req, res, next) => {
         // before, so whoever created it can't keep a way in
         const ownerClaim = require('../services/emailCodeService').claimForVerifiedOwner(existingUser);
         Object.assign(updateData, ownerClaim);
-        // ...nor a passkey or password they put on it (services/emailProof)
-        if (ownerClaim.sessionsValidAfter) {
-          await require('../services/emailProof').dropCredentialsMadeWithoutProof({ db, auth }, existingUserId, existingUser);
-        }
         
         // Handle alternate emails - especially for Apple Sign In with private relay
         if (provider === 'apple' && email) {
@@ -304,6 +300,11 @@ exports.firebaseAuth = async (req, res, next) => {
         }
         
         await userRef.update(updateData);
+        // ...nor a passkey or password they put on it (services/emailProof);
+        // after the cut-off is written, so an open session can't add one in between
+        if (ownerClaim.sessionsValidAfter) {
+          await require('../services/emailProof').dropCredentialsMadeWithoutProof({ db, auth }, existingUserId, existingUser);
+        }
         user = serializeDoc(await userRef.get());
       }
     }
@@ -1492,7 +1493,8 @@ exports.changePassword = async (req, res, next) => {
           // the proven owner from setting their own password. Replace it.
           const squatter = await auth.getUserByEmail(userEmail).catch(() => null);
           const theirs = squatter && (await db.collection(COLLECTIONS.USERS).doc(squatter.uid).get()).exists;
-          if (squatter && !squatter.emailVerified && !theirs && squatter.uid !== userId) {
+          const ownRecord = squatter && require('../services/sessionToken').tokenMatchesAccount(squatter.uid, userId, userData);
+          if (squatter && !squatter.emailVerified && !theirs && !ownRecord) {
             await auth.deleteUser(squatter.uid);
             await auth.createUser({ uid: userId, email: userEmail, password: newPassword, emailVerified: false, displayName: userData.displayName || undefined });
             await userDoc.ref.update({ updatedAt: new Date().toISOString(), connectorsValidAfter: Date.now() });

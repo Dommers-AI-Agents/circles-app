@@ -40,11 +40,14 @@ function tokenMatchesAccount(tokenUid, docId, userData = {}) {
 // per call, `src: 'mcp'`) are dated by when the person approved the
 // connection (`gat`), and also end at connectorsValidAfter (a password
 // change), so "change your password to disconnect" is true.
+const CONNECTOR_RULE_STARTED = Math.floor(Date.parse('2026-12-18T00:00:00Z') / 1000);
 function sessionRevoked(decoded = {}, userData = {}) {
   const sessionCut = Number(userData.sessionsValidAfter) || 0;
   if (decoded.src === 'mcp') {
     const cut = Math.max(sessionCut, Number(userData.connectorsValidAfter) || 0);
-    return cut > 0 && Number(decoded.gat || 0) < Math.floor(cut / 1000);
+    // A connection approved before the date was recorded counts as approved
+    // when this rule began, so an old cut-off doesn't end it but a new one does
+    return cut > 0 && (Number(decoded.gat) || CONNECTOR_RULE_STARTED) < Math.floor(cut / 1000);
   }
   return sessionCut > 0 && Number(decoded.iat || 0) < Math.floor(sessionCut / 1000);
 }

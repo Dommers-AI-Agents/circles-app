@@ -168,11 +168,13 @@ function createEmailCodeService(deps) {
   async function confirmAccount(uid, claim = { emailUnverified: false }) {
     // Claimed from outside (sessions voided): whoever made the account must
     // not keep a passkey or password on it either
+    await users().doc(uid).update({ ...claim, emailProvenAt: new Date(now()).toISOString() });
+    // (the cut-off is written first, so a session still open can't add a
+    // passkey between the clean-up and the cut-off)
     if (claim.sessionsValidAfter) {
       const doc = await users().doc(uid).get();
       await require('./emailProof').dropCredentialsMadeWithoutProof({ db: deps.db, auth: deps.auth }, uid, doc.exists ? doc.data() : {});
     }
-    await users().doc(uid).update({ ...claim, emailProvenAt: new Date(now()).toISOString() });
     await deps.auth.updateUser(uid, { emailVerified: true }).catch((error) =>
       console.warn('⚠️ Email confirmed but Auth emailVerified not set:', error.message));
   }

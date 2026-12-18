@@ -32,8 +32,10 @@ describe('sessionRevoked', () => {
     expect(sessionRevoked({ ...fresh, gat: 1_999_999_999 }, { connectorsValidAfter: cut })).toBe(true);
     expect(sessionRevoked({ ...fresh, gat: 2_000_000_001 }, { connectorsValidAfter: cut })).toBe(false);
     expect(sessionRevoked({ ...fresh, gat: 1_999_999_999 }, { sessionsValidAfter: cut })).toBe(true);
-    // approved before we recorded the date: ends at the first cut-off
+    // approved before we recorded the date: counts as approved when the rule
+    // began (2026-12-18), so a later cut-off ends it and an older one doesn't
     expect(sessionRevoked(fresh, { connectorsValidAfter: cut })).toBe(true);
+    expect(sessionRevoked(fresh, { sessionsValidAfter: Date.parse('2026-11-01T00:00:00Z') })).toBe(false);
     expect(sessionRevoked(fresh, {})).toBe(false);
   });
 });
