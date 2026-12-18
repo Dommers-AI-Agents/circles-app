@@ -1,0 +1,15 @@
+# One code disc per store figure: name | window code | name engraved underneath | file title | disc colour | code colour
+# The disc is the lighter of the figure's two colours and the code the darker, when that pair has
+# enough contrast to scan; otherwise the code is black (marked). Used by make-all-discs.sh and bambu-disc.sh.
+leroyfox|W0J1YW|LEROY|FOX|Leroy Fox|#e0b03c|#17181c
+goldencow|5KAU7K|GOLDEN|COW|Golden Cow|#e0b03c|#17181c
+caffeena|FHVMPK|CAFFEENA||Caffeena|#d49c60|#2b1707
+port|4HOA4V|PORT|COFFEE|Port Coffee|#f4f1ea|#272b4a
+finders|7Y76QL|FINDERS'|COFFEE|Finders Coffee|#efe6d6|#2d3a2e
+yume|CVQXRN|YUME||Yume|#f4f1ea|#26324f
+sal|5GJRC2|SAL'S|BAKERY|Sals Bakery|#f6f3ec|#6b4a2e
+monkee|JKI750|FRESH|MONKEE|Fresh Monkee|#39b54a|#17181c
+rhino|VLT23I|RHINO|MARKET|Rhino Market|#bc5a3a|#17181c
+giddygoat-southend|X0PI9B|GIDDY GOAT|SOUTH END|Giddy Goat South End|#c8682e|#17181c
+giddygoat-morehead|IHUX68|GIDDY GOAT|MOREHEAD|Giddy Goat Morehead|#c8682e|#17181c
+woodenrobot|2W9T4J|WOODEN|ROBOT|Wooden Robot|#efe6d6|#2c3a37
