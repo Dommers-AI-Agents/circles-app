@@ -87,6 +87,8 @@ final class WorkoutsDashboardUITests: XCTestCase {
         _ = tapFirst(["Open"], wait: 3)
         hold(5)
         snap("gym-card")
+        hold(6)
+        snap("gym-card-later")
     }
 
     /// First open of an unpinned widget drops the "Pin it" notice (2026-12-18).
