@@ -151,7 +151,24 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #if DEBUG
         // Screenshots of one screen without walking the flow:
         // PREVIEW_SCREEN=notifications | morePlaces | storeResult | rewards
-        if let screen = ProcessInfo.processInfo.environment["PREVIEW_SCREEN"] {
+        // | welcomeBack | welcomeBackLive (the saved-store card, as its sheet)
+        if let screen = ProcessInfo.processInfo.environment["PREVIEW_SCREEN"], screen.hasPrefix("welcomeBack") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let root = self?.window?.rootViewController else { return }
+                let live = screen == "welcomeBackLive"
+                var input = WelcomeBackPlan.Input(storeName: live ? "Port Coffee" : "Rhino Market & Deli")
+                input.hasSave = true
+                input.hasCircle = true
+                input.knowsRating = true
+                if live {
+                    input.rewardsLive = true
+                    input.visitLine = "Visit 12"
+                    input.rewardLine = "25 more points for a free coffee · about 1 more purchase."
+                    input.specialLine = "Now at Port Coffee: Pumpkin latte is back"
+                }
+                WelcomeBackViewController.present(WelcomeBackViewController(card: WelcomeBackPlan.card(input)), from: root)
+            }
+        } else if let screen = ProcessInfo.processInfo.environment["PREVIEW_SCREEN"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 let vc: UIViewController? = screen == "notifications" ? NotificationOnboardingViewController()
                     : screen == "rewards" ? RewardsHubViewController()

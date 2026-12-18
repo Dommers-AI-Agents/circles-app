@@ -3664,6 +3664,15 @@ extension PlaceDetailViewController {
         }
     }
 
+    /// The "Welcome back" card over this page followed the store and turned
+    /// its alerts on (StickerRewardCoordinator): show it, quietly
+    func noteAlertsTurnedOn() {
+        if !isFollowingPlace { placeFollowersCount += 1 }
+        isFollowingPlace = true
+        followAlertsOn = true
+        updateFollowButton()
+    }
+
     /// Seed follow state from a server-fresh place copy (list copies may not carry it)
     private func syncFollowState(from updatedPlace: Place) {
         if let following = updatedPlace.isFollowing {

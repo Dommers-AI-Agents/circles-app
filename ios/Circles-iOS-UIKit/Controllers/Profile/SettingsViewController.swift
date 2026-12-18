@@ -91,6 +91,8 @@ class SettingsViewController: BaseTableViewController {
         case momentShare
         /// A walk through a new connection's profile when a request is accepted (2026-12-14)
         case connectionWalk
+        /// A saved store's code opens a card with next steps (2026-12-18)
+        case welcomeBackCard
 
         var title: String {
             switch self {
@@ -112,6 +114,7 @@ class SettingsViewController: BaseTableViewController {
             case .richScreens: return RichScreensPreference.rowTitle
             case .momentShare: return MomentSharePreference.rowTitle
             case .connectionWalk: return ConnectionWalkPreference.rowTitle
+            case .welcomeBackCard: return WelcomeBackCardPreference.rowTitle
             }
         }
     }
@@ -352,6 +355,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func connectionWalkToggled(_ toggle: UISwitch) {
         ConnectionWalkPreference.onThisPhone = toggle.isOn
+    }
+
+    @objc private func welcomeBackCardToggled(_ toggle: UISwitch) {
+        WelcomeBackCardPreference.onThisPhone = toggle.isOn
     }
 
     @objc private func momentShareToggled(_ toggle: UISwitch) {
@@ -1153,6 +1160,22 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .welcomeBackCard:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = WelcomeBackCardPreference.rowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "hand.wave.fill")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = WelcomeBackCardPreference.onThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(welcomeBackCardToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
                 }
             }
             
@@ -1388,7 +1411,7 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .groupByPlace, .reelsForYou, .reelsSwitcher, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk:
+                case .livelyFeed, .chatLook, .groupPages, .groupByPlace, .reelsForYou, .reelsSwitcher, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk, .welcomeBackCard:
                     break
                 }
             }
@@ -1533,6 +1556,7 @@ extension SettingsViewController {
             case .richScreens: return ("paintpalette.fill", RichStyle.Tint.pink)
             case .momentShare: return ("camera.fill", RichStyle.Tint.orange)
             case .connectionWalk: return ("person.2.fill", RichStyle.Tint.blue)
+            case .welcomeBackCard: return ("hand.wave.fill", RichStyle.Tint.yellow)
             case nil: return nil
             }
         case .account:

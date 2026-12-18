@@ -274,12 +274,7 @@ final class StickerRewardCoordinator: NSObject {
 
     /// The store's page the scan just opened, if it's the one showing
     private func storePageOnTop(venueId: String, globalPlaceId: String?) -> PlaceDetailViewController? {
-        let nav = UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController as? CirclesTabBarController }
-            .first?.selectedViewController as? UINavigationController
-        guard let page = nav?.topViewController as? PlaceDetailViewController else { return nil }
-        if let globalPlaceId, page.shownGlobalPlaceId != globalPlaceId { return nil }
-        return page
+        storePage(globalPlaceId: globalPlaceId)
     }
 
     private func showStorePage(for venue: RewardVenue, then: @escaping () -> Void) {
@@ -381,7 +376,7 @@ final class StickerRewardCoordinator: NSObject {
         guard let presenter = presenter else { return }
         let name = scan.venue.venueName
         if scan.alreadySaved == true {
-            showWelcomeBack(scan, from: presenter)
+            welcomeBack(scan)
             return
         }
         // The flyer's coupon came along (2026-11-14): say it's saved, then the save
@@ -410,6 +405,104 @@ final class StickerRewardCoordinator: NSObject {
                 then(ScanSaveTarget.pick(.storeSticker, from: circles), circles)
             }
         }
+    }
+
+    // MARK: - Welcome back (already saved)
+
+    /// Someone who already saved the store scanned its code: the card with
+    /// next steps (WelcomeBackPlan), or the earlier alert when the card is
+    /// switched off or a first run is going.
+    private func welcomeBack(_ scan: RewardScanData) {
+        guard WelcomeBackCardPreference.isOn, !OnboardingManager.shared.isFirstSessionFlowActive else {
+            // The alert has only ever followed a window scan
+            if scan.kind != "register", let presenter { showWelcomeBack(scan, from: presenter) }
+            return
+        }
+        // Their save (their rating) or, without one, the store: the bell's state
+        guard let placeId = scan.savedPlace?.placeId ?? scan.venue.globalPlaceId else {
+            return showWelcomeBackCard(scan, place: nil)
+        }
+        PlaceService.shared.fetchPlaceById(id: placeId) { [weak self] result in
+            DispatchQueue.main.async { self?.showWelcomeBackCard(scan, place: try? result.get()) }
+        }
+    }
+
+    private func showWelcomeBackCard(_ scan: RewardScanData, place: Place?) {
+        guard let presenter else { return }
+        let venue = scan.venue
+        let name = venue.venueName
+        let rewardsLive = scan.loyaltyLive == true
+        var input = WelcomeBackPlan.Input(storeName: name)
+        input.rewardsLive = rewardsLive
+        input.canRedeem = rewardsLive && RewardsAvailability.nextReward(scan.rewardDetails)?.canRedeem == true
+        input.rewardLine = rewardsLive ? RewardsAvailability.welcomeBackLine(scan.rewardDetails) : nil
+        input.visitLine = scan.visitLine
+        input.specialLine = scan.specialLine
+        input.couponLine = scan.coupon.flatMap { StoreCouponCopy.scanLine($0, storeName: name) }
+        input.hasSave = scan.savedPlace != nil
+        input.hasCircle = scan.savedPlace?.circleId != nil
+        input.alertsOn = place?.followAlerts
+        input.knowsRating = place?.isAddedByCurrentUser == true
+        input.hasRating = place?.userRating != nil
+        input.ratedAt = place?.userRatedAt
+        let card = WelcomeBackPlan.card(input)
+
+        let sheet = WelcomeBackViewController(card: card)
+        sheet.onStep = { [weak self] step in
+            guard let self else { return }
+            switch step {
+            case .rewards:
+                self.openThisStoreRewards(venue: venue)
+            case .rate:
+                if let saved = scan.savedPlace { PostCheckInRatePresenter.offerAfterVisit(placeId: saved.placeId, venue: venue) }
+            case .whoSaved:
+                guard let saved = scan.savedPlace else { return }
+                let savers = PlaceSaversViewController()
+                savers.placeId = saved.placeId
+                savers.placeName = name
+                self.push(savers)
+            case .whereSaved:
+                if let saved = scan.savedPlace, let circleId = saved.circleId {
+                    self.openSavedCircle(circleId: circleId, placeId: saved.placeId)
+                }
+            case .alerts:
+                break // stays on the card (onTurnOnAlerts)
+            }
+        }
+        sheet.onTurnOnAlerts = { [weak self] done in
+            self?.turnOnAlerts(venue: venue, place: place, completion: done)
+        }
+        AnalyticsService.shared.logEvent("welcome_back_card", parameters: [
+            "kind": scan.kind, "steps": card.steps.map(WelcomeBackPlan.name).joined(separator: ",")
+        ])
+        WelcomeBackViewController.present(sheet, from: presenter)
+    }
+
+    /// The bell from the card: follow the store if they don't yet, then its
+    /// alerts; the page under the card shows its bell on.
+    private func turnOnAlerts(venue: RewardVenue, place: Place?, completion: @escaping (Bool) -> Void) {
+        guard let id = venue.globalPlaceId ?? place?.id else { return completion(false) }
+        let alerts = {
+            PlaceService.shared.setPlaceAlerts(id: id, on: true) { [weak self] result in
+                DispatchQueue.main.async {
+                    let on = (try? result.get())?.alertsOn == true
+                    if on { self?.storePage(globalPlaceId: venue.globalPlaceId)?.noteAlertsTurnedOn() }
+                    completion(on)
+                }
+            }
+        }
+        if place?.isFollowing == true { return alerts() }
+        PlaceService.shared.followPlace(id: id) { _ in DispatchQueue.main.async { alerts() } }
+    }
+
+    /// The store's page on the current tab, whatever is presented over it
+    private func storePage(globalPlaceId: String?) -> PlaceDetailViewController? {
+        let nav = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController as? CirclesTabBarController }
+            .first?.selectedViewController as? UINavigationController
+        guard let page = nav?.topViewController as? PlaceDetailViewController else { return nil }
+        if let globalPlaceId, page.shownGlobalPlaceId != globalPlaceId { return nil }
+        return page
     }
 
     /// A saved store's window QR: lead with something worth tapping (Wes,
@@ -623,8 +716,15 @@ final class StickerRewardCoordinator: NSObject {
         // A store not on the loyalty program: no rewards wording at all (Wes,
         // 2026-10-30: never embarrass an owner who allows the window QR but
         // hasn't bought into rewards). The store page is open; offer the save.
+        // Already saved: the welcome-back card, never silence (Wes,
+        // 2026-12-18: a figure's points code opened the page and said nothing).
         if scan.loyaltyPaused == true {
-            afterPoints()
+            switch WelcomeBackPlan.afterPointsCodeWithoutRewards(alreadySaved: scan.alreadySaved) {
+            case .welcomeBack where WelcomeBackCardPreference.isOn && !OnboardingManager.shared.isFirstSessionFlowActive:
+                welcomeBack(scan)
+            default:
+                afterPoints()
+            }
             return
         }
 

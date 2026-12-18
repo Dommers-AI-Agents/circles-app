@@ -31,7 +31,7 @@ struct AccountSwitchMergeTests {
                    ChatLookPreference.deviceKey, RichScreensPreference.deviceKey, CoinDepositPreference.deviceKey,
                    MomentSharePreference.deviceKey, ConnectionWalkPreference.deviceKey,
                    ReelsForYouPreference.deviceKey, ReelsForYouPreference.switcherDeviceKey,
-                   ProfileActivityLayoutPreference.key]
+                   ProfileActivityLayoutPreference.key, WelcomeBackCardPreference.deviceKey]
         #expect(Set(all) == Set(AccountSwitches.keys))
     }
 }

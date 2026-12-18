@@ -64,6 +64,9 @@ struct ClientConfig: Codable, Equatable {
         var ownerCardTop: Bool? = nil
         /// "Your store" on Home for a store's team (2026-12-14). Missing = on.
         var homeStoreCard: Bool? = nil
+        /// A saved store's code opens the "Welcome back" card with next
+        /// steps (2026-12-18); off = the earlier plain alert. Missing = on.
+        var welcomeBackCard: Bool? = nil
     }
 
     /// Sharing a Moment (2026-12-14): `simple` on = the labeled button, the

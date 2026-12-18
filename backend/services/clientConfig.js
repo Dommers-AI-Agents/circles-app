@@ -88,7 +88,11 @@ function buildClientConfig() {
       ownerCardTop: process.env.PLACE_OWNER_CARD_TOP !== 'false',
       // A store's team gets "Your store" on Home (Wes, 2026-12-14).
       // HOME_STORE_CARD=false = gone from every phone, no release.
-      homeStoreCard: process.env.HOME_STORE_CARD !== 'false'
+      homeStoreCard: process.env.HOME_STORE_CARD !== 'false',
+      // Scanning a store they already saved opens a "Welcome back" card with
+      // next steps (Wes, 2026-12-18). STORE_WELCOME_BACK_CARD=false = the
+      // earlier plain alert on every phone, no release.
+      welcomeBackCard: process.env.STORE_WELCOME_BACK_CARD !== 'false'
     },
     chat: {
       polished: process.env.CHAT_POLISHED !== 'false'
