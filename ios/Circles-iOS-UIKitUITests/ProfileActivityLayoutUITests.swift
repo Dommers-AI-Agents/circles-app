@@ -44,6 +44,18 @@ final class ProfileActivityLayoutUITests: XCTestCase {
         snap("activity-top")
         XCTAssertTrue(toggle.waitForExistence(timeout: 8), "the cards / list switch")
 
+        // Every filter, in both looks, and back (a filter tap crashed 2026-12-18)
+        for look in 0..<2 {
+            for chip in ["Check-ins", "Places", "Moments", "All"] {
+                // The chip, not the profile's own "Moments" tab above it: the lowest match
+                let matches = app.buttons.matching(identifier: chip).allElementsBoundByIndex
+                if let button = matches.max(by: { $0.frame.minY < $1.frame.minY }), button.isHittable { button.tap(); hold(1.5) }
+                XCTAssertEqual(app.state, .runningForeground, "crashed on \(chip)")
+            }
+            note("filters ok in look \(look) (\(toggle.label))")
+            toggle.tap(); hold(1.5)
+        }
+
         // Three scroll positions: as opened, scrolled a little, scrolled more
         for round in 0..<3 {
             if round > 0 {

@@ -549,6 +549,9 @@ extension ProfileActivityTabViewController: UITableViewDataSource, UITableViewDe
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 30 }
 
     private func heightKey(_ indexPath: IndexPath) -> String? {
+        // The table reports rows that just went away (a filter tap empties the
+        // list first): an index path may no longer exist. Crashed 2026-12-18.
+        guard sections.indices.contains(indexPath.section) else { return nil }
         let row = rows(in: indexPath.section)
         guard row.indices.contains(indexPath.row) else { return nil }
         switch row[indexPath.row] {
@@ -558,9 +561,9 @@ extension ProfileActivityTabViewController: UITableViewDataSource, UITableViewDe
     }
 
     func tableView(_ tableView: UITableView, estimatedHeightForRowAt indexPath: IndexPath) -> CGFloat {
-        if let key = heightKey(indexPath), let known = measuredHeights[key] { return known }
-        if case .single(let item) = rows(in: indexPath.section)[indexPath.row], card(for: item) != nil { return 400 }
-        return 72
+        guard let key = heightKey(indexPath) else { return 72 }
+        if let known = measuredHeights[key] { return known }
+        return key.hasPrefix("c:") ? 400 : 72
     }
 
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
