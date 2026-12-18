@@ -7,6 +7,7 @@ const { COLLECTIONS } = require('../models/FirestoreModels');
 const geofire = require('geofire-common');
 const { getPlaceCountMap } = require('../services/userStatsCache');
 const { isHiddenAccount, HIDDEN_ACCOUNT_FIELDS } = require('../services/hiddenAccounts');
+const { isHouseAccount } = require('../services/houseAccount');
 const { nameOf, photoOf } = require('../services/userLookup');
 const { getSuggestionsFor } = require('../services/suggestionEngine');
 const { coarseDistanceKm } = require('../services/publicProjection');
@@ -125,7 +126,9 @@ const getDiscoverUsers = async (req, res) => {
       const pageIds = rankedIds
         .filter((id) => id === userId || isSuggestable(id))
         .slice(0, pageWindow);
+      // FavCircles' own account is not ranked among people (services/houseAccount.js)
       users = (await fetchDocsByIds(pageIds))
+        .filter((d) => !isHouseAccount(d.data()))
         .map((d) => shape(d, 'popular'))
         .sort((a, b) => (b.placesCount - a.placesCount) || ((b.followersCount || 0) - (a.followersCount || 0)));
     } else if (type === 'welcome') {
@@ -286,6 +289,7 @@ const getDiscoverUsers = async (req, res) => {
         .filter((id) => ((placeCounts.get(id) || {}).placesCount || 0) > 0)
         .slice(0, pageWindow);
       users = (await fetchDocsByIds(pageIds))
+        .filter((d) => !isHouseAccount(d.data()))
         .map((d) => shape(d, 'leaderboard'))
         .sort((a, b) => (b.placesCount - a.placesCount) || ((b.followersCount || 0) - (a.followersCount || 0)));
     } else if (type === 'followsYou') {

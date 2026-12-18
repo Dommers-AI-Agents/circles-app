@@ -142,6 +142,7 @@
       <div class="brand"><img src="https://favcircles.com/app-icon.png" alt=""> FavCircles <small>Admin</small></div>
       <nav role="tablist">
         <button data-tab="overview" aria-selected="true">Overview</button>
+        <button data-tab="daily">Daily activity</button>
         <button data-tab="people">People</button>
         <button data-tab="web">Web visitors</button>
         <button data-tab="money">Money &amp; partners</button>
@@ -195,6 +196,13 @@
           <tbody></tbody>
         </table>
       </div>
+    </div>
+
+    <div id="tab-daily" class="hidden">
+      <div class="grid kpis" id="dailyKpis"></div>
+      <div class="stamp" id="dailyStamp"></div>
+      <section class="card"><h2>Feed rows per day <span class="muted">(people vs Favvy)</span></h2><div class="chartbox"><canvas id="chartDaily"></canvas></div></section>
+      <section class="card"><h2>Day by day</h2><div class="scroll"><table id="dailyRows"></table></div></section>
     </div>
 
     <div id="tab-web" class="hidden">

@@ -126,6 +126,8 @@ router.post('/local-coverage-report', verifyCloudScheduler, localCoverageTask.re
 router.post('/instagram-post', verifyCloudScheduler, instagramTask.post);
 // Daily: Business stores' automatic nudges (win-back, birthday, almost there); ?dryRun=1 previews
 router.post('/store-automations', verifyCloudScheduler, require('../controllers/tasks/storeAutomationsController').run);
+// Daily 11:30 ET: Favvy, FavCircles' own account, saves one public Charlotte place; ?dryRun=1 previews
+router.post('/favvy-daily', verifyCloudScheduler, require('../controllers/tasks/favvyController').daily);
 
 // Health check endpoint for scheduled tasks
 router.get('/health', (req, res) => {
@@ -151,7 +153,8 @@ router.get('/health', (req, res) => {
       '/api/tasks/app-clip-sync',
       '/api/tasks/wallet-cert-renew',
       '/api/tasks/reward-tickets-expire',
-      '/api/tasks/instagram-post'
+      '/api/tasks/instagram-post',
+      '/api/tasks/favvy-daily'
     ]
   });
 });

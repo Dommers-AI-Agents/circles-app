@@ -244,7 +244,76 @@ const emailSummary = (engagement) => Object.entries(engagement || {})
   .map(([kind, v]) => ({ kind, clicks: v.clicks || 0, opens: v.opens || 0, lastClickAt: v.lastClickAt || null, lastOpenAt: v.lastOpenAt || null, lastUrl: v.lastUrl || null }))
   .sort((a, b) => String(b.lastClickAt || b.lastOpenAt || '').localeCompare(String(a.lastClickAt || a.lastOpenAt || '')));
 
+// ------------------------------------------------------------ daily activity
+// The "Daily activity" tab: one row per local day, real people next to Favvy
+// (FavCircles' own account), so a quiet day is visible and her share of the
+// feed is never mistaken for people's.
+const localDay = (date, timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+
+/**
+ * @param {object} data  { users, places, checkIns, moments, activities } as the loader reads them
+ * @param {object} opts  { days, now, timeZone, isReal(userId) → bool, houseId, log: [{date, status, name, circleName}] }
+ */
+const dailyActivity = (data, { days = 7, now = new Date(), timeZone = 'America/New_York', isReal = () => true, houseId = null, log = [] } = {}) => {
+  const keys = [];
+  for (let i = days - 1; i >= 0; i -= 1) keys.push(localDay(new Date(now.getTime() - i * DAY), timeZone));
+  const blank = () => ({ newUsers: 0, placesSaved: 0, checkIns: 0, moments: 0, feedRows: 0, active: new Set(), favvySaves: 0, favvyFeedRows: 0 });
+  const byDay = new Map([...new Set(keys)].map((k) => [k, blank()]));
+  const each = (items, dateOf, userOf, apply) => {
+    for (const item of items || []) {
+      const d = toDate(dateOf(item));
+      if (!d) continue;
+      const row = byDay.get(localDay(d, timeZone));
+      if (row) apply(row, userOf(item) == null ? null : String(userOf(item)), item);
+    }
+  };
+  const real = (row, userId, field) => {
+    if (!userId || !isReal(userId)) return;
+    row[field] += 1;
+    row.active.add(userId);
+  };
+  each(data.users, (u) => u.createdAt, (u) => u.id, (row, id) => { if (isReal(id)) row.newUsers += 1; });
+  each(data.places, (p) => p.createdAt, (p) => p.addedBy, (row, id) => {
+    if (houseId && id === houseId) row.favvySaves += 1; else real(row, id, 'placesSaved');
+  });
+  each(data.checkIns, (c) => c.createdAt || c.startTime, (c) => c.userId, (row, id) => real(row, id, 'checkIns'));
+  each(data.moments, (v) => v.createdAt, (v) => v.userId, (row, id) => real(row, id, 'moments'));
+  each(data.activities, (a) => a.timestamp || a.createdAt, (a) => a.actorId, (row, id) => {
+    if (houseId && id === houseId) row.favvyFeedRows += 1; else real(row, id, 'feedRows');
+  });
+  const logByDay = new Map((log || []).map((e) => [e.date, e]));
+  const rows = [...byDay.entries()].map(([day, r]) => {
+    const entry = logByDay.get(day) || null;
+    return {
+      day, newUsers: r.newUsers, activePeople: r.active.size, placesSaved: r.placesSaved, checkIns: r.checkIns,
+      moments: r.moments, feedRows: r.feedRows, favvySaves: r.favvySaves, favvyFeedRows: r.favvyFeedRows,
+      favvyShare: (r.feedRows + r.favvyFeedRows) > 0 ? r.favvyFeedRows / (r.feedRows + r.favvyFeedRows) : null,
+      favvyDid: entry ? (entry.status === 'saved' ? `Saved ${entry.name} to ${entry.circleName}` : entry.status === 'nothing_new' ? 'Nothing new to save' : entry.status) : null
+    };
+  });
+  const totalsOf = (set) => {
+    const sum = (field) => set.reduce((n, r) => n + r[field], 0);
+    const feed = sum('feedRows');
+    const favvyFeed = sum('favvyFeedRows');
+    return {
+      days: set.length, newUsers: sum('newUsers'), placesSaved: sum('placesSaved'), checkIns: sum('checkIns'), moments: sum('moments'),
+      feedRows: feed, favvySaves: sum('favvySaves'), favvyFeedRows: favvyFeed,
+      favvyShare: (feed + favvyFeed) > 0 ? favvyFeed / (feed + favvyFeed) : null,
+      quietDays: set.filter((r) => r.feedRows === 0).length
+    };
+  };
+  // The week is the last 7 days; the week before it is there to compare against
+  return {
+    days: rows.length,
+    rows,
+    totals: totalsOf(rows),
+    week: totalsOf(rows.slice(-7)),
+    previousWeek: rows.length >= 14 ? totalsOf(rows.slice(-14, -7)) : null
+  };
+};
+
 module.exports = {
+  dailyActivity, localDay,
   DAY, toDate, dayKey, daysBetween, perDay, lastSeen, activeCounts, funnel, weekKey, retention,
   postcardMoney, coinSummary, pushState, tourSummary, emailSummary, TOUR_STEPS, firstRunSummary, firstRunFunnel, FIRST_RUN_STEPS
 };

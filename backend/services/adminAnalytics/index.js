@@ -22,11 +22,12 @@ const all = async (name, fields) => {
 const load = async ({ fresh = false } = {}) => {
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return cache.data;
   const [users, places, circles, checkIns, messages, connections, activities, postcards, fridgePlans,
-    coins, partnerClicks, rewardEvents, venues, suppressions, fallbackLog] = await Promise.all([
+    coins, partnerClicks, rewardEvents, venues, suppressions, fallbackLog, moments] = await Promise.all([
     all('users', ['email', 'displayName', 'profilePicture', 'createdAt', 'lastActive', 'lastAppOpenAt', 'lastLogin',
       'onboardingCompleted', 'isPremium', 'subscriptionStatus', 'subscriptionTier', 'ownerSubscriptionStatus',
       'deviceTokens', 'pushStatus', 'emailPreferences', 'productUpdateEmails', 'followers', 'following', 'isSuperUser',
-      'isDeleted', 'deletedAt', 'hasCompletedTutorial', 'firstRun', 'firstRunLast', 'firstPlaceNudge']),
+      'isDeleted', 'deletedAt', 'hasCompletedTutorial', 'firstRun', 'firstRunLast', 'firstPlaceNudge',
+      'isTestAccount', 'isFakeProfile', 'mergedInto', 'active', 'isHouseAccount']),
     all('places', ['addedBy', 'createdAt', 'deletedAt']),
     all('circles', ['owner', 'createdAt']),
     all('checkIns', ['userId', 'createdAt', 'startTime']),
@@ -40,12 +41,13 @@ const load = async ({ fresh = false } = {}) => {
     all('rewardEvents', ['type', 'points', 'venueName', 'createdAt']),
     all('stickerVenues', ['venueName', 'ownerUserId']),
     all('emailSuppressions', ['reason', 'suppressedAt']),
-    all('emailFallbackLog', ['type', 'action', 'at'])
+    all('emailFallbackLog', ['type', 'action', 'at']),
+    all('placeVideos', ['userId', 'createdAt'])
   ]);
   const live = users.filter((u) => !u.isDeleted && !u.deletedAt);
   const data = {
     users: live, places: places.filter((p) => !p.deletedAt), circles, checkIns, messages, connections, activities,
-    postcards, fridgePlans, coins, partnerClicks, rewardEvents, venues, suppressions, fallbackLog, loadedAt: new Date().toISOString()
+    postcards, fridgePlans, coins, partnerClicks, rewardEvents, venues, suppressions, fallbackLog, moments, loadedAt: new Date().toISOString()
   };
   cache = { at: Date.now(), data };
   return data;
@@ -241,4 +243,22 @@ const messaging = async (query = {}) => {
   };
 };
 
-module.exports = { load, overview, people, person, money, messaging, perUserCounts };
+// Daily activity tab: one row per New York day, people next to Favvy
+// (services/houseAccount.js). Test and App Review accounts count as neither.
+const daily = async (query = {}) => {
+  const data = await load({ fresh: query.fresh === 'true' });
+  const { isHiddenAccount } = require('../hiddenAccounts');
+  const { isHouseAccount } = require('../houseAccount');
+  const house = data.users.find((u) => isHouseAccount(u)) || null;
+  const realIds = new Set(data.users.filter((u) => !isHiddenAccount(u) && !isHouseAccount(u)).map((u) => String(u.id)));
+  const days = Math.min(90, Math.max(14, parseInt(query.days, 10) || 14));
+  let log = [];
+  try { log = await require('../favvy/dailyAction').recentLog(days + 2); } catch (e) { console.warn('[admin] Favvy log unreadable:', e.message); }
+  return {
+    ...m.dailyActivity(data, { days, isReal: (id) => realIds.has(String(id)), houseId: house ? String(house.id) : null, log }),
+    favvy: house ? { id: house.id, name: house.displayName || 'Favvy', followers: (house.followers || []).length, on: require('../../config/flags').favvyDaily() } : null,
+    loadedAt: data.loadedAt
+  };
+};
+
+module.exports = { load, overview, people, person, money, messaging, perUserCounts, daily };

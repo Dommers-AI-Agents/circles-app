@@ -8,6 +8,8 @@
 const on = (name, value = '1') => process.env[name] === value;
 
 const flags = {
+  /** Favvy, FavCircles' own account, saves one place a day (on unless explicitly '0'). */
+  favvyDaily: () => process.env.FAVVY_DAILY_ENABLED !== '0',
   /** Widgets pay FavCoins (drinks, postcards, events, clubs, widget data). */
   widgetPiggy: () => on('WIDGET_PIGGY_ENABLED'),
   /** Printed postcards and Fridge Mail. */

@@ -64,6 +64,7 @@ router.get('/people', c.people);
 router.get('/people/:id', c.person);
 router.get('/money', c.money);
 router.get('/messaging', c.messaging);
+router.get('/daily', c.daily);
 router.get('/email-health', c.emailHealth);
 router.get('/email-engagement', c.emailEngagement);
 router.get('/web-visitors', c.webVisitors);

@@ -25,6 +25,7 @@ const placePhotos = require('../../services/placePhotoService');
 const { venueActivityFeed } = require('../../services/scanAttempts');
 const venueInsights = require('../../services/venueInsights');
 const { showsInPeopleList, HIDDEN_ACCOUNT_FIELDS } = require('../../services/hiddenAccounts');
+const { isHouseAccount } = require('../../services/houseAccount');
 const { getDocsById } = require('../../utils/batchGet');
 
 // ---------- Venue owner endpoints (self-service offer/earn-rate management) ----------
@@ -333,7 +334,8 @@ exports.getVenueSavers = async (req, res) => {
     const saverDocs = await getDocsById(COLLECTIONS.USERS, [...bySaver.keys()], { fields: HIDDEN_ACCOUNT_FIELDS });
     for (const saverId of [...bySaver.keys()]) {
       const doc = saverDocs.get(saverId);
-      if (!showsInPeopleList(saverId, doc ? doc.data() : undefined, ownerId)) bySaver.delete(saverId);
+      // nor is FavCircles' own account: an owner's savers are customers only
+      if (!showsInPeopleList(saverId, doc ? doc.data() : undefined, ownerId) || isHouseAccount(doc && doc.data())) bySaver.delete(saverId);
     }
 
     const totalCount = bySaver.size;

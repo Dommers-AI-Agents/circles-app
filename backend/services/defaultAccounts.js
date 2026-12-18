@@ -1,5 +1,6 @@
 // services/defaultAccounts.js — the accounts every new user follows at signup
-// (Wes, Brittany and Sal; nobody follows back automatically — Wes, 2026-11-02).
+// (Wes, Brittany, Sal and Favvy, our own account; nobody follows back
+// automatically — Wes, 2026-11-02).
 // One list, so "following people" checks, suggestions and onboarding agree on
 // who they are.
 const { getFirestore } = require('../config/firebase');
@@ -11,7 +12,8 @@ const TOLD_OF_EVERY_FOLLOW_EMAILS = ['sgroiwes@gmail.com'];
 const DEFAULT_FOLLOW_EMAILS = [
   'sgroiwes@gmail.com',      // Wes
   'brittanyvans@gmail.com',  // Brittany
-  'salasgroi@gmail.com'      // Sal
+  'salasgroi@gmail.com',     // Sal
+  'favvy@favcircles.com'     // Favvy, FavCircles' own account (services/houseAccount.js; 2026-12-18)
 ];
 
 /**

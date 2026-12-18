@@ -159,7 +159,7 @@
     }
   });
 
-  const TABS = ['overview', 'people', 'web', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
+  const TABS = ['overview', 'daily', 'people', 'web', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
 
   // Sales kit tab: the list comes from the server (config/salesKit.js), so
   // only a signed-in admin sees it; the files are on favcircles.com
@@ -196,6 +196,7 @@
     try {
       if (tab === 'overview') renderOverview(await api(`/admin/dashboard/overview?${q()}${f}`));
       if (tab === 'people') { const d = await api(`/admin/dashboard/people?${f.slice(1)}`); peopleRows = d.rows; renderPeople(); }
+      if (tab === 'daily') renderDaily(await api(`/admin/dashboard/daily?days=${Math.min(90, Math.max(14, parseInt($('#range').value, 10) || 14))}${f}`));
       if (tab === 'web') renderWeb(await api(`/admin/dashboard/web-visitors?${q()}${f}`));
       if (tab === 'money') renderMoney(await api(`/admin/dashboard/money?${q()}${f}`));
       if (tab === 'messaging') {
@@ -234,6 +235,34 @@
     [{ label }, { label: 'Visits', num: true }, { label: 'Visitors', num: true }, { label: 'App Store', num: true }],
     rows.map((r) => `<tr><td>${esc(r[key])}</td><td class="num">${fmt(r.sessions)}</td><td class="num">${fmt(r.visitors)}</td><td class="num">${r.appStore ? fmt(r.appStore) : '<span class="muted">0</span>'}</td></tr>`));
   let webSessions = [];
+
+  // Daily activity tab: one row per New York day, people next to Favvy
+  // (FavCircles' own account, services/houseAccount.js)
+  function renderDaily(d) {
+    const t = d.week;
+    const p = d.previousWeek;
+    const vs = (field) => (p ? ` · ${fmt(p[field])} the week before` : '');
+    const dayName = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    $('#dailyKpis').innerHTML = [
+      kpi('Feed rows from people', fmt(t.feedRows), `last 7 days · ${fmt(t.quietDays)} days with none${vs('feedRows')}`),
+      kpi('Places saved', fmt(t.placesSaved), `by people${vs('placesSaved')}`),
+      kpi('Check-ins', fmt(t.checkIns), `by people${vs('checkIns')}`),
+      kpi('Moments', fmt(t.moments), `by people${vs('moments')}`),
+      kpi('New people', fmt(t.newUsers), `signed up${vs('newUsers')}`),
+      kpi('Favvy', fmt(t.favvySaves), d.favvy ? `saves · ${pct(t.favvyShare)} of feed rows · ${fmt(d.favvy.followers)} followers · ${d.favvy.on ? 'on' : 'OFF'}` : 'account not set up yet')
+    ].join('');
+    $('#dailyStamp').textContent = `Numbers as of ${new Date(d.loadedAt).toLocaleTimeString()} · days are New York days · the cards are the last 7 days · test accounts aren't counted · the table shows at least two weeks`;
+    lineChart('chartDaily', d.rows.map((r) => short(r.day)), [
+      { label: 'People', data: d.rows.map((r) => r.feedRows), borderColor: '#1E3A70', backgroundColor: 'rgba(30,58,112,.12)', fill: true },
+      { label: 'Favvy', data: d.rows.map((r) => r.favvyFeedRows), borderColor: '#F2B84B' }
+    ]);
+    table('#dailyRows', [{ label: 'Day' }, { label: 'Active people', num: true }, { label: 'New people', num: true }, { label: 'Places saved', num: true },
+      { label: 'Check-ins', num: true }, { label: 'Moments', num: true }, { label: 'Feed rows (people)', num: true }, { label: 'Feed rows (Favvy)', num: true }, { label: 'What Favvy did' }],
+    d.rows.slice().reverse().map((r) => `<tr><td>${esc(dayName(r.day))}</td><td class="num">${fmt(r.activePeople)}</td><td class="num">${fmt(r.newUsers)}</td>
+      <td class="num">${fmt(r.placesSaved)}</td><td class="num">${fmt(r.checkIns)}</td><td class="num">${fmt(r.moments)}</td>
+      <td class="num">${r.feedRows ? fmt(r.feedRows) : '<span class="muted">0</span>'}</td><td class="num">${fmt(r.favvyFeedRows)}</td>
+      <td>${r.favvyDid ? esc(r.favvyDid) : (r.favvySaves ? `${fmt(r.favvySaves)} places copied in` : '<span class="muted">–</span>')}</td></tr>`));
+  }
 
   function renderWeb(d) {
     const t = d.totals;

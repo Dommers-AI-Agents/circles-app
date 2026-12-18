@@ -9,6 +9,12 @@
 // savePlace(user, body) never answers HTTP itself. It resolves to
 // { status, payload, afterResponse? }: send `payload` with `status`, then
 // await `afterResponse` (activity and notifications run after the reply).
+//
+// options (server callers only, never read from the body):
+//   house:  FavCircles' own account is saving (services/houseAccount.js): no
+//           FavCoins, no funnel stamp.
+//   silent: nothing is announced: no activity row, no pushes. For copying a
+//           set of places in at once without filling the feed.
 const { getFirestore } = require('../config/firebase');
 const { COLLECTIONS, createPlace, validatePlace, serializeDoc } = require('../models/FirestoreModels');
 const { Client } = require('@googlemaps/google-maps-services-js');
@@ -171,7 +177,9 @@ const anchorVenueFieldsToSource = async (placeData) => {
 };
 
 /** Saves `body` (the POST /api/places body) as `user`'s place. */
-async function savePlace(user, body) {
+async function savePlace(user, body, options = {}) {
+    const house = options.house === true;
+    const silent = options.silent === true;
     const { circleId } = body;
 
     if (!circleId) {
@@ -599,9 +607,9 @@ async function savePlace(user, body) {
     } catch (keyError) { /* malformed name/address — placeId last resort */ }
 
     // Funnel: first place they added themselves (fire-and-forget)
-    require('./funnelService').stampFunnelMilestone(user.uid, 'firstPlaceAt');
+    if (!house) require('./funnelService').stampFunnelMilestone(user.uid, 'firstPlaceAt');
 
-    const piggyBank = await piggyBankService.credit({
+    const piggyBank = house ? null : await piggyBankService.credit({
       userId: user.uid,
       eventType: 'add_place',
       sourceRef: {
@@ -621,7 +629,7 @@ async function savePlace(user, body) {
     // dedup key keeps the looser gate once-ever. Awaited and merged into
     // the response so the client animates the full 25+3 drop together.
     let welcomeGift = null;
-    if (totalPlaces !== null && totalPlaces <= 2) {
+    if (!house && totalPlaces !== null && totalPlaces <= 2) {
       try {
         // deletedAt filter keeps this consistent with the totalPlaces count
         // (a deleted sample must not subtract from live places)
@@ -647,7 +655,7 @@ async function savePlace(user, body) {
     // Weekly engagement bonus: first qualifying place action of the ISO week.
     // Awaited (one doc-ID create attempt; duplicates bail instantly) so it can
     // ride the same deposit animation as the add itself.
-    const weeklyBonus = await piggyBankService.credit({
+    const weeklyBonus = house ? null : await piggyBankService.credit({
       userId: user.uid,
       eventType: 'weekly_goal',
       sourceRef: { placeId: placeRef.id }
@@ -697,6 +705,7 @@ async function savePlace(user, body) {
 
     // The caller answers first; this runs after (activity, credits, pushes)
     return reply(201, created, async () => {
+      if (silent) return;
 
       // Track activity for network connections — but a Private place is
       // owner-only, so it must not broadcast a "added a place" activity
