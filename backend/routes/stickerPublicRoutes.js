@@ -14,6 +14,15 @@ const nfcStickers = require('../services/nfcStickerService');
 const { isAppleDevice } = require('../utils/clientPlatform');
 const storePage = require('../services/storePagePreview');
 const { renderStorePage } = require('../views/storePage');
+const { renderStickerLanding } = require('../views/stickerLandingPage');
+
+// The store's photo for the page's backdrop. Never holds the page up: after
+// a second and a half, or on any failure, the page goes out on charcoal.
+const coverFor = (venue) => Promise.race([
+  Promise.resolve().then(() => require('../services/placePhotoService').venueGallery(venue))
+    .then((gallery) => (gallery && gallery.coverUrl) || null).catch(() => null),
+  new Promise((resolve) => { const t = setTimeout(() => resolve(null), 1500); if (t.unref) t.unref(); })
+]);
 
 // /s/<code>/p is a points sticker's address (its own App Clip card; the
 // scan goes by its ?t= tag): the same page
@@ -21,7 +30,8 @@ const stickerLanding = async (req, res) => {
   const code = String(req.params.code).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   const appStoreUrl = rewardConfig.APP_STORE_URL;
 
-  let venueName = 'This place';
+  // The store this code is for; null for JOINUS and codes nobody owns
+  let store = null;
   // A flyer's coupon on the link (?c=, services/storeCoupons): named on the
   // page, and carried into the app so the first scan there claims it
   const couponId = require('../services/storeCoupons').normalizeId(req.query?.c);
@@ -29,7 +39,7 @@ const stickerLanding = async (req, res) => {
   try {
     const venue = await rewardService.findVenueByCode(code);
     if (venue && venue.active !== false) {
-      venueName = venue.venueName;
+      if (!venue.genericJoin) store = venue;
       if (couponId) coupon = require('../services/storeCoupons').preview(venue, couponId);
       // No app and no App Clip on this phone (Android, or anything that isn't
       // Apple's): the store's own web page, where they sign in with an email
@@ -71,28 +81,16 @@ const stickerLanding = async (req, res) => {
     console.error('⚠️ Sticker landing lookup failed:', error.message);
   }
 
-  const safeVenueName = venueName.replace(/[<>&"]/g, '');
-  const safeCoupon = coupon && coupon.available !== false ? String(coupon.title).replace(/[<>&"]/g, '') : null;
-  const couponQuery = couponId ? `&c=${couponId}` : '';
-  const couponLine = safeCoupon
-    ? `<p style="margin:0 0 20px;font-size:18px;font-weight:700">Your coupon: ${safeCoupon}<br><span style="font-weight:400;opacity:.9;font-size:15px">Get the app and it's saved to you, so it's never left at home.</span></p>`
-    : '';
-
-  res.send(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${safeVenueName} on FavCircles</title></head>
-<body style="font-family:-apple-system,Helvetica,Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#3182CE;color:#fff;text-align:center">
-<div style="padding:24px">
-<div style="font-size:56px;margin-bottom:8px">&#128205;</div>
-<h1 style="margin:0 0 8px">Don't forget ${safeVenueName}!</h1>
-<p style="margin:0 0 20px;opacity:.9">Save this place on FavCircles and earn rewards<br>you can use on your next visit.</p>
-${couponLine}<a id="get-app" href="${appStoreUrl}" data-clipboard="favcircles-sticker:${code}${couponId ? `;c=${couponId}` : ''}" style="background:#fff;color:#3182CE;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Get the App &amp; Earn Rewards</a>
-<p style="margin:20px 0 0;font-size:14px;opacity:.85">After installing, open FavCircles and your reward for<br>${safeVenueName} picks up right where you left off &mdash;<br>or just scan the code again.</p>
-</div>
-<meta name="fc-app-link" content="circles://sticker?code=${code}${couponQuery}">
-<meta name="fc-store-url" content="${appStoreUrl}">
-<script src="/public/landing.js"></script>
-</body></html>`);
+  // The page that tries the app, then offers the App Store, in the look of
+  // the store's App Clip card (views/stickerLandingPage, 2026-12-18)
+  res.send(renderStickerLanding({
+    code,
+    storeName: store ? store.venueName : null,
+    coverUrl: store ? await coverFor(store) : null,
+    couponTitle: coupon && coupon.available !== false ? String(coupon.title) : null,
+    couponId,
+    appStoreUrl
+  }));
 };
 router.get('/:code', stickerLanding);
 router.get('/:code/p', stickerLanding);
