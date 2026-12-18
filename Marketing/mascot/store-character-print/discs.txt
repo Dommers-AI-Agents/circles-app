@@ -13,3 +13,4 @@ rhino|VLT23I|RHINO|MARKET|Rhino Market|#bc5a3a|#17181c
 giddygoat-southend|X0PI9B|GIDDY GOAT|SOUTH END|Giddy Goat South End|#c8682e|#17181c
 giddygoat-morehead|IHUX68|GIDDY GOAT|MOREHEAD|Giddy Goat Morehead|#c8682e|#17181c
 woodenrobot|2W9T4J|WOODEN|ROBOT|Wooden Robot|#efe6d6|#2c3a37
+valente|DZULJ8|VALENTE'S|ITALIAN DELI|Valentes Italian Deli|#ffffff|#c12e1f

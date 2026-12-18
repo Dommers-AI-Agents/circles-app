@@ -23,6 +23,7 @@
 //   character="giddygoat"  The Giddy Goat Coffee Roasters: the goat reared up on a coffee bean, holding a steaming cup, in their logo's pose (prints WITH supports)
 //   character="goldencow"  Golden Cow Creamery: the crowned cow's head from their logo, a cone on one side, a cup of ice cream on the other (prints WITH supports; piece="scoops" is the ice cream, printed in white)
 //   character="leroyfox"   Leroy Fox Kitchen & Cocktails: their LEROY FOX badge as a sign, a fox looking over it, chicken and waffles, a cocktail
+//   character="valente"    Valente's Italian Deli, Wall Twp., NJ: their logo as a sign in the Italian flag's colours (green base, white plaque, red script: piece="top"), a sub, a provolone and a salami in front (DZULJ8)
 //   character="show"       preview of all three, in each store's colours
 // The figures follow each store's logo and theme; they don't copy the logo.
 include <../totem-print/totem.scad>
@@ -1268,19 +1269,122 @@ module lf_cocktail() {
 }
 module leroyfox() { lf_sign(); lf_fox(); translate([LF_FOOD[0], LF_FOOD[1], 0]) scale(1.12) lf_chicken(); translate([LF_GLASS[0], LF_GLASS[1], 0]) lf_cocktail(); }
 
+// ---------- Valente's Italian Deli (2100 Belmar Blvd., Wall Twp., NJ; window code DZULJ8) ----------
+// Their brand is the logo and nothing else (no mascot, no slogan): Valente's in red brush script over a
+// green ITALIAN DELI plaque, shown on the site over the Italian flag. So the logo stands as a sign in
+// the flag's colours, split by height (two filament changes): green base, white counter and plaque
+// (letters and border line raised: paint the field green and it is their plaque), the script in red
+// above. On the counter in front, what the menu is made of: an Italian sub on its paper, a provolone
+// with its cord, a salami and two slices. Their phone and address, as under the logo, are on the back.
+// No supports.
+VL_W = 66; VL_T = 5; VL_Y = 3;             // the sign: width, thickness, where it stands (y)
+VL_PED = 12; VL_PLQ = 15;                  // the counter under the plaque, the plaque
+VL_SPLIT = VL_PED + VL_PLQ;                // white below, red above
+VL_RELIEF = 0.9;                          // the plaque's letters
+VL_PROUD = 1.5;                            // the script stands this far off its backing
+VL_SCRIPT = "Brush Script MT:style=Italic";   // the logo's own hand, or its twin
+VL_SERIF = "Rockwell:style=Bold";
+VL_SUB = [0, -9.5]; VL_SUB_L = 46; VL_SUB_W = 13;
+VL_PROV = [-31.2, -10]; VL_SALAMI = [32, -6.5];
+K_ICONS_VL = [["sandwich", "food", "shop"], ["shop", "food", "sandwich"]];
+VL_F = VL_Y - VL_T / 2;                    // the sign's front face
+module vl_script2d() { translate([0, VL_SPLIT + 0.7]) resize([VL_W - 5, 0], auto = true) text("Valente's", size = 10, font = VL_SCRIPT, halign = "center", valign = "baseline"); }
+// what the script stands against: its outline closed up and filled straight down to the plaque, so
+// the top edge follows the word and nothing starts in mid-air
+module vl_backer2d() {
+  intersection() {
+    union() {
+      minkowski() { offset(r = -2.0) offset(r = 3.3) vl_script2d(); translate([-0.01, -20]) square([0.02, 20]); }
+      translate([-VL_W / 2 + 2, VL_SPLIT - 1]) square([VL_W - 4, 3]);
+    }
+    translate([-VL_W / 2, VL_SPLIT]) square([VL_W, 40]);
+  }
+}
+module vl_plaque2d() { translate([-VL_W / 2, VL_PED]) square([VL_W, VL_PLQ]); }
+module vl_line2d() {                       // the white line inside the plaque's edge, its corners stepped in as in the logo
+  module p(d) { offset(delta = -d) difference() { vl_plaque2d(); for (x = [-1, 1], z = [VL_PED, VL_SPLIT]) translate([x * VL_W / 2, z]) circle(2.1, $fn = 32); } }
+  difference() { p(1.3); p(2.2); }
+}
+module vl_letters2d() { translate([0, VL_PED + VL_PLQ / 2]) resize([VL_W - 13, 6.4]) text("ITALIAN DELI", size = 6, font = VL_SERIF, halign = "center", valign = "center", spacing = 1.05); }
+module vl_field2d() { difference() { vl_plaque2d(); vl_line2d(); vl_letters2d(); } }   // sunk: what is green in the logo
+module vl_back2d() { for (l = [["(732) 681-1896", 19.6, 3.6], ["2100 BELMAR BLVD.", 12.6, 3.1], ["WALL TWP., NJ 07719", 6.4, 3.1]]) translate([0, l[1]]) text(l[0], size = l[2], font = FONT, halign = "center", valign = "center", spacing = 1.08); }
+module vl_slab(y1, y2) { translate([0, y2, 0]) rotate([90, 0, 0]) linear_extrude(y2 - y1) children(); }   // a drawing stood up, from y1 back to y2
+module vl_sign() {
+  b = VL_Y + VL_T / 2;
+  difference() {
+    vl_slab(VL_F, b) offset(r = 0.6) offset(delta = -0.6) translate([-VL_W / 2, 0]) square([VL_W, VL_SPLIT + 1]);
+    translate([-50, -50, VL_SPLIT]) cube(100);
+    vl_slab(VL_F - 1, VL_F + VL_RELIEF) vl_field2d();
+    translate([0, b - K_CUT, 0]) rotate([90, 0, 180]) linear_extrude(3) vl_back2d();
+  }
+  vl_slab(VL_F + VL_PROUD, b) vl_backer2d();
+  // the script, its underside sloping back to the backing at 45 degrees (it prints in mid-air
+  // otherwise, and it gives the letters the logo's drop shadow)
+  n = 6; for (j = [0:n - 1]) vl_slab(VL_F + j * VL_PROUD / n, VL_F + (j + 1) * VL_PROUD / n + 0.05)
+    intersection() { for (k = [0:j]) translate([0, -k * VL_PROUD / n]) vl_script2d(); translate([-VL_W / 2, VL_SPLIT]) square([VL_W, 40]); }
+}
+// the sub: a long roll on its paper, lettuce frilling out, folded cold cuts, cheese, three slashes on top
+module vl_sub2d(d = 0) { offset(r = VL_SUB_W / 2 + d) square([VL_SUB_L - VL_SUB_W, 0.01], center = true); }
+module vl_frill2d(d, r, step) { vl_sub2d(d); h = (VL_SUB_L - VL_SUB_W) / 2; for (x = [-h + 1:step:h - 1], s = [-1, 1]) translate([x, s * (VL_SUB_W / 2 + d - r + 0.5)]) circle(r, $fn = 20); }
+module vl_top(t = 0) { h = (VL_SUB_L - VL_SUB_W) / 2; hull() for (x = [-h, h]) translate([x, 0, 8.3]) scale([1, 1, 0.74]) intersection() { sphere(VL_SUB_W / 2 + 0.3 - t, $fn = 72); translate([-10, -10, 0]) cube(20); } }
+module vl_sub() {
+  linear_extrude(0.8) offset(r = 1.5) square([VL_SUB_L + 2, VL_SUB_W + 3], center = true);       // deli paper
+  hull() { translate([0, 0, 0.8]) linear_extrude(0.01) vl_sub2d(-1.6); translate([0, 0, 2.4]) linear_extrude(0.01) vl_sub2d(); }
+  translate([0, 0, 2.4]) linear_extrude(2.2) vl_sub2d();                                           // bottom of the roll
+  translate([0, 0, 4.59]) linear_extrude(1.2, scale = [1.04, 1.14]) vl_frill2d(-0.5, 1.25, 2.5);   // lettuce, flaring out at 45
+  translate([0, 0, 5.78]) linear_extrude(1.5) vl_frill2d(-0.9, 2.1, 4.4);                          // cold cuts, folded
+  hull() { translate([0, 0, 7.27]) linear_extrude(0.01) vl_sub2d(-0.7); translate([0, 0, 8.3]) linear_extrude(0.01) vl_sub2d(0.3); }   // cheese, widening to the roll
+  difference() {
+    vl_top();
+    for (x = [-12, 0, 12]) difference() { translate([x, 0, 8.3]) rotate(32) translate([-0.65, -4.6, 0]) cube([1.3, 9.2, 9]); vl_top(0.7); }
+  }
+}
+// a provolone as it hangs in the shop (caciocavallo shape), stood on the counter: a full body, the
+// cord tied round its neck, a small head above
+module vl_provolone() {
+  rotate_extrude($fn = 96) intersection() { hull() { translate([0, 4.5]) circle(6.3, $fn = 72); translate([0, 12.2]) circle(2.3, $fn = 32); } square(30); }
+  translate([0, 0, 11.6]) cylinder(r1 = 2.3, r2 = 3.1, h = 0.8, $fn = 40);      // the cord, twice round
+  for (z = [12.4, 13.3]) translate([0, 0, z]) cylinder(r = 3.1, h = 0.65, $fn = 40);
+  translate([0, 0, 13]) cylinder(r = 2.8, h = 0.4, $fn = 40);
+  translate([0, 0, 13.3]) cylinder(r = 2.6, h = 2.8, $fn = 40);
+  translate([0, 0, 16.1]) scale([1, 1, 0.9]) sphere(3.3, $fn = 48);
+}
+// a salami stood on end, tied round, and two slices off it
+module vl_salami() {
+  difference() {
+    union() { cylinder(r = 3.7, h = 16, $fn = 64); translate([0, 0, 16]) scale([1, 1, 0.7]) sphere(3.7, $fn = 64); }
+    for (z = [3.2, 7.2, 11.2]) translate([0, 0, z]) difference() { cylinder(r = 5, h = 0.6, $fn = 48); cylinder(r = 3.3, h = 0.6, $fn = 48); }   // tied round
+  }
+  translate([0, 0, 18.3]) cylinder(r1 = 1.1, r2 = 1.7, h = 0.6, $fn = 24); translate([0, 0, 18.9]) scale([1, 1, 0.8]) sphere(1.7, $fn = 24);
+  for (k = [[-2.2, -9, 1.3], [2, -7.3, 2.6]]) translate([k[0], k[1], 0]) difference() {
+    cylinder(r = 3.7, h = k[2], $fn = 64);
+    for (q = [[0, 0], [1.9, 0.6], [-1.6, 1.4], [0.4, -2.1], [-1.5, -1.3], [1.6, -1.8], [0.3, 2.3]]) translate([q[0], q[1], k[2] - 0.5]) cylinder(r = 0.55, h = 1, $fn = 12);
+  }
+}
+module valente() {
+  vl_sign();
+  translate([VL_SUB[0], VL_SUB[1], 0]) vl_sub();
+  translate([VL_PROV[0], VL_PROV[1], 0]) vl_provolone();
+  translate([VL_SALAMI[0], VL_SALAMI[1], 0]) vl_salami();
+}
+
 // ---------- parts ----------
 // base(c): the first colour.  figure(c): the second, from the top of the base up.
 // Fresh Monkee has a third piece, the smoothie: printed on its own in the base's colour.
+// Valente's has a third colour by height: figure(c) stops at k_split(c) and top(c) is the rest.
+function k_split(c) = c == "valente" ? K_H - 0.01 + VL_SPLIT : 0;
+module top(c) { intersection() { on_base() valente(); translate([-150, -150, k_split(c)]) cube([300, 300, 300]); } }
 module figure(c) {
   intersection() {
-    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else if (c == "sal") baker(); else if (c == "giddygoat") giddygoat(); else if (c == "goldencow") goldencow(); else if (c == "leroyfox") leroyfox(); else port(); }
+    if (k_split(c) > 0) translate([-150, -150, 0]) cube([300, 300, k_split(c)]);
+    on_base() { if (c == "monkee") monkee(); else if (c == "caffeena") caffeena(); else if (c == "coffee") coffee(); else if (c == "finders") finders(); else if (c == "rhino") rhino(); else if (c == "woodenrobot") woodenrobot(); else if (c == "yume") yume(); else if (c == "sal") baker(); else if (c == "giddygoat") giddygoat(); else if (c == "goldencow") goldencow(); else if (c == "leroyfox") leroyfox(); else if (c == "valente") valente(); else port(); }
     translate([-150, -150, K_H]) cube([300, 300, 300]);
   }
 }
-function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : c == "sal" ? "SAL'S BAKERY" : c == "giddygoat" ? "THE GIDDY GOAT" : c == "goldencow" ? "GOLDEN COW" : c == "leroyfox" ? "LEROY FOX" : "PORT COFFEE";
-module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : c == "sal" ? K_ICONS_SAL : c == "giddygoat" ? K_ICONS_GG : c == "goldencow" ? K_ICONS_GC : c == "leroyfox" ? K_ICONS_LF : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
+function store_name(c) = c == "monkee" ? "FRESH MONKEE" : c == "caffeena" ? "CAFFEENA" : c == "coffee" ? COFFEE_NAME : c == "finders" ? "FINDERS' COFFEE" : c == "rhino" ? "RHINO MARKET" : c == "woodenrobot" ? "WOODEN ROBOT" : c == "yume" ? "YUME" : c == "sal" ? "SAL'S BAKERY" : c == "giddygoat" ? "THE GIDDY GOAT" : c == "goldencow" ? "GOLDEN COW" : c == "leroyfox" ? "LEROY FOX" : c == "valente" ? "VALENTE'S" : "PORT COFFEE";
+module base(c) { difference() { kbase(store_name(c), c == "coffee" ? K_ICONS_COFFEE : c == "finders" ? K_ICONS_FINDERS : c == "rhino" ? K_ICONS_RHINO : c == "woodenrobot" ? K_ICONS_WR : c == "yume" ? K_ICONS_YUME : c == "sal" ? K_ICONS_SAL : c == "giddygoat" ? K_ICONS_GG : c == "goldencow" ? K_ICONS_GC : c == "leroyfox" ? K_ICONS_LF : c == "valente" ? K_ICONS_VL : K_ICONS); if (c == "monkee") on_base() scale(MK_S) mk_socket(); } }
 module cup_in_place() { on_base() scale(MK_S) mk_cup_piece(); }
-module whole(c) { union() { base(c); figure(c); } }      // what comes off the plate in one piece
+module whole(c) { union() { base(c); figure(c); if (k_split(c) > 0) top(c); } }      // what comes off the plate in one piece
 
 if (character == "show") {
   translate([-95, 0, 0]) { color("#39b54a") render() { base("monkee"); cup_in_place(); } color("#6b4226") render() figure("monkee"); k_label(); }
@@ -1295,9 +1399,11 @@ else if (character == "sal_show") { color("#6b4a2e") render() base("sal"); color
 else if (character == "giddygoat_show") { color("#4a3626") render() base("giddygoat"); color("#c8682e") render() figure("giddygoat"); k_label(); }
 else if (character == "goldencow_show") { color("#1c1c1e") render() base("goldencow"); color("#e0b03c") render() figure("goldencow"); if (GC_WHITE) color("#f6f3ec") render() on_base() scale(GC_S) gc_scoops(); k_label(); }
 else if (character == "leroyfox_show") { color("#1c1c1e") render() base("leroyfox"); color("#e0b03c") render() figure("leroyfox"); k_label(); }
+else if (character == "valente_show") { color("#1f7a3d") render() base("valente"); color("#f6f3ec") render() figure("valente"); color("#c8202a") render() top("valente"); k_label(); }
 else if (character == "coffee_show") { color("#3b2418") render() base("coffee"); color("#f1e6d6") render() figure("coffee"); k_label(); }
 else if (piece == "base") base(character);
 else if (piece == "figure") figure(character);
+else if (piece == "top") top(character);                       // Valente's script, the third colour
 else if (piece == "cup") scale(MK_S) translate([-MK_CUP[0], -MK_CUP[1], MK_SOCKET]) mk_cup_piece();   // Fresh Monkee's smoothie, standing on the plate
 else if (piece == "scoops") scale(GC_S) gc_scoops_plate();   // Golden Cow's ice cream, standing on the plate (white)
 else if (piece == "cup_in_place") cup_in_place();
