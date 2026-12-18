@@ -52,6 +52,10 @@ final class ProfileActivityTabViewController: BaseViewController {
     /// Where the switch button sat on screen when tapped; kept there until
     /// the new layout has settled (a refetch can come in later)
     private var pinnedButtonY: CGFloat?
+    /// Each row's measured height, per look ("c:<id>" cards, "r:<id>" rows):
+    /// the table's guesses are what made it shift while switching (Wes,
+    /// 2026-12-18: "it still jumps when you switch from compact to cards")
+    private var measuredHeights: [String: CGFloat] = [:]
     private lazy var layoutButton: UIButton = {
         let b = UIButton.iconButton(systemName: "list.bullet", pointSize: 15)
         b.tintColor = Constants.Colors.primary
@@ -210,6 +214,8 @@ final class ProfileActivityTabViewController: BaseViewController {
     }
 
     private func tableDidResize(_ height: CGFloat) {
+        // The table never scrolls by itself (the profile does): keep it at the top
+        if tableView.contentOffset != .zero { tableView.contentOffset = .zero }
         guard abs((tableHeight?.constant ?? 0) - height) >= 1 else { return }
         tableHeight?.constant = height
         reportHeight()
@@ -344,12 +350,15 @@ final class ProfileActivityTabViewController: BaseViewController {
         isSwitchingLayout = true
         defer { isSwitchingLayout = false; pinnedButtonY = nil }
         change()
-        // Self-sizing rows can take a pass or two to settle their heights
-        for _ in 0..<3 {
+        // Every row realized and measured before anything moves: the table
+        // grows to its content, which realizes more rows, until it stops changing
+        for _ in 0..<8 {
             tableView.layoutIfNeeded()
+            tableView.contentOffset = .zero
             let height = tableView.contentSize.height
             if abs((tableHeight?.constant ?? 0) - height) < 1 { break }
             tableHeight?.constant = height
+            view.layoutIfNeeded()
         }
         reportHeight()
         parent?.view.layoutIfNeeded()
@@ -528,6 +537,29 @@ extension ProfileActivityTabViewController: UITableViewDataSource, UITableViewDe
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 30 }
+
+    private func heightKey(_ indexPath: IndexPath) -> String? {
+        let row = rows(in: indexPath.section)
+        guard row.indices.contains(indexPath.row) else { return nil }
+        switch row[indexPath.row] {
+        case .single(let item): return (card(for: item) != nil ? "c:" : "r:") + item.id
+        case .socialDigest(let day, _): return "d:" + day + (expandedDigests.contains(day) ? "+" : "")
+        }
+    }
+
+    func tableView(_ tableView: UITableView, estimatedHeightForRowAt indexPath: IndexPath) -> CGFloat {
+        if let key = heightKey(indexPath), let known = measuredHeights[key] { return known }
+        if case .single(let item) = rows(in: indexPath.section)[indexPath.row], card(for: item) != nil { return 400 }
+        return 72
+    }
+
+    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        if let key = heightKey(indexPath) { measuredHeights[key] = cell.bounds.height }
+    }
+
+    func tableView(_ tableView: UITableView, didEndDisplaying cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        if let key = heightKey(indexPath), cell.bounds.height > 0 { measuredHeights[key] = cell.bounds.height }
+    }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         // A single row with a card in the Home feed gets that card (2026-12-18)
