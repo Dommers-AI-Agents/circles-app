@@ -183,7 +183,8 @@ final class HomeWidgetDetailViewController: BaseViewController {
                 AnalyticsService.shared.logEvent("widget_pin_tip_pinned", parameters: ["widget_id": id])
                 self?.pinTapped()
             }
-            banner.show(in: self.view)
+            banner.onSkip = { AnalyticsService.shared.logEvent("widget_pin_tip_skipped", parameters: ["widget_id": id]) }
+            banner.show(in: self.navigationController?.view ?? self.view)
             AnalyticsService.shared.logEvent("widget_pin_tip_shown", parameters: ["widget_id": id])
         }
     }

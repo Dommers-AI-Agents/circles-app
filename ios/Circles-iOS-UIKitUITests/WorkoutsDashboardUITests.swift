@@ -9,6 +9,11 @@ final class WorkoutsDashboardUITests: XCTestCase {
     private var shot = 0
 
     private func hold(_ s: Double) { Thread.sleep(forTimeInterval: s) }
+    /// A link that landed in Safari asks to open in FavCircles: say Open
+    private func openFromSafari() {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        if safari.buttons["Open"].waitForExistence(timeout: 4) { safari.buttons["Open"].tap() }
+    }
     private func snap(_ name: String) {
         shot += 1
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(String(format: "%02d-%@.png", shot, name)))
@@ -102,10 +107,44 @@ final class WorkoutsDashboardUITests: XCTestCase {
         for _ in 0..<6 {
             guard tapFirst(["Not now", "Not Now", "Skip", "Maybe later", "Got it"], wait: 2) else { break }
         }
-        XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/quotes")!)
-        hold(3)
+        XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/\(env["PIN_TIP_ID"] ?? "quotes")")!)
+        hold(2)
+        openFromSafari()
+        hold(2)
         snap("pin-tip")
         hold(2)
         snap("pin-tip-2")
+    }
+
+    /// Every widget, opened once on a brand-new account (Wes, 2026-12-18: "No
+    /// page should ever be empty. Especially for a new user"). WIDGET_IDS is a
+    /// comma list; each page is screenshotted after it settles.
+    func testEveryWidgetPage() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["WORKOUTS_UI"] == "1")
+        if let dir = env["WORKOUTS_OUT"] { outDir = dir }
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        let ids = (env["WIDGET_IDS"] ?? "").split(separator: ",").map(String.init)
+        app.launch()
+        hold(6)
+        for _ in 0..<10 {
+            for label in ["Allow While Using App", "Allow", "Don’t Allow", "Not Now", "OK"] where springboard.buttons[label].exists { springboard.buttons[label].tap(); hold(1) }
+            guard tapFirst(["Not now", "Not Now", "Skip", "Skip for now", "Maybe later", "Got it", "Continue", "Done"], wait: 2) else { break }
+            hold(1.5)
+        }
+        snap("start")
+        for id in ids {
+            XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/\(id)")!)
+            hold(2)
+            openFromSafari()
+            hold(5)
+            _ = tapFirst(["Skip"], wait: 1)
+            for label in ["Allow While Using App", "Allow", "Don’t Allow", "Not Now", "OK"] where springboard.buttons[label].exists { springboard.buttons[label].tap(); hold(1) }
+            hold(1)
+            snap("w-\(id)")
+            // Back to the widget list (a sheet first, if one opened)
+            if app.buttons["Close"].exists { app.buttons["Close"].tap(); hold(1) }
+            if app.navigationBars.buttons.element(boundBy: 0).exists { app.navigationBars.buttons.element(boundBy: 0).tap(); hold(1.5) }
+        }
     }
 }
