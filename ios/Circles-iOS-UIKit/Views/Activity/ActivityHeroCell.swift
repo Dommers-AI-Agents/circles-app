@@ -136,6 +136,9 @@ final class ActivityHeroCell: UITableViewCell {
     /// (on a paged card, the page you're on); no provider = no button.
     private let moreButton: UIButton = {
         let button = UIButton.glassCircleButton(systemName: "ellipsis", accessibilityLabel: "More")
+        // Dark like the chip: the frosted white circle vanished on a bright photo
+        button.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         button.showsMenuAsPrimaryAction = true
         button.isHidden = true
         return button

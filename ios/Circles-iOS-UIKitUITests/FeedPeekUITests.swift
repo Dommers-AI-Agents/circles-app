@@ -63,4 +63,35 @@ final class FeedPeekUITests: XCTestCase {
         }
         hold(2)
     }
+
+    /// The card's "•••" (2026-12-18): scrolls to the first card that has one,
+    /// opens its menu and holds so a screenshot can be taken; then closes it
+    /// without choosing anything (nothing is written). FEED_PEEK=1 only.
+    func testPeekAtACardMenu() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["FEED_PEEK"] == "1")
+        app.launch()
+        hold(4)
+        for _ in 0..<8 {
+            answerSystemAlert()
+            guard tapFirst(["Not now", "Not Now", "Skip", "Skip for now", "Maybe later", "Done", "Got it", "Continue"], wait: 2) != nil else { break }
+            hold(1.5)
+        }
+        answerSystemAlert()
+        if app.buttons["Activity"].exists { app.buttons["Activity"].tap() }
+        hold(6)
+        for _ in 0..<2 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            start.press(forDuration: 0.1, thenDragTo: end)
+            hold(2.5)
+        }
+        hold(8) // screenshot: cards with their "•••" and visit counts
+        let more = app.buttons.matching(identifier: "More").allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(more, "no card shows a •••")
+        more?.tap()
+        hold(8) // screenshot: the open menu
+        // Close it without choosing: tap the very top of the screen
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        hold(2)
+    }
 }
