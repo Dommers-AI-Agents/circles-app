@@ -126,6 +126,7 @@ function createEmailCodeService(deps) {
     if (existing) {
       await refuseDisabled(existing.id);
       const data = existing.data();
+      require('./emailProof').noteProofOnUnprovenAccount({ userId: existing.id, user: data, provedBy: 'emailed code' });
       // Their first proof of the inbox for an instant account: confirm it
       const claim = claimForVerifiedOwner(data, now());
       if (claim.emailUnverified === false) await confirmAccount(existing.id, claim);

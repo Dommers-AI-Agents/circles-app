@@ -251,6 +251,8 @@ exports.firebaseAuth = async (req, res, next) => {
         
         // Track linked providers
         const existingUser = serializeDoc(existingUserDoc);
+        // Before this sign-in is added to the account: was the address ever proved? (security watchdog)
+        require('../services/emailProof').noteProofOnUnprovenAccount({ req, userId: existingUserId, user: existingUser, provedBy: provider });
         const linkedProviders = existingUser.linkedProviders || {};
         linkedProviders[provider] = uid;
         updateData.linkedProviders = linkedProviders;
@@ -872,6 +874,7 @@ exports.login = async (req, res, next) => {
 
       if (!authResponse.ok) {
         console.log('❌ Firebase authentication failed:', authData.error?.message || 'Unknown error');
+        require('../services/securityWatch').note('login_failed', { req, email: normalizedEmail });
         console.log('❌ Error details:', JSON.stringify(authData.error || {}));
         return res.status(401).json({
           success: false,
@@ -914,10 +917,9 @@ exports.login = async (req, res, next) => {
         || await isMergedInto(userRecord.uid, userDoc.id);
       if (!passwordIsTheirs) {
         console.warn(`🚫 Password sign-in refused: Auth record ${userRecord.uid} is not linked to account ${userDoc.id}`);
-        require('../services/adminAlerts').alertAdmin({
-          key: 'unlinked_password_login',
-          title: 'Password sign-in refused: password record not linked to the account',
-          body: `Account ${userDoc.id} (${maskEmail(normalizedEmail)}); Firebase Auth record ${userRecord.uid}. Either someone made a password for an address they don't own, or an old account needs linking.`
+        require('../services/securityWatch').note('unlinked_password_login', {
+          req, uid: userDoc.id, email: normalizedEmail,
+          detail: { passwordRecord: userRecord.uid, recordMade: userRecord.metadata && userRecord.metadata.creationTime, accountSignsInWith: Object.keys(user.linkedProviders || {}).join(', ') }
         });
         return res.status(401).json({ success: false, message: 'Invalid credentials' });
       }
@@ -1267,6 +1269,9 @@ exports.refreshToken = async (req, res, next) => {
     // travels in a URL) or an AI-connector token is not one; this endpoint
     // used to trade either for a full session (security audit 2026-12-17)
     if (decoded.purpose || decoded.src || decoded.aud || !decoded.uid || typeof decoded.uid !== 'string') {
+      require('../services/securityWatch').note('refresh_not_session', {
+        req, uid: typeof decoded.uid === 'string' ? decoded.uid : null, detail: { purpose: decoded.purpose, src: decoded.src, aud: decoded.aud }
+      });
       return res.status(401).json({ success: false, message: 'Invalid refresh token' });
     }
 
@@ -1289,6 +1294,10 @@ exports.refreshToken = async (req, res, next) => {
       if (!usersWithEmail.empty && tokenMatchesAccount(decoded.uid, usersWithEmail.docs[0].id, usersWithEmail.docs[0].data())) {
         userDoc = usersWithEmail.docs[0];
         actualUserId = userDoc.id;
+      } else if (!usersWithEmail.empty) {
+        require('../services/securityWatch').note('stale_token_email', {
+          req, email: decoded.email, detail: { tokenUid: decoded.uid, accountNow: usersWithEmail.docs[0].id, via: 'refresh' }
+        });
       }
     }
 

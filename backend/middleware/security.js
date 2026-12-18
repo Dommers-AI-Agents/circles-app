@@ -21,6 +21,9 @@ const createRateLimiter = (windowMs, max, message, { keyGenerator = personOrAddr
     // Store configuration for Cloud Run (uses memory by default)
     handler: (req, res) => {
       console.warn(`🚫 Rate limit exceeded for ${keyGenerator(req)} on ${req.path}`);
+      if (String(req.originalUrl || '').startsWith('/api/auth') || String(req.originalUrl || '').startsWith('/api/admin')) {
+        require('../services/securityWatch').note('auth_rate_limited', { req });
+      }
       res.status(429).json({
         success: false,
         message: message || 'Too many requests, please try again later.'
@@ -214,11 +217,13 @@ exports.securityLogger = (req, res, next) => {
   // Check URL
   if (looksSuspicious(req.url)) {
     console.error(`🚨 SECURITY: Suspicious URL pattern detected from ${req.ip}: ${String(req.url).slice(0, 500)}`);
+    require('../services/securityWatch').note('suspicious_pattern', { req, detail: { where: 'url' } });
   }
 
   // Check body
   if (req.body && looksSuspicious(bodyHead(req.body))) {
     console.error(`🚨 SECURITY: Suspicious body content from ${req.ip}: ${req.path}`);
+    require('../services/securityWatch').note('suspicious_pattern', { req, detail: { where: 'body' } });
   }
 
   next();

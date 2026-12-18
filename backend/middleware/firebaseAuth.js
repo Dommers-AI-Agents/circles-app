@@ -148,6 +148,12 @@ exports.protect = async (req, res, next) => {
           if (!usersWithEmail.empty && tokenMatchesAccount(decoded.uid, usersWithEmail.docs[0].id, usersWithEmail.docs[0].data())) {
             userDoc = usersWithEmail.docs[0];
             actualUserId = userDoc.id;
+          } else if (!usersWithEmail.empty) {
+            // A token for an account that is gone, whose email now belongs to
+            // someone else: the takeover this rule closed
+            require('../services/securityWatch').note('stale_token_email', {
+              req, email: normalizedEmail, detail: { tokenUid: decoded.uid, accountNow: usersWithEmail.docs[0].id, issued: decoded.iat ? new Date(decoded.iat * 1000).toISOString() : null }
+            });
           }
         }
       }

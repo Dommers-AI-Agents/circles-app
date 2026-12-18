@@ -275,6 +275,7 @@ exports.verifySubscription = async (req, res) => {
                 invalidateUserCache(businessOwnership.from);
             }
             if (businessOwnership.action === 'blocked') {
+                require('../services/securityWatch').note('business_receipt_blocked', { req, uid: userId });
                 console.warn(`🔒 Business subscription ${businessEntry.original_transaction_id} belongs to another account; not applied to ${userId}`);
                 const stillOn = ['active', 'trial', 'grace_period'].includes(existing.ownerSubscriptionStatus);
                 businessResponse = {

@@ -44,6 +44,7 @@ async function verifyScheduler(req, res, next) {
 
   if (!token) {
     console.warn(`🚫 [tasks] Unauthenticated request to ${req.originalUrl} from ${req.ip}`);
+    require('../services/securityWatch').note('shared_key_denied', { req, detail: { door: 'scheduled job, no credential' } });
     return res.status(403).json({
       success: false,
       error: 'Forbidden - scheduled tasks require an authenticated caller'
@@ -88,6 +89,7 @@ async function verifyScheduler(req, res, next) {
     );
   } catch (error) {
     console.warn(`🚫 [tasks] OIDC verification failed for ${req.originalUrl}: ${error.message}`);
+    require('../services/securityWatch').note('shared_key_denied', { req, detail: { door: 'scheduled job, bad credential' } });
   }
 
   return res.status(403).json({

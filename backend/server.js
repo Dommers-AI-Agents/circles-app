@@ -516,6 +516,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 process.on('unhandledRejection', (reason) => {
   const error = reason instanceof Error ? reason : new Error(String(reason));
   console.error('🚨 Unhandled promise rejection (process kept alive):', error.stack || error.message);
+  require('./services/securityWatch').note('unhandled_rejection', { detail: { error: error.message, at: String(error.stack || '').split('\n')[1] } });
 });
 
 // Cloud Run sends SIGTERM about 10 s before it takes an instance away (a

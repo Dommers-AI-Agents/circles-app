@@ -3,5 +3,6 @@
 // 2026-10-01); every one of them goes through this now.
 module.exports = function requireSuperUser(req, res, next) {
   if (req.user && req.user.isSuperUser === true) return next();
+  require('../services/securityWatch').note('admin_route_denied', { req });
   return res.status(403).json({ success: false, error: 'Super-user access required' });
 };

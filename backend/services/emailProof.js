@@ -60,4 +60,23 @@ async function dropCredentialsMadeWithoutProof({ db, auth }, uid, userData = {})
   return dropped;
 }
 
-module.exports = { isEmailProven, dropCredentialsMadeWithoutProof, RULE_STARTED_AT, VERIFYING_PROVIDERS };
+/**
+ * The open hole the watchdog watches (Wes, 2026-12-18: no confirm-email step
+ * at sign-up): an account made with a password or passkey for an address
+ * nobody proved, and now the address's owner signs in with proof. Whoever
+ * made it keeps their password or passkey. Tells the admin; changes nothing.
+ * (An instant App Clip sign-up is not this: that one is cleaned up.)
+ */
+function noteProofOnUnprovenAccount({ req = null, userId, user = {}, provedBy }) {
+  if (!user || user.emailUnverified === true || isEmailProven(user)) return false;
+  const linked = user.linkedProviders || {};
+  const madeWith = ['manual', 'passkey'].filter((key) => !!linked[key]);
+  if (madeWith.length === 0) return false;
+  require('./securityWatch').note('proof_on_unproven_account', {
+    req, uid: userId, email: user.email,
+    detail: { accountMade: user.createdAt, madeWith: madeWith.join(' + ').replace('manual', 'password'), provedNowBy: provedBy, lastActive: user.lastActive }
+  });
+  return true;
+}
+
+module.exports = { noteProofOnUnprovenAccount, isEmailProven, dropCredentialsMadeWithoutProof, RULE_STARTED_AT, VERIFYING_PROVIDERS };

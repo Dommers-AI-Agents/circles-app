@@ -28,6 +28,8 @@ const reelsTask = require('../controllers/tasks/reelsTasksController');
 const healthSyncTask = require('../controllers/tasks/healthSyncController');
 const activityCleanupTask = require('../controllers/tasks/activityCleanupController');
 
+const securityWatchTask = require('../controllers/tasks/securityWatchController');
+
 const router = express.Router();
 
 // Authenticates every task endpoint below. See middleware/verifyScheduler.js —
@@ -130,6 +132,9 @@ router.post('/store-automations', verifyCloudScheduler, require('../controllers/
 router.post('/favvy-daily', verifyCloudScheduler, require('../controllers/tasks/favvyController').daily);
 
 // Health check endpoint for scheduled tasks
+// Security watchdog: hourly burst check, daily account check + report (services/securityWatch)
+router.post('/security-watch', verifyCloudScheduler, securityWatchTask.run);
+
 router.get('/health', (req, res) => {
   res.json({
     success: true,

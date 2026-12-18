@@ -29,6 +29,25 @@ exports.daily = handle((req) => analytics.daily(req.query));
 exports.emailHealth = handle(() => require('../services/emailHealth').dashboard({ days: 14 }));
 // Web visitors: our own tracker on every web page (services/webAnalytics)
 exports.webVisitors = handle((req) => require('../services/webAnalytics').report({ days: req.query.days === 'all' ? 'all' : parseInt(req.query.days, 10) || 30, fresh: req.query.fresh === 'true' }));
+// Security watchdog (services/securityWatch): what was refused, by whom
+exports.security = handle(async (req) => {
+  const watch = require('../services/securityWatch');
+  const rules = require('../services/securityWatch/rules');
+  const days = Math.min(90, Math.max(1, parseInt(req.query.days, 10) || 7));
+  const events = await watch.eventsSince(require('../config/firebase').getFirestore(), Date.now() - days * 24 * rules.HOUR_MS);
+  const summary = rules.summarize(events);
+  return {
+    days,
+    total: summary.total,
+    urgent: summary.kinds.filter((k) => rules.KINDS[k.kind].urgent).reduce((sum, k) => sum + k.count, 0),
+    kinds: summary.kinds.map((k) => ({ ...k, label: rules.KINDS[k.kind].label, meaning: rules.KINDS[k.kind].meaning, urgent: rules.KINDS[k.kind].urgent === true })),
+    recent: events.slice(0, 100).map((e) => ({
+      at: e.at, kind: e.kind, label: rules.KINDS[e.kind] ? rules.KINDS[e.kind].label : e.kind, urgent: e.urgent === true,
+      who: rules.sourceOf(e), ip: e.ip || null, path: e.path || null, count: e.count || 1,
+      detail: e.detail ? Object.entries(e.detail).map(([key, value]) => `${key}: ${value}`).join(' · ') : ''
+    }))
+  };
+});
 exports.emailEngagement = handle((req) => require('../services/emailEngagementReport').dashboard({ days: Math.min(90, Math.max(7, parseInt(req.query.days, 10) || 30)) }));
 // Instagram queue (services/instagramPublisher.js): see it, pause/approve a
 // post, or post the next one now

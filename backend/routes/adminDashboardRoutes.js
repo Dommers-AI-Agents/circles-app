@@ -32,7 +32,16 @@ const codeRoute = (fn) => async (req, res) => {
   }
 };
 router.post('/email-code/request', authLimiter, express.json(), codeRoute((b) => handoff.requestEmailCode(b.email)));
-router.post('/email-code/verify', authLimiter, express.json(), codeRoute((b) => handoff.verifyEmailCode(b.email, b.code)));
+router.post('/email-code/verify', authLimiter, express.json(), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json({ success: true, ...(await handoff.verifyEmailCode((req.body || {}).email, (req.body || {}).code)) });
+  } catch (error) {
+    // Security watchdog: a wrong or locked code for the admin dashboard
+    require('../services/securityWatch').note('admin_signin_failed', { req, email: (req.body || {}).email, detail: { code: error && error.code } });
+    sendServiceError(res, error, { log: 'Admin email code failed', fallbackMessage: 'Something went wrong. Try again in a moment.' });
+  }
+});
 
 // Issued to the APP's normal sign-in (the Settings row, or the page right
 // after a password sign-in), and only to a super user.
@@ -68,6 +77,7 @@ router.get('/daily', c.daily);
 router.get('/email-health', c.emailHealth);
 router.get('/email-engagement', c.emailEngagement);
 router.get('/web-visitors', c.webVisitors);
+router.get('/security', c.security);
 router.get('/instagram', c.instagram);
 router.post('/instagram/post-now', express.json(), c.instagramPostNow);
 router.post('/instagram/:id/status', express.json(), c.instagramStatus);

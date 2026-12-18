@@ -34,9 +34,13 @@ const workerKeyOk = (req) => {
 // page completes the approval the same way
 router.post('/redeem', async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  if (!workerKeyOk(req)) return res.status(403).json({ success: false, message: 'Forbidden' });
+  if (!workerKeyOk(req)) {
+    require('../services/securityWatch').note('shared_key_denied', { req, detail: { door: 'connector code redeem' } });
+    return res.status(403).json({ success: false, message: 'Forbidden' });
+  }
   try {
     const found = await codes.redeem((req.body || {}).code);
+    if (!found) require('../services/securityWatch').note('connect_code_wrong', { req, ip: req.get('X-Fc-Client-Ip') || null });
     if (!found) return res.status(404).json({ success: false, message: 'That code didn’t work. Get a new one in the FavCircles app.' });
     res.json({ success: true, user: { _id: found.userId, email: found.email }, venueId: found.venueId });
   } catch (error) {

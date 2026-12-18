@@ -145,6 +145,7 @@
         <button data-tab="daily">Daily activity</button>
         <button data-tab="people">People</button>
         <button data-tab="web">Web visitors</button>
+        <button data-tab="security">Security</button>
         <button data-tab="money">Money &amp; partners</button>
         <button data-tab="messaging">Email &amp; push</button>
         <button data-tab="instagram">Instagram</button>
@@ -225,6 +226,12 @@
           <h2 style="margin-top:18px">Systems &amp; browsers</h2><div class="scroll"><table id="webSystems"></table></div></div>
       </section>
       <section class="card"><h2>Recent visits <span class="muted">(newest first · tap one to see every step)</span></h2><div class="scroll"><table id="webSessions"></table></div></section>
+    </div>
+
+    <div id="tab-security" class="hidden">
+      <div class="grid kpis" id="secKpis"></div>
+      <section class="card"><h2>What was refused <span class="muted">(the watchdog alerts you at once for the marked ones)</span></h2><div class="scroll"><table id="secKinds"></table></div></section>
+      <section class="card"><h2>Recent events <span class="muted">(newest first)</span></h2><div class="scroll"><table id="secRecent"></table></div></section>
     </div>
 
     <div id="tab-money" class="hidden">

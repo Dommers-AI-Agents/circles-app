@@ -219,6 +219,22 @@ gcloud scheduler jobs create http message-emails \
 # Activity cleanup — daily. Drops "recent activity" entries older than a day
 # from connection records. Was a start-up scan inside every server instance
 # (capacity audit, 2026-12-09).
+# Security watchdog (services/securityWatch; Wes, 2026-12-18): every hour a
+# burst check; the 13:00 UTC run also checks accounts and sends the report.
+echo -e "${GREEN}Creating security watch job...${NC}"
+gcloud scheduler jobs delete security-watch --location=$REGION --quiet 2>/dev/null || true
+gcloud scheduler jobs create http security-watch \
+  --location=$REGION \
+  --schedule="7 * * * *" \
+  --uri="${SERVICE_URL}/api/tasks/security-watch" \
+  --http-method=POST \
+  --oidc-service-account-email=circles-scheduler@circles-app-83b67.iam.gserviceaccount.com \
+  --oidc-token-audience="${SERVICE_URL}" \
+  --time-zone=Etc/UTC \
+  --description="Hourly: security watchdog burst check; daily account check and report at 13:00 UTC" \
+  --headers="Content-Type=application/json" \
+  --attempt-deadline=300s
+
 echo -e "${GREEN}Creating activity cleanup job...${NC}"
 gcloud scheduler jobs delete activity-cleanup --location=$REGION --quiet 2>/dev/null || true
 gcloud scheduler jobs create http activity-cleanup \

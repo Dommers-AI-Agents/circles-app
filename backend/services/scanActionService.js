@@ -459,6 +459,7 @@ class ScanActionService {
   /** Someone other than the named owner: a pending claim, nothing approved, the code untouched. */
   async fileUncheckedClaim(code, data, user, input) {
     const store = data.store || {};
+    require('./securityWatch').note('setup_code_unchecked', { uid: user && user.uid, detail: { store: store.name, code } });
     const claimId = sanitizeKeyPart(store.venueId
       ? `${store.venueId}_${user.uid}`
       : `place_${store.globalPlaceId || store.googlePlaceId}_${user.uid}`);

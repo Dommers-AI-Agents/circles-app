@@ -84,6 +84,13 @@ exports.getMyVenues = async (req, res) => {
       const emailHit = await venuesRef
         .where('ownerEmail', '==', provenEmail).get();
       const claimable = emailHit.docs.filter((doc) => !doc.data().ownerUserId);
+      // Open hole the watchdog watches: the email that claims the store was
+      // typed at sign-up, never proved (services/emailProof)
+      if (claimable.length > 0 && !require('../../services/emailProof').isEmailProven(req.user)) {
+        require('../../services/securityWatch').note('store_claim_unproven_email', {
+          req, email: provenEmail, detail: { stores: claimable.map((doc) => `${doc.data().name || doc.data().venueName || ''} (${doc.id})`).join(', '), accountMade: req.user.createdAt }
+        });
+      }
       await Promise.all(claimable.map((doc) => doc.ref.update({
         ownerUserId: uid,
         updatedAt: new Date().toISOString()

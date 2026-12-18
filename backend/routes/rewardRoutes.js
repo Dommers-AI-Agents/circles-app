@@ -86,6 +86,7 @@ const adminAuth = (req, res, next) => {
   if (adminSecret && require('../utils/safeEqual').safeEqual(String(authHeader || ''), `Bearer ${adminSecret}`)) {
     next();
   } else {
+    require('../services/securityWatch').note('shared_key_denied', { req, detail: { door: 'admin key' } });
     res.status(403).json({ success: false, error: 'Unauthorized' });
   }
 };

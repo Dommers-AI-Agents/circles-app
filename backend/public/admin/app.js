@@ -159,7 +159,7 @@
     }
   });
 
-  const TABS = ['overview', 'daily', 'people', 'web', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
+  const TABS = ['overview', 'daily', 'people', 'web', 'security', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
 
   // Sales kit tab: the list comes from the server (config/salesKit.js), so
   // only a signed-in admin sees it; the files are on favcircles.com
@@ -198,6 +198,7 @@
       if (tab === 'people') { const d = await api(`/admin/dashboard/people?${f.slice(1)}`); peopleRows = d.rows; renderPeople(); }
       if (tab === 'daily') renderDaily(await api(`/admin/dashboard/daily?days=${Math.min(90, Math.max(14, parseInt($('#range').value, 10) || 14))}${f}`));
       if (tab === 'web') renderWeb(await api(`/admin/dashboard/web-visitors?${q()}${f}`));
+      if (tab === 'security') renderSecurity(await api(`/admin/dashboard/security?days=${Math.min(90, parseInt($('#range').value, 10) || 7)}`));
       if (tab === 'money') renderMoney(await api(`/admin/dashboard/money?${q()}${f}`));
       if (tab === 'messaging') {
         const [msg, eh, ee] = await Promise.all([api(`/admin/dashboard/messaging?${q()}${f}`), api('/admin/dashboard/email-health'), api('/admin/dashboard/email-engagement?days=30')]);
@@ -215,6 +216,21 @@
       refresh.textContent = '↻ Refresh';
       document.body.classList.remove('loading');
     }
+  }
+
+  // Security tab: the watchdog's events (services/securityWatch)
+  function renderSecurity(d) {
+    $('#secKpis').innerHTML = [
+      kpi('Events', fmt(d.total), `last ${d.days} day${d.days === 1 ? '' : 's'}`),
+      kpi('Needing a look', fmt(d.urgent), d.urgent ? 'you were alerted for each' : 'none'),
+      kpi('Kinds seen', fmt(d.kinds.length), d.total ? '' : 'all quiet')
+    ].join('');
+    table('#secKinds', [{ label: 'What' }, { label: 'Count', num: true }, { label: 'Mostly from' }],
+      d.kinds.map((k) => `<tr><td><span class="pill ${k.urgent ? 'off' : 'unknown'}">${k.urgent ? 'look' : 'watch'}</span> <b>${esc(k.label)}</b><br><span class="muted">${esc(k.meaning)}</span></td><td class="num">${fmt(k.count)}</td><td>${k.top.map((t) => `${esc(t.source)} (${fmt(t.count)})`).join('<br>')}</td></tr>`),
+      'Nothing suspicious was recorded.');
+    table('#secRecent', ['When', 'What', 'Who', 'Request', 'Details'].map((label) => ({ label })),
+      d.recent.map((e) => `<tr><td>${esc(new Date(e.at).toLocaleString())}</td><td>${esc(e.label)}${e.count > 1 ? ` × ${fmt(e.count)}` : ''}</td><td>${esc(e.who)}${e.ip && !String(e.who).includes(e.ip) ? `<br><span class="muted">${esc(e.ip)}</span>` : ''}</td><td>${esc(e.path || '')}</td><td>${esc(e.detail)}</td></tr>`),
+      'No events.');
   }
 
   // Web visitors tab: our own tracker (public/t.js → services/webAnalytics)

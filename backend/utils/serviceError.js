@@ -21,8 +21,14 @@ class ServiceError extends Error {
  * fallback text. `fallbackCode` is optional so bodies that never had a
  * code keep their shape.
  */
+// Refusal code -> security watchdog kind (services/securityWatch/rules)
+const WATCHED_CODES = { not_visible: 'hidden_item_probe', media_url_not_allowed: 'media_url_refused' };
+
 function sendServiceError(res, error, { log, fallbackCode, fallbackMessage }) {
   if (error && error.status && error.code) {
+    // The security watchdog counts refusals only a probe produces
+    const watched = WATCHED_CODES[error.code];
+    if (watched) require('../services/securityWatch').note(watched, { req: res.req, detail: { code: error.code } });
     return res.status(error.status).json({
       success: false, code: error.code, message: error.message, ...(error.details || {})
     });
