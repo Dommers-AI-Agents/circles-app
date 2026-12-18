@@ -29,9 +29,14 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     private var hasUnmergedActivity = false
     private var refreshCoalescer = RefreshCoalescer()
 
-    // Pagination
-    private var currentOffset = 0
+    // Pagination: by cursor (2026-12-18). The server's `nextCursor` when we
+    // have it; else (rows set from a preload) the oldest card's time, which
+    // is where a cut page ends.
+    private var nextCursor: String?
     private var hasMoreActivities = true
+    /// The order the rows on screen came in ("smart" / "recent"): a change
+    /// of the phone's toggle refetches
+    private var loadedOrder = ActivityFeedPreference.orderParameter
     private var isLoadingMoreActivities = false
 
     /// A feed row: either one activity, or a group: a burst of activities by
@@ -99,7 +104,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     private var entranceSlot = 0
     private var entranceSlotReset = false
     /// New rows waiting behind the "N new" pill while the viewer is scrolled down
-    private var pendingNewActivities: [Activity] = []
+    var pendingNewActivities: [Activity] = []
     private lazy var newActivityPill: UIButton = {
         let button = UIButton.smallActionButton(title: "New", style: .primary)
         button.setImage(UIImage(systemName: "arrow.up"), for: .normal)
@@ -212,6 +217,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         ])
         // The phone's toggle flipped in Settings: the rows change shape at once
         NotificationCenter.default.addObserver(self, selector: #selector(livelinessChanged), name: ActivityFeedPreference.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(feedMutesChanged), name: FeedPreferencesService.changed, object: nil)
         setUpReels()
 
         // Listen for moment deletion to drop its activity rows
@@ -241,7 +247,21 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         noteNewActivity()
     }
 
+    /// An unmute in Settings › Muted in Activity: the feed is off screen, so
+    /// load it afresh for when it's back. (A mute from a card here already
+    /// took its rows out, on screen.)
+    @objc private func feedMutesChanged() {
+        guard view.window == nil, !activities.isEmpty else { return }
+        fetchActivities()
+    }
+
     @objc private func livelinessChanged() {
+        // "One card per place" changes what the server sends: ask again
+        if loadedOrder != ActivityFeedPreference.orderParameter, !activities.isEmpty {
+            loadedOrder = ActivityFeedPreference.orderParameter
+            fetchActivities()
+            return
+        }
         regroupActivities() // the grouped-pages switch changes which rows exist
         enteredIds.removeAll()
         choreographedIds.removeAll()
@@ -493,6 +513,10 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
 
     /// `activities` were set from outside (preload / initial load) — show them.
     func showLoadedActivities() {
+        // Rows from a preload: page on from their oldest card
+        nextCursor = nil
+        hasMoreActivities = true
+        loadedOrder = ActivityFeedPreference.orderParameter
         tableView.reloadData()
         statusView.isLoading = false
         statusView.message = nil
@@ -541,14 +565,15 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
             if activities.isEmpty {
                 tableView.isHidden = true
             }
-            currentOffset = 0 // Reset offset for fresh load
+            nextCursor = nil // Fresh load starts at the top
             hasMoreActivities = true
             hasUnmergedActivity = false
         }
 
-        let offset = loadMore ? currentOffset : 0
+        let cursor = loadMore ? (nextCursor ?? oldestCardCursor()) : nil
+        let order = ActivityFeedPreference.orderParameter
 
-        ActivityService.shared.getNetworkActivities(limit: 20, offset: offset) { [weak self] result in
+        ActivityService.shared.getNetworkActivities(limit: 20, cursor: cursor) { [weak self] result in
             guard let self = self else { return }
             DispatchQueue.main.async {
                 if loadMore {
@@ -564,18 +589,20 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
 
                     if loadMore {
                         // Append to existing activities, skipping any already
-                        // shown — SSE prepends shift the pagination offset, so
-                        // the next page can overlap what's on screen
+                        // shown (a live row can also arrive by a page), and any
+                        // card a newer visit on screen already stands for
                         let existingIds = Set(self.activities.map { $0.id })
-                        let newActivities = response.activities.filter { !existingIds.contains($0.id) }
+                        let foldedOnScreen = Set(self.activities.flatMap { $0.metadata?.visitChain?.activityIds ?? [] })
+                        let newActivities = response.activities.filter { !existingIds.contains($0.id) && !foldedOnScreen.contains($0.id) }
                         self.activities.append(contentsOf: newActivities)
                     } else {
                         self.activities = response.activities
+                        self.loadedOrder = order
                     }
 
                     // Update pagination state
-                    self.currentOffset = self.activities.count
-                    self.hasMoreActivities = response.hasMore
+                    self.nextCursor = response.nextCursor
+                    self.hasMoreActivities = response.hasMore && (response.nextCursor != nil || response.activities.count > 0)
                     Logger.debug("📊 Total activities: \(self.activities.count), hasMore: \(response.hasMore)")
 
                     self.updateActivityFeed()
@@ -610,8 +637,17 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         fetchNewestActivities()
     }
 
+    /// Where the next page starts when the server's cursor isn't known (rows
+    /// set from a preload): a page is cut at its oldest card
+    private func oldestCardCursor() -> String? {
+        guard let oldest = activities.map(\.timestamp).min() else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: oldest)
+    }
+
     private func fetchNewestActivities() {
-        ActivityService.shared.getNetworkActivities(limit: 5, offset: 0) { [weak self] result in
+        ActivityService.shared.getNetworkActivities(limit: 5) { [weak self] result in
             guard let self = self else { return }
             DispatchQueue.main.async {
                 defer {
@@ -625,10 +661,15 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
                     // (Logic/ActivityRefreshPlan): new rows slide in at the top,
                     // or wait behind a pill when they're scrolled down
                     let held = self.activities + self.pendingNewActivities
+                    // A fresh card for a place stands for that person's older
+                    // visits there: their card on screen leaves (2026-12-18)
+                    let folded = Set(newActivities.flatMap { card in (card.metadata?.visitChain?.activityIds ?? []).filter { $0 != card.id } })
                     let plan = ActivityRefreshPlan.plan(
                         current: held.map { ($0.id, $0.timestamp) },
                         fresh: newActivities.map { ($0.id, $0.timestamp) },
-                        atTop: self.isAtTop)
+                        atTop: self.isAtTop,
+                        coversSince: response.coversSince,
+                        folded: folded)
                     guard case .changed(let addedIds, let removedIds, let atTop) = plan else { return }
                     let addedActivities = newActivities.filter { addedIds.contains($0.id) }
                     if !removedIds.isEmpty {
@@ -845,10 +886,8 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
               !isLoadingActivities,
               !isLoadingMoreActivities,
               activities.count < 300 else { return }
-        // Launch paths populate `activities` without maintaining currentOffset,
-        // so anchor the next page to what's actually loaded — otherwise loadMore
-        // re-fetches page 1 and dedup drops it, stalling the fill.
-        currentOffset = activities.count
+        // Launch paths populate `activities` without a cursor: the next page
+        // is anchored to the oldest card loaded (oldestCardCursor)
         fetchActivities(loadMore: true)
     }
 
@@ -1207,7 +1246,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         confirmDelete(activity, completion: completion)
     }
 
-    private func confirmDelete(_ activity: Activity, completion: @escaping (Bool) -> Void) {
+    func confirmDelete(_ activity: Activity, completion: @escaping (Bool) -> Void) {
         AlertPresenter.showConfirmation(
             title: "Delete Activity",
             message: "Are you sure you want to delete this activity? This action cannot be undone.",
@@ -1262,6 +1301,8 @@ extension HomeActivityFeedViewController: UITableViewDelegate, UITableViewDataSo
         if case .hero(let hero) = style(for: item) {
             let cell = tableView.dequeueReusableCell(withIdentifier: ActivityHeroCell.identifier, for: indexPath) as! ActivityHeroCell
             cell.delegate = self
+            // The card's "•••" (on a paged card, for the page on show)
+            cell.menuProvider = { [weak self] activity in self?.cardMenu(for: activity) }
             switch item {
             case .single(let activity), .groupChild(let activity):
                 cell.configure(activity: activity, hero: hero)
@@ -1462,6 +1503,11 @@ extension HomeActivityFeedViewController: UITableViewDelegate, UITableViewDataSo
     /// Your own activity on a swipeable group card: touch and hold to delete
     /// it. (Its row can't be swiped away: the swipe turns the page.)
     func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        // A compact row (no card, so no "•••"): touch and hold for the same menu
+        if let item = feedItem(at: indexPath.row), case .compact = style(for: item),
+           let activity = singleActivity(at: indexPath.row), let menu = cardMenu(for: activity) {
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
+        }
         guard case .group(let group) = feedItem(at: indexPath.row), layout(for: group) == .pages,
               let activity = currentPage(of: group),
               activity.actorId == (AuthService.shared.getUserId() ?? "") else { return nil }

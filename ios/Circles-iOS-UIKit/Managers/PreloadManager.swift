@@ -557,7 +557,7 @@ class PreloadManager {
         loadGroup.enter()
         let activitiesStartTime = Date()
         
-        ActivityService.shared.getNetworkActivities(limit: 20, offset: 0, reuseRecent: true) { [weak self] result in
+        ActivityService.shared.getNetworkActivities(limit: 20, reuseRecent: true) { [weak self] result in
             defer { loadGroup.leave() }
             let duration = Date().timeIntervalSince(activitiesStartTime)
             self?.taskCompletionTimes["activities"] = Date()

@@ -15,10 +15,11 @@ const record = async (type, actorId, targetType, targetId, targetName, metadata 
   }
 };
 
-const recordPrivateCheckIn = (userId, checkIn, { checkInId, placeId, placePhoto, rating }) =>
+const recordPrivateCheckIn = (userId, checkIn, { checkInId, placeId, globalPlaceId = null, placePhoto, rating }) =>
   record('check_in', userId, 'check_in', checkInId, checkIn.placeName, {
     placeAddress: checkIn.placeAddress, message: checkIn.message, endTime: checkIn.endTime,
-    placePhoto, placeId, placeCategory: checkIn.placeCategory || 'other', isPrivate: true, rating
+    // The venue id too, so a private visit and a posted one at the same place are one row on your Activity tab
+    placePhoto, placeId, globalPlaceId, placeCategory: checkIn.placeCategory || 'other', isPrivate: true, rating
   });
 
 const recordPostcardSent = (userId, { messageId, recipientName, imageUrl, placeName, globalPlaceId }) =>

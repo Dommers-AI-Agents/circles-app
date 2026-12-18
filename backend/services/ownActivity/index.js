@@ -14,6 +14,11 @@ const { fillVenues } = require('../activityVenueFill');
 const { fetchUsersById } = require('../userLookup');
 const { serializeDoc } = require('../../models/FirestoreModels');
 const { withStockPhoto } = require('../workoutStockPhoto');
+const visitChains = require('../feed/visitChains');
+const { judgeCheckIns } = require('../feed/visitChainLookup');
+
+/** Your visits to one place are one row that moves up with each visit (Wes, 2026-12-18); ACTIVITY_FEED_SMART_ORDER=false turns it off */
+const foldsVisits = () => process.env.ACTIVITY_FEED_SMART_ORDER !== 'false';
 
 /** The page's circles as they are now (one batched read): circle rows show the current name and cover. */
 async function circlesFor(rows) {
@@ -46,7 +51,7 @@ class OwnActivityService {
    * A page of the owner's rows. `cursor` = the last row's ISO timestamp.
    * Returns { items, nextCursor, hasMore, filter }.
    */
-  async list({ userId, filter = 'all', cursor = null, limit = 30, cards = false }) {
+  async list({ userId, filter = 'all', cursor = null, limit = 30, cards = false, foldVisits = true }) {
     const f = shape.normalizeFilter(filter);
     const want = Math.min(PAGE_MAX, Math.max(1, limit));
     let query = this.activities.where('actorId', '==', String(userId)).orderBy('timestamp', 'desc').limit(SCAN_LIMIT);
@@ -54,7 +59,14 @@ class OwnActivityService {
     if (after) query = query.startAfter(after);
     const snap = await query.get();
     const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    const kept = docs.filter((d) => shape.belongs(d, f)).slice(0, want);
+    const candidates = docs.filter((d) => shape.belongs(d, f));
+    // Your visits to one place are one row: its newest visit, with the count.
+    // An older visit on a later page folds into the row already shown. Your
+    // own history: every visit counts, private ones too.
+    const judgement = foldVisits && foldsVisits()
+      ? await judgeCheckIns(candidates, { visible: (rows) => rows, db: this.db })
+      : new Map();
+    const kept = visitChains.applyJudgement(candidates, judgement).slice(0, want);
     // The cursor moves past everything scanned when nothing was cut by `want`,
     // else to the last kept row — so a filtered page never skips a row.
     const lastScanned = docs[docs.length - 1];
@@ -79,6 +91,10 @@ class OwnActivityService {
       ? filledCards
         .map((row) => withStockPhoto(withCurrentCircle(row, circles)))
         .map((row) => ({ ...row, actor: users.get(String(userId)) || null, isRead: true, userReaction: null, reactionSummary: [] }))
+        .map((row) => {
+          const verdict = judgement.get(String(row._id || row.id));
+          return verdict && verdict.chain ? visitChains.withChain(row, verdict.chain) : row;
+        })
       : undefined;
     return {
       ...(cardRows ? { cards: cardRows } : {}),

@@ -66,6 +66,13 @@ struct Activity: Codable {
     let commentCount: Int?
     let userReaction: String? // Current user's reaction emoji
     let reactionSummary: [ReactionSummary]? // Top reactions with counts
+    /// When the row counts as having happened for the feed's order: its time
+    /// nudged a few hours for a new place, a first visit, a photo (servers
+    /// from 2026-12-18 with `order=smart`; nil = `timestamp`)
+    var rankAt: Date? = nil
+
+    /// The time the feed is ordered by
+    var feedTime: Date { rankAt ?? timestamp }
     
     enum CodingKeys: String, CodingKey {
         case id = "_id"
@@ -84,6 +91,7 @@ struct Activity: Codable {
         case commentCount
         case userReaction
         case reactionSummary
+        case rankAt
     }
     
     // Check if user has reacted
@@ -107,7 +115,8 @@ struct Activity: Codable {
             circleId: circleId, circleName: circleName, metadata: metadata,
             timestamp: timestamp, isRead: isRead,
             reactionCount: newCount, commentCount: commentCount,
-            userReaction: newReaction, reactionSummary: newSummary
+            userReaction: newReaction, reactionSummary: newSummary,
+            rankAt: rankAt
         )
     }
 
@@ -121,7 +130,8 @@ struct Activity: Codable {
             circleId: circleId, circleName: circleName, metadata: metadata,
             timestamp: timestamp, isRead: isRead,
             reactionCount: reactionCount, commentCount: commentCount,
-            userReaction: userReaction, reactionSummary: reactionSummary
+            userReaction: userReaction, reactionSummary: reactionSummary,
+            rankAt: rankAt
         )
     }
 
@@ -133,7 +143,8 @@ struct Activity: Codable {
             circleId: circleId, circleName: circleName, metadata: metadata,
             timestamp: timestamp, isRead: isRead,
             reactionCount: reactionCount, commentCount: newCount,
-            userReaction: userReaction, reactionSummary: reactionSummary
+            userReaction: userReaction, reactionSummary: reactionSummary,
+            rankAt: rankAt
         )
     }
 }
@@ -166,6 +177,29 @@ struct ActivityMetadata: Codable {
     let runDetail: String?  // "3.10 mi · 26:40 · 8:36/mi"
     let imageUrl: String?  // Postcard / Fridge Mail picture
     let recipientName: String?  // Who a postcard / Fridge Mail went to
+    /// A person's visits to one place drawn as one card (servers from
+    /// 2026-12-18): this row is the newest visit
+    var visitChain: VisitChain? = nil
+}
+
+/// A person's visits to one place, shown as one card that moves up with each
+/// visit (Wes, 2026-12-18). Each visit is at most two weeks after the last.
+struct VisitChain: Codable, Equatable {
+    /// Visits in the chain, this one included
+    var visits: Int
+    /// The read stopped at its limit: there may be more
+    var capped: Bool? = nil
+    /// The chain's first visit (ISO)
+    var since: String? = nil
+    /// Visits in the two weeks up to this one
+    var recentVisits: Int? = nil
+    /// Three or more visits in two weeks
+    var routine: Bool? = nil
+    /// The person's first visit here the viewer can see
+    var firstVisit: Bool? = nil
+    /// Every visit folded into this card (newest first), so an older card
+    /// on screen can be dropped when this one arrives
+    var activityIds: [String]? = nil
 }
 
 // MARK: - Activity Helper Methods

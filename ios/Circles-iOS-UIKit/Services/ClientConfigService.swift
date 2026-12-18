@@ -46,6 +46,10 @@ struct ClientConfig: Codable, Equatable {
         var groupPages: Bool?
         /// Different people's activity at one place as one card (2026-12-16). Missing = on.
         var groupByPlace: Bool? = nil
+        /// A person's visits to one place as one card, nudged order (2026-12-18). Missing = on.
+        var smartOrder: Bool? = nil
+        /// The "•••" menu on each card (2026-12-18). Missing = on.
+        var cardMenu: Bool? = nil
     }
 
     /// Reels for You inside Activity (Wes, 2026-12-15: "make it easy to turn

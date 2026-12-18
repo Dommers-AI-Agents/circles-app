@@ -5,9 +5,15 @@ const router = express.Router();
 const { protect } = require('../middleware/firebaseAuth');
 const activityController = require('../controllers/activityController');
 const activityInteractionController = require('../controllers/activityInteractionController');
+const feedPreferencesController = require('../controllers/network/feedPreferencesController');
 
 // Get network activities
 router.get('/network/activities', protect, activityController.getNetworkActivities);
+
+// What the viewer asked to see less of (a card's "•••"; Settings › Muted in Activity)
+router.get('/network/feed-preferences', protect, feedPreferencesController.get);
+router.post('/network/feed-preferences/mute', protect, feedPreferencesController.mute);
+router.post('/network/feed-preferences/unmute', protect, feedPreferencesController.unmute);
 
 // Mark activities as read
 router.put('/network/activities/mark-read', protect, activityController.markActivitiesAsRead);

@@ -73,7 +73,11 @@ function presentItem(doc, extras = {}) {
     recipientName: m.recipientName || null,
     mailStatus: m.mailStatus || null,
     likeCount: Number.isFinite(extras.likeCount) ? extras.likeCount : null,
-    commentCount: Number.isFinite(extras.commentCount) ? extras.commentCount : null
+    commentCount: Number.isFinite(extras.commentCount) ? extras.commentCount : null,
+    // A place's visits drawn as one row (services/feed/visitChains)
+    visitChain: m.visitChain
+      ? { visits: m.visitChain.visits, since: m.visitChain.since, capped: !!m.visitChain.capped, recentVisits: m.visitChain.recentVisits }
+      : null
   };
 }
 

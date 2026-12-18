@@ -543,7 +543,7 @@ exports.createCheckIn = async (req, res) => {
     // Add to activity feed if enabled; otherwise it still goes on the owner's
     // own Activity tab as a private row nobody else sees.
     if (!checkIn.showInActivityFeed) {
-      recordPrivateCheckIn(userId, checkIn, { checkInId, placeId: finalPlaceId, placePhoto, rating: ratingApplied });
+      recordPrivateCheckIn(userId, checkIn, { checkInId, placeId: finalPlaceId, globalPlaceId: globalPlaceId || null, placePhoto, rating: ratingApplied });
     }
     if (checkIn.showInActivityFeed) {
       await createActivity(

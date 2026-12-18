@@ -26,23 +26,27 @@ struct OwnActivityItem: Decodable, Equatable {
     let mailStatus: String?
     let likeCount: Int?
     let commentCount: Int?
+    /// Your visits to this place drawn as this one row (servers from 2026-12-18)
+    var visitChain: VisitChain? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, type, category, timestamp, targetType, targetId, targetName, circleName, placeId, globalPlaceId, placeAddress
         case thumbnailUrl, message, rating, companions, isPrivate, contentType, recipientName, mailStatus, likeCount, commentCount
+        case visitChain
     }
 
     init(id: String, type: String, category: String? = nil, timestamp: Date, targetType: String? = nil, targetId: String? = nil,
          targetName: String? = nil, circleName: String? = nil, placeId: String? = nil, globalPlaceId: String? = nil,
          placeAddress: String? = nil, thumbnailUrl: String? = nil, message: String? = nil, rating: Int? = nil,
          companions: [String] = [], isPrivate: Bool = false, contentType: String? = nil, recipientName: String? = nil,
-         mailStatus: String? = nil, likeCount: Int? = nil, commentCount: Int? = nil) {
+         mailStatus: String? = nil, likeCount: Int? = nil, commentCount: Int? = nil, visitChain: VisitChain? = nil) {
         self.id = id; self.type = type; self.category = category; self.timestamp = timestamp
         self.targetType = targetType; self.targetId = targetId; self.targetName = targetName; self.circleName = circleName
         self.placeId = placeId; self.globalPlaceId = globalPlaceId; self.placeAddress = placeAddress; self.thumbnailUrl = thumbnailUrl
         self.message = message; self.rating = rating; self.companions = companions; self.isPrivate = isPrivate
         self.contentType = contentType; self.recipientName = recipientName; self.mailStatus = mailStatus
         self.likeCount = likeCount; self.commentCount = commentCount
+        self.visitChain = visitChain
     }
 
     init(from decoder: Decoder) throws {
@@ -68,6 +72,7 @@ struct OwnActivityItem: Decodable, Equatable {
         mailStatus = try c.decodeIfPresent(String.self, forKey: .mailStatus)
         likeCount = try c.decodeIfPresent(Int.self, forKey: .likeCount)
         commentCount = try c.decodeIfPresent(Int.self, forKey: .commentCount)
+        visitChain = try? c.decodeIfPresent(VisitChain.self, forKey: .visitChain)
     }
 }
 

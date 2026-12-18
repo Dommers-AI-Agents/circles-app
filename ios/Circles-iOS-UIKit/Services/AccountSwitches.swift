@@ -12,7 +12,7 @@ enum AccountSwitches {
     /// Every switch that's kept on the account (each Preference's key)
     static let keys: [String] = [
         "home.storeCard", "storeOwner.tour", "placePage.actionBar",
-        "activityFeed.lively", "activityFeed.groupPages", "activityFeed.groupByPlace",
+        "activityFeed.lively", "activityFeed.groupPages", "activityFeed.groupByPlace", "activityFeed.smartOrder",
         "chat.polished", "screens.rich", "coinDeposit.slot", "momentShare.simple",
         "connection.walk", "reels.forYou", "reels.switcher", "profileActivity.cards",
         "store.welcomeBackCard"

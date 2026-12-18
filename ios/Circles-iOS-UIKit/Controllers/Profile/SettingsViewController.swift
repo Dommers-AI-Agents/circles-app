@@ -73,6 +73,10 @@ class SettingsViewController: BaseTableViewController {
         case groupPages
         /// Different people's activity at one place as one card, on this phone (2026-12-16)
         case groupByPlace
+        /// A person's visits to one place as one card; nudged order (2026-12-18)
+        case smartOrder
+        /// People and places you asked to see less of in Activity (2026-12-18)
+        case mutedInActivity
         /// The Reels for You bar at the top of Activity, on this phone (2026-12-15)
         case reelsForYou
         /// One bar that swaps Activity and Reels, on this phone (2026-12-17)
@@ -105,6 +109,8 @@ class SettingsViewController: BaseTableViewController {
             case .chatLook: return ChatLookPreference.rowTitle
             case .groupPages: return ActivityFeedPreference.groupPagesRowTitle
             case .groupByPlace: return ActivityFeedPreference.groupByPlaceRowTitle
+            case .smartOrder: return ActivityFeedPreference.smartOrderRowTitle
+            case .mutedInActivity: return "Muted in Activity"
             case .reelsForYou: return ReelsForYouPreference.rowTitle
             case .reelsSwitcher: return ReelsForYouPreference.switcherRowTitle
             case .placeActionBar: return PlaceActionBarPreference.rowTitle
@@ -325,6 +331,10 @@ class SettingsViewController: BaseTableViewController {
 
     @objc private func groupByPlaceToggled(_ toggle: UISwitch) {
         ActivityFeedPreference.groupByPlaceOnThisPhone = toggle.isOn
+    }
+
+    @objc private func smartOrderToggled(_ toggle: UISwitch) {
+        ActivityFeedPreference.smartOrderOnThisPhone = toggle.isOn
     }
 
     @objc private func reelsSwitcherToggled(_ toggle: UISwitch) {
@@ -1016,6 +1026,33 @@ extension SettingsViewController {
                     cell.accessoryView = toggle
                     cell.accessoryType = .none
                     cell.selectionStyle = .none
+                case .smartOrder:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = ActivityFeedPreference.smartOrderRowDetail
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.secondaryTextProperties.numberOfLines = 0
+                    config.image = UIImage(systemName: "arrow.up.square")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    let toggle = UISwitch()
+                    toggle.isOn = ActivityFeedPreference.smartOrderOnThisPhone
+                    toggle.onTintColor = Constants.Colors.primary
+                    toggle.addTarget(self, action: #selector(smartOrderToggled(_:)), for: .valueChanged)
+                    cell.accessoryView = toggle
+                    cell.accessoryType = .none
+                    cell.selectionStyle = .none
+                case .mutedInActivity:
+                    var config = cell.defaultContentConfiguration()
+                    config.text = row.title
+                    config.secondaryText = "People and places you see less of"
+                    config.secondaryTextProperties.color = .secondaryLabel
+                    config.image = UIImage(systemName: "speaker.slash")
+                    config.imageProperties.tintColor = Constants.Colors.primary
+                    cell.contentConfiguration = config
+                    cell.accessoryView = nil
+                    cell.accessoryType = .disclosureIndicator
+                    cell.selectionStyle = .default
                 case .reelsSwitcher:
                     var config = cell.defaultContentConfiguration()
                     config.text = row.title
@@ -1411,7 +1448,9 @@ extension SettingsViewController {
                     showDataExport()
                 case .homeShortcuts:
                     navigationController?.pushViewController(HomeShortcutsViewController(), animated: true)
-                case .livelyFeed, .chatLook, .groupPages, .groupByPlace, .reelsForYou, .reelsSwitcher, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk, .welcomeBackCard:
+                case .mutedInActivity:
+                    navigationController?.pushViewController(MutedInActivityViewController(), animated: true)
+                case .livelyFeed, .chatLook, .groupPages, .groupByPlace, .smartOrder, .reelsForYou, .reelsSwitcher, .placeActionBar, .ownerTour, .homeStoreCard, .coinDeposit, .richScreens, .momentShare, .connectionWalk, .welcomeBackCard:
                     break
                 }
             }
@@ -1547,6 +1586,8 @@ extension SettingsViewController {
             case .chatLook: return ("bubble.left.and.bubble.right.fill", RichStyle.Tint.blue)
             case .groupPages: return ("rectangle.stack.fill", RichStyle.Tint.indigo)
             case .groupByPlace: return ("person.2.fill", RichStyle.Tint.indigo)
+            case .smartOrder: return ("arrow.up.square.fill", RichStyle.Tint.indigo)
+            case .mutedInActivity: return ("speaker.slash.fill", RichStyle.Tint.indigo)
             case .reelsForYou: return ("play.rectangle.on.rectangle.fill", RichStyle.Tint.indigo)
             case .reelsSwitcher: return ("arrow.left.arrow.right", RichStyle.Tint.indigo)
             case .placeActionBar: return ("square.grid.4x3.fill", RichStyle.Tint.teal)

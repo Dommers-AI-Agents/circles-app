@@ -131,6 +131,18 @@ final class ActivityHeroCell: UITableViewCell {
     private let stackView = PhotoStackView()
     private let clipView = ActivityClipView()
     private let posterView = ActivityPosterView()
+    /// The card's "•••" (Wes, 2026-12-18): save, share, see less, hide,
+    /// report. Its menu comes from `menuProvider` for the activity shown
+    /// (on a paged card, the page you're on); no provider = no button.
+    private let moreButton: UIButton = {
+        let button = UIButton.glassCircleButton(systemName: "ellipsis", accessibilityLabel: "More")
+        button.showsMenuAsPrimaryAction = true
+        button.isHidden = true
+        return button
+    }()
+    /// Builds the "•••" menu for the activity on show; set before configure
+    var menuProvider: ((Activity) -> UIMenu?)?
+
     /// "Saved to Brunch" / "Checked in"
     private let chip: PaddedPillLabel = {
         let label = PaddedPillLabel()
@@ -222,7 +234,7 @@ final class ActivityHeroCell: UITableViewCell {
     private func build() {
         contentView.addSubview(containerView)
         containerView.addSubview(mediaContainer)
-        for view in [mapView, photoView, clipView, stackView, posterView, insetPhotoView, pinView, chip, sharedPlacePill, pageDots] as [UIView] {
+        for view in [mapView, photoView, clipView, stackView, posterView, insetPhotoView, pinView, chip, sharedPlacePill, pageDots, moreButton] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             mediaContainer.addSubview(view)
         }
@@ -265,6 +277,9 @@ final class ActivityHeroCell: UITableViewCell {
             insetPhotoView.heightAnchor.constraint(equalToConstant: 84),
             chip.leadingAnchor.constraint(equalTo: mediaContainer.leadingAnchor, constant: 12),
             chip.topAnchor.constraint(equalTo: mediaContainer.topAnchor, constant: 12),
+            chip.trailingAnchor.constraint(lessThanOrEqualTo: moreButton.leadingAnchor, constant: -8),
+            moreButton.topAnchor.constraint(equalTo: mediaContainer.topAnchor, constant: 8),
+            moreButton.trailingAnchor.constraint(equalTo: mediaContainer.trailingAnchor, constant: -8),
             sharedPlacePill.leadingAnchor.constraint(equalTo: mediaContainer.leadingAnchor, constant: 12),
             sharedPillAtTop,
             pageDots.centerXAnchor.constraint(equalTo: mediaContainer.centerXAnchor),
@@ -469,6 +484,15 @@ final class ActivityHeroCell: UITableViewCell {
         configureReactions(userReaction: activity.userReaction, summary: activity.reactionSummary ?? [],
                            total: activity.reactionCount ?? 0, comments: activity.commentCount ?? 0)
         showMedia(hero)
+        setMenu(for: activity)
+    }
+
+    /// The "•••" for the activity on show (or none)
+    private func setMenu(for activity: Activity?) {
+        let menu = activity.flatMap { menuProvider?($0) }
+        moreButton.menu = menu
+        moreButton.isHidden = menu == nil
+        if menu != nil { mediaContainer.bringSubviewToFront(moreButton) }
     }
 
     /// A burst by one person: the stack of its pictures, with the same
@@ -500,6 +524,8 @@ final class ActivityHeroCell: UITableViewCell {
         // rows are hearted on their own cards
         reactionButton.isHidden = shared != nil
         showMedia(hero)
+        // A big group's summary: each card under it has its own "•••"
+        setMenu(for: nil)
     }
 
     private func words(for activity: Activity, name: String?, description: String) {
@@ -579,7 +605,8 @@ final class ActivityHeroCell: UITableViewCell {
         case .checkIn(let photo, let pin):
             // The place's photo leads (Wes, 2026-11-16: "rather than the
             // pin map image"); the map stands in only when there is no photo
-            chip.text = "Checked in"
+            // One card per person per place: "5 visits since Dec 4" / "First visit"
+            chip.text = VisitChainCopy.chip(currentActivity?.metadata?.visitChain) ?? "Checked in"
             chip.isHidden = false
             if let photo {
                 photoView.isHidden = false
@@ -796,6 +823,9 @@ final class ActivityHeroCell: UITableViewCell {
         setPages([], index: 0)
         onPageChange = nil
         pageLikedBy = nil
+        menuProvider = nil
+        moreButton.menu = nil
+        moreButton.isHidden = true
         shownAvatarKey = nil
         mediaContainer.layer.removeAnimation(forKey: "page")
         hero = nil

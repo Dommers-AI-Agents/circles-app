@@ -8,6 +8,8 @@ final class ProfileActivityService {
                    completion: @escaping (Result<OwnActivityPage, APIError>) -> Void) {
         var endpoint = "users/me/activity?filter=\(filter.rawValue)&limit=\(limit)"
         if cards { endpoint += "&cards=1" }
+        // "One card per place" off: every visit its own row
+        if !ActivityFeedPreference.ordersSmartly { endpoint += "&order=recent" }
         if let cursor, let encoded = cursor.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
             endpoint += "&cursor=\(encoded)"
         }

@@ -27,7 +27,7 @@ struct AccountSwitchMergeTests {
 
     @Test func everySettingsSwitchIsKeptOnTheAccount() {
         let all = [HomeStoreCardPreference.deviceKey, StoreOwnerTourPreference.deviceKey, PlaceActionBarPreference.deviceKey,
-                   ActivityFeedPreference.deviceKey, ActivityFeedPreference.groupPagesDeviceKey, ActivityFeedPreference.groupByPlaceDeviceKey,
+                   ActivityFeedPreference.deviceKey, ActivityFeedPreference.groupPagesDeviceKey, ActivityFeedPreference.groupByPlaceDeviceKey, ActivityFeedPreference.smartOrderDeviceKey,
                    ChatLookPreference.deviceKey, RichScreensPreference.deviceKey, CoinDepositPreference.deviceKey,
                    MomentSharePreference.deviceKey, ConnectionWalkPreference.deviceKey,
                    ReelsForYouPreference.deviceKey, ReelsForYouPreference.switcherDeviceKey,

@@ -153,7 +153,7 @@ final class HomeDataLoader {
 
         // 3. Load activities (parallel)
         group.enter()
-        ActivityService.shared.getNetworkActivities(limit: 20, offset: 0, reuseRecent: true) { result in
+        ActivityService.shared.getNetworkActivities(limit: 20, reuseRecent: true) { result in
             switch result {
             case .success(let response):
                 activitiesResult = response.activities

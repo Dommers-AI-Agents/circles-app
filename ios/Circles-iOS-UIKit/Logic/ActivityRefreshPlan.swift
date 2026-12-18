@@ -13,13 +13,31 @@ enum ActivityRefreshPlan: Equatable {
     /// `current`: ids on screen, newest first; `fresh`: the newest page from
     /// the server, newest first. A row newer than the oldest fresh row that
     /// the fresh page doesn't list was deleted on the server.
-    static func plan(current: [(id: String, timestamp: Date)], fresh: [(id: String, timestamp: Date)], atTop: Bool) -> ActivityRefreshPlan {
+    ///
+    /// The cursor feed (2026-12-18) orders a page by nudged time and folds a
+    /// person's visits to one place into one card, so "newer than the last
+    /// fresh row" no longer means "should be in the page". It says instead:
+    /// `coversSince`, the time from which every row is in the page or folded
+    /// into a card in it; and `folded`, the ids of visits a fresh card stands
+    /// for — the older card for that place leaves when its new visit arrives.
+    static func plan(current: [(id: String, timestamp: Date)], fresh: [(id: String, timestamp: Date)], atTop: Bool,
+                     coversSince: Date? = nil, folded: Set<String> = []) -> ActivityRefreshPlan {
         let onScreen = Set(current.map(\.id))
         let freshIds = Set(fresh.map(\.id))
         let added = fresh.map(\.id).filter { !onScreen.contains($0) }
         var removed: [String] = []
-        if let oldestFetched = fresh.last?.timestamp {
-            removed = current.filter { $0.timestamp > oldestFetched && !freshIds.contains($0.id) }.map(\.id)
+        // Without `coversSince` (an older server), the page is newest first:
+        // its oldest row is the boundary
+        let boundary = coversSince ?? fresh.map(\.timestamp).min()
+        if let boundary {
+            let strictlyNewer = coversSince == nil
+            removed = current.filter { row in
+                guard !freshIds.contains(row.id) else { return false }
+                if folded.contains(row.id) { return true }
+                return strictlyNewer ? row.timestamp > boundary : row.timestamp >= boundary
+            }.map(\.id)
+        } else if !folded.isEmpty {
+            removed = current.filter { folded.contains($0.id) && !freshIds.contains($0.id) }.map(\.id)
         }
         guard !added.isEmpty || !removed.isEmpty else { return .unchanged }
         return .changed(added: added, removed: removed, atTop: atTop)

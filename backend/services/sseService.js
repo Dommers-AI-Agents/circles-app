@@ -338,7 +338,18 @@ class SSEService {
       gridCache.set(actorId, { settingsByActor, at: Date.now() });
       return settingsByActor;
     };
+    // What this viewer muted from a card's "•••": a muted person's rows
+    // aren't news either (re-read with the same staleness as the context)
+    const feedMutes = require('./feed/feedMutes');
+    let mutesCache = null;
+    const mutesFor = async () => {
+      if (!mutesCache || Date.now() - mutesCache.at > CTX_TTL_MS) {
+        mutesCache = { compiled: feedMutes.compile(await feedMutes.load(userId)), at: Date.now() };
+      }
+      return mutesCache.compiled;
+    };
     const mayShow = async (activity) => {
+      if (feedMutes.isMuted(activity, await mutesFor(), userId)) return false;
       const ctx = await viewerContextFor();
       const circleId = activity.targetType === 'circle' ? activity.targetId : activity.circleId;
       const circlesById = new Map();

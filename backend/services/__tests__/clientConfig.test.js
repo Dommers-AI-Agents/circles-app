@@ -43,21 +43,21 @@ test('the rich list screens are on unless the env turns them off (2026-12-08)', 
 });
 
 test('the lively Activity feed is on unless the env turns it off (2026-11-16)', () => {
-  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true, groupByPlace: true });
+  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true, groupByPlace: true, smartOrder: true, cardMenu: true });
   process.env.ACTIVITY_FEED_ALIVE = 'false';
-  expect(buildClientConfig().activityFeed).toEqual({ alive: false, groupPages: true, groupByPlace: true });
+  expect(buildClientConfig().activityFeed).toEqual({ alive: false, groupPages: true, groupByPlace: true, smartOrder: true, cardMenu: true });
   delete process.env.ACTIVITY_FEED_ALIVE;
 });
 
 test('grouped activities page as one card unless the env turns it off (2026-11-24)', () => {
   process.env.ACTIVITY_FEED_GROUP_PAGES = 'false';
-  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: false, groupByPlace: true });
+  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: false, groupByPlace: true, smartOrder: true, cardMenu: true });
   delete process.env.ACTIVITY_FEED_GROUP_PAGES;
 });
 
 test('different people at one place share a card unless the env turns it off (2026-12-16)', () => {
   process.env.ACTIVITY_FEED_GROUP_BY_PLACE = 'false';
-  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true, groupByPlace: false });
+  expect(buildClientConfig().activityFeed).toEqual({ alive: true, groupPages: true, groupByPlace: false, smartOrder: true, cardMenu: true });
   delete process.env.ACTIVITY_FEED_GROUP_BY_PLACE;
 });
 

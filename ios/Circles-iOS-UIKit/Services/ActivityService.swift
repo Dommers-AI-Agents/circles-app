@@ -16,37 +16,43 @@ class ActivityService {
     private var firstPageUser: String?
 
     /// Fetch network activities.
+    /// `cursor`: the page below this one (the last page's `nextCursor`, or
+    /// the oldest card's time); nil = the first page. The feed pages by
+    /// cursor (2026-12-18): once a person's visits to one place fold into
+    /// one card, row offsets no longer line up with what's on screen.
     /// `reuseRecent`: a launch or background caller that takes the first
     /// page another one just got. The feed itself (open, pull to refresh, a
     /// new-activity event) always asks the server.
-    func getNetworkActivities(limit: Int = 20, offset: Int = 0, since: Date? = nil, reuseRecent: Bool = false,
+    func getNetworkActivities(limit: Int = 20, cursor: String? = nil, since: Date? = nil, reuseRecent: Bool = false,
                               completion: @escaping (Result<ActivityResponse, Error>) -> Void) {
-        guard limit == 20, offset == 0, since == nil else {
-            requestNetworkActivities(limit: limit, offset: offset, since: since, completion: completion)
+        guard limit == 20, cursor == nil, since == nil else {
+            requestNetworkActivities(limit: limit, cursor: cursor, since: since, completion: completion)
             return
         }
         guard Thread.isMainThread else {
             DispatchQueue.main.async {
-                self.getNetworkActivities(limit: limit, offset: offset, since: since, reuseRecent: reuseRecent, completion: completion)
+                self.getNetworkActivities(limit: limit, cursor: cursor, since: since, reuseRecent: reuseRecent, completion: completion)
             }
             return
         }
-        // Never one account's feed for the next
-        let user = AuthService.shared.getUserId()
+        // Never one account's feed (or one order's) for the next
+        let user = (AuthService.shared.getUserId() ?? "") + "|" + ActivityFeedPreference.orderParameter
         if user != firstPageUser {
             firstPage.reset()
             firstPageUser = user
         }
         firstPage.load(mayReuse: reuseRecent, fetch: { done in
-            self.requestNetworkActivities(limit: limit, offset: offset, since: since, completion: done)
+            self.requestNetworkActivities(limit: limit, cursor: cursor, since: since, completion: done)
         }, completion: completion)
     }
 
-    private func requestNetworkActivities(limit: Int, offset: Int, since: Date?, completion: @escaping (Result<ActivityResponse, Error>) -> Void) {
+    private func requestNetworkActivities(limit: Int, cursor: String?, since: Date?, completion: @escaping (Result<ActivityResponse, Error>) -> Void) {
         var queryParams: [String: String] = [
             "limit": "\(limit)",
-            "offset": "\(offset)"
+            // smart = one card per person per place, nudged order; recent = every row in time order
+            "order": ActivityFeedPreference.orderParameter
         ]
+        if let cursor { queryParams["cursor"] = cursor }
         
         if let since = since {
             let formatter = ISO8601DateFormatter()
@@ -110,4 +116,10 @@ struct ActivityResponse: Codable {
     let activities: [Activity]
     let count: Int
     let hasMore: Bool
+    /// Where the next page starts (servers from 2026-12-18)
+    var nextCursor: String? = nil
+    /// Every row from this time on is in this page or folded into a card in
+    /// it: a card on screen from that span that isn't here is gone (deleted,
+    /// muted, or folded into a newer visit)
+    var coversSince: Date? = nil
 }

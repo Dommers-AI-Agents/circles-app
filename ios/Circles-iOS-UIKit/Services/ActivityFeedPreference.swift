@@ -81,6 +81,41 @@ enum ActivityFeedPreference {
     static let groupByPlaceRowTitle = "Group friends at the same place"
     static let groupByPlaceRowDetail = "Friends' activity at one place becomes one card you swipe; needs grouped activity above"
 
+    // MARK: One card per place, nudged order (Wes, 2026-12-18)
+
+    /// A person's visits to one place as one card that moves up with each
+    /// visit, and the feed recent first with small nudges for new places,
+    /// first visits and photos. Same two switches: the server's
+    /// `activityFeed.smartOrder` (the server also refuses it when off) and
+    /// this phone's toggle. Off: every visit its own row, in time order.
+    static let smartOrderDeviceKey = "activityFeed.smartOrder"
+
+    static var smartOrderOnThisPhone: Bool {
+        get { UserDefaults.standard.object(forKey: smartOrderDeviceKey) as? Bool ?? true }
+        set {
+            AccountSwitches.set(smartOrderDeviceKey, newValue)
+            NotificationCenter.default.post(name: changed, object: nil)
+        }
+    }
+
+    static var smartOrderOnServer: Bool {
+        ClientConfigService.shared.config.activityFeed?.smartOrder ?? true
+    }
+
+    static var ordersSmartly: Bool { smartOrderOnServer && smartOrderOnThisPhone }
+
+    /// The feed's `order` parameter
+    static var orderParameter: String { ordersSmartly ? "smart" : "recent" }
+
+    static let smartOrderRowTitle = "One card per place"
+    static let smartOrderRowDetail = "Repeat visits to one place become one card that moves up; new places and first visits come first"
+
+    /// The "•••" on each card (save, share, show fewer, mute, hide). The
+    /// server's `activityFeed.cardMenu` hides it, no release. Missing = on.
+    static var showsCardMenu: Bool {
+        ClientConfigService.shared.config.activityFeed?.cardMenu ?? true
+    }
+
     static let rowTitle = "Lively activity feed"
     static let rowDetail = "Big cards and a little motion for check-ins, places and photos"
 }

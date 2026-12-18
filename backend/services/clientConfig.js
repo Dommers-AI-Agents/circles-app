@@ -70,10 +70,19 @@ function buildClientConfig() {
     // place, close in time, is one card you swipe through.
     // ACTIVITY_FEED_GROUP_BY_PLACE=false puts every phone back on one card
     // per person, no release.
+    // smartOrder (Wes, 2026-12-18, Brittany's feedback): a person's visits
+    // to one place are one card that moves up with each visit, and the feed
+    // is recent first with small nudges for new places, first visits and
+    // photos. ACTIVITY_FEED_SMART_ORDER=false puts every phone back on one
+    // row per visit in time order, no release. cardMenu: the "•••" on each
+    // card (save, share, show fewer, mute, hide). ACTIVITY_FEED_CARD_MENU=false
+    // hides it, no release.
     activityFeed: {
       alive: process.env.ACTIVITY_FEED_ALIVE !== 'false',
       groupPages: process.env.ACTIVITY_FEED_GROUP_PAGES !== 'false',
-      groupByPlace: process.env.ACTIVITY_FEED_GROUP_BY_PLACE !== 'false'
+      groupByPlace: process.env.ACTIVITY_FEED_GROUP_BY_PLACE !== 'false',
+      smartOrder: process.env.ACTIVITY_FEED_SMART_ORDER !== 'false',
+      cardMenu: process.env.ACTIVITY_FEED_CARD_MENU !== 'false'
     },
     // The chat screen's look (Wes, 2026-11-23): color wash, grouped bubbles,
     // day dividers. CHAT_POLISHED=false puts every phone back on the classic

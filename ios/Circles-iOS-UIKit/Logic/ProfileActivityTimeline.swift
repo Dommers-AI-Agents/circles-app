@@ -162,6 +162,8 @@ enum ProfileActivityTimeline {
         var parts: [String] = []
         switch Kind(category: item.category) {
         case .checkIn:
+            // Your visits to one place are one row: "5 visits since Dec 4"
+            if let visits = VisitChainCopy.chip(item.visitChain) { parts.append(visits) }
             if !item.companions.isEmpty { parts.append("with " + item.companions.prefix(3).joined(separator: ", ")) }
             if let r = item.rating { parts.append("rated \(r)") }
             if let m = item.message, !m.isEmpty { parts.append("“\(m)”") }
