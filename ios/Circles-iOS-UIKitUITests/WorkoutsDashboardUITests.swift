@@ -147,4 +147,35 @@ final class WorkoutsDashboardUITests: XCTestCase {
             if app.navigationBars.buttons.element(boundBy: 0).exists { app.navigationBars.buttons.element(boundBy: 0).tap(); hold(1.5) }
         }
     }
+
+    /// Wake Up: From Apple Music opens the picker (2026-12-18).
+    func testWakeUpAppleMusicPicker() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["WORKOUTS_UI"] == "1")
+        if let dir = env["WORKOUTS_OUT"] { outDir = dir }
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        app.launch()
+        hold(4)
+        for _ in 0..<6 {
+            guard tapFirst(["Not now", "Not Now", "Skip", "Maybe later", "Got it"], wait: 2) else { break }
+        }
+        XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/wakeup")!)
+        hold(2)
+        openFromSafari()
+        hold(3)
+        _ = tapFirst(["Skip"], wait: 2)
+        hold(1)
+        for _ in 0..<4 where !app.buttons["From Apple Music"].isHittable { app.swipeUp(); hold(1) }
+        snap("wakeup")
+        if app.buttons["From Apple Music"].exists { app.buttons["From Apple Music"].tap() }
+        hold(2)
+        for label in ["Allow", "OK"] where springboard.buttons[label].firstMatch.exists { springboard.buttons[label].firstMatch.tap(); hold(1) }
+        hold(2)
+        snap("picker-mine")
+        _ = tapFirst(["Apple Music"], wait: 2)
+        hold(2)
+        for label in ["Allow", "OK"] where springboard.buttons[label].firstMatch.exists { springboard.buttons[label].firstMatch.tap(); hold(1) }
+        hold(3)
+        snap("picker-catalog")
+    }
 }

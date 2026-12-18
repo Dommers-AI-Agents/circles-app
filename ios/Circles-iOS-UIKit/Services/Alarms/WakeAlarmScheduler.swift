@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import SwiftUI
 import AlarmKit
+import AppIntents
 import UserNotifications
 import FavWidgetsCore
 
@@ -86,9 +87,17 @@ enum WakeAlarmScheduler {
                 ? Alarm.CountdownDuration(preAlert: nil, postAlert: TimeInterval(spec.snoozeMinutes * 60)) : nil,
             schedule: schedule,
             attributes: attributes,
-            stopIntent: WakeUpPlayStationIntent(alarmID: id.uuidString, stationURL: spec.stationURL?.absoluteString ?? "",
-                                                stationName: spec.stationName ?? ""),
+            stopIntent: stopIntent(spec, id: id),
             secondaryIntent: spec.snoozeMinutes > 0 ? WakeUpSnoozeIntent(alarmID: id.uuidString) : nil)
+    }
+
+    /// Apple Music plays from Stop itself; a link opens once the app is up
+    private static func stopIntent(_ spec: WidgetAlarmSpec, id: UUID) -> any LiveActivityIntent {
+        if let music = spec.appleMusic {
+            return WakeUpPlayAppleMusicIntent(alarmID: id.uuidString, choice: music)
+        }
+        return WakeUpPlayStationIntent(alarmID: id.uuidString, stationURL: spec.stationURL?.absoluteString ?? "",
+                                       stationName: spec.stationName ?? "")
     }
 
     /// 1 = Sunday … 7 = Saturday
@@ -108,6 +117,7 @@ enum WakeAlarmScheduler {
     private static func fingerprint(_ spec: WidgetAlarmSpec) -> String {
         [spec.hour, spec.minute, spec.snoozeMinutes].map(String.init).joined(separator: ":")
             + "|\(spec.weekdays.sorted())|\(spec.title)|\(spec.stationName ?? "")|\(spec.stationURL?.absoluteString ?? "")"
+            + "|\(spec.appleMusic.map { "\($0.source.rawValue):\($0.kind.rawValue):\($0.id)" } ?? "")"
     }
 }
 
@@ -174,5 +184,50 @@ final class WakeAlarmHandoff {
         let url = pending.url
         AnalyticsService.shared.logEvent("wakeup_station_opened", parameters: ["host": url.host ?? url.scheme ?? ""])
         UIApplication.shared.open(url)
+    }
+}
+
+/// Stop for an alarm set to Apple Music (Wes, 2026-12-18): ends the alarm
+/// and starts the music in the Music app right away, without opening
+/// FavCircles. If it can't (no access, not found), the station hand-off
+/// opens the Music app instead.
+@available(iOS 26.0, *)
+struct WakeUpPlayAppleMusicIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Wake up and play Apple Music"
+    static var isDiscoverable = false
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Alarm") var alarmID: String
+    @Parameter(title: "Kind") var kind: String
+    @Parameter(title: "Source") var source: String
+    @Parameter(title: "Music") var musicID: String
+    @Parameter(title: "Title") var musicTitle: String
+
+    init() {}
+
+    init(alarmID: String, choice: AppleMusicChoice) {
+        self.alarmID = alarmID
+        self.kind = choice.kind.rawValue
+        self.source = choice.source.rawValue
+        self.musicID = choice.id
+        self.musicTitle = choice.title
+    }
+
+    func perform() async throws -> some IntentResult {
+        if let id = UUID(uuidString: alarmID) { try? AlarmManager.shared.stop(id: id) }
+        guard let kind = AppleMusicChoice.Kind(rawValue: kind), let source = AppleMusicChoice.Source(rawValue: source) else {
+            return .result()
+        }
+        let choice = AppleMusicChoice(kind: kind, source: source, id: musicID, title: musicTitle)
+        let played = await AppleMusicAlarmPlayer.play(choice)
+        AnalyticsService.shared.logEvent("wakeup_apple_music_played", parameters: ["ok": played ? "1" : "0", "source": source.rawValue])
+        if !played {
+            // Couldn't start it from here: open the Music app once FavCircles is in front
+            UserDefaults.standard.set("music://", forKey: WakeAlarmHandoffStore.key)
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: WakeAlarmHandoffStore.atKey)
+            UserDefaults.standard.set(musicTitle, forKey: WakeAlarmHandoffStore.nameKey)
+            await MainActor.run { NotificationCenter.default.post(name: .wakeAlarmPlayStation, object: "music://") }
+        }
+        return .result()
     }
 }
