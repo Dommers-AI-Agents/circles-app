@@ -137,10 +137,31 @@ async function runDaily({ dryRun = false, now = new Date() } = {}) {
   }
 }
 
+/** Takes one of her saves back, the way the app's own remove does: off the circle, kept as a deleted record. */
+async function unsave(placeId) {
+  const placeRef = db().collection(COLLECTIONS.PLACES).doc(String(placeId));
+  const placeDoc = await placeRef.get();
+  if (!placeDoc.exists || placeDoc.data().deletedAt) return false;
+  const place = placeDoc.data();
+  const now = new Date().toISOString();
+  const circleRef = db().collection(COLLECTIONS.CIRCLES).doc(place.circleId);
+  const circle = (await circleRef.get()).data() || {};
+  const batch = db().batch();
+  batch.update(circleRef, {
+    places: (circle.places || []).filter((id) => id !== placeDoc.id),
+    placesCount: Math.max(0, (circle.placesCount || 0) - 1),
+    updatedAt: now
+  });
+  batch.update(placeRef, { deletedAt: now, updatedAt: now });
+  await batch.commit();
+  require('../circleLocationSummary').indexPlaceRemoved(place.circleId, place);
+  return true;
+}
+
 /** The log for the dashboard: one entry per day she ran. */
 async function recentLog(limit = 60) {
   const snap = await db().collection(LOG).orderBy('date', 'desc').limit(limit).get();
   return snap.docs.map((d) => d.data());
 }
 
-module.exports = { runDaily, recentLog, publicCharlotteVenues, ensureCircle, LOG, ZONE };
+module.exports = { runDaily, recentLog, unsave, publicCharlotteVenues, ensureCircle, LOG, ZONE };

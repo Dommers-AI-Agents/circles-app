@@ -230,10 +230,12 @@ async function loadInputs(venue, since) {
       : Promise.resolve([])
   ]);
   const globalData = globalDoc && globalDoc.exists ? globalDoc.data() : {};
+  const houseId = await require('./houseAccount').houseAccountId(db());
   return {
     events: eventsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
     customers,
-    saves: savesSnap.docs.map((d) => d.data()),
+    // not FavCircles' own account: insights are about customers (services/houseAccount.js)
+    saves: savesSnap.docs.map((d) => d.data()).filter((save) => !houseId || save.addedBy !== houseId),
     comments: commentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
     teamIds: [venue.ownerUserId, ...venueManagerIds(venue)].filter(Boolean),
     google: (globalData.googleData && typeof globalData.googleData.rating === 'number') ? globalData.googleData : null,

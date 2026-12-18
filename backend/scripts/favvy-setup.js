@@ -116,6 +116,15 @@ async function ensureAccount() {
       }
     }
   }
+  // Anything of hers the rule no longer allows (a place named by its street address) comes back off
+  if (account.uid) {
+    const { unsave } = require('../services/favvy/dailyAction');
+    const hers = (await db.collection(COLLECTIONS.PLACES).where('addedBy', '==', account.uid).get()).docs.filter((d) => !d.data().deletedAt);
+    for (const doc of hers.filter((d) => plan.isAddressName(d.data()))) {
+      console.log(`  ${DRY ? 'would take back' : 'taking back'}: ${doc.data().name}`);
+      if (!DRY) await unsave(doc.id);
+    }
+  }
   console.log(`\n${DRY ? '[dry run] would copy' : 'copied'} ${totals.copied}, already had ${totals.had}, left out ${totals.skipped}, failed ${totals.failed}`);
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

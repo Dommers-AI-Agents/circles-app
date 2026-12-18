@@ -26,6 +26,12 @@ describe('what Favvy may copy', () => {
     expect(plan.isCopyable(place({ deletedAt: '2026-01-01' }), open)).toBe(false);
     expect(plan.isCopyable(place(), { privacy: 'public', deletedAt: '2026-01-01' })).toBe(false);
   });
+  test('never a place named by its street address, whatever its category', () => {
+    expect(plan.isCopyable(place({ name: '8106 Plockton Ln', address: '8106 Plockton Ln, Charlotte, NC 28277', category: 'service' }), open)).toBe(false);
+    expect(plan.isCopyable(place({ name: '822 Ideal Way', address: 'Charlotte, NC', category: 'retail' }), open)).toBe(false);
+    expect(plan.isCopyable(place({ name: '300 East', address: '300 East Blvd, Charlotte, NC' }), open)).toBe(true);
+    expect(plan.isCopyable(place({ name: '7th Street Public Market', address: '224 E 7th St, Charlotte, NC' }), open)).toBe(true);
+  });
   test('the save body carries the venue and nothing personal', () => {
     const body = plan.saveBodyFor(place(), 'c1');
     expect(Object.keys(body).sort()).toEqual(['address', 'category', 'circleId', 'enrichFromGoogle', 'globalPlaceId', 'googlePlaceId', 'location', 'name']);

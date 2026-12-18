@@ -3,9 +3,10 @@
 // One openly official account that keeps Charlotte's map and feed lively: it
 // saves real, already-public venues into public circles, at most one a day.
 // It never checks in, rates, reviews or comments (those claim a visit), its
-// name and bio say whose account it is, and it is left out of every number a
-// store owner or a ranking reads: an owner's savers, store customers and
-// automations, the Popular scorecard. It earns no FavCoins.
+// name and bio say whose account it is, and it is left out of the numbers a
+// store owner or a ranking reads: an owner's savers, save count and insights,
+// the Popular scorecard. It never scans a store's code, so it holds no points
+// and is nobody's customer. It earns no FavCoins.
 //
 // One rule, here: ask isHouseAccount, never compare the email elsewhere.
 const { getFirestore } = require('../config/firebase');

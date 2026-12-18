@@ -25,7 +25,7 @@ const placePhotos = require('../../services/placePhotoService');
 const { venueActivityFeed } = require('../../services/scanAttempts');
 const venueInsights = require('../../services/venueInsights');
 const { showsInPeopleList, HIDDEN_ACCOUNT_FIELDS } = require('../../services/hiddenAccounts');
-const { isHouseAccount } = require('../../services/houseAccount');
+const { isHouseAccount, houseAccountId } = require('../../services/houseAccount');
 const { getDocsById } = require('../../utils/batchGet');
 
 // ---------- Venue owner endpoints (self-service offer/earn-rate management) ----------
@@ -169,6 +169,9 @@ exports.getVenueDashboard = async (req, res) => {
         .get();
       saveDocs = savesSnapshot.docs.map((doc) => doc.data());
     }
+    // FavCircles' own account is not a customer (services/houseAccount.js)
+    const houseId = await houseAccountId(db);
+    saveDocs = saveDocs.filter((d) => !houseId || d.addedBy !== houseId);
     const distinctSavers = new Set(saveDocs.map((d) => d.addedBy).filter(Boolean));
 
     const stats = venue.stats || {};

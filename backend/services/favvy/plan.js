@@ -10,6 +10,12 @@
 /** Places a public account has no business repeating: a street address or an unsorted pin. */
 const NOT_A_BUSINESS = new Set(['other', 'home', 'residence']);
 
+const { isStreetLineName } = require('../googleAddressGuard');
+
+/** A save named by its street address ("8106 Plockton Ln"): somebody's house or a bare pin, whatever category it carries. */
+const isAddressName = (place) => isStreetLineName(place.name, place.address)
+  || /^\d+\s+[\w .'-]*\b(st|street|ln|lane|rd|road|ave|avenue|dr|drive|blvd|way|ct|court|pl|place|cir|circle|hwy|pkwy|ter|trl|trail)\.?$/i.test(String(place.name || '').trim());
+
 /** May this save's venue be copied? `circle` is the circle it lives in. */
 function isCopyable(place, circle) {
   if (!place || !circle || place.deletedAt || circle.deletedAt) return false;
@@ -19,6 +25,7 @@ function isCopyable(place, circle) {
   if (!place.name || !place.address) return false;
   const coordinates = place.location && place.location.coordinates;
   if (!Array.isArray(coordinates) || coordinates.length !== 2) return false;
+  if (isAddressName(place)) return false;
   return !NOT_A_BUSINESS.has(String(place.category || 'other').toLowerCase());
 }
 
@@ -69,4 +76,4 @@ function pickDailyVenue(venues, saved, dateKey) {
     .sort((a, b) => ((b.v.savers || 0) - (a.v.savers || 0)) || (a.tie - b.tie))[0].v;
 }
 
-module.exports = { isCopyable, saveBodyFor, dailyCircleName, pickDailyVenue, DAILY_CIRCLES };
+module.exports = { isAddressName, isCopyable, saveBodyFor, dailyCircleName, pickDailyVenue, DAILY_CIRCLES };
