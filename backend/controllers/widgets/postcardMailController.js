@@ -3,7 +3,7 @@
 // Step 1 here is the upload path only — the regular /api/upload/image route
 // caps at 1MB base64 and the iOS pipeline downsizes to 1280px, both of which
 // would silently destroy print resolution, so print art needs its own door.
-const sizeOf = require('image-size');
+const { imageSize: sizeOf } = require('image-size'); // v2: a named export
 const flags = require('../../config/flags');
 const { uploadImage } = require('../../services/storage');
 const mailService = require('../../services/postcardMailService');
