@@ -99,3 +99,21 @@ struct ReelShareLinkTests {
         #expect(PendingLink.reel(videoId: "abcdefghijk", fromUserId: nil).opensInTabBar)
     }
 }
+
+/// First open of a widget offers "Pin it" (Wes, 2026-12-18).
+struct WidgetPinTipTests {
+    @Test func onceForAnUnpinnedWidget() {
+        #expect(WidgetPinTip.shouldShow(widgetId: "workouts", isPinned: false, isStoreWidget: false, seen: []))
+        #expect(!WidgetPinTip.shouldShow(widgetId: "workouts", isPinned: false, isStoreWidget: false, seen: ["workouts"]))
+    }
+
+    @Test func neverWhenPinnedOrAStore() {
+        #expect(!WidgetPinTip.shouldShow(widgetId: "workouts", isPinned: true, isStoreWidget: false, seen: []))
+        #expect(!WidgetPinTip.shouldShow(widgetId: "store-knightatv", isPinned: false, isStoreWidget: true, seen: []))
+    }
+
+    @Test func theWordsNameTheWidget() {
+        #expect(WidgetPinTip.title(widgetTitle: "Workouts") == "Workouts in one tap")
+        #expect(WidgetPinTip.message.contains("press and hold the FavCircles icon"))
+    }
+}

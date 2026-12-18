@@ -88,4 +88,22 @@ final class WorkoutsDashboardUITests: XCTestCase {
         hold(5)
         snap("gym-card")
     }
+
+    /// First open of an unpinned widget drops the "Pin it" notice (2026-12-18).
+    func testPinTip() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["WORKOUTS_UI"] == "1")
+        if let dir = env["WORKOUTS_OUT"] { outDir = dir }
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        app.launch()
+        hold(4)
+        for _ in 0..<6 {
+            guard tapFirst(["Not now", "Not Now", "Skip", "Maybe later", "Got it"], wait: 2) else { break }
+        }
+        XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/quotes")!)
+        hold(3)
+        snap("pin-tip")
+        hold(2)
+        snap("pin-tip-2")
+    }
 }

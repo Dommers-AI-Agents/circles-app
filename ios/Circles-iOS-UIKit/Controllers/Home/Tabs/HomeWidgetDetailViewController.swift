@@ -148,6 +148,7 @@ final class HomeWidgetDetailViewController: BaseViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        offerPinTipIfFirstOpen()
         // Swipe-back stays on for every widget page; it only yields while a
         // widget has claimed Back for itself (a live workout).
         if let gesture = navigationController?.interactivePopGestureRecognizer, gesture.delegate !== self {
@@ -164,6 +165,27 @@ final class HomeWidgetDetailViewController: BaseViewController {
         // Save anything pending as the user leaves.
         let model = self.model
         Task { await model.flushAll() }
+    }
+
+    /// First open of this widget: "Pin it" so it's one tap from the app icon
+    /// (WidgetPinTip; Wes, 2026-12-18)
+    private func offerPinTipIfFirstOpen() {
+        let id = widget.descriptor.id
+        let seen = Set(UserDefaults.standard.stringArray(forKey: WidgetPinTip.seenKey) ?? [])
+        guard WidgetPinTip.shouldShow(widgetId: id, isPinned: isPinned, isStoreWidget: StoreWidgetIds.isStore(id), seen: seen) else { return }
+        UserDefaults.standard.set(Array(seen.union([id])), forKey: WidgetPinTip.seenKey)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self, self.view.window != nil, self.presentedViewController == nil else { return }
+            let banner = WidgetPinTipBanner(title: WidgetPinTip.title(widgetTitle: self.widget.descriptor.title),
+                                            message: WidgetPinTip.message,
+                                            accent: UIColor(hex: self.widget.descriptor.accentHex))
+            banner.onPin = { [weak self] in
+                AnalyticsService.shared.logEvent("widget_pin_tip_pinned", parameters: ["widget_id": id])
+                self?.pinTapped()
+            }
+            banner.show(in: self.view)
+            AnalyticsService.shared.logEvent("widget_pin_tip_shown", parameters: ["widget_id": id])
+        }
     }
 
     @objc private func backTapped() {
