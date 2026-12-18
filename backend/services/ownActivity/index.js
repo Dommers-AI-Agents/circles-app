@@ -65,13 +65,18 @@ class OwnActivityService {
     // Rows about a person ("Followed Sal") show their current name
     const userIds = kept.filter((d) => d.targetType === 'user').map((d) => d.targetId);
     if (cards) userIds.push(String(userId));
-    const [extras, circles, users, filled] = await Promise.all([this.momentExtras(kept), circlesFor(kept), fetchUsersById(userIds), fillVenues(kept)]);
+    // Both shapes are filled side by side (one after the other doubled the wait)
+    const keptIds = new Set(kept.map((k) => k.id));
+    const [extras, circles, users, filled, filledCards] = await Promise.all([
+      this.momentExtras(kept), circlesFor(kept), fetchUsersById(userIds), fillVenues(kept),
+      cards ? fillVenues(snap.docs.filter((d) => keptIds.has(d.id)).map(serializeDoc)) : Promise.resolve(null)
+    ]);
     // The same rows in the Home feed's shape (Wes, 2026-12-18: "make the
     // Activity cards prettier like the home page"): the app draws them with
     // the Home feed's cards. You're the actor; your own rows carry no
     // reactions of yours.
     const cardRows = cards
-      ? (await fillVenues(snap.docs.filter((d) => kept.some((k) => k.id === d.id)).map(serializeDoc)))
+      ? filledCards
         .map((row) => withStockPhoto(withCurrentCircle(row, circles)))
         .map((row) => ({ ...row, actor: users.get(String(userId)) || null, isRead: true, userReaction: null, reactionSummary: [] }))
       : undefined;

@@ -252,7 +252,11 @@ final class ProfileActivityTabViewController: BaseViewController {
         }
         moreButton.isEnabled = false
         let requestedFilter = filter
-        ProfileActivityService.shared.fetchPage(filter: requestedFilter, cursor: reset ? nil : nextCursor, cards: showsCards) { [weak self] result in
+        // Cards are big and each draws a picture or a map: a dozen at a time
+        // keeps the first screen quick (Wes, 2026-12-18: "it took a while to load")
+        let wantsCards = showsCards
+        ProfileActivityService.shared.fetchPage(filter: requestedFilter, cursor: reset ? nil : nextCursor,
+                                                limit: wantsCards ? 12 : 30, cards: wantsCards) { [weak self] result in
             guard let self, requestedFilter == self.filter else { return }
             self.isLoading = false
             self.spinner.stopAnimating()

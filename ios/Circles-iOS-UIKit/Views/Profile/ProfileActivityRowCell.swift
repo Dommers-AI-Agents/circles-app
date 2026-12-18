@@ -1,7 +1,10 @@
 import UIKit
 
-/// One row of Profile › Activity: a tinted icon tile, the title and detail
-/// lines, and on the right either the time or a thumbnail.
+/// One row of Profile › Activity in the compact look: a slim version of the
+/// card (Wes, 2026-12-18: "a compact button like you have for emails").
+/// The activity's picture as a thumbnail on the left with a small badge for
+/// its kind (a tinted icon tile when there's no picture), the title and
+/// detail lines, the time on the right.
 final class ProfileActivityRowCell: UITableViewCell {
     static let reuseIdentifier = "ProfileActivityRowCell"
 
@@ -12,7 +15,8 @@ final class ProfileActivityRowCell: UITableViewCell {
     private let detailLabel = UILabel()
     private let timeLabel = UILabel()
     private let thumb = UIImageView()
-    private var thumbWidth: NSLayoutConstraint?
+    private let badge = UIView()
+    private let badgeIcon = UIImageView()
     private var loadedThumbUrl: String?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -49,19 +53,33 @@ final class ProfileActivityRowCell: UITableViewCell {
         timeLabel.font = UIFont.systemFont(ofSize: 12)
         timeLabel.textColor = Constants.Colors.tertiaryLabel
         timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        // The picture fills the tile; the kind's badge sits on its corner
         thumb.contentMode = .scaleAspectFill
         thumb.clipsToBounds = true
-        thumb.layer.cornerRadius = 8
+        thumb.layer.cornerRadius = 10
+        thumb.layer.cornerCurve = .continuous
         thumb.backgroundColor = Constants.Colors.tertiaryBackground
-        let trailing = UIStackView(arrangedSubviews: [timeLabel, thumb])
+        thumb.translatesAutoresizingMaskIntoConstraints = false
+        thumb.isHidden = true
+        badge.layer.cornerRadius = 10
+        badge.layer.borderWidth = 2
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        badge.isHidden = true
+        badgeIcon.contentMode = .center
+        badgeIcon.tintColor = .white
+        badgeIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 9, weight: .bold)
+        badgeIcon.translatesAutoresizingMaskIntoConstraints = false
+        badge.addSubview(badgeIcon)
+        let trailing = UIStackView(arrangedSubviews: [timeLabel])
         trailing.axis = .vertical
         trailing.alignment = .trailing
         trailing.translatesAutoresizingMaskIntoConstraints = false
 
         card.addSubview(tile)
+        tile.addSubview(thumb)
+        card.addSubview(badge)
         card.addSubview(text)
         card.addSubview(trailing)
-        thumbWidth = thumb.widthAnchor.constraint(equalToConstant: 44)
         NSLayoutConstraint.activate([
             card.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
             card.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
@@ -70,8 +88,18 @@ final class ProfileActivityRowCell: UITableViewCell {
 
             tile.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
             tile.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            tile.widthAnchor.constraint(equalToConstant: 40),
-            tile.heightAnchor.constraint(equalToConstant: 40),
+            tile.widthAnchor.constraint(equalToConstant: 52),
+            tile.heightAnchor.constraint(equalToConstant: 52),
+            thumb.topAnchor.constraint(equalTo: tile.topAnchor),
+            thumb.bottomAnchor.constraint(equalTo: tile.bottomAnchor),
+            thumb.leadingAnchor.constraint(equalTo: tile.leadingAnchor),
+            thumb.trailingAnchor.constraint(equalTo: tile.trailingAnchor),
+            badge.widthAnchor.constraint(equalToConstant: 20),
+            badge.heightAnchor.constraint(equalToConstant: 20),
+            badge.trailingAnchor.constraint(equalTo: tile.trailingAnchor, constant: 5),
+            badge.bottomAnchor.constraint(equalTo: tile.bottomAnchor, constant: 5),
+            badgeIcon.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
+            badgeIcon.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
             icon.centerXAnchor.constraint(equalTo: tile.centerXAnchor),
             icon.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
 
@@ -82,9 +110,7 @@ final class ProfileActivityRowCell: UITableViewCell {
 
             trailing.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
             trailing.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            thumbWidth!,
-            thumb.heightAnchor.constraint(equalToConstant: 44),
-            card.heightAnchor.constraint(greaterThanOrEqualToConstant: 64)
+            card.heightAnchor.constraint(greaterThanOrEqualToConstant: 72)
         ])
     }
 
@@ -104,7 +130,7 @@ final class ProfileActivityRowCell: UITableViewCell {
         detailLabel.text = detail
         detailLabel.isHidden = detail == nil
         timeLabel.text = Self.timeFormatter.string(from: item.timestamp)
-        if let url = item.thumbnailUrl, kind == .moment || kind == .sent {
+        if let url = item.thumbnailUrl, !url.isEmpty {
             showThumb(url: url)
         } else {
             hideThumb()
@@ -134,12 +160,15 @@ final class ProfileActivityRowCell: UITableViewCell {
         tile.backgroundColor = tint.withAlphaComponent(0.14)
         icon.tintColor = tint
         icon.image = UIImage.appSymbol(symbolName)
+        badge.backgroundColor = kind == .social || kind == .other ? UIColor.systemGray : tint
+        badge.layer.borderColor = Constants.Colors.secondaryBackground.cgColor
+        badgeIcon.image = UIImage.appSymbol(symbolName)
     }
 
     private func showThumb(url: String) {
         thumb.isHidden = false
-        thumbWidth?.constant = 44
-        timeLabel.isHidden = true
+        badge.isHidden = false
+        icon.isHidden = true
         loadedThumbUrl = url
         if let cached = ImageService.shared.getCachedImage(for: url) {
             thumb.image = cached
@@ -155,8 +184,8 @@ final class ProfileActivityRowCell: UITableViewCell {
 
     private func hideThumb() {
         thumb.isHidden = true
-        thumbWidth?.constant = 0
-        timeLabel.isHidden = false
+        badge.isHidden = true
+        icon.isHidden = false
     }
 
     private static let timeFormatter: DateFormatter = {
