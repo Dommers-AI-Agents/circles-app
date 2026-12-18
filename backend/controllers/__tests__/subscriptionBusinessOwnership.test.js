@@ -123,3 +123,43 @@ test('sandbox receipts are handled as before (App Review, TestFlight)', async ()
   expect(res.body.subscription).toMatchObject({ scope: 'business', status: 'active', venueId: 'v2' });
   expect(await user('second')).toMatchObject({ ownerOriginalTransactionId: 'b1', ownerSubscriptionEnvironment: 'Sandbox' });
 });
+
+describe('one receipt with both families: "Move it here" moves only the family that was asked about', () => {
+  const bothHeld = () => ({ ...liveOwner(), appleOriginalTransactionId: 'p1', subscriptionStatus: 'active',
+    subscriptionExpiryDate: new Date(Date.now() + 20 * 86400000).toISOString(), subscriptionEnvironment: 'Production', subscriptionProductId: PREMIUM });
+  const older = () => String(Date.now() - 86400000);
+  const both = (newest) => receiptOf([
+    { ...entry(BUSINESS, 'b1'), purchase_date_ms: newest === 'business' ? String(Date.now()) : older() },
+    { ...entry(PREMIUM, 'p1'), purchase_date_ms: newest === 'premium' ? String(Date.now()) : older() }
+  ]);
+  beforeEach(async () => {
+    await mockDb.collection('users').doc('owner').set(bothHeld());
+    await mockDb.collection('users').doc('second').set({ email: 'second@x.com' });
+  });
+
+  test('a Business move leaves Premium where it was, and the answer is the Business part even when Premium is newest', async () => {
+    mockReceipt.value = both('premium');
+    const res = await verify('second', { venueId: 'v2', productId: BUSINESS, transferSubscription: true });
+    expect(res.body.subscription.scope).toBe('business');
+    expect((await user('second')).ownerOriginalTransactionId).toBe('b1');
+    expect((await user('second')).appleOriginalTransactionId).toBeUndefined();
+    expect((await user('owner')).appleOriginalTransactionId).toBe('p1');
+  });
+
+  test('a Premium move leaves Business where it was', async () => {
+    mockReceipt.value = both('business');
+    const res = await verify('second', { productId: PREMIUM, transferSubscription: true });
+    expect(res.body.subscription.scope).not.toBe('business');
+    expect((await user('second')).appleOriginalTransactionId).toBe('p1');
+    expect((await user('second')).ownerOriginalTransactionId).toBeUndefined();
+    expect((await user('owner')).ownerOriginalTransactionId).toBe('b1');
+  });
+
+  test('with no product named, nothing moves without the flag and the newest purchase decides the answer, as before', async () => {
+    mockReceipt.value = both('business');
+    const res = await verify('second', {});
+    expect(res.body.subscription.scope).toBe('business');
+    expect((await user('second')).ownerOriginalTransactionId).toBeUndefined();
+    expect((await user('second')).appleOriginalTransactionId).toBeUndefined();
+  });
+});

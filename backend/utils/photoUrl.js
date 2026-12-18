@@ -33,7 +33,12 @@ function safePhotoList(list, keep = []) {
   return list.filter((entry) => {
     if (known.has(JSON.stringify(entry))) return true;
     if (typeof entry === 'string') return isSafePhotoUrl(entry);
-    return !!entry && typeof entry === 'object' && !Array.isArray(entry) && isSafePhotoUrl(entry.url);
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    // An object entry (a photo with attribution) is dropped only for an
+    // address that is there and unsafe; one with no address field we know
+    // is left alone rather than guessed at
+    const addresses = ['url', 'photoUrl', 'uri', 'thumbnailUrl'].map((key) => entry[key]).filter((value) => value !== undefined && value !== null);
+    return addresses.every(isSafePhotoUrl);
   });
 }
 

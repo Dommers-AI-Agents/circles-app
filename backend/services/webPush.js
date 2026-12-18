@@ -141,8 +141,16 @@ async function sendToUser(userId, notification) {
     const payload = JSON.stringify(payloadFor(notification));
     const results = await Promise.all(mine.docs.map(async (doc) => {
       const { endpoint, keys } = doc.data();
-      // One saved before the rule above existed, on some other host: never posted to
-      if (!pushServiceHost(endpoint)) return false;
+      // One saved before the rule above existed, on a host not on the list:
+      // still sent to (it worked until now, and refusing would silently stop
+      // someone's notifications), but logged, so a week of logs shows whether
+      // the list is complete before the send side is made strict too
+      if (!pushServiceHost(endpoint)) {
+        let seen = '';
+        try { seen = new URL(endpoint).host; } catch (e) { seen = 'unreadable'; }
+        if (!/^https:\/\//i.test(String(endpoint || ''))) return false;
+        console.warn(`🌐 Web push: sending to a saved subscription on an unlisted push service (${String(seen).slice(0, 100)})`);
+      }
       try {
         await webPush().sendNotification({ endpoint, keys }, payload, { TTL: 24 * 60 * 60, urgency: 'normal' });
         return true;
