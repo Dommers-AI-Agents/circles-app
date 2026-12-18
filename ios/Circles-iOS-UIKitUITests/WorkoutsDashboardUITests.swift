@@ -280,4 +280,54 @@ final class WorkoutsDashboardUITests: XCTestCase {
         hold(6)
         snap("d-after-stop")
     }
+
+    /// Wes's steps (2026-12-18): Add an alarm → Add a station → Cancel must
+    /// come back to the alarm being set up, not the start.
+    func testWakeUpAddStationFromAlarm() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["WORKOUTS_UI"] == "1")
+        if let dir = env["WORKOUTS_OUT"] { outDir = dir }
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        app.launchEnvironment["FAV_SAMPLE_MUSIC"] = "1"
+        app.launch()
+        hold(4)
+        for _ in 0..<6 {
+            guard tapFirst(["Not now", "Not Now", "Skip", "Maybe later", "Got it"], wait: 2) else { break }
+        }
+        XCUIDevice.shared.system.open(URL(string: "https://api.favcircles.com/app/widget/wakeup")!)
+        hold(2)
+        openFromSafari()
+        hold(3)
+        _ = tapFirst(["Skip"], wait: 2)
+        XCTAssertTrue(tapFirst(["Add an alarm"], wait: 4))
+        hold(2)
+        // Choose a time: nudge the hour wheel
+        let wheel = app.pickerWheels.firstMatch
+        if wheel.exists { wheel.adjust(toPickerWheelValue: "5") }
+        hold(1)
+        snap("1-alarm-time-set")
+        let addLink = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pandora or Spotify'")).firstMatch
+        XCTAssertTrue(addLink.waitForExistence(timeout: 3))
+        addLink.tap()
+        hold(2)
+        snap("2-link-sheet-on-top")
+        let cancel = app.navigationBars["Add station"].buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
+        cancel.tap()
+        hold(2)
+        snap("3-back-to-alarm")
+        XCTAssertTrue(app.staticTexts["Add alarm"].exists || app.navigationBars["Add alarm"].exists, "the alarm sheet is still there")
+        // The sheet's own button (the page under it has one too)
+        let matches = app.buttons.matching(NSPredicate(format: "label CONTAINS 'From Apple Music'"))
+        let fromMusic = (0..<matches.count).map { matches.element(boundBy: $0) }.first { $0.isHittable }
+        XCTAssertNotNil(fromMusic)
+        fromMusic?.tap()
+        hold(3)
+        XCTAssertTrue(tapFirst(["Sunday Slow"], wait: 4))
+        hold(2)
+        snap("4-alarm-with-new-station")
+        XCTAssertTrue(tapFirst(["Save"], wait: 3))
+        hold(2)
+        snap("5-saved")
+    }
 }
