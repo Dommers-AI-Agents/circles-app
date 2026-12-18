@@ -103,6 +103,11 @@
   @media (prefers-reduced-motion: reduce){.spinner{animation-duration:2s}}
   .login button.linkish{background:none;color:var(--blue);padding:4px 0;margin-top:6px;font-weight:600;width:auto}
   .stamp{font-size:12px;color:var(--muted);margin-top:4px}
+  .verdict{display:flex;gap:14px;align-items:flex-start;margin-bottom:14px}
+  .verdict .pill{font-size:14px;padding:6px 14px}
+  .verdict b{font-size:16px}
+  .verdict ul{margin:6px 0 0;padding-left:18px;font-size:13px}
+  .pill.healthy{background:#E6F6EC;color:#22753F}.pill.watch{background:#FFF4E5;color:#A3570B}.pill.poor{background:#FDECEC;color:#B83232}.pill.early{background:#EEF2F8;color:#5B6780}
   @media (max-width:600px){ .bar{padding:10px 14px} main{padding:16px 14px 40px} .two{grid-template-columns:1fr} .funnel .row{grid-template-columns:110px 1fr 44px} }
 </style>
 </head>
@@ -145,6 +150,7 @@
         <button data-tab="daily">Daily activity</button>
         <button data-tab="people">People</button>
         <button data-tab="web">Web visitors</button>
+        <button data-tab="reels">Reels for You</button>
         <button data-tab="security">Security</button>
         <button data-tab="money">Money &amp; partners</button>
         <button data-tab="messaging">Email &amp; push</button>
@@ -226,6 +232,27 @@
           <h2 style="margin-top:18px">Systems &amp; browsers</h2><div class="scroll"><table id="webSystems"></table></div></div>
       </section>
       <section class="card"><h2>Recent visits <span class="muted">(newest first · tap one to see every step)</span></h2><div class="scroll"><table id="webSessions"></table></div></section>
+    </div>
+
+    <div id="tab-reels" class="hidden">
+      <!-- Reels for You: is the feed's feedback good or poor? (services/adminAnalytics/reels) -->
+      <div class="card verdict" id="reelsVerdict"></div>
+      <div class="grid kpis" id="reelsKpis"></div>
+      <div class="stamp" id="reelsStamp"></div>
+      <section class="grid two">
+        <div class="card"><h2>Viewers per day <span class="muted">(different people who watched any reel)</span></h2><div class="chartbox"><canvas id="chartReels"></canvas></div></div>
+        <div class="card"><h2>How it's graded <span class="muted">(last 14 days)</span></h2><div class="scroll"><table id="reelsChecks"></table></div></div>
+      </section>
+      <section class="grid two">
+        <div class="card"><h2>Feedback</h2><div class="scroll"><table id="reelsFeedback"></table></div></div>
+        <div class="card"><h2>Moments vs YouTube</h2><div class="scroll"><table id="reelsKinds"></table></div>
+          <h2 style="margin-top:18px">Last 7 days vs the 7 before</h2><div class="scroll"><table id="reelsTrend"></table></div></div>
+      </section>
+      <section class="grid two">
+        <div class="card"><h2>Interests by watch time <span class="muted">(a reel with two interests counts for both)</span></h2><div class="scroll"><table id="reelsInterests"></table></div></div>
+        <div class="card"><h2>Interests people picked</h2><div class="sub muted" id="reelsPicksNote" style="margin-bottom:8px"></div><div class="scroll"><table id="reelsPicks"></table></div></div>
+      </section>
+      <section class="card"><h2>Catalog health <span class="muted">(imported YouTube clips)</span></h2><div class="grid kpis" id="reelsCatalog"></div><div class="stamp" id="reelsCatalogNote"></div></section>
     </div>
 
     <div id="tab-security" class="hidden">

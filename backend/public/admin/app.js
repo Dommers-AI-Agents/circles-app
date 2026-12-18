@@ -159,7 +159,7 @@
     }
   });
 
-  const TABS = ['overview', 'daily', 'people', 'web', 'security', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
+  const TABS = ['overview', 'daily', 'people', 'web', 'reels', 'security', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
 
   // Sales kit tab: the list comes from the server (config/salesKit.js), so
   // only a signed-in admin sees it; the files are on favcircles.com
@@ -198,6 +198,7 @@
       if (tab === 'people') { const d = await api(`/admin/dashboard/people?${f.slice(1)}`); peopleRows = d.rows; renderPeople(); }
       if (tab === 'daily') renderDaily(await api(`/admin/dashboard/daily?days=${Math.min(90, Math.max(14, parseInt($('#range').value, 10) || 14))}${f}`));
       if (tab === 'web') renderWeb(await api(`/admin/dashboard/web-visitors?${q()}${f}`));
+      if (tab === 'reels') renderReels(await api(`/admin/dashboard/reels${fresh ? '?fresh=true' : ''}`));
       if (tab === 'security') renderSecurity(await api(`/admin/dashboard/security?days=${Math.min(90, parseInt($('#range').value, 10) || 7)}`));
       if (tab === 'money') renderMoney(await api(`/admin/dashboard/money?${q()}${f}`));
       if (tab === 'messaging') {
@@ -216,6 +217,68 @@
       refresh.textContent = '↻ Refresh';
       document.body.classList.remove('loading');
     }
+  }
+
+  // Reels for You tab: is the feed's feedback good or poor? (services/adminAnalytics/reels).
+  // Always the last 14 days; a "visit" is one person's reels on one New York day.
+  function renderReels(d) {
+    const t = d.totals;
+    const v = d.verdict;
+    const advice = { healthy: 'Keep it on.', watch: 'Keep an eye on it.', poor: 'Think about turning it off, or fix what is flagged.', early: 'Check back in a few days.' }[v.status] || '';
+    $('#reelsVerdict').innerHTML = `<span class="pill ${esc(v.status)}">${esc(v.label)}</span><div><b>${esc(advice)}</b>
+      ${v.reasons.length ? `<ul>${v.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : '<div class="muted">Every check is in the healthy range.</div>'}</div>`;
+    const f = t.feedback;
+    $('#reelsKpis').innerHTML = [
+      kpi('Viewers', fmt(t.viewers), `${fmt(t.viewerDays)} visits · ${fmt(t.events)} reels`),
+      kpi('Reels per visit', t.reelsPerViewerDay == null ? '–' : t.reelsPerViewerDay.toFixed(1), 'visit = one person, one day'),
+      kpi('Watch time per visit', dur(t.watchMsPerViewerDay), `${pct(t.completionRate)} of reels watched to the end`),
+      kpi('Swiped away fast', pct(t.fastSkipRate), `${fmt(t.fastSkips)} reels left in under 2 s`),
+      kpi('Left within 10 s', pct(t.leftWithin10sRate), `${fmt(t.leftWithin10s)} visits under 10 s in all`),
+      kpi('Likes', fmt(f.liked), `${pct(f.likeRate)} of reels · ${fmt(f.notForMe + f.hidden)} not for me / hidden`)
+    ].join('');
+    $('#reelsStamp').textContent = `Numbers as of ${new Date(d.loadedAt).toLocaleTimeString()} · last 14 days (${d.window.from} to ${d.window.to}, New York days; the range menu doesn't apply) · a visit is one person's reels on one day · test accounts aren't counted`
+      + (d.capped ? ` · only the newest ${fmt(d.maxBatches)} uploads were read` : '') + (d.readPath === 'per-person' ? ' · read person by person (the index is still building)' : '');
+    lineChart('chartReels', d.byDay.map((r) => short(r.day)), [
+      { label: 'Viewers', data: d.byDay.map((r) => r.viewers), backgroundColor: '#4FD1C5' }
+    ], 'bar');
+    const isCount = (c) => c.key === 'reelsPerViewerDay';
+    const show = (c, x) => (x == null ? '–' : isCount(c) ? Number(x).toFixed(1) : pct(x));
+    const rule = (c) => `healthy ${c.better === 'lower' ? '≤' : '≥'} ${show(c, c.healthy)} · poor ${c.better === 'lower' ? '≥' : '≤'} ${show(c, c.poor)}`;
+    table('#reelsChecks', [{ label: 'Check' }, { label: 'Now', num: true }, { label: 'Lines' }, { label: '' }],
+      v.checks.map((c) => `<tr><td>${esc(c.label)}</td><td class="num">${esc(show(c, c.value))}</td><td class="muted">${esc(rule(c))}</td><td>${c.status ? `<span class="pill ${esc(c.status)}">${esc(c.status)}</span>` : '<span class="muted">–</span>'}</td></tr>`));
+    table('#reelsFeedback', [{ label: 'What' }, { label: 'Count', num: true }, { label: 'Of reels shown', num: true }], [
+      ['Liked', f.liked, f.likeRate], ['Not for me', f.notForMe, f.notForMeRate], ['Hidden', f.hidden, f.hiddenRate],
+      ['Hid the whole channel', f.hideChannel, t.events ? f.hideChannel / t.events : null], ['Reported', f.reported, f.reportedRate], ["Wouldn't play", f.unplayable, t.unplayableRate]
+    ].map(([label, n, r]) => `<tr><td>${esc(label)}</td><td class="num">${fmt(n)}</td><td class="num">${pct(r)}</td></tr>`));
+    const kindName = { youtube: 'YouTube clips', moment: "Friends' Moments" };
+    table('#reelsKinds', [{ label: 'Kind' }, { label: 'Reels', num: true }, { label: 'Share', num: true }, { label: 'Watched to end', num: true }, { label: 'Swiped fast', num: true }],
+      d.kinds.map((k) => `<tr><td>${esc(kindName[k.kind] || k.kind)}</td><td class="num">${fmt(k.events)}</td><td class="num">${pct(k.share)}</td><td class="num">${pct(k.completionRate)}</td><td class="num">${pct(k.fastSkipRate)}</td></tr>`));
+    const tr = d.trend;
+    const one = (x) => (x == null ? '–' : x.toFixed(1));
+    const side = (s, key, f2) => (s ? f2(s[key]) : '–');
+    table('#reelsTrend', [{ label: '' }, { label: 'Last 7', num: true }, { label: 'Before', num: true }],
+      (tr.last7 || tr.previous7) ? [
+        ['Viewers', 'viewers', fmt], ['Reels', 'events', fmt], ['Reels per visit', 'reelsPerViewerDay', one], ['Watch time per visit', 'watchMsPerViewerDay', dur],
+        ['Swiped away fast', 'fastSkipRate', pct], ['Left within 10 s', 'leftWithin10sRate', pct], ['Watched to end', 'completionRate', pct], ['Liked', 'likeRate', pct],
+        ['Not for me / hide / report', 'negativeRate', pct]
+      ].map(([label, key, f2]) => `<tr><td>${esc(label)}</td><td class="num">${side(tr.last7, key, f2)}</td><td class="num">${side(tr.previous7, key, f2)}</td></tr>`) : [],
+      'No reels watched yet.');
+    table('#reelsInterests', [{ label: 'Interest' }, { label: 'Watch time', num: true }, { label: 'Reels', num: true }, { label: 'Watched to end', num: true }, { label: 'Swiped fast', num: true }, { label: 'Likes', num: true }],
+      d.interests.map((i) => `<tr><td>${esc(i.title)}</td><td class="num">${dur(i.watchMs)}</td><td class="num">${fmt(i.events)}</td><td class="num">${pct(i.completionRate)}</td><td class="num">${pct(i.fastSkipRate)}</td><td class="num">${fmt(i.likes)}</td></tr>`),
+      'No reels watched yet.');
+    const p = d.picks;
+    $('#reelsPicksNote').textContent = `${fmt(p.profiles)} people have a Reels profile · ${fmt(p.chose)} picked interests · ${fmt(p.choseNone)} cleared them all · ${fmt(p.neverChose)} never chose`;
+    table('#reelsPicks', [{ label: 'Interest' }, { label: 'People', num: true }, { label: 'Of those who chose', num: true }],
+      p.rows.map((r) => `<tr><td>${esc(r.title)}</td><td class="num">${fmt(r.people)}</td><td class="num">${pct(r.share)}</td></tr>`));
+    const c = d.catalog;
+    $('#reelsCatalog').innerHTML = [
+      kpi('Active clips', fmt(c.active), `${fmt(c.hidden)} hidden${c.underReview ? ` · ${fmt(c.underReview)} under review` : ''}`),
+      kpi('Served now', fmt(c.served), c.builtAt ? `catalog built ${ago(c.builtAt)}` : 'catalog not built yet'),
+      kpi('Added last 7 days', fmt(c.addedLast7Days), `${fmt(c.activeAddedLast7Days)} still active`),
+      kpi('On the map', fmt(c.located), `${fmt(c.notLocated)} not located · ${fmt(c.linkedToPlace)} linked to a place`),
+      kpi('Median clip age', c.health && c.health.medianAgeDays != null ? `${fmt(c.health.medianAgeDays)}d` : '–', 'of the clips being served')
+    ].join('');
+    $('#reelsCatalogNote').textContent = d.catalogWarnings.length ? `⚠️ ${d.catalogWarnings.join(' ')}` : 'No catalog warnings.';
   }
 
   // Security tab: the watchdog's events (services/securityWatch)
