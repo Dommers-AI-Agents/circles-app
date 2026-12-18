@@ -27,6 +27,8 @@ exports.messaging = handle((req) => analytics.messaging(req.query));
 exports.daily = handle((req) => analytics.daily(req.query));
 // Email delivery: live login check of both routes + per-day outcomes
 exports.emailHealth = handle(() => require('../services/emailHealth').dashboard({ days: 14 }));
+// Reels for You: is the feed's feedback good or poor (services/adminAnalytics/reels)
+exports.reels = handle((req) => require('../services/adminAnalytics/reels').report({ fresh: req.query.fresh === 'true' }));
 // Web visitors: our own tracker on every web page (services/webAnalytics)
 exports.webVisitors = handle((req) => require('../services/webAnalytics').report({ days: req.query.days === 'all' ? 'all' : parseInt(req.query.days, 10) || 30, fresh: req.query.fresh === 'true' }));
 // Security watchdog (services/securityWatch): what was refused, by whom
