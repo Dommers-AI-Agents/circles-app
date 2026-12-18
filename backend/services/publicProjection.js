@@ -11,6 +11,7 @@
 // Pure functions only (no Firestore), so every rule is table-tested.
 
 const { normalizePrivacy, PRIVACY } = require('./visibility');
+const { isSameUser } = require('./idService');
 
 /**
  * The "added by" / attribution card for another user: who they are, never
@@ -82,6 +83,82 @@ const publicCircleFields = (circle) => {
   return out;
 };
 
+/**
+ * A circle as a signed-in person who may OPEN it, but does not own it, gets
+ * it (their profile's circle list). Everything about the circle itself stays;
+ * the lists of OTHER people on it do not: who it is shared with (ids, or the
+ * email of an invitee with no account), its editors, followers and likers,
+ * and the share rows. The viewer's own id stays in each list, so "am I an
+ * editor / do I follow / did I like this" keeps working, and every key keeps
+ * its type for the iPhone's decoder. `places` is NOT handled here: the caller
+ * narrows it to the places this viewer may see (circleAccess.circlesForViewer).
+ */
+const circleForViewer = (circle, viewerId) => {
+  if (!circle || isSameUser(circle.owner, viewerId)) return circle;
+  const mine = (list) => (Array.isArray(list) ? list.filter(id => isSameUser(id, viewerId)) : []);
+  const out = {
+    ...circle,
+    sharedWith: mine(circle.sharedWith),
+    editors: mine(circle.editors),
+    activeShares: []
+  };
+  // followers and likes stay: they are ids of people who chose to follow or
+  // like a circle they could open, and the app counts them on the card
+  delete out.shareSettings;
+  delete out.editorsDetails;
+  return out;
+};
+
+// ---------------------------------------------------------------------------
+// Places
+
+// A save handed to someone else as "this venue" (a suggestion's place card):
+// what the venue is, never what the saver thinks of it. Deliberately absent:
+// privateNotes / publicNotes / notes, tags, sharedWith, audienceListId, the
+// saver's rating and history, likes, circleId (it names a circle the reader
+// may not be able to open). `addedBy`, `privacy` and the dates stay because
+// the iPhone's Place decoder requires them.
+const PUBLIC_VENUE_FIELDS = [
+  '_id', 'id', 'globalPlaceId', 'googlePlaceId', 'appleMapItemId',
+  'name', 'address', 'location', 'category', 'customCategoryId', 'subcategory',
+  'description', 'website', 'phone', 'rating', 'userRatingsTotal', 'priceLevel',
+  'city', 'state', 'stateCode', 'neighborhood', 'country', 'countryCode',
+  'addedBy', 'privacy', 'createdAt', 'updatedAt'
+];
+
+/** @param {object} place  a serialized save (or one already stored on a suggestion) */
+const publicVenueFields = (place) => {
+  if (!place || typeof place !== 'object') return null;
+  const out = {};
+  for (const key of PUBLIC_VENUE_FIELDS) {
+    if (place[key] !== undefined) out[key] = place[key];
+  }
+  // Photos anyone may see (no private or removed entries)
+  out.photos = require('./placePhotoService').visiblePhotos(place.photos, null);
+  return out;
+};
+
+// What a save says about the person who made it. Copying someone else's
+// place into your own circle starts a NEW save of the same venue: none of
+// this may ride along (security audit 2026-12-18: the copy took the other
+// person's private notes, tags and guest list with it).
+const PERSONAL_SAVE_FIELDS = [
+  'privateNotes', 'publicNotes', 'notes', 'userNotes', 'tags', 'sharedWith',
+  'privacy', 'audienceListId', 'userRating', 'userRatedAt', 'ratingHistory',
+  'myCheckInStats', 'importSource', 'viewers', 'userId'
+];
+// Kept on purpose: `approvalStatus` / `needsResolution` describe the venue
+// (a pin still under review stays under review on the copy), and `deletedAt`
+// (null on anything visible) is what the duplicate check queries.
+
+/** Someone else's save as the start of the copier's own: venue fields and public photos only. */
+const withoutPersonalSaveFields = (place) => {
+  const out = { ...(place || {}) };
+  for (const key of PERSONAL_SAVE_FIELDS) delete out[key];
+  out.photos = require('./placePhotoService').visiblePhotos(out.photos, null);
+  return out;
+};
+
 // ---------------------------------------------------------------------------
 // Moments
 
@@ -130,6 +207,11 @@ module.exports = {
   matchesUserSearch,
   searchRelevanceRank,
   publicCircleFields,
+  circleForViewer,
+  PUBLIC_VENUE_FIELDS,
+  publicVenueFields,
+  PERSONAL_SAVE_FIELDS,
+  withoutPersonalSaveFields,
   isModerationHidden,
   isPubliclyViewableMoment,
   coarseDistanceKm

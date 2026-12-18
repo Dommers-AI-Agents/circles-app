@@ -1,5 +1,8 @@
 // Security audit 2026-10-01: the allowlists that decide what one person's
 // data looks like when it is served to someone else.
+// publicVenueFields reads the photo rule (placePhotoService), which loads Firestore
+jest.mock('../../config/firebase', () => ({ getFirestore: () => ({ collection: () => ({}) }) }));
+
 const {
   publicUserSummary,
   visibleLocation,
@@ -124,5 +127,52 @@ describe('coarseDistanceKm', () => {
     expect(coarseDistanceKm(NaN)).toBeNull();
     expect(coarseDistanceKm(-1)).toBeNull();
     expect(coarseDistanceKm(undefined)).toBeNull();
+  });
+});
+
+// Security audit 2026-12-18
+describe('a save handed to someone else', () => {
+  const { publicVenueFields, withoutPersonalSaveFields } = require('../publicProjection');
+  const save = {
+    _id: 'p1', id: 'p1', globalPlaceId: 'g1', name: 'Canopy', address: '1 Main St', category: 'restaurant',
+    location: { type: 'Point', coordinates: [-80.8, 35.2] }, addedBy: 'sal', privacy: 'private',
+    createdAt: '2026-01-01', updatedAt: '2026-01-02', circleId: 'c1',
+    privateNotes: 'door code 4411', publicNotes: 'ask for Jo', tags: ['date night'], sharedWith: ['ann'],
+    audienceListId: 'l1', userRating: 9, ratingHistory: [{ rating: 9 }], likes: ['bo'],
+    photos: ['https://x/a.jpg', { url: 'https://x/b.jpg', private: true, uploadedBy: 'sal' }]
+  };
+
+  test('a suggestion card is the venue: what the iPhone decodes, nothing the saver wrote', () => {
+    const card = publicVenueFields(save);
+    for (const key of ['_id', 'name', 'address', 'category', 'addedBy', 'privacy', 'createdAt', 'updatedAt']) {
+      expect(card[key]).toBe(save[key]);
+    }
+    for (const key of ['privateNotes', 'publicNotes', 'tags', 'sharedWith', 'audienceListId', 'userRating', 'ratingHistory', 'likes', 'circleId']) {
+      expect(card).not.toHaveProperty(key);
+    }
+    expect(card.photos).toEqual(['https://x/a.jpg']);
+    expect(publicVenueFields(null)).toBe(null);
+  });
+
+  test("copying someone else's place starts a clean save", () => {
+    const copy = withoutPersonalSaveFields(save);
+    for (const key of ['privateNotes', 'publicNotes', 'tags', 'sharedWith', 'privacy', 'audienceListId', 'userRating', 'ratingHistory']) {
+      expect(copy).not.toHaveProperty(key);
+    }
+    expect(copy).toMatchObject({ name: 'Canopy', address: '1 Main St', globalPlaceId: 'g1' });
+    expect(copy.photos).toEqual(['https://x/a.jpg']);
+  });
+});
+
+describe("another person's user card", () => {
+  const { publicUserCard } = require('../publicUserProjection');
+  test('both ids, a blank email, and none of the private record', () => {
+    const card = publicUserCard({
+      displayName: 'Sal', profilePicture: 'p.jpg', bio: 'Coffee first', email: 'sal@example.com',
+      phoneNumber: '+1704', fcmTokens: ['t'], blockedUsers: ['x'], following: ['y'], notificationPreferences: {},
+      appleReceipt: 'blob', lastKnownLocation: { latitude: 1, longitude: 2 }
+    }, { id: 'sal', viewerId: 'wes' });
+    expect(card).toEqual({ _id: 'sal', id: 'sal', displayName: 'Sal', profilePicture: 'p.jpg', bio: 'Coffee first', email: '' });
+    expect(publicUserCard(null)).toBe(null);
   });
 });

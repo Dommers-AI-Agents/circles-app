@@ -92,6 +92,8 @@ const reportContent = async (req, res) => {
       });
     }
 
+    const owner = await require('../services/moderationService').contentOwnerOf(contentType, String(contentId));
+
     // Create report document — doc id deduped per reporter+content, so the
     // same person can't inflate the auto-hide threshold by re-reporting.
     const report = {
@@ -99,7 +101,11 @@ const reportContent = async (req, res) => {
       reporterId,
       reportedItemId: contentId,
       reportedItemType: contentType,
-      reportedUserId: req.body.contentOwnerId || null,
+      // From the content itself whenever it can be read; the reporter's own
+      // word only for types with no doc to read, and marked as theirs
+      // (security audit 2026-12-18)
+      reportedUserId: owner.lookedUp ? owner.ownerId : (typeof req.body.contentOwnerId === 'string' ? req.body.contentOwnerId : null),
+      reportedUserIdSource: owner.lookedUp ? 'content' : 'reporter',
       reason,
       details: details || '',
       status: 'pending',

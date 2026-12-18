@@ -249,6 +249,47 @@ exports.verifySubscription = async (req, res) => {
                 };
             } else {
 
+            // One App Store subscription, one account, for Business as for
+            // Premium (services/subscriptionOwnership; security review
+            // 2026-12-18: this ran for Premium only, so one Business purchase
+            // unlocked Business on every account signed in on that phone).
+            // Before anything is bound, written, consumed or announced.
+            // Sandbox receipts are left as they were (App Review, TestFlight).
+            // "Move it here" (transferSubscription) counts for Business only
+            // when this request is about a Business purchase (its own
+            // productId says so): the Premium prompt sends the flag with a
+            // receipt that carries both families, and which family is the
+            // newest on the receipt says nothing about what was asked.
+            const businessOwnership = environment === 'Sandbox' ? { action: 'apply' } : await require('../services/subscriptionOwnership').decide(admin.firestore(), {
+                family: 'business',
+                originalTransactionId: businessEntry.original_transaction_id,
+                userId,
+                alreadyHeldHere: existing.ownerOriginalTransactionId === businessEntry.original_transaction_id,
+                transfer: !!(req.body && req.body.transferSubscription === true)
+                    && ownerSubscriptionService.isBusinessProduct(productId),
+                moveLapsed: true,
+                isTestAccount: require('../services/hiddenAccounts').isHiddenAccount(existing)
+            });
+            if (businessOwnership.action === 'moved') {
+                console.log(`🔁 Business subscription ${businessEntry.original_transaction_id} moved ${businessOwnership.from} → ${userId}${businessOwnership.lapsed ? ' (it had lapsed there)' : ''}`);
+                invalidateUserCache(businessOwnership.from);
+            }
+            if (businessOwnership.action === 'blocked') {
+                console.warn(`🔒 Business subscription ${businessEntry.original_transaction_id} belongs to another account; not applied to ${userId}`);
+                const stillOn = ['active', 'trial', 'grace_period'].includes(existing.ownerSubscriptionStatus);
+                businessResponse = {
+                    scope: 'business',
+                    // What this account has of its own (a card subscription, say), never the other account's
+                    status: stillOn ? existing.ownerSubscriptionStatus : 'none',
+                    expiryDate: existing.ownerSubscriptionExpiryDate || null,
+                    autoRenewEnabled: false,
+                    productId: existing.ownerSubscriptionProductId || null,
+                    venueId: existing.ownerSubscriptionVenueId || null,
+                    linkedElsewhere: businessOwnership.movable !== false,
+                    linkedEmailHint: businessOwnership.emailHint || null
+                };
+            } else {
+
             // The subscription covers exactly ONE venue. Bind the venue the
             // client purchased for, but only when it's this user's venue and
             // either no binding exists yet or this is a brand-new subscription
@@ -365,6 +406,7 @@ exports.verifySubscription = async (req, res) => {
                 productId: businessEntry.product_id,
                 venueId: venueBinding
             };
+            } // end one-account else
             } // end sandbox-guard else
         }
 

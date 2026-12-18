@@ -119,15 +119,10 @@ exports.generateVideoShareLink = async (req, res) => {
     const { videoId } = req.params;
     const userId = req.user.uid;
     
-    // Verify video exists and user has access
-    const videoDoc = await db.collection(COLLECTIONS.PLACE_VIDEOS).doc(videoId).get();
-    
-    if (!videoDoc.exists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Video not found'
-      });
-    }
+    // Only someone who may see the moment gets its link and place line
+    // (services/interactionAccess; security audit 2026-12-18 — the comment
+    // said "has access" and nothing checked it)
+    const { doc: videoDoc } = await require('../../services/interactionAccess').assertCanSeeMoment(videoId, userId);
     
     // The place's current name, not the one stored at upload
     const [video] = await withCurrentMomentPlaces([videoDoc.data()]);

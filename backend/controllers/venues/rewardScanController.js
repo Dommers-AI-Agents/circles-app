@@ -893,9 +893,12 @@ exports.getMe = async (req, res) => {
 
     // Venue enrolled before the owner signed up: unclaimed email match counts
     // (getMyVenues performs the actual claim)
-    if (!ownsVenues && req.user.email) {
+    // Never an instant sign-up's unconfirmed email: the same rule as the claim
+    // itself in getMyVenues (services/provenEmail.confirmedEmailOf)
+    const provenEmail = require('../../services/provenEmail').confirmedEmailOf(req.user);
+    if (!ownsVenues && provenEmail) {
       const emailHit = await venuesRef
-        .where('ownerEmail', '==', req.user.email.toLowerCase()).limit(5).get();
+        .where('ownerEmail', '==', provenEmail).limit(5).get();
       ownsVenues = emailHit.docs.some((doc) => !doc.data().ownerUserId);
     }
   } catch (error) {

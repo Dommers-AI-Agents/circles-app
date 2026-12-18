@@ -15,6 +15,7 @@ const {
 const notificationService = require('../services/notificationService');
 const sseService = require('../services/sseService');
 const { fetchUsersById, withCurrentUser } = require('../services/userLookup');
+const { assertCanSeeActivity, assertCanSeeActivities } = require('../services/interactionAccess');
 
 // Comments and reactions store the person's name/photo as written; show who
 // they are now (one batched users read per response).
@@ -32,6 +33,10 @@ exports.addReaction = async (req, res) => {
     const userId = req.user.uid;
     const activityId = req.params.activityId;
     const { emoji } = req.body;
+
+    // Only someone who may see the activity, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeActivity(activityId, userId);
     
     // Get user data
     const userDoc = await db.collection(COLLECTIONS.USERS).doc(userId).get();
@@ -191,6 +196,10 @@ exports.addReaction = async (req, res) => {
 exports.reactToGroup = async (req, res) => {
   try {
     const { activityIds, emoji, remove } = req.body || {};
+    // Only someone who may see the activity, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    // (taking reactions back is never gated)
+    if (remove !== true) await assertCanSeeActivities(activityIds, req.user.uid);
     const result = await require('../services/activityGroupReactionService').reactToGroup({
       userId: req.user.uid, activityIds, emoji, remove: remove === true
     });
@@ -245,6 +254,9 @@ exports.removeReaction = async (req, res) => {
 exports.getReactions = async (req, res) => {
   try {
     const activityId = req.params.activityId;
+    // Only someone who may see the activity, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeActivity(activityId, req.user.uid, { missingOk: true });
     
     const reactionsQuery = await db.collection(COLLECTIONS.ACTIVITY_REACTIONS)
       .where('activityId', '==', activityId)
@@ -288,6 +300,9 @@ exports.getReactions = async (req, res) => {
 exports.getReactionDetails = async (req, res) => {
   try {
     const activityId = req.params.activityId;
+    // Only someone who may see the activity, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeActivity(activityId, req.user.uid, { missingOk: true });
     
     const reactionsQuery = await db.collection(COLLECTIONS.ACTIVITY_REACTIONS)
       .where('activityId', '==', activityId)
@@ -320,6 +335,10 @@ exports.addComment = async (req, res) => {
     const userId = req.user.uid;
     const activityId = req.params.activityId;
     const { text, parentCommentId } = req.body;
+
+    // Only someone who may see the activity, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeActivity(activityId, userId);
     
     // Get user data
     const userDoc = await db.collection(COLLECTIONS.USERS).doc(userId).get();
@@ -450,6 +469,9 @@ exports.getComments = async (req, res) => {
   try {
     const activityId = req.params.activityId;
     const { parentCommentId } = req.query;
+    // Only someone who may see the activity, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeActivity(activityId, req.user.uid, { missingOk: true });
     
     let query = db.collection(COLLECTIONS.ACTIVITY_COMMENTS)
       .where('activityId', '==', activityId);
@@ -557,6 +579,9 @@ exports.toggleCommentLike = async (req, res) => {
         likesCount: FieldValue.increment(-1)
       });
     } else {
+      // Liking needs to see the activity the comment is on; taking a like
+      // back never does (services/interactionAccess; security audit 2026-12-18)
+      if (comment.activityId) await assertCanSeeActivity(comment.activityId, userId, { missingOk: true });
       // Like
       await commentRef.update({
         likes: FieldValue.arrayUnion(userId),

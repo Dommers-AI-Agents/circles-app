@@ -152,3 +152,58 @@ describe('send flow', () => {
     expect(mockFiles.size).toBe(0);
   });
 });
+
+// Security audit 2026-12-18: what a message sent WITHOUT an attachment may carry.
+describe('clientMessageMedia', () => {
+  const saved = process.env.FIREBASE_STORAGE_BUCKET;
+  beforeAll(() => { process.env.FIREBASE_STORAGE_BUCKET = 'b.example'; });
+  afterAll(() => { if (saved === undefined) delete process.env.FIREBASE_STORAGE_BUCKET; else process.env.FIREBASE_STORAGE_BUCKET = saved; });
+  const ours = 'https://firebasestorage.googleapis.com/v0/b/b.example/o/circles%2Fweb-1.jpg?alt=media&token=t';
+
+  test('a typed message is untouched', () => {
+    expect(media.clientMessageMedia({ type: 'text' })).toEqual({ mediaUrl: null, metadata: {} });
+  });
+
+  test('the web app\'s picture (our own upload) goes through', () => {
+    expect(media.clientMessageMedia({ type: 'image', mediaUrl: ours })).toEqual({ mediaUrl: ours, metadata: {} });
+  });
+
+  test('a picture anywhere else is refused, and so is one with no address', () => {
+    for (const mediaUrl of ['https://evil.example/pixel.gif', 'https://firebasestorage.googleapis.com/v0/b/other/o/a.jpg', undefined]) {
+      expect(media.clientMessageMedia({ type: 'image', mediaUrl }).refused).toMatchObject({ status: 400, code: 'media_url_not_allowed' });
+    }
+  });
+
+  test('pictures stop with the switch', () => {
+    process.env.CHAT_MEDIA_ENABLED = '0';
+    expect(media.clientMessageMedia({ type: 'image', mediaUrl: ours }).refused).toMatchObject({ status: 503, code: 'chat_media_off' });
+    expect(media.clientMessageMedia({ type: 'text' }).refused).toBeUndefined();
+  });
+
+  test('nobody dresses a message up as a chat photo or video', () => {
+    const out = media.clientMessageMedia({
+      type: 'text',
+      mediaUrl: 'https://evil.example/x',
+      metadata: { kind: 'video', videoUrl: 'https://evil.example/v.mp4', thumbUrl: 'https://evil.example/t.jpg', durationSec: 900, note: 'hi' }
+    });
+    expect(out).toEqual({ mediaUrl: null, metadata: { note: 'hi' } });
+  });
+
+  test('a shared place or circle card keeps its fields; a picture that is not ours is dropped, never refused', () => {
+    const place = media.clientMessageMedia({
+      type: 'place_share',
+      metadata: { placeId: 'p1', placeName: 'Canopy', address: '1 Main St', lat: 35.2, lng: -80.8, photoUrl: ours }
+    });
+    expect(place.refused).toBeUndefined();
+    expect(place.metadata).toEqual({ placeId: 'p1', placeName: 'Canopy', address: '1 Main St', lat: 35.2, lng: -80.8, photoUrl: ours });
+    const circle = media.clientMessageMedia({
+      type: 'circle_share',
+      metadata: { circleId: 'c1', circleName: 'Coffee', placeCount: 4, coverUrl: 'http://tracker.example/c.png' }
+    });
+    expect(circle.metadata).toEqual({ circleId: 'c1', circleName: 'Coffee', placeCount: 4 });
+  });
+
+  test('metadata that is not an object becomes an empty one', () => {
+    expect(media.clientMessageMedia({ type: 'text', metadata: 'kind=video' }).metadata).toEqual({});
+  });
+});

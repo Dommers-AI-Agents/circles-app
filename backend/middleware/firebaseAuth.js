@@ -53,16 +53,17 @@ const buildReqUser = (decoded, userData, finalUserId) => ({
   id: finalUserId,
   firebaseDocId: finalUserId,
   originalUid: decoded.uid,
-  // The account's stored address wins (as before), the token's only fills a gap
-  email: userData.email || decoded.email
+  // Only the account's own stored address. A token's email claim is whatever
+  // was typed at sign-in, and filling a gap with it let an account with no
+  // email pass as the owner of any address (security audit 2026-12-17)
+  email: userData.email
 });
 
 // A session minted before the account's sessionsValidAfter is void: set when
 // someone proves they own the email of an account made without proof (an
 // App Clip instant sign-up), so whoever made it can't keep a way in
 // (services/emailCodeService.claimForVerifiedOwner).
-const sessionRevoked = (decoded, userData) =>
-  !!userData.sessionsValidAfter && Number(decoded.iat || 0) < Math.floor(Number(userData.sessionsValidAfter) / 1000);
+const { sessionRevoked, tokenMatchesAccount } = require('../services/sessionToken');
 const revokedResponse = (res) => res.status(401).json({
   success: false, code: 'session_revoked', message: 'Please sign in again.'
 });
@@ -133,15 +134,18 @@ exports.protect = async (req, res, next) => {
         }
       }
 
-      // If still not found, try to find by email if available
+      // Still not found: an old spelling of the id. The account holding the
+      // token's email answers ONLY if the token's uid is one of that
+      // account's own keys; the email alone proves nothing (a deleted
+      // account's token must not become the address's next owner)
       if (!userDoc || !userDoc.exists) {
         if (decoded.email) {
-          const normalizedEmail = decoded.email.toLowerCase().trim();
+          const normalizedEmail = String(decoded.email).toLowerCase().trim();
           const usersWithEmail = await db.collection(COLLECTIONS.USERS)
             .where('email', '==', normalizedEmail)
             .limit(1)
             .get();
-          if (!usersWithEmail.empty) {
+          if (!usersWithEmail.empty && tokenMatchesAccount(decoded.uid, usersWithEmail.docs[0].id, usersWithEmail.docs[0].data())) {
             userDoc = usersWithEmail.docs[0];
             actualUserId = userDoc.id;
           }

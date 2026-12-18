@@ -74,3 +74,17 @@ test('following fills a missing city from their saves and drops the inputs', asy
     expect(user.assumedLocation).toBeUndefined();
   }
 });
+
+// Security audit 2026-12-18: the `email` key stays for the iPhone's decoder
+// and is filled in only on the caller's own card.
+test("nobody else's email is in a follow list", async () => {
+  await put('users', 'sal', { displayName: 'Sal', email: 'sal@example.com', followers: ['wes'], following: ['wes'] });
+  await put('users', 'wes', { displayName: 'Wes', email: 'wes@example.com', followers: ['sal'], following: ['sal'] });
+  const followers = (await call(getUserFollowers, 'wes', 'wes')).body.followers;
+  expect(followers.find((u) => u.id === 'sal').email).toBe('');
+  const following = (await call(getUserFollowing, 'wes', 'wes')).body.following;
+  expect(following.find((u) => u.id === 'sal').email).toBe('');
+  // Your own card, in someone else's list, still says who you are
+  const salsFollowers = (await call(getUserFollowers, 'sal', 'wes')).body.followers;
+  expect(salsFollowers.find((u) => u.id === 'wes').email).toBe('wes@example.com');
+});

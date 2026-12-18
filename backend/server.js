@@ -508,6 +508,16 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   // scheduledNotifications.initialize();
   // console.log('🔔 Scheduled notifications initialized');
 });
+// A promise nobody caught (an async route handler that threw: Express 4 does
+// not catch those) must not end the process: since Node 15 that is the
+// default, so one malformed request could take an instance, and every
+// request in flight on it, down (security review 2026-12-18). Logged, never
+// fatal; the request that caused it is left to its own timeout.
+process.on('unhandledRejection', (reason) => {
+  const error = reason instanceof Error ? reason : new Error(String(reason));
+  console.error('🚨 Unhandled promise rejection (process kept alive):', error.stack || error.message);
+});
+
 // Cloud Run sends SIGTERM about 10 s before it takes an instance away (a
 // deploy, a scale-down). Reset the live streams so open apps reconnect to
 // another instance now, stop taking new requests, and let the ones in

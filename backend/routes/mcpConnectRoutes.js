@@ -1,6 +1,6 @@
 // routes/mcpConnectRoutes.js — /api/mcp-connect: a code from the app that signs
 // the owner into the FavCircles connector in Claude or ChatGPT (2026-12-15)
-const crypto = require('crypto');
+const { safeEqual } = require('../utils/safeEqual');
 const express = require('express');
 const { protect } = require('../middleware/firebaseAuth');
 const { perUserLimit } = require('../middleware/security');
@@ -25,8 +25,8 @@ router.post('/code', protect, mintLimit, async (req, res) => {
 const workerKeyOk = (req) => {
   const expected = process.env.MCP_CONNECT_KEY || '';
   const given = String(req.get('X-Fc-Mcp-Key') || '');
-  if (!expected || given.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  // utils/safeEqual: a header with a non-ASCII character used to throw here
+  return !!expected && safeEqual(given, expected);
 };
 
 // @route POST /api/mcp-connect/redeem   body: { code }   (the connector Worker only)

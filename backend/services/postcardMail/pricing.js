@@ -53,7 +53,7 @@ function verifyQuote(token, userId, now = new Date()) {
   if (parts.length !== 3) return null;
   const [price, expires, sig] = parts;
   const expected = sign(`${price}.${expires}.${userId}`);
-  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  if (!require('../../utils/safeEqual').safeEqual(sig, expected)) return null;
   if (Number(expires) < now.getTime()) return null;
   const cents = Number(price);
   return Number.isInteger(cents) && cents > 0 ? cents : null;

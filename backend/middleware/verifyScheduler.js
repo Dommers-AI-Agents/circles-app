@@ -31,18 +31,8 @@ const { OAuth2Client } = require('google-auth-library');
 
 const oauthClient = new OAuth2Client();
 
-// Constant-time string comparison. A plain `===` leaks the secret one character
-// at a time to an attacker who can measure response timing.
-function safeEqual(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  // timingSafeEqual throws on length mismatch, which would itself be a leak —
-  // hash first so both sides are always the same length.
-  const hashA = crypto.createHash('sha256').update(bufA).digest();
-  const hashB = crypto.createHash('sha256').update(bufB).digest();
-  return crypto.timingSafeEqual(hashA, hashB);
-}
+// Constant-time string comparison (utils/safeEqual, shared by every shared-key check).
+const { safeEqual } = require('../utils/safeEqual');
 
 function bearerToken(req) {
   const header = req.get('Authorization') || '';

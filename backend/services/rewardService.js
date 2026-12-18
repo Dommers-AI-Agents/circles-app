@@ -2,6 +2,7 @@
 // Points ledger + venue stats for the sticker rewards program.
 // Singleton, following the milestoneService pattern.
 
+const crypto = require('crypto');
 const { getFirestore, FieldValue } = require('../config/firebase');
 const QRCode = require('qrcode');
 const { Client } = require('@googlemaps/google-maps-services-js');
@@ -28,7 +29,7 @@ class RewardService {
   randomCode() {
     let code = '';
     for (let i = 0; i < rewardConfig.CODE_LENGTH; i++) {
-      code += CODE_CHARS.charAt(Math.floor(Math.random() * CODE_CHARS.length));
+      code += CODE_CHARS.charAt(crypto.randomInt(CODE_CHARS.length));
     }
     return code;
   }
@@ -105,8 +106,11 @@ class RewardService {
     const venue = createStickerVenue(data, windowCode, registerCode);
     // Link the venue to its owner's account when the contact email matches an
     // existing user; otherwise getMyVenues lazily claims it by email later.
+    // Never an instant sign-up that merely typed the owner's address and has
+    // not confirmed it (services/provenEmail.confirmedEmailOf, the rule
+    // getMyVenues claims by): getMyVenues hands it over once they confirm.
     if (!venue.ownerUserId && venue.ownerEmail) {
-      venue.ownerUserId = await this.resolveOwnerUserId(venue.ownerEmail);
+      venue.ownerUserId = await this.resolveOwnerUserId(venue.ownerEmail, { provenOnly: true });
     }
     const ref = await this.db.collection(STICKER_COLLECTIONS.STICKER_VENUES).add(venue);
     const created = { venueId: ref.id, ...venue };
@@ -119,15 +123,21 @@ class RewardService {
     return created;
   }
 
-  async resolveOwnerUserId(email) {
+  // `provenOnly`: skip instant sign-ups that never confirmed the address
+  // (emailUnverified); null when no other account has it.
+  async resolveOwnerUserId(email, { provenOnly = false } = {}) {
     const normalized = String(email || '').trim().toLowerCase();
     if (!normalized) return null;
     try {
       const snapshot = await this.db.collection(COLLECTIONS.USERS)
         .where('email', '==', normalized)
-        .limit(1)
+        .limit(provenOnly ? 5 : 1)
         .get();
-      return snapshot.empty ? null : snapshot.docs[0].id;
+      if (snapshot.empty) return null;
+      if (!provenOnly) return snapshot.docs[0].id;
+      const { confirmedEmailOf } = require('./provenEmail');
+      const proven = snapshot.docs.find((doc) => confirmedEmailOf(doc.data()) === normalized);
+      return proven ? proven.id : null;
     } catch (error) {
       console.error('⚠️ Owner lookup by email failed:', error.message);
       return null;
@@ -683,7 +693,7 @@ class RewardService {
   generateVoucherCode() {
     let code = '';
     for (let i = 0; i < 4; i++) {
-      code += CODE_CHARS.charAt(Math.floor(Math.random() * CODE_CHARS.length));
+      code += CODE_CHARS.charAt(crypto.randomInt(CODE_CHARS.length));
     }
     return code;
   }

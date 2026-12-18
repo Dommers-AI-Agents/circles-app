@@ -164,3 +164,28 @@ test('a scan whose location check said away still joins, marked for the host', a
   const ana = await wl.join({ venueId: 'v1', userId: 'ana', partySize: 2, now: NOW });
   expect(ana.locationUnconfirmed).toBe(false);
 });
+
+// Security review 2026-12-18: the guest token of an entry already in line was
+// handed out before the store's QR proof was checked
+test('a web guest already in line: the token only comes back with the store page proof', async () => {
+  const presence = require('../waitlistPresence');
+  const first = await wl.joinGuest({ venueId: 'v1', name: 'Web Guest', email: 'web@example.com', partySize: 2,
+    presenceToken: presence.signWebToken('v1'), now: NOW });
+  expect(first.token).toBeTruthy();
+  // No proof, another store's proof, a made-up one: refused exactly like an email that isn't in line
+  for (const presenceToken of [null, 'nope', presence.signWebToken('v9')]) {
+    const known = await wl.joinGuest({ venueId: 'v1', name: 'Web Guest', email: 'web@example.com', partySize: 2, presenceToken, now: NOW }).catch((e) => e);
+    const unknown = await wl.joinGuest({ venueId: 'v1', name: 'Someone', email: 'nobody@example.com', partySize: 2, presenceToken, now: NOW }).catch((e) => e);
+    expect(known).toMatchObject({ status: 403, code: 'scan_required' });
+    expect({ status: known.status, code: known.code, message: known.message, details: known.details })
+      .toEqual({ status: unknown.status, code: unknown.code, message: unknown.message, details: unknown.details });
+    expect(known.token).toBeUndefined();
+  }
+  // Back on the store's QR page: the same spot, not a second one
+  const again = await wl.joinGuest({ venueId: 'v1', name: 'Web Guest', email: 'WEB@example.com', partySize: 2,
+    presenceToken: presence.signWebToken('v1'), now: NOW });
+  expect(again).toMatchObject({ alreadyInLine: true });
+  expect(again.entry.entryId).toBe(first.entry.entryId);
+  expect(wl.verifyGuestToken(again.token, first.entry.entryId)).toBe(true);
+  expect((await wl.line(venue)).filter((e) => e.name === 'Web Guest')).toHaveLength(1);
+});

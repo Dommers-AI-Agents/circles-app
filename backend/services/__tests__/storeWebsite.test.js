@@ -221,8 +221,12 @@ test('a web guest joins by email, reads their spot with the token, is emailed wh
   expect(typeof joined.token).toBe('string');
   expect(mockPushes[0]).toMatchObject({ uid: 'owner', type: 'waitlist_joined' });
 
-  const again = await waitlist.joinGuest({ venueId: 'v1', name: 'Ana Ruiz', email: 'ana@example.com', partySize: 4, now: NOW });
+  // Already in line: the same spot again, but only with the store page's proof
+  // (security review 2026-12-18: the entry's token used to come back to anyone who typed the email)
+  await expect(waitlist.joinGuest({ venueId: 'v1', name: 'Ana Ruiz', email: 'ana@example.com', partySize: 4, now: NOW })).rejects.toMatchObject({ code: 'scan_required' });
+  const again = await waitlist.joinGuest({ venueId: 'v1', name: 'Ana Ruiz', email: 'ana@example.com', partySize: 4, presenceToken: presence.signWebToken('v1'), now: NOW });
   expect(again.alreadyInLine).toBe(true);
+  expect(again.entry.entryId).toBe(joined.entry.entryId);
 
   const status = await waitlist.guestStatus(joined.entry.entryId, joined.token);
   expect(status.position).toBe(1);

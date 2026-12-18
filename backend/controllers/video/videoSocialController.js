@@ -13,11 +13,16 @@ const db = getFirestore();
 const sseService = require('../../services/sseService');
 const { trackVideoLiked, logActivity } = require('../../services/activityService');
 const { showsInPeopleList } = require('../../services/hiddenAccounts');
+const { assertCanSeeMoment } = require('../../services/interactionAccess');
 
 exports.likeReel = async (req, res) => {
   try {
     const userId = req.user.uid;
     const { videoId } = req.params;
+
+    // Only someone who may see the moment, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeMoment(videoId, userId);
     
     const videoRef = db.collection(COLLECTIONS.PLACE_VIDEOS).doc(videoId);
     
@@ -168,6 +173,10 @@ exports.trackReelView = async (req, res) => {
   try {
     const userId = req.user?.uid;
     const { videoId } = req.params;
+
+    // Only someone who may see the moment, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeMoment(videoId, userId);
     
     const videoRef = db.collection(COLLECTIONS.PLACE_VIDEOS).doc(videoId);
     
@@ -206,6 +215,10 @@ exports.trackReelView = async (req, res) => {
 exports.getVideoComments = async (req, res) => {
   try {
     const { videoId } = req.params;
+
+    // Only someone who may see the moment, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeMoment(videoId, req.user.uid);
     // Capped: unbounded ?limit / ?offset bill every document read or skipped
     // (security audit 2026-10-01)
     const { limit, offset } = clampPagination(req.query, { defaultLimit: 20, maxLimit: 100 });
@@ -291,6 +304,10 @@ exports.createVideoComment = async (req, res) => {
         message: 'Comment text is required'
       });
     }
+
+    // Only someone who may see the moment, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeMoment(videoId, userId);
     
     // Verify video exists
     const videoRef = db.collection(COLLECTIONS.PLACE_VIDEOS).doc(videoId);
@@ -372,6 +389,10 @@ exports.getVideoActivity = async (req, res) => {
   try {
     const { videoId } = req.params;
     const userId = req.user.uid;
+
+    // Only someone who may see the moment, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeMoment(videoId, userId);
     
     // Find activity for this video
     const activityQuery = await db.collection(COLLECTIONS.ACTIVITIES)
@@ -431,6 +452,10 @@ exports.getVideoActivity = async (req, res) => {
 exports.getVideoLikes = async (req, res) => {
   try {
     const { videoId } = req.params;
+
+    // Only someone who may see the moment, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeMoment(videoId, req.user.uid);
     // Capped: unbounded ?limit / ?offset bill every document read or skipped
     // (security audit 2026-10-01)
     const { limit, offset } = clampPagination(req.query, { defaultLimit: 50, maxLimit: 100 });
@@ -561,6 +586,10 @@ exports.createVideoCommentReply = async (req, res) => {
         message: 'Reply text is required'
       });
     }
+
+    // Only someone who may see the moment, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeMoment(videoId, userId);
     
     // Verify parent comment exists
     const parentCommentRef = db.collection('video_comments').doc(commentId);
@@ -663,6 +692,9 @@ exports.likeVideoComment = async (req, res) => {
       likes = likes.filter(id => id !== userId);
       liked = false;
     } else {
+      // Liking needs to see the moment; taking a like back never does
+      // (services/interactionAccess; security audit 2026-12-18)
+      await assertCanSeeMoment(videoId, userId);
       // Like - add user to likes array
       likes.push(userId);
       liked = true;
@@ -711,6 +743,10 @@ exports.likeVideoComment = async (req, res) => {
 exports.getVideoCommentReplies = async (req, res) => {
   try {
     const { videoId, commentId } = req.params;
+
+    // Only someone who may see the moment, and never across a block
+    // (services/interactionAccess; security audit 2026-12-18)
+    await assertCanSeeMoment(videoId, req.user.uid);
     
     // Verify parent comment exists
     const parentCommentDoc = await db.collection('video_comments').doc(commentId).get();

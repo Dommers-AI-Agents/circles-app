@@ -1,6 +1,7 @@
 // controllers/venues/redemptionCodeController.js
 // Redemption codes: create, list, redeem
 // Split out of rewardController.js (handlers unchanged).
+const crypto = require('crypto');
 const { getFirestore } = require('../../config/firebase');
 const { createRedemptionCode, validateRedemptionCodeBatch, STICKER_COLLECTIONS } = require('../../models/StickerModels');
 const rewardService = require('../../services/rewardService');
@@ -13,7 +14,7 @@ const REDEMPTION_CODE_LENGTH = 8;
 const randomRedemptionCode = () => {
   let code = '';
   for (let i = 0; i < REDEMPTION_CODE_LENGTH; i++) {
-    code += REDEMPTION_CODE_CHARS.charAt(Math.floor(Math.random() * REDEMPTION_CODE_CHARS.length));
+    code += REDEMPTION_CODE_CHARS.charAt(crypto.randomInt(REDEMPTION_CODE_CHARS.length));
   }
   return code;
 };

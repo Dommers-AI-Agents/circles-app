@@ -399,7 +399,61 @@ function previewText(metadata) {
   return null;
 }
 
+// Metadata only the server may write: it is what makes a message a chat
+// photo or video (messageFields above), so a client that sends it without
+// an attachment is dressing a message up as one.
+const SERVER_MEDIA_KEYS = ['kind', 'attachmentId', 'thumbUrl', 'videoUrl', 'durationSec', 'deleted'];
+// Pictures on a shared place / circle card (the app's MessageShareCard)
+const CARD_IMAGE_KEYS = ['photoUrl', 'coverUrl'];
+const isHttpsUrl = (value) => {
+  try { return typeof value === 'string' && new URL(value).protocol === 'https:'; } catch (error) { return false; }
+};
+
+/**
+ * What a message sent WITHOUT an attachment may carry (security audit
+ * 2026-12-18). Pure.
+ *
+ *   - `mediaUrl` must be a file in our own storage bucket. The web app sends
+ *     a picture this way (it uploads through /api/upload/image first), so an
+ *     image with our own URL is let through while chat media is switched on;
+ *     anything else on an image is refused, and on other types is dropped.
+ *   - the server-only media keys are taken off the metadata;
+ *   - a share card's picture must be ours too (bucket or favcircles.com);
+ *     one that isn't is dropped and the card shows without it. The message
+ *     is never refused for that.
+ *
+ * @returns {{mediaUrl: string|null, metadata: object, refused?: {status, code, message}}}
+ */
+function clientMessageMedia({ type, mediaUrl, metadata } = {}) {
+  // The one rule for "a file in our own bucket" (either storage host): utils/storageImageUrl
+  const { isStorageImageUrl: isOwnBucketUrl } = require('../utils/storageImageUrl');
+  // ...and our own sites, for a card's picture
+  const { imageUrlAllowed } = require('./storeSiteDesign');
+  const clean = {};
+  if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
+    for (const [key, value] of Object.entries(metadata)) {
+      if (SERVER_MEDIA_KEYS.includes(key)) continue;
+      // A card's picture is often the venue's own photo from Google or Apple,
+      // so any https picture is kept; anything else (http, data:, javascript:) is dropped
+      if (CARD_IMAGE_KEYS.includes(key) && !isOwnBucketUrl(value) && !imageUrlAllowed(value) && !isHttpsUrl(value)) continue;
+      clean[key] = value;
+    }
+  }
+  const url = typeof mediaUrl === 'string' && mediaUrl.trim() ? mediaUrl.trim() : null;
+  if (type === 'image') {
+    if (!require('../config/flags').chatMedia()) {
+      return { mediaUrl: null, metadata: clean, refused: { status: 503, code: 'chat_media_off', message: 'Sending photos and videos is paused right now. Try again later.' } };
+    }
+    if (!url || !isOwnBucketUrl(url)) {
+      return { mediaUrl: null, metadata: clean, refused: { status: 400, code: 'media_url_not_allowed', message: 'That picture couldn’t be sent. Please add it again.' } };
+    }
+    return { mediaUrl: url, metadata: clean };
+  }
+  return { mediaUrl: url && isOwnBucketUrl(url) ? url : null, metadata: clean };
+}
+
 module.exports = {
+  clientMessageMedia,
   MEDIA, USAGE, UPLOAD_TTL_MS, READY_TTL_MS, MAX_PENDING,
   monthKey, allowanceFor, livePending, countFor, refusal, summary, storagePathsFor, oversize, messageFields, isAbandoned, previewText,
   allowance, start, attach, markSent, deleteForMessage, sweepAbandoned

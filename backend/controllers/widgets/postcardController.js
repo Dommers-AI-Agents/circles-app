@@ -17,22 +17,10 @@ const MESSAGE_MAX_CHARS = 500;
 const TEMPLATE_ID_RE = /^[a-z0-9_-]{1,32}$/;
 const piggyEnabled = () => flags.widgetPiggy();
 
-// Only images our own upload route produced may be stamped into a message.
-// Same bucket fallback chain as services/storage.js; with no bucket
-// configured nothing is allowed (fail closed).
-function allowedImagePrefixes() {
-  const bucket = process.env.FIREBASE_STORAGE_BUCKET
-    || process.env.GCS_BUCKET_NAME
-    || (process.env.FIREBASE_PROJECT_ID ? `${process.env.FIREBASE_PROJECT_ID}.appspot.com` : null);
-  if (!bucket) return [];
-  return [
-    `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/`,
-    `https://storage.googleapis.com/${bucket}/`
-  ];
-}
-
-const isAllowedImageUrl = (url) =>
-  typeof url === 'string' && allowedImagePrefixes().some(prefix => url.startsWith(prefix));
+// Only images our own upload route produced may be stamped into a message:
+// the one rule in utils/storageImageUrl (same bucket order as
+// services/storage.js; with no bucket configured nothing is allowed).
+const { isStorageImageUrl: isAllowedImageUrl } = require('../../utils/storageImageUrl');
 
 const { refuse: fail, sendServiceError } = require('../../utils/serviceError');
 

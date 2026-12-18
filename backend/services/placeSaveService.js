@@ -202,8 +202,13 @@ async function savePlace(user, body, options = {}) {
     const circle = serializeDoc(circleDoc);
     
     // Check if user can add places (owner or shared with)
+    // Owner, the circle's editors, or a guest whose share says they may add
+    // places. Being on the guest list alone lets someone SEE the circle, not
+    // add to it (services/circleAccess circleWriteRights; security audit
+    // 2026-12-18).
     const isOwner = circle.owner === user.uid;
-    const isSharedWith = circle.sharedWith.includes(user.uid);
+    const isSharedWith = !isOwner
+      && (await require('./circleAccess').circleWriteRightsFor(circle, circleId, user.uid)).canAddPlaces;
     
     if (!isOwner && !isSharedWith) {
       return reply(403, {

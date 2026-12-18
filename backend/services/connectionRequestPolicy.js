@@ -63,7 +63,7 @@ function verifyInviteToken(token, inviterId) {
   if (typeof token !== 'string' || token.length !== 32) return false;
   const expected = signInviteToken(inviterId);
   if (!expected) return false;
-  return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+  return require('../utils/safeEqual').safeEqual(token, expected);
 }
 
 // ── Emailed app invites ─────────────────────────────────────────────────────

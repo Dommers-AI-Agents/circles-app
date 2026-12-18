@@ -253,7 +253,11 @@ exports.getReferralStatus = async (req, res) => {
             return new Date(reward.date) > oneYearAgo;
         });
         
-        const unclaimedRewards = allRewards.filter(reward => !reward.claimed);
+        // Only rewards that can be claimed right now: the friend has proved
+        // their email and used the app (services/referralRules). The same
+        // check as the claim, so the count never promises more than it pays.
+        const { ready: unclaimedRewards } = await require('../services/referralRules')
+            .sortUnclaimed(admin.firestore(), userId, allRewards);
         
         res.json({
             success: true,
@@ -294,21 +298,31 @@ exports.claimReferralRewards = async (req, res) => {
         
         const userData = userDoc.data();
         const rewards = userData.referralRewards || [];
-        const unclaimedRewards = rewards.filter(reward => !reward.claimed);
-        
+
+        // A referral pays only once the referred account is a real person's:
+        // email proved, app used, not a test account (services/referralRules;
+        // security review 2026-12-18: throwaway accounts applying one code
+        // earned its owner 30 days each). The others stay waiting, unclaimed,
+        // and pay as soon as the friend qualifies.
+        const { ready: unclaimedRewards, waiting } = await require('../services/referralRules')
+            .sortUnclaimed(admin.firestore(), userId, rewards);
+
         if (unclaimedRewards.length === 0) {
             return res.status(400).json({
                 success: false,
-                error: 'No unclaimed rewards available'
+                error: waiting.length > 0
+                    ? 'Your referral rewards unlock once your friends confirm their email and save their first place'
+                    : 'No unclaimed rewards available'
             });
         }
         
         // Calculate total days to add
         const totalDays = unclaimedRewards.reduce((sum, reward) => sum + (reward.value || 30), 0);
         
-        // Mark rewards as claimed
+        // Mark the rewards that count as claimed; the waiting ones are left as they are
+        const claiming = new Set(unclaimedRewards);
         const updatedRewards = rewards.map(reward => {
-            if (!reward.claimed) {
+            if (claiming.has(reward)) {
                 return { ...reward, claimed: true, claimedDate: new Date().toISOString() };
             }
             return reward;

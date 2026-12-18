@@ -17,6 +17,7 @@ const piggyBankService = require('../../services/piggyBankService');
 const { sameVenue, carryOverPatch } = require('../../services/placeMoveMerge');
 const { normalizePhotosArray, overlayVenuePhotos, overlayVenueFields, getGlobalSocial, fetchGlobalSocialMap, buildAddedByUserMap } = require('../../services/placeReadService');
 const { isPlaceVisibleToViewer, canSeePlace, followsCircle } = require('../../services/visibility');
+const { circleWriteRightsFor } = require('../../services/circleAccess');
 const { resolveIncomingPrivacy, canViewCircle } = require('../../services/visibility');
 const { canViewCircleFor } = require('../../services/circleAccess');
 const { validateGuestList } = require('../../services/innerCircleService');
@@ -665,7 +666,12 @@ exports.updatePlace = async (req, res, next) => {
     const circle = serializeDoc(circleDoc);
     
     const isCircleOwner = circle.owner === req.user.uid;
-    const isSharedWith = circle.sharedWith && circle.sharedWith.includes(req.user.uid);
+    // "Shared with" lets someone SEE a circle; editing its places takes an
+    // editor: the circle's `editors`, or a share made with "can edit"
+    // (services/circleAccess circleWriteRights; security audit 2026-12-18 —
+    // every view-only guest could rewrite or remove the circle's places).
+    const isSharedWith = !isCircleOwner
+      && (await circleWriteRightsFor(circle, place.circleId, req.user.uid)).canEditPlaces;
     const isPlaceAdder = place.addedBy === req.user.uid;
 
     // A verified venue owner may correct their venue's data from any save of
@@ -1052,7 +1058,12 @@ exports.deletePlace = async (req, res, next) => {
     const circle = serializeDoc(circleDoc);
     
     const isCircleOwner = circle.owner === req.user.uid;
-    const isSharedWith = circle.sharedWith && circle.sharedWith.includes(req.user.uid);
+    // "Shared with" lets someone SEE a circle; editing its places takes an
+    // editor: the circle's `editors`, or a share made with "can edit"
+    // (services/circleAccess circleWriteRights; security audit 2026-12-18 —
+    // every view-only guest could rewrite or remove the circle's places).
+    const isSharedWith = !isCircleOwner
+      && (await circleWriteRightsFor(circle, place.circleId, req.user.uid)).canEditPlaces;
     const isPlaceAdder = place.addedBy === req.user.uid;
     
     if (!isCircleOwner && !isSharedWith && !isPlaceAdder) {
@@ -1344,7 +1355,22 @@ exports.addExistingPlaceToCircle = async (req, res, next) => {
       });
     }
     
-    const originalPlace = serializeDoc(placeDoc);
+    let originalPlace = serializeDoc(placeDoc);
+
+    // Someone else's place may be copied only by a person who may see it
+    // (THE place rule, services/visibility canSeePlace), and the copy starts
+    // clean: the venue, never the other person's notes, tags, rating, privacy
+    // or guest list (security audit 2026-12-18: any place id could be copied
+    // out whole). Copying your own save keeps everything, as before.
+    if (!isSameUser(originalPlace.addedBy, userId)) {
+      if (!(await require('../../services/circleAccess').canSeePlaceFor(originalPlace, userId))) {
+        return res.status(404).json({
+          success: false,
+          message: 'Place not found'
+        });
+      }
+      originalPlace = require('../../services/publicProjection').withoutPersonalSaveFields(originalPlace);
+    }
     
     // Check if the circle exists and user has access
     const circleRef = db.collection(COLLECTIONS.CIRCLES).doc(circleId);
@@ -1451,6 +1477,9 @@ exports.addExistingPlaceToCircle = async (req, res, next) => {
     
     const newPlaceData = {
       ...placeDataWithoutIds,
+      // A copy of someone else's place arrives without a tier: it follows
+      // the copier's circle (the model's default)
+      privacy: placeDataWithoutIds.privacy || 'followCircle',
       circleId: circleId,
       addedBy: userId,
       // A note supplied while copying is the copier's own annotation — keep it

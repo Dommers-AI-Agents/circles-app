@@ -580,6 +580,21 @@ const sendMessage = async (req, res) => {
       messageType = 'image';
       messageMediaUrl = attached.mediaUrl;
       messageMetadata = attached.metadata;
+    } else {
+      // No attachment: the client's own mediaUrl and metadata. They used to
+      // be stored as given (security audit 2026-12-18), so a message could
+      // point everyone's app at any address, or dress itself up as a chat
+      // photo / video and skip the allowance. See chatMedia.clientMessageMedia.
+      const checked = chatMedia.clientMessageMedia({ type, mediaUrl, metadata });
+      if (checked.refused) {
+        return res.status(checked.refused.status).json({
+          success: false,
+          code: checked.refused.code,
+          message: checked.refused.message
+        });
+      }
+      messageMediaUrl = checked.mediaUrl;
+      messageMetadata = checked.metadata;
     }
 
     // Create message

@@ -55,7 +55,12 @@ const BUCKETS = {
   // whichever store (Wes, 2026-10-23: "a limit on how many scans anyone can
   // do from any place in the app"). Sits on top of venueScan, so a person
   // with several stores can't multiply it. Fail closed: it's paid.
-  aiScan: { env: 'AI_SCAN_DAILY_BUDGET', limit: 25, failOpen: false }
+  aiScan: { env: 'AI_SCAN_DAILY_BUDGET', limit: 25, failOpen: false },
+  // Web visitor beacons (services/webAnalytics.allowedToday) from one
+  // internet connection, keyed by a hash of the address and spent in chunks.
+  // Far above a household's or an office's day of browsing our pages; a
+  // script posting rows hits it. Fail open: it guards cost, never a page.
+  webTrack: { env: 'WEB_TRACK_DAILY_BUDGET', limit: 5000, failOpen: true }
 };
 
 const dayKey = (now = new Date()) => now.toISOString().slice(0, 10);

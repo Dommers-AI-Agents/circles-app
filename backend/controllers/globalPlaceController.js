@@ -568,6 +568,21 @@ exports.uploadPlaceMedia = async (req, res, next) => {
     const placeId = req.params.placeId;
     const { mediaType, mediaUrl, thumbnailUrl, title, description, source = 'user_upload' } = req.body;
 
+    // The file must be one in OUR storage bucket (the app uploads it there
+    // first through /api/upload/image). Any address used to be stored as
+    // given and then shown on the venue's page to everyone (security audit
+    // 2026-12-18): a tracking pixel, or someone else's content.
+    // The one rule for "a file in our own bucket": utils/storageImageUrl
+    const { isStorageImageUrl } = require('../utils/storageImageUrl');
+    if (!isStorageImageUrl(mediaUrl)
+        || (mediaType === 'video' && thumbnailUrl && !isStorageImageUrl(thumbnailUrl))) {
+      return res.status(400).json({
+        success: false,
+        code: 'media_url_not_allowed',
+        message: 'Upload the file first, then add it to the place'
+      });
+    }
+
     // Resolve the target globalPlaces doc (the app may pass a legacy place id).
     // If only the legacy place exists, auto-create its global doc so the upload
     // always has a durable home.

@@ -161,14 +161,21 @@ async function joinGuest({ venueId, name, email, partySize, presenceToken = null
   const address = String(email || '').trim().toLowerCase().slice(0, 120);
   if (!EMAIL_RE.test(address)) throw new ServiceError(400, 'bad_email', 'Enter the email we should notify when your table is ready.');
 
-  const open = await openEntries(venue.venueId);
-  const same = open.find((e) => e.guest && e.guest.email === address);
-  if (same) return { entry: entryView(same.id, same, same.quoteMinutes), token: signGuestToken(same.id), alreadyInLine: true };
-  // Only from the store's QR page, opened in the last hour (waitlistPresence)
+  // Only from the store's QR page, opened in the last hour (waitlistPresence).
+  // This gate comes FIRST: an email already in line used to be answered with
+  // that entry and its token before it, so anyone, anywhere, who typed a
+  // waiting guest's email could read their spot and leave the line for them
+  // (security review 2026-12-18). Without the page's proof the answer is the
+  // same whether or not the email is in line.
   const presence = require('./waitlistPresence');
   if (!presence.verifyWebToken(presenceToken, venue.venueId)) {
     throw new ServiceError(403, 'scan_required', presence.scanFirstMessage(venue.venueName));
   }
+  const open = await openEntries(venue.venueId);
+  // A guest back on the store's QR page (another browser, a cleared one)
+  // gets their own spot again, not a second one
+  const same = open.find((e) => e.guest && e.guest.email === address);
+  if (same) return { entry: entryView(same.id, same, same.quoteMinutes), token: signGuestToken(same.id), alreadyInLine: true };
 
   const { venueGlobalPlaceId } = require('./venueHelpers');
   const placeId = await venueGlobalPlaceId(venue).catch(() => null);

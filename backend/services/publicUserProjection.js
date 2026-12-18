@@ -61,4 +61,22 @@ function projectPublicUser(user, extraFields = [], { viewerId = null } = {}) {
   return projected;
 }
 
-module.exports = { projectPublicUser, PUBLIC_USER_FIELDS, LOCATION_HIDDEN };
+/**
+ * Another person's card as an API `user` object (a moment's uploader, the
+ * person a circle is shared with): the public fields, both id spellings and
+ * a blank email. iOS decodes `User.email` leniently, but older builds expect
+ * the key, so it stays and says nothing (security audit 2026-12-18: these
+ * four sites returned the whole users doc).
+ *
+ * @param {object} user  a serialized user doc or raw doc data
+ * @param {{viewerId?: string, id?: string}} [options]  `id` when `user` is raw data
+ */
+function publicUserCard(user, { viewerId = null, id = null } = {}) {
+  if (!user || typeof user !== 'object') return null;
+  const userId = id || user.id || user._id || null;
+  const card = projectPublicUser({ ...user, id: userId, _id: userId }, [], { viewerId });
+  card.email = '';
+  return card;
+}
+
+module.exports = { projectPublicUser, publicUserCard, PUBLIC_USER_FIELDS, LOCATION_HIDDEN };

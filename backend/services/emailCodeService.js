@@ -129,6 +129,8 @@ function createEmailCodeService(deps) {
       // Their first proof of the inbox for an instant account: confirm it
       const claim = claimForVerifiedOwner(data, now());
       if (claim.emailUnverified === false) await confirmAccount(existing.id, claim);
+      // A code read from the inbox proves the address (services/emailProof)
+      else if (!data.emailProvenAt) await users().doc(existing.id).update({ emailProvenAt: new Date(now()).toISOString() }).catch(() => {});
       return { user: { id: existing.id, ...data, ...claim }, isNew: false, confirmedNow: claim.emailUnverified === false };
     }
     return { user: await createAccount(email, name), isNew: true };
@@ -164,7 +166,13 @@ function createEmailCodeService(deps) {
 
   /** Marks an account's email confirmed; `claim` may also void old sessions. */
   async function confirmAccount(uid, claim = { emailUnverified: false }) {
-    await users().doc(uid).update(claim);
+    // Claimed from outside (sessions voided): whoever made the account must
+    // not keep a passkey or password on it either
+    if (claim.sessionsValidAfter) {
+      const doc = await users().doc(uid).get();
+      await require('./emailProof').dropCredentialsMadeWithoutProof({ db: deps.db, auth: deps.auth }, uid, doc.exists ? doc.data() : {});
+    }
+    await users().doc(uid).update({ ...claim, emailProvenAt: new Date(now()).toISOString() });
     await deps.auth.updateUser(uid, { emailVerified: true }).catch((error) =>
       console.warn('⚠️ Email confirmed but Auth emailVerified not set:', error.message));
   }

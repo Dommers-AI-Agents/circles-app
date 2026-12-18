@@ -15,6 +15,13 @@ const baseFor = (req) => (req.orderHost ? '' : '/order');
 const hostFor = (req) => (req.siteHost ? `https://${req.siteHost}`
   : req.orderHost ? 'https://order.favcircles.com' : `https://${req.get('host') || 'api.favcircles.com'}/order`);
 
+/** The request's query string as it was asked ("?preview=…"), or ''. */
+const searchOf = (req) => {
+  const url = String(req.originalUrl || req.url || '');
+  const at = url.indexOf('?');
+  return at === -1 ? '' : url.slice(at);
+};
+
 const html = (res, body, { cache = 'public, max-age=60', status = 200, noindex = false } = {}) => {
   res.set('Content-Type', 'text/html; charset=utf-8');
   res.set('Cache-Control', cache);
@@ -94,6 +101,19 @@ exports.page = async (req, res) => {
     // The store's own design, when it has published one (or ?preview= carries its draft's link)
     const design = await siteDesigns.designForPage(page.venue, { previewToken: req.query.preview ? String(req.query.preview) : null })
       .catch((e) => { console.warn('Site design load failed:', e.message); return null; });
+    // The store's own design is shown on the store's own address only, never
+    // on the API's, the web app's or (when stores have addresses) the shared
+    // ordering host: there the visitor is sent on, the query (a draft's
+    // ?preview= link) kept (services/storeSiteOwnHost)
+    const elsewhere = require('../../services/storeSiteOwnHost').designRedirect({
+      hasDesign: !!design, siteSlug: req.siteSlug || null, orderHost: req.orderHost === true && !req.siteSlug,
+      venue: page.venue, slug: req.params.slug, search: searchOf(req)
+    });
+    if (elsewhere) {
+      res.set('Cache-Control', 'no-store');
+      res.set('X-Robots-Tag', 'noindex');
+      return res.redirect(302, elsewhere);
+    }
     const p = siteDesigns.applyToPage(standard, design);
     const preview = !!(design && design.preview);
     // A design that leaves the menu off has no ordering on it, so no card form either

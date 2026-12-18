@@ -14,12 +14,12 @@ const {
 } = require('../models/FirestoreModels');
 const crypto = require('crypto');
 const { canViewCircle } = require('../services/visibility');
-const { visibleLocation } = require('../services/publicProjection');
+const { visibleLocation, circleForViewer } = require('../services/publicProjection');
 const { getInnerCircleGrantorIds } = require('../utils/networkAccess');
 const { buildViewerContext } = require('../services/viewerContext');
 const { normalizeUserId } = require('../services/idService');
 const { getDocsById } = require('../utils/batchGet');
-const { projectPublicUser, PUBLIC_USER_FIELDS } = require('../services/publicUserProjection');
+const { projectPublicUser, publicUserCard, PUBLIC_USER_FIELDS } = require('../services/publicUserProjection');
 // A circle owner's card: the public fields plus what projectPublicUser reads
 const OWNER_CARD_FIELDS = [...PUBLIC_USER_FIELDS.filter(field => field !== '_id' && field !== 'id'), 'preferences'];
 
@@ -189,7 +189,8 @@ const shareCircle = async (req, res) => {
     if (shareType === 'registered_user' && targetUserId) {
       const userDoc = await db.collection(COLLECTIONS.USERS).doc(targetUserId).get();
       if (userDoc.exists) {
-        share.sharedWithUser = serializeDoc(userDoc);
+        // A card, never the person's whole record (security audit 2026-12-18)
+        share.sharedWithUser = publicUserCard(serializeDoc(userDoc), { viewerId: userId });
       }
     }
 
@@ -321,7 +322,7 @@ const getCircleShares = async (req, res) => {
           try {
             const userDoc = await db.collection(COLLECTIONS.USERS).doc(share.sharedWith).get();
             if (userDoc.exists) {
-              share.sharedWithUser = serializeDoc(userDoc);
+              share.sharedWithUser = publicUserCard(serializeDoc(userDoc), { viewerId: userId });
             }
           } catch (error) {
             console.error(`Error fetching user ${share.sharedWith}:`, error);
@@ -490,7 +491,8 @@ const getCirclesSharedWithMe = async (req, res) => {
     const ownersById = await getDocsById(COLLECTIONS.USERS, [...new Set(circleDocs.map(doc => doc.data().owner).filter(Boolean))],
       { fields: OWNER_CARD_FIELDS });
     const circles = circleDocs.map(doc => {
-      const circle = serializeDoc(doc);
+      // Someone else's circle: without the lists of other people on it
+      const circle = circleForViewer(serializeDoc(doc), userId);
       const ownerDoc = ownersById.get(circle.owner);
       if (ownerDoc && ownerDoc.exists) {
         circle.ownerDetails = projectPublicUser(serializeDoc(ownerDoc), [], { viewerId: userId });
@@ -605,7 +607,8 @@ const getMyNetworkCircles = async (req, res) => {
     const changedRefs = [];
     circleResults.forEach(snapshot => {
       snapshot.docs.forEach(doc => {
-        circles.push(serializeDoc(doc));
+        // Other people's circles go out without their guest/editor/follower lists
+        circles.push(circleForViewer(serializeDoc(doc), userId));
         if (delta && doc.updateTime.toMillis() > changedAfterMs) changedRefs.push(doc.ref);
       });
     });
@@ -651,7 +654,7 @@ const getMyNetworkCircles = async (req, res) => {
       const listed = new Set(circles.map(c => c.id));
       const changedDocs = changedRefs.length ? await db.getAll(...changedRefs) : [];
       const changed = changedDocs.filter(doc => doc.exists && listed.has(doc.id)).map(doc => {
-        const circle = serializeDoc(doc);
+        const circle = circleForViewer(serializeDoc(doc), userId);
         circle.ownerDetails = ownersMap.get(circle.owner) || null;
         delete circle.ownerMissing;   // listed means its owner was found
         return circle;
@@ -925,7 +928,9 @@ const getUserCircles = async (req, res) => {
       && require('../services/visibility').normalizePrivacy(doc.data().privacy) === 'public');
 
     const circles = await Promise.all(openDocs.map(async doc => {
-      const circle = serializeDoc(doc);
+      // Without the lists of other people on the circle (guests, editors,
+      // followers) when the viewer isn't its owner (security audit 2026-12-18)
+      const circle = circleForViewer(serializeDoc(doc), currentUserId);
       circle.ownerDetails = publicUser;
       
       // Mark if this circle is new (unviewed)

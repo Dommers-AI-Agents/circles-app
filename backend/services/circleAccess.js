@@ -130,4 +130,123 @@ const lockedCircleStub = (circle, placesCount, reason = 'connect') => ({
   lockedReason: reason
 });
 
-module.exports = { canViewCircleFor, canOpenPublicCircle, areConnected, lockedCircleStub, countConnectionPlaces };
+// ---------------------------------------------------------------------------
+// Who may WRITE in a circle (security audit 2026-12-18)
+//
+// `sharedWith` is the guest list: it lets someone SEE the circle. It was also
+// being read as "may edit" by the place update and the place save, so anyone
+// a circle was shown to could rewrite or add its places. Writing is for the
+// owner, the circle's `editors`, and a guest whose share (circleShares row)
+// was made with an access level that says so.
+
+const SHARE_LEVEL_RANK = { view_only: 0, can_add_places: 1, can_edit: 2 };
+
+/**
+ * Pure. `shareLevel` is the guest's best unexpired circleShares accessLevel
+ * (null when they have no share row: a view-only guest).
+ * @returns {{canAddPlaces: boolean, canEditPlaces: boolean}}
+ */
+const circleWriteRights = (circle, userId, shareLevel = null) => {
+  if (!circle || !userId) return { canAddPlaces: false, canEditPlaces: false };
+  if (isSameUser(circle.owner, userId) || listIncludes(circle.editors, userId)) {
+    return { canAddPlaces: true, canEditPlaces: true };
+  }
+  // A share row alone is not enough: unsharing takes the person off the
+  // guest list, and that must end what the share allowed.
+  const rank = listIncludes(circle.sharedWith, userId) ? (SHARE_LEVEL_RANK[shareLevel] || 0) : 0;
+  return { canAddPlaces: rank >= 1, canEditPlaces: rank >= 2 };
+};
+
+/** The best unexpired access level among a person's shares of this circle, or null. Pure. */
+const bestShareLevel = (shares, now = Date.now()) => {
+  let best = null;
+  for (const share of shares || []) {
+    if (!share || share.shareType !== 'registered_user') continue;
+    if (share.expiresAt && new Date(share.expiresAt).getTime() < now) continue;
+    const level = share.accessLevel || 'view_only';
+    if (best === null || (SHARE_LEVEL_RANK[level] || 0) > (SHARE_LEVEL_RANK[best] || 0)) best = level;
+  }
+  return best;
+};
+
+/** The same answer for one circle and one person, reading the share only when it can matter. */
+const circleWriteRightsFor = async (circle, circleId, userId) => {
+  const settled = circleWriteRights(circle, userId, null);
+  if (settled.canEditPlaces || !circle || !listIncludes(circle.sharedWith, userId)) return settled;
+  const snap = await db.collection(COLLECTIONS.CIRCLE_SHARES)
+    .where('circleId', '==', String(circleId))
+    .where('sharedWith', '==', String(userId))
+    .get();
+  return circleWriteRights(circle, userId, bestShareLevel(snap.docs.map(doc => doc.data())));
+};
+
+/**
+ * May `viewerId` see this save? THE place rule (visibility.canSeePlace) for a
+ * caller holding one place: its circle is read only when the place follows it.
+ * Trashed saves are nobody else's to see.
+ */
+const canSeePlaceFor = async (place, viewerId, { circle = undefined } = {}) => {
+  if (!place || !viewerId) return false;
+  if (isSameUser(place.addedBy, viewerId)) return true;
+  if (place.deletedAt) return false;
+  const { canSeePlace, followsCircle } = require('./visibility');
+  let itsCircle = circle;
+  if (itsCircle === undefined) {
+    itsCircle = null;
+    if (followsCircle(place) && place.circleId) {
+      const doc = await db.collection(COLLECTIONS.CIRCLES).doc(String(place.circleId)).get();
+      itsCircle = doc.exists && !doc.data().deletedAt ? doc.data() : null;
+    }
+  }
+  const ctx = await require('./viewerContext').buildViewerContext(viewerId);
+  // Blocked either way: nothing of theirs
+  if (ctx.excluded && ctx.excluded.has(require('./idService').normalizeUserId(place.addedBy))) return false;
+  return canSeePlace(place, itsCircle, viewerId, ctx);
+};
+
+/**
+ * Someone's circles as `viewerId` gets them in a list (GET /users/:id/circles):
+ * the owner's own come back untouched; anyone else's lose the lists of other
+ * people (publicProjection.circleForViewer) and `places` is narrowed to the
+ * ids of places this viewer may see by THE place rule (visibility.canSeePlace)
+ * — a circle doc's raw `places` names every save in it, private ones included.
+ *
+ * @param {object[]} circles  serialized circles (`_id`), already ones the viewer may open
+ * @param {object} ctx        the viewer's context (services/viewerContext)
+ */
+const circlesForViewer = async (circles, viewerId, ctx) => {
+  const { canSeePlace } = require('./visibility');
+  const { circleForViewer } = require('./publicProjection');
+  const { queryInChunks } = require('../utils/firestoreChunks');
+  const others = (circles || []).filter(circle => !isSameUser(circle.owner, viewerId));
+  const byId = new Map(others.map(circle => [String(circle._id || circle.id), circle]));
+  const visibleIds = new Map([...byId.keys()].map(id => [id, []]));
+  if (byId.size > 0) {
+    const placeDocs = await queryInChunks([...byId.keys()], chunk =>
+      db.collection(COLLECTIONS.PLACES).where('circleId', 'in', chunk)
+        .select('circleId', 'addedBy', 'privacy', 'audienceListId', 'sharedWith', 'deletedAt', 'createdAt').get());
+    const newestFirst = (a, b) => String(b.data().createdAt || '').localeCompare(String(a.data().createdAt || ''));
+    for (const doc of [...placeDocs].sort(newestFirst)) {
+      const place = doc.data();
+      const circle = byId.get(String(place.circleId));
+      if (!circle || place.deletedAt) continue;
+      if (canSeePlace(place, circle, viewerId, ctx)) visibleIds.get(String(place.circleId)).push(doc.id);
+    }
+  }
+  return (circles || []).map((circle) => {
+    if (isSameUser(circle.owner, viewerId)) return circle;
+    // The owner's own order where the circle lists it (circle lists follow
+    // the profile's order); anything not listed follows, newest first
+    const visible = visibleIds.get(String(circle._id || circle.id)) || [];
+    const seen = new Set(visible);
+    const listed = (Array.isArray(circle.places) ? circle.places : []).map(String).filter(id => seen.has(id));
+    const places = [...listed, ...visible.filter(id => !listed.includes(id))];
+    return { ...circleForViewer(circle, viewerId), places, placesCount: places.length };
+  });
+};
+
+module.exports = {
+  circlesForViewer,
+  canViewCircleFor, canOpenPublicCircle, areConnected, lockedCircleStub, countConnectionPlaces,
+  circleWriteRights, bestShareLevel, circleWriteRightsFor, canSeePlaceFor
+};

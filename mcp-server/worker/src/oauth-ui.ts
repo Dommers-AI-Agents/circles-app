@@ -76,14 +76,18 @@ async function renderLogin(request: Request, oauthReq: AuthRequest, client: Clie
   const existing = readCookie(request, TX_COOKIE);
   const nonce = isNonce(existing) ? existing : newNonce();
   const tx = await signTx({ req: oauthReq, nonce }, env.FAVCIRCLES_JWT_SECRET);
-  const res = loginPage(tx, client, env, error, signup);
+  const res = loginPage(tx, client, env, error, signup, oauthReq.redirectUri);
   res.headers.append("Set-Cookie", txCookie(nonce));
   return res;
 }
 
 function loginPage(tx: string, client: ClientInfo | null, env: Env, error?: string,
-  signup?: SignupState): Response {
+  signup?: SignupState, redirectUri?: string): Response {
   const clientName = esc(client?.clientName || "an MCP client");
+  // Anyone can register a client under any name, so the page also says where
+  // the approval is sent: a look-alike "Claude" shows its own address here
+  let returnsTo = "";
+  try { returnsTo = redirectUri ? new URL(redirectUri).host : ""; } catch { returnsTo = ""; }
   const firebaseKey = env.FIREBASE_WEB_API_KEY || "";
   const appleId = env.APPLE_SERVICES_ID || "";
   const s = signup || { open: false };
@@ -119,7 +123,7 @@ function loginPage(tx: string, client: ClientInfo | null, env: Env, error?: stri
 </style></head><body>
 <div class="card">
   <h1>Connect to FavCircles</h1>
-  <p class="sub"><strong>${clientName}</strong> is requesting access to your circles and places.</p>
+  <p class="sub"><strong>${clientName}</strong> is requesting access to your circles and places.${returnsTo ? ` After you sign in you go back to <strong>${esc(returnsTo)}</strong>.` : ""}</p>
   ${error ? `<div class="err">${esc(error)}</div>` : ""}
   ${env.MCP_CONNECT_KEY ? `<form class="codebox" method="POST" action="/authorize">
     <input type="hidden" name="tx" value="${esc(tx)}">
@@ -166,7 +170,7 @@ function loginPage(tx: string, client: ClientInfo | null, env: Env, error?: stri
   </form>
   <p class="switch" id="toSignup" ${s.open ? "hidden" : ""}>New to FavCircles? <a onclick="setMode(true)">Create an account</a></p>
   <p class="switch" id="toSignin" ${s.open ? "" : "hidden"}>Already have an account? <a onclick="setMode(false)">Sign in</a></p>
-  <p class="note">Only your FavCircles data is shared. Revoke anytime by changing your password.</p>
+  <p class="note">Only your FavCircles data is shared. To disconnect, remove FavCircles in your assistant’s settings, or change your FavCircles password.</p>
 </div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -249,7 +253,9 @@ function loginPage(tx: string, client: ClientInfo | null, env: Env, error?: stri
 <script async defer src="https://connect.facebook.net/en_US/sdk.js"></script>
 ${appleId ? '<script src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js"></script>' : ""}
 </body></html>`;
-  return new Response(html, { status: error ? 401 : 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  return new Response(html, { status: error ? 401 : 200, headers: {
+    "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+    "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY" } });
 }
 
 async function handleAuthorizeGet(request: Request, env: Env): Promise<Response> {
@@ -307,14 +313,20 @@ async function loadTx(token: string, env: Env, step: string): Promise<{ tx: Auth
 }
 
 /** Issue the MCP authorization code for a signed-in FavCircles user and send the browser back to the client. */
-async function completeFor(oauthReq: AuthRequest, login: any, fallbackEmail: string, env: Env, method: string): Promise<Response> {
-  const userEmail = login.user.email || fallbackEmail || undefined;
+async function completeFor(oauthReq: AuthRequest, login: any, env: Env, method: string): Promise<Response> {
+  // Only the address the backend holds for this account. An address typed
+  // into the form is not the account's: signing it into the token let an
+  // account with no email act for whoever owns that address (audit 2026-12-17)
+  const userEmail = login.user.email || undefined;
   const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
     request: oauthReq,
     userId: login.user._id,
     metadata: { email: userEmail },
     scope: oauthReq.scope,
-    props: { userId: login.user._id, email: userEmail },
+    // authAt: when the person approved this connection (seconds). The backend
+    // ends connections approved before a password change. scope: what the
+    // tools may do (read-only connections can't call tools that change things)
+    props: { userId: login.user._id, email: userEmail, authAt: Math.floor(Date.now() / 1000), scope: oauthReq.scope },
   });
   logAuth("authorized", { method, client: oauthReq.clientId, userId: login.user._id });
   return new Response(null, { status: 302, headers: { Location: redirectTo, "Cache-Control": "no-store" } });
@@ -360,7 +372,7 @@ async function handleAuthorizePost(request: Request, env: Env): Promise<Response
       logAuth("signin_failed", { method: "app_code", client: oauthReq.clientId, status: codeRes.status });
       return again(codeLogin?.message || "That code didn't work. Get a new one in the FavCircles app, or sign in below.");
     }
-    return completeFor(oauthReq, codeLogin, "", env, "app_code");
+    return completeFor(oauthReq, codeLogin, env, "app_code");
   }
 
   // Bridge to existing FavCircles auth. A social token posted from this page
@@ -420,7 +432,7 @@ async function handleAuthorizePost(request: Request, env: Env): Promise<Response
         : login?.message || "Sign-in failed — please try again.";
     return again(message);
   }
-  return completeFor(oauthReq, login, email, env, method);
+  return completeFor(oauthReq, login, env, method);
 }
 
 /**
@@ -530,7 +542,7 @@ async function handleSocialComplete(request: Request, env: Env): Promise<Respons
         ? login.message
         : `${PROVIDER_LABEL[provider]} sign-in couldn't be verified. Please try again, or sign in with your email and password.`);
   }
-  return completeFor(oauthReq, login, "", env, provider);
+  return completeFor(oauthReq, login, env, provider);
 }
 
 export const authDefaultHandler = {

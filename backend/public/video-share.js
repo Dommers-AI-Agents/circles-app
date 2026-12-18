@@ -33,9 +33,15 @@
         if (v.userDisplayName) metaBits.push(`Shared by ${v.userDisplayName}`);
         if (v.placeName) metaBits.push(v.placeName);
 
-        const thumb = v.thumbnailUrl
+        // https only, read the way the browser reads it (never javascript:, data:, http:)
+        const httpsUrl = (value) => {
+            if (typeof value !== 'string') return '';
+            try { const url = new URL(value.trim()); return url.protocol === 'https:' ? url.href : ''; } catch (e) { return ''; }
+        };
+        const thumbUrl = httpsUrl(v.thumbnailUrl);
+        const thumb = thumbUrl
             ? `<div class="thumb-wrap">
-                   <img src="${esc(v.thumbnailUrl)}" alt="Moment preview">
+                   <img src="${esc(thumbUrl)}" alt="Moment preview">
                    <div class="play-badge">&#9654;</div>
                </div>`
             : '';

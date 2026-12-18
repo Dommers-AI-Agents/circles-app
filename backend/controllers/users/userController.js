@@ -541,8 +541,13 @@ exports.getUserPublicCircles = async (req, res, next) => {
       db.collection(COLLECTIONS.CIRCLES).where('owner', '==', targetUserId).get(),
       buildViewerContext(currentUserId)
     ]);
-    const circles = serializeQuerySnapshot(circlesSnapshot)
-      .filter(circle => !circle.deletedAt && canViewCircle(circle, currentUserId, viewerCtx));
+    // Someone else's circles go out without the lists of other people on
+    // them, and `places` holds only the places this viewer may see (security
+    // audit 2026-12-18: the raw docs named private places, guests and editors).
+    const circles = await require('../../services/circleAccess').circlesForViewer(
+      serializeQuerySnapshot(circlesSnapshot)
+        .filter(circle => !circle.deletedAt && canViewCircle(circle, currentUserId, viewerCtx)),
+      currentUserId, viewerCtx);
     
     res.status(200).json({
       success: true,

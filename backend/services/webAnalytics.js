@@ -4,8 +4,17 @@
 // tracker"). public/t.js runs on every web page we serve (favcircles.com,
 // the share/landing pages, app.favcircles.com, store sites) and posts page
 // views, clicks and "left the page" beats to POST /public/t
-// (routes/webTrackRoutes). Each one is one row in `webEvents`, never pruned.
+// (routes/webTrackRoutes). Each one is one row in `webEvents`.
 // The admin dashboard's "Web visitors" tab reads them through report().
+//
+// Anyone can post to it, so three things keep a flood from costing us
+// (security review 2026-12-18):
+//  * each address has a daily allowance shared by every server copy
+//    (allowedToday, on services/dailyBudget), on top of the per-minute limit
+//    each copy keeps in memory (routes/webTrackRoutes);
+//  * each row carries `expiresAt` (RETENTION_DAYS after it was written), for
+//    a Firestore TTL policy on webEvents.expiresAt to delete old rows;
+//  * report() reads the newest REPORT_MAX_ROWS rows at most, and says so.
 //
 // Rows hold no IP address and no cookie: `vid` is a random id the browser
 // keeps in localStorage, `sid` a per-tab session id. Everything above
@@ -376,18 +385,69 @@ function summarize(rows, { now = new Date(), days = 30 } = {}) {
 
 // ---------------------------------------------------------------- I/O
 
+// How long a row is kept once the TTL policy exists: past the report's
+// longest span (365 days), so no report ever reads a half-pruned window
+const RETENTION_DAYS = 400;
+
 async function record(raw, ctx = {}, deps = {}) {
   const row = normalizeHit(raw, ctx);
   if (!row) return false;
   const db = deps.db || getFirestore();
-  await db.collection(COLLECTION).add(row);
+  // A real Date: Firestore's TTL only reads timestamp fields
+  await db.collection(COLLECTION).add({ ...row, expiresAt: new Date(Date.parse(row.at) + RETENTION_DAYS * DAY) });
   return true;
+}
+
+// ---- the daily allowance per address
+//
+// Spent from services/dailyBudget (one Firestore counter per address and
+// day, shared by every server copy) in CHUNKs, so a visitor costs one small
+// transaction per CHUNK beacons on a copy, not one per beacon. An address
+// that has used the day up is remembered here until the day turns, so its
+// further beacons cost nothing at all. A Firestore failure lets the beacon
+// through (the bucket fails open): this guards cost, never a page.
+const CHUNK = 25;
+const ALLOWANCE_MAX_KEYS = 20000;
+const allowance = { day: '', left: new Map(), blocked: new Set() };
+
+/** The budget key of an address: hashed, so no address sits in a document id. Pure. */
+const addressKey = (address) => `ip_${require('crypto').createHash('sha256').update(String(address || 'unknown')).digest('hex').slice(0, 24)}`;
+
+/**
+ * Whether one more beacon from `address` fits today's allowance.
+ * `address` is the limiter's key for the visitor (an IPv4 address, or an
+ * IPv6 network: express-rate-limit's ipKeyGenerator).
+ */
+async function allowedToday(address, deps = {}) {
+  const budget = deps.dailyBudget || require('./dailyBudget');
+  const now = deps.now ? deps.now() : new Date();
+  const day = dayKey(now);
+  if (allowance.day !== day || allowance.left.size > ALLOWANCE_MAX_KEYS) {
+    allowance.day = day; allowance.left.clear(); allowance.blocked.clear();
+  }
+  const key = addressKey(address);
+  if (allowance.blocked.has(key)) return false;
+  const left = allowance.left.get(key) || 0;
+  if (left > 0) { allowance.left.set(key, left - 1); return true; }
+  // Counted as taken before the answer, so beacons arriving together don't each ask Firestore
+  allowance.left.set(key, CHUNK - 1);
+  const spent = await budget.consume('webTrack', key, CHUNK, { now });
+  if (spent.allowed) return true;
+  allowance.left.delete(key);
+  if (allowance.blocked.size < ALLOWANCE_MAX_KEYS) allowance.blocked.add(key);
+  console.warn(`🚫 web tracker: daily allowance used up for ${key} (${spent.used}/${spent.limit})`);
+  return false;
 }
 
 const FIELDS = ['t', 'vid', 'sid', 'pv', 'host', 'path', 'title', 'source', 'q', 'device', 'os', 'browser', 'country', 'tz', 'lang',
   'firstSeen', 'kind', 'label', 'href', 'hrefHost', 'ms', 'scroll', 'at'];
 const cache = new Map();
 const CACHE_MS = 5 * 60 * 1000;
+const REPORT_MAX_ROWS = 50000;
+const reportMaxRows = () => {
+  const fromEnv = parseInt(process.env.WEB_REPORT_MAX_ROWS, 10);
+  return Number.isFinite(fromEnv) && fromEnv > 0 ? Math.min(fromEnv, 200000) : REPORT_MAX_ROWS;
+};
 
 async function report({ days = 30, fresh = false } = {}, deps = {}) {
   const db = deps.db || getFirestore();
@@ -397,10 +457,22 @@ async function report({ days = 30, fresh = false } = {}, deps = {}) {
   if (!fresh && !deps.db && hit && now - hit.at < CACHE_MS) return hit.value;
   let query = db.collection(COLLECTION);
   if (span !== 'all') query = query.where('at', '>=', `${dayKey(now.getTime() - (span - 1) * DAY)}T00:00:00.000Z`);
-  const snap = await query.select(...FIELDS).get();
-  const value = { ...summarize(snap.docs.map((d) => d.data()), { now, days: span }), loadedAt: now.toISOString() };
+  // The newest rows only, up to a cap: the report used to load every row
+  // ever written into memory, so a flood of rows could take the dashboard
+  // (and the server copy answering it) down
+  const maxRows = reportMaxRows();
+  const snap = await query.orderBy('at', 'desc').limit(maxRows).select(...FIELDS).get();
+  const truncated = snap.docs.length >= maxRows;
+  const value = {
+    ...summarize(snap.docs.map((d) => d.data()), { now, days: span }),
+    loadedAt: now.toISOString(),
+    rowsRead: snap.docs.length,
+    maxRows,
+    truncated,
+    note: truncated ? `Showing the newest ${maxRows.toLocaleString('en-US')} events only: this period has more. Pick a shorter period to see all of it.` : null
+  };
   if (!deps.db) cache.set(String(span), { at: now, value });
   return value;
 }
 
-module.exports = { maskPath, cleanHref, normalizeHit, parseUserAgent, classifySource, classifyClick, allowedHost, isBot, splitUrl, summarize, record, report, COLLECTION };
+module.exports = { maskPath, cleanHref, normalizeHit, parseUserAgent, classifySource, classifyClick, allowedHost, isBot, splitUrl, summarize, record, report, allowedToday, addressKey, COLLECTION, RETENTION_DAYS, REPORT_MAX_ROWS, CHUNK };

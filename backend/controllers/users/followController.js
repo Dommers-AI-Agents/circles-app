@@ -329,7 +329,9 @@ exports.followUser = async (req, res, next) => {
     // Return updated target user data including isFollowing status
     const responseUserData = {
       _id: targetUserId,
-      email: targetUserData.email || '', // Include email field for iOS decoding with fallback
+      // The key stays for iOS decoding; another person's address never goes out
+      // (security audit 2026-12-18). You can't follow yourself, so always blank.
+      email: '',
       displayName: targetUserData.displayName,
       profilePicture: targetUserData.profilePicture,
       bio: targetUserData.bio,
@@ -616,7 +618,9 @@ exports.unfollowUser = async (req, res, next) => {
     // Return updated target user data including isFollowing status
     const responseUserData = {
       _id: targetUserId,
-      email: targetUserData.email || '', // Include email field for iOS decoding with fallback
+      // The key stays for iOS decoding; another person's address never goes out
+      // (security audit 2026-12-18). You can't follow yourself, so always blank.
+      email: '',
       displayName: targetUserData.displayName,
       profilePicture: targetUserData.profilePicture,
       bio: targetUserData.bio,
@@ -640,6 +644,9 @@ exports.unfollowUser = async (req, res, next) => {
 };
 
 // What a follow-list card reads from each person's user doc
+// A follow-list card carries an `email` key because the iPhone decodes it;
+// it is filled in only on the caller's own card.
+const ownEmailOnly = (user, callerId) => (isSameUser(user.id, callerId) ? (user.email || '') : '');
 const FOLLOW_CARD_FIELDS = ['email', 'displayName', 'profilePicture', 'bio', 'location', 'firstName', 'lastName',
   'lastActive', 'assumedLocation', 'preferences', ...HIDDEN_ACCOUNT_FIELDS.filter(f => f !== 'email')];
 
@@ -740,7 +747,9 @@ exports.getUserFollowers = async (req, res, next) => {
             id: normalizedFollowerId, // Always return normalized ID
             // My People's "Recently active" sort (public card field, 2026-12-14)
             lastActive: follower.lastActive || null,
-            email: follower.email || '', // Include email field for iOS decoding
+            // Key kept for iOS decoding; only your own address is ever filled in
+            // (security audit 2026-12-18)
+            email: ownEmailOnly(follower, currentUserId),
             displayName: follower.displayName,
             profilePicture: follower.profilePicture || null,
             bio: follower.bio || null,
@@ -876,7 +885,7 @@ exports.getUserFollowing = async (req, res, next) => {
             // so a higher rank = followed more recently)
             lastActive: followingUser.lastActive || null,
             followRank: followRankById.get(normalizedFollowingUserId) ?? null,
-            email: followingUser.email || '', // Include email field for iOS decoding
+            email: ownEmailOnly(followingUser, currentUserId),
             displayName: followingUser.displayName,
             profilePicture: followingUser.profilePicture || null,
             bio: followingUser.bio || null,

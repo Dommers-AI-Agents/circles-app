@@ -154,3 +154,91 @@ describe('withTrackerTag', () => {
     expect(withTrackerTag('<p>hello</p>')).toBe('<p>hello</p>');
   });
 });
+
+// Security review 2026-12-18: anyone can post beacons, rows were kept for
+// ever and the report loaded every one of them
+describe('a flood costs little', () => {
+  const hit = { t: 'view', vid: 'abcdefgh1234', sid: 'abcdefgh5678', url: 'https://favcircles.com/', title: 'Home' };
+  const ctx = { ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', production: true, now: new Date('2026-12-18T12:00:00.000Z') };
+
+  test('each row says when it may be deleted: a real date, past the longest report', async () => {
+    const added = [];
+    const db = { collection: () => ({ add: async (row) => { added.push(row); } }) };
+    expect(await w.record(hit, ctx, { db })).toBe(true);
+    expect(added[0].at).toBe('2026-12-18T12:00:00.000Z');
+    expect(added[0].expiresAt).toBeInstanceOf(Date);
+    expect(w.RETENTION_DAYS).toBeGreaterThan(365);
+    expect(added[0].expiresAt.getTime()).toBe(Date.parse(added[0].at) + w.RETENTION_DAYS * 86400000);
+    expect(await w.record({ ...hit, vid: 'x' }, ctx, { db })).toBe(false);
+    expect(added).toHaveLength(1);
+  });
+
+  const fakeDb = (rows, seen) => {
+    const make = (state) => ({
+      where: (field, op, value) => make({ ...state, where: [field, op, value] }),
+      orderBy: (field, dir) => make({ ...state, orderBy: [field, dir] }),
+      limit: (n) => make({ ...state, limit: n }),
+      select: (...fields) => make({ ...state, fields }),
+      get: async () => {
+        seen.push(state);
+        let out = rows.filter((r) => !state.where || r.at >= state.where[2]);
+        if (state.orderBy) out = [...out].sort((a, b) => (a.at < b.at ? 1 : -1));
+        if (state.limit) out = out.slice(0, state.limit);
+        return { docs: out.map((r) => ({ data: () => r })) };
+      }
+    });
+    return { collection: () => make({}) };
+  };
+  const rowsOf = (n) => Array.from({ length: n }, (_, i) => ({ t: 'view', vid: `visitor${String(i).padStart(5, '0')}`, sid: `session${String(i).padStart(5, '0')}`, host: 'favcircles.com', path: '/', source: 'Direct', at: new Date(Date.parse('2026-12-18T00:00:00.000Z') + i * 1000).toISOString() }));
+
+  test('the report reads the newest rows up to a cap, and says when there were more', async () => {
+    const old = process.env.WEB_REPORT_MAX_ROWS;
+    process.env.WEB_REPORT_MAX_ROWS = '100';
+    const seen = [];
+    const big = await w.report({ days: 7 }, { db: fakeDb(rowsOf(250), seen), now: () => new Date('2026-12-18T12:00:00.000Z') });
+    expect(seen[0]).toMatchObject({ orderBy: ['at', 'desc'], limit: 100 });
+    expect(seen[0].where[0]).toBe('at');
+    expect(big).toMatchObject({ truncated: true, rowsRead: 100, maxRows: 100 });
+    expect(big.note).toMatch(/newest 100 events/);
+    expect(big.totals.visitors).toBe(100);
+
+    const small = await w.report({ days: 7 }, { db: fakeDb(rowsOf(30), seen), now: () => new Date('2026-12-18T12:00:00.000Z') });
+    expect(small).toMatchObject({ truncated: false, rowsRead: 30, note: null });
+    expect(small.totals.visitors).toBe(30);
+    if (old === undefined) delete process.env.WEB_REPORT_MAX_ROWS; else process.env.WEB_REPORT_MAX_ROWS = old;
+    expect(w.REPORT_MAX_ROWS).toBe(50000);
+  });
+
+  test('an address has a daily allowance shared by every server copy, spent in chunks', async () => {
+    const calls = [];
+    let used = 0;
+    const limit = w.CHUNK * 2;
+    const dailyBudget = { consume: async (bucket, key, amount) => {
+      calls.push({ bucket, key, amount });
+      if (used + amount > limit) return { allowed: false, used, limit };
+      used += amount;
+      return { allowed: true, used, limit };
+    } };
+    const deps = { dailyBudget, now: () => new Date('2026-12-18T12:00:00.000Z') };
+    const results = [];
+    for (let i = 0; i < limit + 10; i += 1) results.push(await w.allowedToday('203.0.113.9', deps));
+    expect(results.filter(Boolean)).toHaveLength(limit);
+    expect(results.slice(limit)).toEqual(Array(10).fill(false));
+    // Two chunks granted, one refused; after that the address costs no more reads
+    expect(calls).toHaveLength(3);
+    expect(calls[0]).toMatchObject({ bucket: 'webTrack', amount: w.CHUNK });
+    expect(calls[0].key).toMatch(/^ip_[0-9a-f]{24}$/);
+    expect(calls[0].key).not.toContain('203');
+    // Another address is its own count; the next day starts again
+    expect(await w.allowedToday('198.51.100.7', deps)).toBe(false); // the fake's one counter is spent
+    expect(calls[3].key).not.toBe(calls[0].key);
+    used = 0;
+    expect(await w.allowedToday('203.0.113.9', { dailyBudget, now: () => new Date('2026-12-19T00:00:01.000Z') })).toBe(true);
+  });
+
+  test('the allowance exists and lets beacons through when Firestore fails', () => {
+    const { BUCKETS, limitFor } = require('../dailyBudget');
+    expect(BUCKETS.webTrack.failOpen).toBe(true);
+    expect(limitFor('webTrack')).toBeGreaterThanOrEqual(1000);
+  });
+});

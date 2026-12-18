@@ -107,12 +107,29 @@ describe('a store’s own domain', () => {
     expect(req.siteSlug).toBeUndefined();
     expect(req.url).toBe('/api/users/me');
   });
-  test('our own hosts are never looked up as store domains', async () => {
-    for (const host of ['api.favcircles.com', 'favcircles.com', 'mcp.favcircles.com']) {
-      const req = { headers: headers({ 'x-fc-site-host': host }), url: '/x' };
-      expect(await run(req, res())).toBe('next');
-      expect(req.siteSlug).toBeUndefined();
+  // Security review 2026-12-18: the Worker forwards every <label>.favcircles.com
+  // with the key; a name that is no store's and no share address used to get
+  // the whole app (API included) on that host
+  test('a keyed host of ours that is nobody\'s site is not found, and never looked up as a store domain', async () => {
+    for (const host of ['api.favcircles.com', 'favcircles.com', 'mcp.favcircles.com', 'login.favcircles.com', 'admin.favcircles.com', 'help.favcircles.com', 'a.b.favcircles.com', '']) {
+      for (const url of ['/x', '/api/auth/login', '/', '/public/admin.html']) {
+        const req = { headers: headers({ 'x-fc-site-host': host }), url };
+        const r = res();
+        expect(await run(req, r)).toBe('sent');
+        expect(r.statusCode).toBe(404);
+        expect(req.siteSlug).toBeUndefined();
+      }
     }
+    expect(spy).not.toHaveBeenCalled();
+  });
+  test('the same host names without the key mean nothing (a direct request is the API as ever)', async () => {
+    for (const host of ['login.favcircles.com', 'api.favcircles.com']) {
+      const req = { headers: headers({ 'x-fc-site-host': host, 'x-fc-site-key': 'nope' }), url: '/api/users/me' };
+      expect(await run(req, res())).toBe('next');
+      expect(req.url).toBe('/api/users/me');
+      expect(req.siteClientIp).toBeUndefined();
+    }
+    expect(await run({ headers: {}, url: '/api/users/me' }, res())).toBe('next');
     expect(spy).not.toHaveBeenCalled();
   });
 });
@@ -149,6 +166,23 @@ describe('a share address (places., reels. …)', () => {
     expect(run('places.favcircles.com', { url: '/api/places/x' }).nexted).toBe(false);
     expect(run('places.favcircles.com', { url: '/place/abc', method: 'DELETE' }).nexted).toBe(false);
     expect(run('places.favcircles.com', { url: '/public/t', method: 'POST' }).nexted).toBe(true);
+  });
+
+  // Express matches paths in any letter case, so the block must too (security review 2026-12-18)
+  test('the API block reads the path as the router does: any case, encoded, doubled slashes', () => {
+    for (const url of ['/API/auth/login', '/Api/places/x', '/aPi', '/API?x=1', '//api/users/me', '/%61pi/users/me', '/%41PI/users/me', '/api%2Fusers', '/%zz']) {
+      const out = run('places.favcircles.com', { url });
+      expect(out.nexted).toBe(false);
+      expect(out.res.statusCode).toBe(404);
+    }
+    // Pages whose names only start like it still answer
+    expect(run('places.favcircles.com', { url: '/apix/abc' }).nexted).toBe(true);
+    expect(run('places.favcircles.com', { url: '/place/api' }).nexted).toBe(true);
+  });
+
+  test('the visitor is the one the Worker saw, as on a store\'s address', () => {
+    expect(run('places.favcircles.com').req.siteClientIp).toBe('203.0.113.9');
+    expect(run('places.favcircles.com', { key: 'wrong' }).req.siteClientIp).toBeUndefined();
   });
 
   test('without the Worker\'s key the host header means nothing', () => {

@@ -4,6 +4,7 @@ const { getConnectionPairSnapshots } = require('../utils/networkAccess');
 const { getAcceptedConnectionSnapshots } = require('../utils/networkAccess');
 const { sendServiceError } = require('../utils/serviceError');
 const { projectPublicUser } = require('../services/publicUserProjection');
+const { publicVenueFields } = require('../services/publicProjection');
 const { FieldValue, FieldPath } = require('firebase-admin/firestore');
 const { 
   COLLECTIONS, 
@@ -52,15 +53,37 @@ const createNewSuggestion = async (req, res) => {
           message: 'Recipient not found'
         });
       }
+      // A directed suggestion lands in one person's inbox with a push, so it
+      // goes only to someone the sender is connected to, and never across a
+      // block (security audit 2026-12-18: anyone could push text and a link
+      // to any account id). Same test as a check-in's "notify" list.
+      const { isBlockedEitherWay } = require('../services/moderationService');
+      const { areConnected } = require('../utils/networkAccess');
+      if (isBlockedEitherWay(recipientDoc.data(), userId) || isBlockedEitherWay(req.user, suggestionData.recipientId)
+          || !(await areConnected(userId, suggestionData.recipientId))) {
+        return res.status(403).json({
+          success: false,
+          code: 'not_connected',
+          message: 'You can send a suggestion to your connections'
+        });
+      }
       recipientName = recipientDoc.data().displayName || null;
     }
 
     // If a placeId is provided, fetch place details
     let placeDetails = null;
     if (suggestionData.placeId) {
-      const placeDoc = await db.collection(COLLECTIONS.PLACES).doc(suggestionData.placeId).get();
+      const placeDoc = await db.collection(COLLECTIONS.PLACES).doc(String(suggestionData.placeId)).get();
       if (placeDoc.exists) {
-        placeDetails = serializeDoc(placeDoc);
+        // Only a place the sender may see (THE place rule), and only what the
+        // venue is — never the saver's notes, tags or guest list (security
+        // audit 2026-12-18: any place id copied the whole save into the
+        // suggestion, readable by the sender and everyone it reached).
+        const place = serializeDoc(placeDoc);
+        if (!(await require('../services/circleAccess').canSeePlaceFor(place, userId))) {
+          return res.status(404).json({ success: false, message: 'Place not found' });
+        }
+        placeDetails = publicVenueFields(place);
       }
     }
 
@@ -157,12 +180,15 @@ const createNewSuggestion = async (req, res) => {
  * Each suggestion's place card (placeDetails, a copy of the sender's save
  * taken when it was sent) with the venue's CURRENT name and address, and its
  * cover photo when the copy has none — the venue record is the one source
- * (services/placeLookup). The sender's own photos and notes stay. One batched
+ * (services/placeLookup). Only the venue card goes out (publicVenueFields). One batched
  * read per response. mentionedPlaces are spans of the sender's own message
  * text, so their names stay as written.
  */
 const withCurrentSuggestionPlaces = async (suggestions) => {
   const { fetchVenuesById, fetchVenuesForSaves, withCurrentPlace } = require('../services/placeLookup');
+  // Suggestions written before 2026-12-18 stored the sender's whole save
+  // (private notes, tags, guest list); only the venue card ever goes out.
+  suggestions = suggestions.map((s) => (s && s.placeDetails ? { ...s, placeDetails: publicVenueFields(s.placeDetails) } : s));
   const cards = suggestions.map((s) => s && s.placeDetails).filter(Boolean);
   if (cards.length === 0) return suggestions;
   try {

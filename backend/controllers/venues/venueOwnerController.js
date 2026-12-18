@@ -79,9 +79,10 @@ exports.getMyVenues = async (req, res) => {
     // email: an instant sign-up (emailUnverified) could otherwise take over
     // an enrolled store and connect its own payout account (security review
     // 2026-12-08). Once they confirm the code, the claim goes through.
-    if (venues.length === 0 && req.user.email && req.user.emailUnverified !== true) {
+    const provenEmail = require('../../services/provenEmail').confirmedEmailOf(req.user);
+    if (venues.length === 0 && provenEmail) {
       const emailHit = await venuesRef
-        .where('ownerEmail', '==', req.user.email.toLowerCase()).get();
+        .where('ownerEmail', '==', provenEmail).get();
       const claimable = emailHit.docs.filter((doc) => !doc.data().ownerUserId);
       await Promise.all(claimable.map((doc) => doc.ref.update({
         ownerUserId: uid,

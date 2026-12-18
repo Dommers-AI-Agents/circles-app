@@ -65,6 +65,44 @@ function isBlockedEitherWay(userData, otherUserId) {
   return excludedUserIds(userData).has(otherUserId);
 }
 
+// Who a reported thing belongs to, read from the thing itself. The report
+// form used to take the owner from the request body (security audit
+// 2026-12-18), so a report could name anyone as the person reported.
+// [collection, owner field] per content type, tried in order; a type missing
+// here (a venue photo, a reel) has no single doc to read.
+const CONTENT_OWNER_SOURCES = {
+  place: [[COLLECTIONS.PLACES, 'addedBy']],
+  circle: [[COLLECTIONS.CIRCLES, 'owner']],
+  comment: [
+    [COLLECTIONS.PLACE_COMMENTS, 'userId'], [COLLECTIONS.CIRCLE_COMMENTS, 'userId'],
+    [COLLECTIONS.ACTIVITY_COMMENTS, 'userId'], [COLLECTIONS.COMMENTS, 'userId']
+  ],
+  video_comment: [['video_comments', 'userId']],
+  message: [[COLLECTIONS.MESSAGES, 'senderId']],
+  moment: [[COLLECTIONS.PLACE_VIDEOS, 'userId']],
+  video: [[COLLECTIONS.PLACE_VIDEOS, 'userId']],
+  activity: [[COLLECTIONS.ACTIVITIES, 'actorId']]
+};
+
+/**
+ * The owner of reported content, from the content.
+ * @returns {Promise<{lookedUp: boolean, ownerId: string|null}>} `lookedUp`
+ *   false means this type has nowhere to look (the caller may keep the
+ *   reporter's word, marked as such); true with a null owner means the
+ *   content wasn't found.
+ */
+async function contentOwnerOf(contentType, contentId) {
+  const sources = CONTENT_OWNER_SOURCES[contentType];
+  if (!sources || !contentId || typeof contentId !== 'string' || contentId.includes('/')) {
+    return { lookedUp: !!sources, ownerId: null };
+  }
+  for (const [collection, field] of sources) {
+    const doc = await db.collection(collection).doc(contentId).get();
+    if (doc.exists) return { lookedUp: true, ownerId: doc.data()[field] || null };
+  }
+  return { lookedUp: true, ownerId: null };
+}
+
 // Where a given content type's moderationStatus lives.
 function contentRef(contentType, contentId) {
   switch (contentType) {
@@ -161,6 +199,7 @@ module.exports = {
   excludedUserIds,
   isBlockedEitherWay,
   contentRef,
+  contentOwnerOf,
   applyAutoHideIfNeeded,
   notifyAdmin
 };

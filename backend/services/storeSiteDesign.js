@@ -43,7 +43,7 @@ const BLOCK_KEYS = Object.keys(BLOCKS);
 // firebasestorage.googleapis.com serves every Google customer's bucket, so
 // the bucket's path is part of the rule, here and in the page's policy.
 const BUCKET = () => require('../utils/storageBucket').storageBucketName();
-const STORAGE_HOST = 'firebasestorage.googleapis.com';
+const { isStorageImageUrl, FIREBASE_HOST: STORAGE_HOST } = require('../utils/storageImageUrl');
 const bucketPath = () => `/v0/b/${BUCKET()}/o/`;
 const IMAGE_HOSTS = [STORAGE_HOST, 'favcircles.com'];
 const imageUrlAllowed = (value) => {
@@ -54,7 +54,8 @@ const imageUrlAllowed = (value) => {
     const u = new URL(text);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
     const h = u.hostname.toLowerCase();
-    if (h === STORAGE_HOST) return u.pathname.startsWith(bucketPath());
+    // Our bucket on the storage host: the one rule, utils/storageImageUrl
+    if (h === STORAGE_HOST) return isStorageImageUrl(text, { buckets: [BUCKET()], hosts: [STORAGE_HOST] });
     return h === 'favcircles.com' || h.endsWith('.favcircles.com');
   } catch (e) { return false; }
 };

@@ -715,6 +715,16 @@ exports.respondToCheckIn = async (req, res) => {
     }
     
     const checkIn = checkInDoc.data();
+
+    // Only someone the check-in was shown to may answer it, and never across
+    // a block (services/interactionAccess, the lists' own rule; security
+    // audit 2026-12-18: any check-in id took a response and pushed its owner)
+    if (!(await require('../services/interactionAccess').canSeeCheckIn(checkIn, userId))) {
+      return res.status(404).json({
+        success: false,
+        message: 'Check-in not found'
+      });
+    }
     
     // Verify check-in is still active
     if (!checkIn.active || new Date(checkIn.endTime) < new Date()) {

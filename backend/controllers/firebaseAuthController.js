@@ -112,14 +112,12 @@ exports.firebaseAuth = async (req, res, next) => {
         // Facebook sign-in was retired (Wes, 2026-10-01: no Facebook API use)
           // Try LinkedIn token verification
           try {
-            // For LinkedIn, we might receive either an auth code or access token
-            let accessToken = idToken;
-            
-            // Check if this looks like an authorization code (shorter than typical access token)
-            if (idToken.length < 100 && !idToken.includes('.')) {
-              console.log('🔄 Exchanging LinkedIn authorization code for access token');
-              accessToken = await exchangeLinkedInCode(idToken);
-            }
+            // Only an authorization code, exchanged with OUR app's secret. A
+            // ready-made access token could have been issued to any other
+            // LinkedIn app, and its email would sign that app's owner into
+            // the matching account here (security audit 2026-12-17)
+            const accessToken = await exchangeLinkedInCode(idToken);
+            if (!accessToken) throw new Error('LinkedIn code exchange failed');
             
             const linkedInHeaders = {
               'Authorization': `Bearer ${accessToken}`
@@ -260,7 +258,12 @@ exports.firebaseAuth = async (req, res, next) => {
         // account was an instant sign-up nobody confirmed, this person just
         // proved they own the address: confirm it and void the sessions made
         // before, so whoever created it can't keep a way in
-        Object.assign(updateData, require('../services/emailCodeService').claimForVerifiedOwner(existingUser));
+        const ownerClaim = require('../services/emailCodeService').claimForVerifiedOwner(existingUser);
+        Object.assign(updateData, ownerClaim);
+        // ...nor a passkey or password they put on it (services/emailProof)
+        if (ownerClaim.sessionsValidAfter) {
+          await require('../services/emailProof').dropCredentialsMadeWithoutProof({ db, auth }, existingUserId, existingUser);
+        }
         
         // Handle alternate emails - especially for Apple Sign In with private relay
         if (provider === 'apple' && email) {
@@ -896,6 +899,27 @@ exports.login = async (req, res, next) => {
       userDoc = usersWithEmail.docs[0];
       userRef = userDoc.ref;
       user = serializeDoc(userDoc);
+
+      // The password must belong to THIS account. Anyone can create a
+      // password record for an address through Firebase's public sign-up, and
+      // an account that only ever used Apple, a passkey or an emailed code
+      // has none of its own: matching by email alone signed that stranger in
+      // as the account (security audit 2026-12-17). The record counts when
+      // its id is one of the account's own keys (we made it: register,
+      // Settings → set a password, an earlier sign-in) or its address was
+      // verified (only the inbox's owner can do that).
+      const passwordIsTheirs = userRecord.emailVerified === true
+        || require('../services/sessionToken').tokenMatchesAccount(userRecord.uid, userDoc.id, userDoc.data())
+        || await isMergedInto(userRecord.uid, userDoc.id);
+      if (!passwordIsTheirs) {
+        console.warn(`🚫 Password sign-in refused: Auth record ${userRecord.uid} is not linked to account ${userDoc.id}`);
+        require('../services/adminAlerts').alertAdmin({
+          key: 'unlinked_password_login',
+          title: 'Password sign-in refused: password record not linked to the account',
+          body: `Account ${userDoc.id} (${maskEmail(normalizedEmail)}); Firebase Auth record ${userRecord.uid}. Either someone made a password for an address they don't own, or an old account needs linking.`
+        });
+        return res.status(401).json({ success: false, message: 'Invalid credentials' });
+      }
       
       // Update linkedProviders to include manual login
       const linkedProviders = user.linkedProviders || {};
@@ -1208,6 +1232,12 @@ exports.forgotPassword = async (req, res) => {
   }
 };
 
+// Whether the account `fromId` was folded into `intoId` (services/accountMergeService)
+const isMergedInto = async (fromId, intoId) => {
+  const doc = await db.collection(COLLECTIONS.USERS).doc(String(fromId)).get();
+  return doc.exists && doc.data().mergedInto === intoId;
+};
+
 // @desc    Refresh JWT token
 // @route   POST /api/auth/refresh-token
 // @access  Public
@@ -1225,67 +1255,44 @@ exports.refreshToken = async (req, res, next) => {
     // Verify the refresh token
     let decoded;
     try {
-      decoded = jwt.verify(refreshToken, process.env.JWT_SECRET);
+      decoded = jwt.verify(refreshToken, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     } catch (error) {
       return res.status(401).json({
         success: false,
         message: 'Invalid refresh token'
       });
     }
-
-    // Parse the actual Firebase UID from complex format if needed
-    let firebaseUid = decoded.uid;
-    let parsedUid = null;
-    if (decoded.uid && decoded.uid.includes('.')) {
-      // Handle format like "000454.9b5eeac93282416c9bc6dcecbc49b40f.2127"
-      const parts = decoded.uid.split('.');
-      if (parts.length >= 2) {
-        parsedUid = parts[1]; // Use the middle part as potential Firebase UID
-        console.log(`🔐 Refresh token: Complex ID detected: ${decoded.uid}, parsed UID: ${parsedUid}`);
-      }
+    // Only a session renews. A purpose-scoped token (the Swarm import state
+    // travels in a URL) or an AI-connector token is not one; this endpoint
+    // used to trade either for a full session (security audit 2026-12-17)
+    if (decoded.purpose || decoded.src || decoded.aud || !decoded.uid || typeof decoded.uid !== 'string') {
+      return res.status(401).json({ success: false, message: 'Invalid refresh token' });
     }
 
-    // Check if user still exists - try multiple ID formats
+    // The same account lookup as middleware/firebaseAuth: the id as sent,
+    // its normalized spelling, then the email's account only when the
+    // token's uid is one of that account's own keys
+    const { tokenMatchesAccount, sessionRevoked } = require('../services/sessionToken');
     let userDoc = null;
     let actualUserId = null;
-    
-    // First try the original UID as-is
-    const userRef = db.collection(COLLECTIONS.USERS).doc(firebaseUid);
-    userDoc = await userRef.get();
-    
-    if (userDoc.exists) {
-      actualUserId = firebaseUid;
-      console.log(`✅ Found user with original UID: ${actualUserId}`);
-    } else if (parsedUid) {
-      // If not found and we have a parsed UID, try that
-      const parsedUserRef = db.collection(COLLECTIONS.USERS).doc(parsedUid);
-      const parsedUserDoc = await parsedUserRef.get();
-      
-      if (parsedUserDoc.exists) {
-        userDoc = parsedUserDoc;
-        actualUserId = parsedUid;
-        console.log(`✅ Found user with parsed UID: ${actualUserId}`);
-      }
+    const candidates = [...new Set([decoded.uid, normalizeUserId(decoded.uid)].filter(Boolean))];
+    for (const id of candidates) {
+      const doc = await db.collection(COLLECTIONS.USERS).doc(id).get();
+      if (doc.exists) { userDoc = doc; actualUserId = id; break; }
     }
-    
-    // If still not found, try to find by email if available
-    if (!userDoc || !userDoc.exists) {
-      if (decoded.email) {
-        const usersWithEmail = await db.collection(COLLECTIONS.USERS)
-          .where('email', '==', decoded.email)
-          .limit(1)
-          .get();
-        
-        if (!usersWithEmail.empty) {
-          userDoc = usersWithEmail.docs[0];
-          actualUserId = userDoc.id;
-          console.log(`✅ Found user by email (${maskEmail(decoded.email)}), ID: ${actualUserId}`);
-        }
+    if (!userDoc && decoded.email) {
+      const usersWithEmail = await db.collection(COLLECTIONS.USERS)
+        .where('email', '==', String(decoded.email).toLowerCase().trim())
+        .limit(1)
+        .get();
+      if (!usersWithEmail.empty && tokenMatchesAccount(decoded.uid, usersWithEmail.docs[0].id, usersWithEmail.docs[0].data())) {
+        userDoc = usersWithEmail.docs[0];
+        actualUserId = userDoc.id;
       }
     }
 
     if (!userDoc || !userDoc.exists) {
-      console.error(`❌ User not found for refresh token. Tried UIDs: ${firebaseUid}, ${parsedUid}, email: ${maskEmail(decoded.email)}`);
+      console.error(`❌ User not found for refresh token. Tried: ${candidates.join(', ')}, email: ${maskEmail(decoded.email)}`);
       return res.status(401).json({
         success: false,
         message: 'User no longer exists'
@@ -1301,11 +1308,21 @@ exports.refreshToken = async (req, res, next) => {
       }
     }
 
-    // New token carrying the account's own key
+    // A suspended account or a session that was voided doesn't renew: the
+    // new token's fresh date would otherwise slip past the cut-off
+    const account = userDoc.data();
+    if (account.banned === true) {
+      return res.status(403).json({ success: false, code: 'account_banned', message: 'This account has been suspended.' });
+    }
+    if (sessionRevoked(decoded, account)) {
+      return res.status(401).json({ success: false, code: 'session_revoked', message: 'Please sign in again.' });
+    }
+
+    // New token carrying the account's own key and its own stored email
     const token = jwt.sign(
       { 
         uid: actualUserId, // the account's own key, so an old spelling heals on refresh
-        email: decoded.email 
+        email: account.email || undefined
       },
       process.env.JWT_SECRET,
       { expiresIn: process.env.JWT_EXPIRE }
@@ -1468,6 +1485,20 @@ exports.changePassword = async (req, res, next) => {
           console.log(`🔑 Added password to existing Auth record for ${userId}`);
         }
       } catch (e) {
+        if (e.code === 'auth/email-already-exists' && require('../services/emailProof').isEmailProven(userData)) {
+          // A record someone made for this address through Firebase's public
+          // sign-up, never verified and not this account's: it can't sign in
+          // here (login refuses an unlinked record), and it must not stop
+          // the proven owner from setting their own password. Replace it.
+          const squatter = await auth.getUserByEmail(userEmail).catch(() => null);
+          const theirs = squatter && (await db.collection(COLLECTIONS.USERS).doc(squatter.uid).get()).exists;
+          if (squatter && !squatter.emailVerified && !theirs && squatter.uid !== userId) {
+            await auth.deleteUser(squatter.uid);
+            await auth.createUser({ uid: userId, email: userEmail, password: newPassword, emailVerified: false, displayName: userData.displayName || undefined });
+            await userDoc.ref.update({ updatedAt: new Date().toISOString(), connectorsValidAfter: Date.now() });
+            return res.status(200).json({ success: true, message: 'Password set successfully' });
+          }
+        }
         if (e.code === 'auth/email-already-exists') {
           // An ORPHANED auth record holds this email under a different uid —
           // the account-fragmentation vector. Don't touch it silently.
@@ -1480,7 +1511,8 @@ exports.changePassword = async (req, res, next) => {
         throw e;
       }
 
-      await userDoc.ref.update({ updatedAt: new Date().toISOString() });
+      // A password change ends AI-assistant connections (services/sessionToken)
+      await userDoc.ref.update({ updatedAt: new Date().toISOString(), connectorsValidAfter: Date.now() });
       return res.status(200).json({
         success: true,
         message: 'Password set successfully'
@@ -1539,9 +1571,11 @@ exports.changePassword = async (req, res, next) => {
 
       console.log('✅ Password updated successfully for user:', userId);
 
-      // Update the user's updatedAt timestamp
+      // Update the user's updatedAt timestamp; a password change also ends
+      // AI-assistant connections (services/sessionToken.sessionRevoked)
       await userDoc.ref.update({
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        connectorsValidAfter: Date.now()
       });
 
       res.status(200).json({

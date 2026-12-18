@@ -17,6 +17,8 @@ export interface AuthInfo {
   email?: string;
   /** The raw bearer token, forwarded to the backend on every call. */
   token: string;
+  /** A connection granted only favcircles:read: tools that change things refuse. */
+  readOnly?: boolean;
 }
 
 export class AuthError extends Error {

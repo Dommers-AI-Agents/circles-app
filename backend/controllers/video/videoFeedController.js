@@ -14,6 +14,7 @@ const { normalizeUserId } = require('../../services/idService');
 const { buildViewerContext, makeViewerContext } = require('../../services/viewerContext');
 const { getInnerCircleGrantorIds, getInnerCircleGrantorLists } = require('../../utils/networkAccess');
 const { isModerationHidden, isPubliclyViewableMoment } = require('../../services/publicProjection');
+const { publicUserCard } = require('../../services/publicUserProjection');
 const { clampPagination } = require('../../utils/pagination');
 const { withCurrentMomentPlaces } = require('../../services/placeLookup');
 const { visibleNetworkMoments, decorateMoments, fetchActivityDataForVideos } = require('../../services/momentFeedService');
@@ -223,10 +224,13 @@ exports.getVideoFeed = async (req, res) => {
       userIds.map(id => db.collection(COLLECTIONS.USERS).doc(id).get())
     );
     
+    // A card per uploader, never the whole users doc (security audit
+    // 2026-12-18: every moment in the feed carried its owner's email, phone,
+    // device tokens and block lists). Your own stays as it was.
     const usersMap = {};
     userDocs.forEach(doc => {
       if (doc.exists) {
-        usersMap[doc.id] = doc.data();
+        usersMap[doc.id] = doc.id === userId ? doc.data() : publicUserCard(doc.data(), { viewerId: userId, id: doc.id });
       }
     });
     
@@ -385,12 +389,11 @@ exports.getVideoDetails = async (req, res) => {
     // Get user details
     const userDoc = await db.collection(COLLECTIONS.USERS).doc(videoData.userId).get();
     if (userDoc.exists) {
-      const userData = userDoc.data();
-      // Add _id field for iOS compatibility
-      response.user = {
-        _id: userDoc.id,
-        ...userData
-      };
+      // The owner's public card (with `_id` for iOS); only the owner gets
+      // their own record back (security audit 2026-12-18)
+      response.user = userDoc.id === userId
+        ? { _id: userDoc.id, ...userDoc.data() }
+        : publicUserCard(userDoc.data(), { viewerId: userId, id: userDoc.id });
     }
     
     // Check if current user has liked this video

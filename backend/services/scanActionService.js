@@ -32,6 +32,7 @@ const { COLLECTIONS } = require('../models/FirestoreModels');
 const { GLOBAL_COLLECTIONS } = require('../models/GlobalPlace');
 const { STICKER_COLLECTIONS, createVenueClaimRequest, sanitizeKeyPart } = require('../models/StickerModels');
 const { ServiceError } = require('../utils/serviceError');
+const { hasProvenEmail } = require('./provenEmail');
 const { getDocsById } = require('../utils/batchGet');
 const { scanGuide } = require('../config/scanGuides');
 const { buildOwnerIntro } = require('./storeOwnerIntro');
@@ -211,9 +212,11 @@ class ScanActionService {
    *   placeSet:   { title, saveIds?: [], globalPlaceIds?: [], source?: {circleId?, category?, tag?, connectionId?} }
    *   storeSetup: { venueId | globalPlaceId, ownerName?, ownerEmail?, ownerPhone? }   (super-users only)
    *     ownerName = who it's for ("Maria"). ownerEmail / ownerPhone (2026-12-12, totems: a code
-   *     on a store's counter that anyone can tap): only a sign-in with that email or phone is
-   *     approved at once; anyone else files an ordinary claim a person checks. A code with
-   *     either never expires (it can sit on a totem until the owner taps it).
+   *     on a store's counter that anyone can tap): only an account that has confirmed that
+   *     email is approved at once; anyone else files an ordinary claim a person checks. A
+   *     phone is kept for staff to see and never approves anyone (nothing verifies phone
+   *     numbers; isIntendedOwner). A code with either never expires (it can sit on a totem
+   *     until the owner taps it).
    * @returns {{code, url, kind, expiresAt, places, leftOutPrivate, leftOutHidden}}
    */
   async create(user, { kind, ...input } = {}) {
@@ -435,13 +438,22 @@ class ScanActionService {
     return require('./connectionRequestPolicy').signInviteToken(data.userId);
   }
 
-  /** Whether `user` signed in with the email or phone the code was made for. */
+  /**
+   * Whether `user` is the owner the code was made for: their account's own
+   * email, confirmed, is the code's email (services/provenEmail).
+   *
+   * Security review 2026-12-18: this used to accept an email the account
+   * never proved (an instant sign-up, `emailUnverified`) and a phone number,
+   * which anyone types into their own profile (PUT /api/auth/me). Either let
+   * a stranger who knew the owner's contact take the store at once. Nothing
+   * verifies a phone number, so a phone never counts: a code made with only a
+   * phone files a claim a person checks (fileUncheckedClaim), whoever taps it.
+   * The account is read fresh: the sign-in cache can lag a just-confirmed email.
+   */
   async isIntendedOwner(data, user) {
+    if (!data.ownerEmail || !user || !user.uid) return false;
     const doc = await this.db.collection(COLLECTIONS.USERS).doc(String(user.uid)).get();
-    const profile = doc.exists ? doc.data() : {};
-    const emails = [user.email, profile.email].map(normalizeEmail).filter(Boolean);
-    const phones = [user.phoneNumber, profile.phoneNumber, profile.phone].map(normalizePhone).filter(Boolean);
-    return (!!data.ownerEmail && emails.includes(data.ownerEmail)) || (!!data.ownerPhone && phones.includes(data.ownerPhone));
+    return doc.exists && hasProvenEmail(doc.data(), data.ownerEmail);
   }
 
   /** Someone other than the named owner: a pending claim, nothing approved, the code untouched. */

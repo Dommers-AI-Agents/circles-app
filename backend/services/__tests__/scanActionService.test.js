@@ -334,19 +334,38 @@ describe('a code made for one owner (totems, 2026-12-12)', () => {
     expect(await get('venueClaimRequests', 'v1_cust')).toMatchObject({ status: 'pending', ownerMismatch: true });
     expect((await get('scanActions', made.code)).redeemedBy).toBeNull();
 
-    // Maria (any capitalization) gets it at once
+    // Maria's account exists but never confirmed that email (an instant sign-up
+    // by anyone who typed it): a claim for a person to check, like a stranger
+    // (security review 2026-12-18)
+    await put('users', 'maria', { email: 'Maria@Example.com', emailUnverified: true });
+    expect(await svc.complete(made.code, maria, {})).toMatchObject({ pending: true, venueId: null });
+    expect(approvals).toHaveLength(0);
+    expect((await get('scanActions', made.code)).redeemedBy).toBeNull();
+    // An email only the sign-in token names, not the account, proves nothing either
+    await put('users', 'cust', { email: 'someone@else.com', emailProvenAt: '2026-12-18T12:00:00.000Z' });
+    expect(await svc.complete(made.code, { ...customer, email: 'maria@example.com' }, {})).toMatchObject({ pending: true });
+    expect(approvals).toHaveLength(0);
+
+    // Maria (any capitalization), email confirmed, gets it at once
+    await put('users', 'maria', { email: 'Maria@Example.com', emailUnverified: false, emailProvenAt: '2026-12-18T12:00:00.000Z' });
     const hers = await svc.complete(made.code, maria, {});
     expect(hers).toMatchObject({ venueId: 'v1', alreadyRedeemed: false });
     expect(approvals).toHaveLength(1);
     await expect(svc.complete(made.code, customer, {})).rejects.toMatchObject({ status: 409 });
   });
 
-  test('a phone match works on the last ten digits; a bad contact is refused', async () => {
+  // Security review 2026-12-18: a phone number is typed into the profile by
+  // its owner (PUT /api/auth/me) and never verified, so it approves nobody
+  test('a phone number on the profile never wins the store: a claim a person checks; a bad contact is refused', async () => {
     await put('stickerVenues', 'v1', { venueName: 'Sal’s Bakery', globalPlaceId: 'gCafe' });
-    await put('users', 'pat', { phoneNumber: '+1 (704) 555-0100' });
-    const svc = makeService({ approveClaim: async () => ({ data: { venueId: 'v1' } }) });
-    const { code } = await svc.create(staff, { kind: 'storeSetup', venueId: 'v1', ownerPhone: '704.555.0100' });
-    expect(await svc.complete(code, { uid: 'pat', email: 'pat@x.com' }, {})).toMatchObject({ venueId: 'v1' });
+    await put('users', 'pat', { email: 'pat@x.com', emailProvenAt: '2026-12-18T12:00:00.000Z', phoneNumber: '+1 (704) 555-0100' });
+    const svc = makeService({ approveClaim: async (claimId, approver) => { approvals.push({ claimId, approver }); return { data: { venueId: 'v1' } }; } });
+    const made = await svc.create(staff, { kind: 'storeSetup', venueId: 'v1', ownerPhone: '704.555.0100' });
+    expect(made.expiresAt).toBeNull();
+    expect(await svc.complete(made.code, { uid: 'pat', email: 'pat@x.com', phoneNumber: '+1 (704) 555-0100' }, {})).toMatchObject({ pending: true, venueId: null });
+    expect(approvals).toHaveLength(0);
+    expect(await get('venueClaimRequests', 'v1_pat')).toMatchObject({ status: 'pending', ownerMismatch: true });
+    expect((await get('scanActions', made.code)).redeemedBy).toBeNull();
     await expect(svc.create(staff, { kind: 'storeSetup', venueId: 'v1', ownerEmail: 'nope' })).rejects.toMatchObject({ code: 'invalid_email' });
   });
 

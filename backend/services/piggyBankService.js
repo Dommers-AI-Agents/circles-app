@@ -254,19 +254,9 @@ class PiggyBankService {
             return { valid: false, reason: 'referrer_mismatch' };
           }
           // Activation: the invitee actually used the app — at least one
-          // non-deleted place or one accepted connection.
-          const placeSnap = await this.db.collection(COLLECTIONS.PLACES)
-            .where('addedBy', '==', ref.inviteeId)
-            .where('deletedAt', '==', null)
-            .limit(1).get();
-          if (!placeSnap.empty) return { valid: true };
-          const [connA, connB] = await Promise.all([
-            this.db.collection(COLLECTIONS.CONNECTIONS)
-              .where('userId', '==', ref.inviteeId).where('status', '==', 'accepted').limit(1).get(),
-            this.db.collection(COLLECTIONS.CONNECTIONS)
-              .where('connectedUserId', '==', ref.inviteeId).where('status', '==', 'accepted').limit(1).get()
-          ]);
-          if (!connA.empty || !connB.empty) return { valid: true };
+          // non-deleted place or one accepted connection (the one rule,
+          // services/referralRules, shared with the Premium referral reward).
+          if (await require('./referralRules').inviteeActivated(this.db, ref.inviteeId)) return { valid: true };
           return { valid: false, reason: 'invitee_not_activated' };
         }
         case 'place_adopted': {

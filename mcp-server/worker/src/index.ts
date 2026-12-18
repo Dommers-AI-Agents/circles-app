@@ -62,20 +62,26 @@ function resourceMetadata(origin: string, resource: string): Response {
 /** The OAuth-token path: props {userId, email} -> short-lived backend JWT -> tools. */
 const oauthApiHandler = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const props = (ctx as any).props as { userId?: string; email?: string } | undefined;
+    const props = (ctx as any).props as { userId?: string; email?: string; authAt?: number; scope?: string[] } | undefined;
     if (!props?.userId) {
       return Response.json({ error: "invalid_token", error_description: "Grant has no user." }, { status: 401 });
     }
     // Mint a short-lived backend token for this user — the backend re-verifies
     // and scopes every query to it. The OAuth access token itself never
-    // reaches the backend.
-    const backendToken = await new SignJWT({ uid: props.userId, email: props.email })
+    // reaches the backend. `src` marks it as a connector token (it can't be
+    // refreshed into an app session) and `gat` is when the person approved the
+    // connection, so a password change ends it (backend services/sessionToken).
+    const backendToken = await new SignJWT({ uid: props.userId, email: props.email, src: "mcp", ...(props.authAt ? { gat: props.authAt } : {}) })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt()
       .setExpirationTime("15m")
       .sign(new TextEncoder().encode(env.FAVCIRCLES_JWT_SECRET));
 
-    const auth: AuthInfo = { userId: props.userId, email: props.email, token: backendToken };
+    // A connection granted only favcircles:read may not change anything.
+    // Connections from before scopes were recorded keep what they had.
+    const scope = Array.isArray(props.scope) ? props.scope : [];
+    const readOnly = scope.includes("favcircles:read") && !scope.includes("favcircles:write");
+    const auth: AuthInfo = { userId: props.userId, email: props.email, token: backendToken, readOnly };
     const handler = createMcpHandler(buildServer(auth, env.FAVCIRCLES_API), { route: "/mcp" });
     return handler(request, env, ctx);
   },

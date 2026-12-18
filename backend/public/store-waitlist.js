@@ -33,12 +33,14 @@
     if (scanNote) scanNote.hidden = open;
     status.hidden = !open && entry.status !== 'seated';
     leaveBtn.hidden = !open;
+    // Only whole numbers from the answer are written into the page
+    var num = function (v) { var n = parseInt(v, 10); return isFinite(n) && n > 0 ? n : 0; };
     if (entry.status === 'notified') {
-      status.innerHTML = '<p class="big">Your table is ready</p><p class="sub">Head to the host stand — they’ll hold it for ' + (entry.holdMinutes || 15) + ' minutes.</p>';
+      status.innerHTML = '<p class="big">Your table is ready</p><p class="sub">Head to the host stand — they’ll hold it for ' + (num(entry.holdMinutes) || 15) + ' minutes.</p>';
     } else if (open) {
-      var place = entry.position ? 'You’re #' + entry.position + ' in line' : 'You’re in line';
-      var wait = entry.estimateMinutes ? ' · about ' + entry.estimateMinutes + ' min' : '';
-      status.innerHTML = '<p class="big">' + place + wait + '</p><p class="sub">Party of ' + entry.partySize + '. We’ll email you the moment your table is ready.</p>';
+      var place = num(entry.position) ? 'You’re #' + num(entry.position) + ' in line' : 'You’re in line';
+      var wait = num(entry.estimateMinutes) ? ' · about ' + num(entry.estimateMinutes) + ' min' : '';
+      status.innerHTML = '<p class="big">' + place + wait + '</p><p class="sub">Party of ' + (num(entry.partySize) || 1) + '. We’ll email you the moment your table is ready.</p>';
     } else if (entry.status === 'seated') {
       status.innerHTML = '<p class="big">Enjoy!</p><p class="sub">You’re seated.</p>';
     } else {

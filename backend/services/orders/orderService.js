@@ -316,13 +316,27 @@ async function openOrdersAtVenue(customerId, venueId, { db = getFirestore() } = 
     .map((o) => view(o.id, o));
 }
 
+/** Whether `uid` is the store's owner or one of its managers right now (false when the store is gone). */
+async function isOnTeamNow(db, venueId, uid) {
+  if (!venueId || !uid) return false;
+  const doc = await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(String(venueId)).get();
+  return doc.exists && isVenueTeamMember({ venueId: doc.id, ...doc.data() }, uid);
+}
+
 /** One order, for its customer or the store's team. */
 async function get(orderId, viewerId, { db = getFirestore() } = {}) {
   const doc = await db.collection(ORDERS).doc(String(orderId || '')).get();
   if (!doc.exists) throw new ServiceError(404, 'order_not_found', 'That order wasn’t found.');
   const o = doc.data();
-  const onTeam = (o.team || []).some((id) => isSameUser(id, viewerId));
-  const allowed = isSameUser(o.customerId, viewerId) || onTeam;
+  const isCustomer = isSameUser(o.customerId, viewerId);
+  // The store's team as it is NOW, read from the store: `o.team` is who was
+  // on it when the order was placed, so a manager removed since could still
+  // open old orders (and the customer's contact details) by id
+  // (security review 2026-12-18). A customer who was never on the team
+  // costs no extra read.
+  const wasOnTeam = (o.team || []).some((id) => isSameUser(id, viewerId));
+  const onTeam = (!isCustomer || wasOnTeam) && await isOnTeamNow(db, o.venueId, viewerId);
+  const allowed = isCustomer || onTeam;
   if (!allowed) throw new ServiceError(404, 'order_not_found', 'That order wasn’t found.');
   const users = onTeam && o.customerId ? await fetchUsersById([o.customerId]) : null;
   return view(doc.id, o, { forTeam: onTeam, users });

@@ -274,7 +274,7 @@
       kpi('Tapped App Store', fmt(t.appStoreVisitors), `${pct(t.appStoreRate)} of visitors · ${fmt(t.appStoreClicks)} taps`),
       kpi('Used the web app', fmt(t.webAppVisitors), 'app.favcircles.com')
     ].join('');
-    $('#webStamp').textContent = `Numbers as of ${new Date(d.loadedAt).toLocaleTimeString()} · refreshed every 5 minutes · robots and our own ?fc_track=off browsers aren't counted`;
+    $('#webStamp').textContent = `Numbers as of ${new Date(d.loadedAt).toLocaleTimeString()} · refreshed every 5 minutes · robots and our own ?fc_track=off browsers aren't counted${d.note ? ` · ${d.note}` : ''}`;
     lineChart('chartWeb', d.byDay.map((r) => short(r.day)), [
       { label: 'Visitors', data: d.byDay.map((r) => r.visitors), borderColor: '#4FD1C5', backgroundColor: 'rgba(79,209,197,.15)', fill: true },
       { label: 'Page views', data: d.byDay.map((r) => r.views), borderColor: '#1E3A70' },

@@ -46,13 +46,20 @@ router.post('/public/t', limiter, express.text({ type: () => true, limit: '8kb' 
   res.status(204).end();
   let body;
   try { body = JSON.parse(typeof req.body === 'string' ? req.body : ''); } catch (e) { return; }
-  webAnalytics.record(body, {
+  const ctx = {
     ua: req.get('user-agent'),
     // Cloudflare's country header: store sites pass through the sites Worker,
     // which copies it; pages reached on Cloud Run directly have none
     country: req.get('cf-ipcountry'),
     production: process.env.NODE_ENV === 'production'
-  }).catch((e) => console.warn('web tracker: could not record:', e.message));
+  };
+  // Nothing that would not be kept is counted against the address
+  if (!webAnalytics.normalizeHit(body, ctx)) return;
+  // The limiter above is per server copy and per minute; this one is per
+  // address and day, shared by every copy (services/webAnalytics.allowedToday)
+  webAnalytics.allowedToday(ipKeyGenerator(req.siteClientIp || req.ip))
+    .then((allowed) => (allowed ? webAnalytics.record(body, ctx) : false))
+    .catch((e) => console.warn('web tracker: could not record:', e.message));
 });
 
 module.exports = router;

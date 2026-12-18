@@ -5,6 +5,7 @@
 // the app underneath. Tokens are unguessable and pages never expire.
 const crypto = require('crypto');
 const { ServiceError } = require('../utils/serviceError');
+const { isStorageImageUrl } = require('../utils/storageImageUrl');
 const { getFirestore } = require('../config/firebase');
 const { COLLECTIONS } = require('../models/FirestoreModels');
 
@@ -29,15 +30,11 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{16,32}$/;
 
 class ShareError extends ServiceError {}
 
-// Same bucket allow-list as the in-app postcard send.
-function isAllowedImageUrl(url) {
-  const bucket = process.env.FIREBASE_STORAGE_BUCKET
-    || process.env.GCS_BUCKET_NAME
-    || (process.env.FIREBASE_PROJECT_ID ? `${process.env.FIREBASE_PROJECT_ID}.appspot.com` : null);
-  if (!bucket || typeof url !== 'string') return false;
-  return url.startsWith(`https://firebasestorage.googleapis.com/v0/b/${bucket}/o/`)
-    || url.startsWith(`https://storage.googleapis.com/${bucket}/`);
-}
+// A file in our own upload bucket: the one rule in utils/storageImageUrl
+// (parsed, not a prefix on the text, which ".." steps walked out of;
+// security review 2026-12-18). Every widget that stamps an uploaded picture
+// (postcards, events, clubs, dogs, the garage, Fridge Mail) asks this.
+const isAllowedImageUrl = (url) => isStorageImageUrl(url);
 
 function newToken() {
   return crypto.randomBytes(15).toString('base64url'); // 20 url-safe chars

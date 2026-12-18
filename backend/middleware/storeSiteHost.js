@@ -6,7 +6,6 @@
 // ordering host with "/" meaning that store; without it the headers mean
 // nothing, so nobody reaching this server directly can pose as a store host
 // or as another visitor. No SITE_PROXY_KEY set = the feature is off.
-const crypto = require('crypto');
 const net = require('net');
 const slugs = require('../services/venueSlugService');
 
@@ -19,11 +18,7 @@ const REELS_HOST = `reels.${slugs.SITE_DOMAIN}`;
 const SHARE_LABELS = ['places', 'circles', 'friends', 'moments', 'reels', 'widgets'];
 const SHARE_HOSTS = new Set(SHARE_LABELS.map((label) => `${label}.${slugs.SITE_DOMAIN}`));
 
-const sameKey = (given, key) => {
-  const a = Buffer.from(String(given || ''));
-  const b = Buffer.from(key);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-};
+const sameKey = (given, key) => require('../utils/safeEqual').safeEqual(String(given || ''), key);
 
 /** The host and visitor of a request that carries the key: { host, clientIp }, or null. */
 function readKeyed(headers, key = process.env.SITE_PROXY_KEY) {
@@ -59,6 +54,16 @@ const asSite = (req, site) => {
   req.url = sitePath(req.url, site.slug);
 };
 
+/**
+ * The path the router will match, for a block on it: lower-cased, percent
+ * decoded, doubled slashes folded. Null when it can't be decoded (refused).
+ */
+function routedPath(url) {
+  try {
+    return decodeURIComponent(String(url).split('?')[0]).replace(/\\/g, '/').replace(/\/{2,}/g, '/').toLowerCase();
+  } catch (error) { return null; }
+}
+
 const notFound = (res) => res.status(404).set({ 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' }).send('Not found');
 
 function storeSiteHost(req, res, next) {
@@ -71,19 +76,33 @@ function storeSiteHost(req, res, next) {
   // Not a store; the share page and the app-link file answer on it as they are.
   if (keyed && keyed.host === REELS_HOST) req.reelsHost = true;
   if (keyed && SHARE_HOSTS.has(keyed.host)) {
-    // Share pages only: the app's API is never served on a share address
-    const path = req.url.split('?')[0];
+    // Share pages only: the app's API is never served on a share address.
+    // Express matches paths in any letter case ("/API/auth/login" reaches
+    // the same route), so the block reads the path the same way, and reads
+    // it decoded and with doubled slashes folded ("//api", "/%61pi").
+    const path = routedPath(req.url);
     const reading = req.method === 'GET' || req.method === 'HEAD';
-    if (/^\/api(\/|$)/.test(path) || !(reading || (req.method === 'POST' && path === '/public/t'))) return notFound(res);
+    if (path === null || /^\/api(\/|$)/.test(path) || !(reading || (req.method === 'POST' && path === '/public/t'))) return notFound(res);
     const origin = `https://${keyed.host}`;
     req.shareHost = origin;
+    // The visitor, as the Worker saw them: without this every visitor of a
+    // share address counts as the Worker's own address in the rate limits
+    // (the same rule as a store's address, asSite)
+    req.siteClientIp = keyed.clientIp;
     // The page's card names the address it was asked at (pages write api.)
     const send = res.send.bind(res);
     res.send = (body) => send(typeof body === 'string'
       ? body.replace(/(property="og:url" content=")https:\/\/api\.favcircles\.com/g, `$1${origin}`) : body);
     return next();
   }
-  if (!keyed || !keyed.host || slugs.slugFromHost(keyed.host) || keyed.host === slugs.SITE_DOMAIN || keyed.host.endsWith(`.${slugs.SITE_DOMAIN}`)) return next();
+  if (!keyed) return next();
+  // A keyed request names the host it was asked at. The Worker forwards every
+  // <label>.favcircles.com, so a name that is neither a store's address nor a
+  // share address (login., admin., help., …) used to fall through and get the
+  // whole app, API included, on that host, every visitor counted as the
+  // Worker's address (security review 2026-12-18). Those are nobody's site.
+  // (A store's slug never reaches here: readSiteRequest took it above.)
+  if (!keyed.host || keyed.host === slugs.SITE_DOMAIN || keyed.host.endsWith(`.${slugs.SITE_DOMAIN}`)) return notFound(res);
   const domains = require('../services/storeSiteDomains');
   if (!domains.enabled()) return notFound(res);
   return domains.storeForDomain(keyed.host).then((store) => {

@@ -83,7 +83,7 @@ const adminAuth = (req, res, next) => {
   const adminSecret = process.env.ADMIN_SECRET;
   const authHeader = req.get('Authorization');
 
-  if (adminSecret && authHeader === `Bearer ${adminSecret}`) {
+  if (adminSecret && require('../utils/safeEqual').safeEqual(String(authHeader || ''), `Bearer ${adminSecret}`)) {
     next();
   } else {
     res.status(403).json({ success: false, error: 'Unauthorized' });

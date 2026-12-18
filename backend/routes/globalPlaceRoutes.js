@@ -2,6 +2,7 @@
 // Routes for global place management
 
 const express = require('express');
+const requireSuperUser = require('../middleware/requireSuperUser');
 const router = express.Router();
 const { protect } = require('../middleware/firebaseAuth');
 const { perUserLimit } = require('../middleware/security');
@@ -75,8 +76,10 @@ router.route('/global/:placeId')
   .get(getGlobalPlace);
 
 // Debug route for photos
+// A debugging dump of a venue's photo pool (uploader ids, private entries):
+// super-users only (security audit 2026-12-18; it needed only a login)
 router.route('/global/:placeId/photos-debug')
-  .get(getPhotosDebug);
+  .get(requireSuperUser, getPhotosDebug);
 
 // User-place relationship routes
 router.route('/global/:placeId/relations')

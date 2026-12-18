@@ -1308,6 +1308,16 @@ exports.deleteCircleComment = async (req, res, next) => {
     }
     
     const comment = serializeDoc(commentDoc);
+
+    // The comment must be on THIS circle: the circle in the address is the
+    // one whose owner may delete, so any circle owner could otherwise remove
+    // comments anywhere by naming their own circle (security audit 2026-12-18)
+    if (String(comment.circleId || '') !== String(circleId)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Comment not found'
+      });
+    }
     
     // Get the circle
     const circleRef = db.collection(COLLECTIONS.CIRCLES).doc(circleId);
@@ -1625,10 +1635,18 @@ exports.copyCircle = async (req, res, next) => {
       );
       const placeDocs = await Promise.all(placePromises);
       
-      // Copy each place
+      // Copy each place the copier may see (THE place rule, services/visibility
+      // canSeePlace): a circle you can open may hold places set to Private or
+      // Inner Circle, and those stay behind (security audit 2026-12-18).
+      const { canSeePlace } = require('../services/visibility');
+      const copierCtx = await require('../services/viewerContext').buildViewerContext(userId);
+      const { visiblePhotos } = require('../services/placePhotoService');
       for (const placeDoc of placeDocs) {
         if (placeDoc.exists && !placeDoc.data().deletedAt) {
+          if (!canSeePlace(placeDoc.data(), sourceCircle, userId, copierCtx)) continue;
           const sourcePlace = serializeDoc(placeDoc);
+          // Photos anyone may see, plus the copier's own
+          sourcePlace.photos = visiblePhotos(sourcePlace.photos, userId);
           
           // Create new place data
           const newPlaceData = {

@@ -121,6 +121,14 @@ describe('the order flow', () => {
     const placed = await orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'm', qty: 1 }], pickup: 'asap' });
     await expect(orders.get(placed.orderId, 'mgr')).resolves.toMatchObject({ orderId: placed.orderId });
     await expect(orders.get(placed.orderId, 'stranger')).rejects.toMatchObject({ code: 'order_not_found' });
+    // Team membership is read from the store as it is now (security review 2026-12-18):
+    // a manager removed since the order can't open it, one added since can
+    await mockDb.collection('stickerVenues').doc('v1').set({ ...VENUE, managerUserIds: ['newmgr'] });
+    await expect(orders.get(placed.orderId, 'mgr')).rejects.toMatchObject({ code: 'order_not_found' });
+    await expect(orders.get(placed.orderId, 'newmgr')).resolves.toMatchObject({ orderId: placed.orderId });
+    await expect(orders.get(placed.orderId, 'owner')).resolves.toMatchObject({ orderId: placed.orderId });
+    await expect(orders.get(placed.orderId, 'cust')).resolves.toMatchObject({ orderId: placed.orderId });
+    await mockDb.collection('stickerVenues').doc('v1').set(VENUE);
     await expect(orders.storeAction('other-venue', placed.orderId, 'accept', { actorId: 'x' })).rejects.toMatchObject({ code: 'order_not_found' });
   });
 
