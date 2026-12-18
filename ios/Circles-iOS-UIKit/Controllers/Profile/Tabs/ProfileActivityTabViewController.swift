@@ -48,7 +48,8 @@ final class ProfileActivityTabViewController: BaseViewController {
     private var cardsAvailable: Bool { ActivityFeedPreference.isLively }
     private var showsCards: Bool { cardsAvailable && ProfileActivityLayoutPreference.prefersCards }
     /// True while cards ↔ list redraws: the host resizes without animating
-    private(set) var isSwitchingLayout = false
+    var isSwitchingLayout: Bool { Date() < switchSettlesAt }
+    private var switchSettlesAt = Date.distantPast
     /// Where the switch button sat on screen when tapped; kept there until
     /// the new layout has settled (a refetch can come in later)
     private var pinnedButtonY: CGFloat?
@@ -128,6 +129,7 @@ final class ProfileActivityTabViewController: BaseViewController {
         paintChips()
 
         tableView.isScrollEnabled = false
+        tableView.clipsToBounds = true   // rows never draw over the chips above
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
         tableView.rowHeight = UITableView.automaticDimension
@@ -334,12 +336,7 @@ final class ProfileActivityTabViewController: BaseViewController {
         if showsCards && cardsById.isEmpty && !items.isEmpty {
             loadPage(reset: true)   // render() settles the layout and keeps the button put
         } else {
-            settleLayoutKeepingButton {
-                UIView.transition(with: self.tableView, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2,
-                                  options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                    self.tableView.reloadData()
-                }
-            }
+            settleLayoutKeepingButton { tableView.reloadData() }
         }
     }
 
@@ -347,8 +344,17 @@ final class ProfileActivityTabViewController: BaseViewController {
     /// resizes the slot without animating, then scrolls the profile by
     /// however far the switch button moved, so it stays under the finger.
     private func settleLayoutKeepingButton(_ change: () -> Void) {
-        isSwitchingLayout = true
-        defer { isSwitchingLayout = false; pinnedButtonY = nil }
+        // One instant swap, nothing animated: a cross-fade here drew the new
+        // cards out of place for a third of a second, over the month card
+        // and the chips (seen frame by frame in the simulator, 2026-12-18)
+        UIView.performWithoutAnimation { settleNow(change) }
+        // Pictures and maps arriving can still nudge a card's height: for a
+        // moment after the switch the host resizes without animating
+        switchSettlesAt = Date().addingTimeInterval(1.5)
+    }
+
+    private func settleNow(_ change: () -> Void) {
+        defer { pinnedButtonY = nil }
         change()
         // Every row realized and measured before anything moves: the table
         // grows to its content, which realizes more rows, until it stops changing
