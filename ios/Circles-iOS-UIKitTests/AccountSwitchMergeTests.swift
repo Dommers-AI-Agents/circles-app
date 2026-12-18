@@ -30,7 +30,8 @@ struct AccountSwitchMergeTests {
                    ActivityFeedPreference.deviceKey, ActivityFeedPreference.groupPagesDeviceKey, ActivityFeedPreference.groupByPlaceDeviceKey,
                    ChatLookPreference.deviceKey, RichScreensPreference.deviceKey, CoinDepositPreference.deviceKey,
                    MomentSharePreference.deviceKey, ConnectionWalkPreference.deviceKey,
-                   ReelsForYouPreference.deviceKey, ReelsForYouPreference.switcherDeviceKey]
+                   ReelsForYouPreference.deviceKey, ReelsForYouPreference.switcherDeviceKey,
+                   ProfileActivityLayoutPreference.key]
         #expect(Set(all) == Set(AccountSwitches.keys))
     }
 }

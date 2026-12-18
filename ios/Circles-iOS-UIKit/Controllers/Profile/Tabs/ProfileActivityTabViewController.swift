@@ -44,7 +44,17 @@ final class ProfileActivityTabViewController: BaseViewController {
     /// The page's rows in the Home feed's shape, by id: drawn with the Home
     /// feed's cards while the lively feed is on (Wes, 2026-12-18)
     private var cardsById: [String: Activity] = [:]
-    private var showsCards: Bool { ActivityFeedPreference.isLively }
+    /// Cards need the lively feed; the person can still pick the compact list
+    private var cardsAvailable: Bool { ActivityFeedPreference.isLively }
+    private var showsCards: Bool { cardsAvailable && ProfileActivityLayoutPreference.prefersCards }
+    private lazy var layoutButton: UIButton = {
+        let b = UIButton.iconButton(systemName: "list.bullet", pointSize: 15)
+        b.tintColor = Constants.Colors.primary
+        b.backgroundColor = Constants.Colors.secondaryBackground
+        b.layer.cornerRadius = 16
+        b.addTarget(self, action: #selector(layoutTapped), for: .touchUpInside)
+        return b
+    }()
 
     override var loadsDataOnViewDidLoad: Bool { false }
     override var reloadsDataOnAppear: Bool { false }
@@ -148,7 +158,20 @@ final class ProfileActivityTabViewController: BaseViewController {
             spinner.centerYAnchor.constraint(equalTo: statusWrap.centerYAnchor)
         ])
 
-        [summaryWrap, chipsScroll, tableView, moreWrap, statusWrap].forEach { stack.addArrangedSubview($0) }
+        // The chips scroll; the cards / list switch stays put at the end
+        let chipsLine = UIStackView(arrangedSubviews: [chipsScroll, layoutButton])
+        chipsLine.spacing = 8
+        chipsLine.alignment = .center
+        layoutButton.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            layoutButton.widthAnchor.constraint(equalToConstant: 34),
+            layoutButton.heightAnchor.constraint(equalToConstant: 32)
+        ])
+        chipsLine.isLayoutMarginsRelativeArrangement = true
+        chipsLine.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: Constants.Spacing.medium)
+        paintLayoutButton()
+
+        [summaryWrap, chipsLine, tableView, moreWrap, statusWrap].forEach { stack.addArrangedSubview($0) }
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: view.topAnchor),
             stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -282,7 +305,32 @@ final class ProfileActivityTabViewController: BaseViewController {
 
     @objc private func moreTapped() { loadPage(reset: false) }
 
+    /// Cards ↔ compact list (Wes, 2026-12-18). The page reloads only when
+    /// the cards were never fetched for it.
+    @objc private func layoutTapped() {
+        ProfileActivityLayoutPreference.prefersCards.toggle()
+        UISelectionFeedbackGenerator().selectionChanged()
+        AnalyticsService.shared.logEvent("profile_activity_layout", parameters: ["cards": showsCards ? "1" : "0"])
+        paintLayoutButton()
+        if showsCards && cardsById.isEmpty && !items.isEmpty {
+            loadPage(reset: true)
+        } else {
+            tableView.reloadData()
+            reportHeight()
+        }
+    }
+
+    private func paintLayoutButton() {
+        layoutButton.isHidden = !cardsAvailable
+        let cards = showsCards
+        layoutButton.setImage(UIImage(systemName: cards ? "list.bullet" : "rectangle.grid.1x2",
+                                      withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal)
+        layoutButton.accessibilityLabel = cards ? "Show as a compact list" : "Show as cards"
+        layoutButton.accessibilityHint = cards ? "Fits more activity on the screen" : "Shows each activity as a big card"
+    }
+
     @objc private func livelinessChanged() {
+        paintLayoutButton()
         guard isViewLoaded else { return }
         lastLoadedAt = nil
         if isActiveTab { reload() }

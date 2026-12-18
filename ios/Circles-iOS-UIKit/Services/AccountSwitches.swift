@@ -14,7 +14,7 @@ enum AccountSwitches {
         "home.storeCard", "storeOwner.tour", "placePage.actionBar",
         "activityFeed.lively", "activityFeed.groupPages", "activityFeed.groupByPlace",
         "chat.polished", "screens.rich", "coinDeposit.slot", "momentShare.simple",
-        "connection.walk", "reels.forYou", "reels.switcher"
+        "connection.walk", "reels.forYou", "reels.switcher", "profileActivity.cards"
     ]
 
     /// Posted after the account's choices were taken onto this phone
