@@ -233,6 +233,21 @@ gcloud scheduler jobs create http activity-cleanup \
   --headers="Content-Type=application/json" \
   --attempt-deadline=300s
 
+# Favvy — daily 11:30 ET. FavCircles' own account saves one publicly shared
+# Charlotte place (services/favvy/dailyAction; once a day at most, 2026-12-18).
+echo -e "${GREEN}Creating Favvy daily job...${NC}"
+gcloud scheduler jobs delete favvy-daily --location=$REGION --quiet 2>/dev/null || true
+gcloud scheduler jobs create http favvy-daily \
+  --location=$REGION \
+  --schedule="30 11 * * *" \
+  --uri="${SERVICE_URL}/api/tasks/favvy-daily" \
+  --http-method=POST \
+  --oidc-service-account-email=circles-scheduler@circles-app-83b67.iam.gserviceaccount.com \
+  --oidc-token-audience="${SERVICE_URL}" \
+  --time-zone=America/New_York \
+  --description="Favvy, FavCircles' own account, saves one public Charlotte place a day" \
+  --attempt-deadline=300s
+
 echo -e "${GREEN}✅ All scheduler jobs created successfully!${NC}"
 echo ""
 echo "View all jobs:"

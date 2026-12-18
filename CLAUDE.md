@@ -725,6 +725,14 @@ Moments (formerly called "Reels") is a multimedia content sharing feature that a
   status `picked_up` as shipped/completed (the app decodes statuses strictly: add no new status).
   Domain requests (`onlineStore/domainRequests`) and "FavCircles can't do that yet"
   (`services/featureRequests`) are queues in the admin dashboard's Approvals tab. Switch `ONLINE_STORES`.
+- Favvy, FavCircles' own account (Wes, 2026-12-18): `services/houseAccount.js` is the one rule (`isHouseAccount`).
+  She is openly official (name and bio say so), saves ONE publicly shared Charlotte venue a day
+  (`services/favvy/dailyAction`, task `/api/tasks/favvy-daily`, switch `FAVVY_DAILY_ENABLED=0`, log
+  `houseAccountLog/<day>`), and never checks in, rates, reviews, comments or likes: those claim a visit.
+  She only copies venues from public circles on un-narrowed saves (`favvy/plan.isCopyable`), never a
+  person's notes or photos; earns no FavCoins (`savePlace` options `house`/`silent`, server callers only);
+  and is left out of numbers a store owner or a ranking reads. Never disguise her as a person. Admin
+  dashboard → "Daily activity" shows people next to her, by New York day.
 - Firestore indexes: the ROOT `firestore.indexes.json` is the deployed one
   (`firebase.json` there); `backend/deploy-indexes.sh` deploys from the root. Create
   indexes before deploying code that queries them.
