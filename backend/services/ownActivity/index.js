@@ -51,7 +51,7 @@ class OwnActivityService {
    * A page of the owner's rows. `cursor` = the last row's ISO timestamp.
    * Returns { items, nextCursor, hasMore, filter }.
    */
-  async list({ userId, filter = 'all', cursor = null, limit = 30, cards = false, foldVisits = true }) {
+  async list({ userId, filter = 'all', cursor = null, limit = 30, cards = false, foldVisits = false }) {
     const f = shape.normalizeFilter(filter);
     const want = Math.min(PAGE_MAX, Math.max(1, limit));
     let query = this.activities.where('actorId', '==', String(userId)).orderBy('timestamp', 'desc').limit(SCAN_LIMIT);

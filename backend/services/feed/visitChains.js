@@ -19,8 +19,9 @@
 const DAY_MS = 24 * 3600 * 1000;
 const HOUR_MS = 3600 * 1000;
 
-/** A visit joins the chain when it's at most this long after the previous one */
-const CHAIN_GAP_DAYS = 14;
+/** A visit joins the chain when it's at most this long after the previous one
+ * (30 days: Wes's Rhino visits two weeks and an hour apart were two cards) */
+const CHAIN_GAP_DAYS = 30;
 /** "Routine": this many visits within ROUTINE_WINDOW_DAYS of the newest */
 const ROUTINE_VISITS = 3;
 const ROUTINE_WINDOW_DAYS = 14;

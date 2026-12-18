@@ -14,17 +14,13 @@ const feedMutes = require('../services/feed/feedMutes');
 const visitChains = require('../services/feed/visitChains');
 const { judgeCheckIns } = require('../services/feed/visitChainLookup');
 const { normalizeUserId } = require('../services/idService');
+const feedCursor = require('../services/feed/feedCursor');
 const db = getFirestore();
 
 /** Whether the smart order (one card per person per place, nudged order) is on server-wide */
 const smartOrderOn = () => process.env.ACTIVITY_FEED_SMART_ORDER !== 'false';
 
-/** A cursor the client sent back: the ISO time of the last card it was given */
-const parseCursor = (value) => {
-  if (!value) return null;
-  const d = new Date(String(value));
-  return Number.isNaN(d.getTime()) ? null : d;
-};
+
 
 /** Existing docs for these ids, read by reference in chunks of 100. */
 async function getAllInChunks(ids, collection) {
@@ -53,7 +49,7 @@ exports.getNetworkActivities = async (req, res, next) => {
     // what's on screen. Builds that don't send `order` get today's feed.
     const cursorMode = req.query.order === 'smart' || req.query.order === 'recent';
     const smart = cursorMode && req.query.order === 'smart' && smartOrderOn();
-    const cursorDate = cursorMode ? parseCursor(req.query.cursor) : null;
+    const cursor = cursorMode ? feedCursor.parse(req.query.cursor ? String(req.query.cursor) : null) : null;
     
     // Fetching network activities for user
     
@@ -169,22 +165,42 @@ exports.getNetworkActivities = async (req, res, next) => {
         .where('actorId', 'in', actorBatch)
         .orderBy('timestamp', 'desc');
       if (sinceDate) q = q.where('timestamp', '>=', sinceDate);
-      if (cursorDate) q = q.where('timestamp', '<', cursorDate);
+      const bound = feedCursor.upperBound(cursor);
+      if (bound && bound.inclusive) {
+        q = q.where('timestamp', '<=', new admin.firestore.Timestamp(bound.seconds, bound.nanos));
+      } else if (bound) {
+        q = q.where('timestamp', '<', bound.date);
+      }
       return q.limit(fetchCap);
+    };
+
+    // Cursor mode keeps each row's stored time to the nanosecond (the
+    // serialized one is whole seconds) for an exact next-page cursor
+    const rowKeys = new Map();
+    let anyQueryFull = false;
+    const readSnapshot = (snapshot) => {
+      if (cursorMode) {
+        if (snapshot.size >= fetchCap) anyQueryFull = true;
+        snapshot.docs.forEach((doc) => {
+          const t = feedCursor.timeKey(doc.get('timestamp'));
+          if (t) rowKeys.set(doc.id, { ...t, id: doc.id });
+        });
+      }
+      return serializeQuerySnapshot(snapshot);
     };
 
     // Handle Firestore IN query limitation (max 30 values per query)
     let allActivities = [];
     if (userIds.length <= 30) {
       const activitiesSnapshot = await buildActivityQuery(userIds).get();
-      allActivities = serializeQuerySnapshot(activitiesSnapshot);
+      allActivities = readSnapshot(activitiesSnapshot);
     } else {
       const userBatches = [];
       for (let i = 0; i < userIds.length; i += 30) {
         userBatches.push(userIds.slice(i, i + 30));
       }
       const batchResults = await Promise.all(
-        userBatches.map(batch => buildActivityQuery(batch).get().then(serializeQuerySnapshot))
+        userBatches.map(batch => buildActivityQuery(batch).get().then(readSnapshot))
       );
       allActivities = batchResults
         .flat()
@@ -194,11 +210,20 @@ exports.getNetworkActivities = async (req, res, next) => {
     // Apply limit and offset after merging (for batched queries). Cursor
     // mode keeps the whole window (merged batches can hold more than one
     // query's cap: cut to the cap, so the window is a true newest-first run).
+    const keyOf = (row) => rowKeys.get(String(row._id || row.id)) || { ...feedCursor.timeKey(row.timestamp), id: String(row._id || row.id) };
+    if (cursorMode) {
+      // Exact feed order, and nothing at or above the cursor (the query
+      // reads the cursor's instant again so a tie is never skipped)
+      allActivities = allActivities
+        .filter((row) => feedCursor.isAfter(keyOf(row), cursor))
+        .sort((a, b) => feedCursor.compare(keyOf(a), keyOf(b)));
+    }
     const activities = cursorMode
       ? allActivities.slice(0, fetchCap)
       : allActivities.slice(startIndex, startIndex + windowCount);
-    // The window reached past everything stored when it came back short
-    const windowExhausted = allActivities.length < fetchCap;
+    // The window reached past everything stored when no query filled up
+    // and the merge didn't cut anything
+    const windowExhausted = !anyQueryFull && allActivities.length <= fetchCap;
     
     // Found activities
     
@@ -396,7 +421,8 @@ exports.getNetworkActivities = async (req, res, next) => {
     if (cursorMode) {
       return res.status(200).json(await cursorPage({
         rows: visibleActivities, smart, limitCount, windowExhausted, userId, viewerCtx, circlesMap, settingsByActor,
-        oldestRead: activities.length > 0 ? activities[activities.length - 1] : null
+        oldestRead: activities.length > 0 ? activities[activities.length - 1] : null,
+        keyOf
       }));
     }
     // A place row without a picture or a pin gets its venue's, as the venue
@@ -430,7 +456,7 @@ exports.getNetworkActivities = async (req, res, next) => {
  * The cursor is the time of the oldest card kept, so the next page starts
  * below it and nothing repeats or is skipped.
  */
-async function cursorPage({ rows, smart, limitCount, windowExhausted, userId, viewerCtx, circlesMap, settingsByActor, oldestRead }) {
+async function cursorPage({ rows, smart, limitCount, windowExhausted, userId, viewerCtx, circlesMap, settingsByActor, oldestRead, keyOf }) {
   let cards = rows;
   if (smart) {
     const visible = (raw) => filterActivitiesForViewer({
@@ -446,7 +472,8 @@ async function cursorPage({ rows, smart, limitCount, windowExhausted, userId, vi
   // after it are read again and judged the same way). Otherwise the whole
   // window was used, hidden rows too: start below the oldest row read.
   const cursorRow = cutShort ? kept[kept.length - 1] : oldestRead;
-  const nextCursor = hasMore && cursorRow ? new Date(visitChains.timeOf(cursorRow)).toISOString() : null;
+  const cursorKey = hasMore && cursorRow ? keyOf(cursorRow) : null;
+  const nextCursor = cursorKey ? feedCursor.encode(cursorKey) : null;
   const closeness = {
     closeFriends: { has: (id) => !!(viewerCtx.innerCircleGrantors && viewerCtx.innerCircleGrantors.has(normalizeUserId(id))) },
     connections: { has: (id) => !!(viewerCtx.connections && viewerCtx.connections.has(normalizeUserId(id))) }
@@ -464,7 +491,7 @@ async function cursorPage({ rows, smart, limitCount, windowExhausted, userId, vi
     // Everything at or after this time is in this page or folded into a
     // card in it: a phone may drop any card it shows from that span that
     // isn't here (deleted, muted, or folded into a newer visit)
-    coversSince: hasMore ? nextCursor : new Date(0).toISOString(),
+    coversSince: cursorKey ? feedCursor.isoOf(cursorKey) : new Date(0).toISOString(),
     order: smart ? 'smart' : 'recent'
   };
 }

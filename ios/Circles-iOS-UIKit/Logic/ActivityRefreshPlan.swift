@@ -28,13 +28,13 @@ enum ActivityRefreshPlan: Equatable {
         var removed: [String] = []
         // Without `coversSince` (an older server), the page is newest first:
         // its oldest row is the boundary
+        // Strictly newer: times are whole seconds, and a row sharing the
+        // boundary's second may belong to the next page
         let boundary = coversSince ?? fresh.map(\.timestamp).min()
         if let boundary {
-            let strictlyNewer = coversSince == nil
             removed = current.filter { row in
                 guard !freshIds.contains(row.id) else { return false }
-                if folded.contains(row.id) { return true }
-                return strictlyNewer ? row.timestamp > boundary : row.timestamp >= boundary
+                return folded.contains(row.id) || row.timestamp > boundary
             }.map(\.id)
         } else if !folded.isEmpty {
             removed = current.filter { folded.contains($0.id) && !freshIds.contains($0.id) }.map(\.id)

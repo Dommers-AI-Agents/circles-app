@@ -183,7 +183,7 @@ struct ActivityMetadata: Codable {
 }
 
 /// A person's visits to one place, shown as one card that moves up with each
-/// visit (Wes, 2026-12-18). Each visit is at most two weeks after the last.
+/// visit (Wes, 2026-12-18). Each visit is at most 30 days after the last.
 struct VisitChain: Codable, Equatable {
     /// Visits in the chain, this one included
     var visits: Int

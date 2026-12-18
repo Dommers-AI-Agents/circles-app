@@ -11,8 +11,9 @@ exports.list = async (req, res) => {
     const { limit } = clampPagination(req.query, { defaultLimit: 30, maxLimit: 100 });
     const page = await ownActivity.list({ userId: req.user.uid, filter: String(req.query.filter || 'all'), cursor: req.query.cursor || null, limit,
       cards: req.query.cards === '1',
-      // The phone's "Smart activity order" toggle off sends order=recent: every visit its own row
-      foldVisits: req.query.order !== 'recent' });
+      // Builds from 2026-12-18 send order=smart ("One card per place" on) or
+      // order=recent; older builds send nothing and keep one row per visit
+      foldVisits: req.query.order === 'smart' });
     res.json({ success: true, ...page });
   } catch (error) {
     sendServiceError(res, error, { log: '[own-activity] list failed', fallbackMessage: 'Could not load your activity' });

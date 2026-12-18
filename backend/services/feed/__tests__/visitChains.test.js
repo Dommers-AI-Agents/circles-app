@@ -25,6 +25,14 @@ describe('visit chains (one card per person per place)', () => {
     expect(shown[0].metadata.visitChain.since).toBe(at(2));
   });
 
+  test('visits two weeks and an hour apart are still one card (Rhino, 2026-12-18)', () => {
+    const all = [visit('today', 0), visit('dec4', 14, { hours: 1 }), visit('nov21', 27)];
+    const j = chains.judge(all, lookupFrom(all));
+    expect(j.get('today').chain.visits).toBe(3);
+    expect(j.get('today').chain.recentVisits).toBe(1); // routine counts two weeks only
+    expect(j.get('today').chain.routine).toBe(false);
+  });
+
   test('a visit on a later page folds into the newer card it belongs to', () => {
     const all = [visit('c3', 0), visit('c2', 5), visit('c1', 9)];
     const page2 = [all[2]];
@@ -32,8 +40,8 @@ describe('visit chains (one card per person per place)', () => {
     expect(j.get('c1')).toEqual({ folded: true });
   });
 
-  test('a gap longer than two weeks starts a new card', () => {
-    const all = [visit('new', 0), visit('old', 20)];
+  test('a gap longer than a month starts a new card', () => {
+    const all = [visit('new', 0), visit('old', 40)];
     const j = chains.judge(all, lookupFrom(all));
     expect(j.get('new').folded).toBe(false);
     expect(j.get('new').chain.visits).toBe(1);

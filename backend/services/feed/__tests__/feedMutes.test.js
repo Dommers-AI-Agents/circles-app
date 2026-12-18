@@ -49,3 +49,10 @@ describe('feed mutes', () => {
     expect(mutes.withoutMuted(rows, mutes.compile(null), 'brit')).toBe(rows);
   });
 });
+
+test('one person under either id shape is one person', () => {
+  const c = mutes.compile(mutes.applyChange(null, { kind: 'person', actorId: '000454.abc123.2127' }, { mute: true, viewerId: 'brit' }));
+  expect(mutes.isMuted({ id: 'x', type: 'place_added', actorId: 'abc123' }, c, 'brit')).toBe(true);
+  expect(() => mutes.applyChange(null, { kind: 'person', actorId: 'abc123' }, { mute: true, viewerId: '000454.abc123.2127' }))
+    .toThrow(expect.objectContaining({ code: 'FEED_MUTE_SELF' }));
+});

@@ -123,4 +123,11 @@ struct ActivityRefreshPlanFoldTests {
                                             coversSince: Date(timeIntervalSince1970: 1_000_000 - 60 * 60))
         #expect(plan == .changed(added: ["a", "b"], removed: ["muted"], atTop: false))
     }
+
+    @Test func aRowSharingTheBoundarysSecondIsLeftForTheNextPage() {
+        let boundary = Date(timeIntervalSince1970: 1_000_000 - 60 * 60)
+        let current = [row("tie", 60)]
+        let plan = ActivityRefreshPlan.plan(current: current, fresh: [row("a", 1)], atTop: true, coversSince: boundary)
+        #expect(plan == .changed(added: ["a"], removed: [], atTop: true))
+    }
 }

@@ -23,6 +23,13 @@ const MAX_ENTRIES = 500;
 const empty = () => ({ mutedPeople: [], mutedCheckIns: [], mutedVisits: [], hiddenActivities: [] });
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
+/** One person, whichever id shape a row carries ("000454.<uid>.2127" → "<uid>"), like services/idService */
+const person = (v) => {
+  const id = str(v == null ? '' : String(v));
+  if (!id.includes('.')) return id;
+  const parts = id.split('.');
+  return parts.length >= 2 ? parts[1] : id;
+};
 
 /** The stored doc in a fixed shape */
 function normalize(raw) {
@@ -40,9 +47,9 @@ function normalize(raw) {
 function compile(prefs) {
   const p = normalize(prefs);
   return {
-    people: new Set(p.mutedPeople.map((e) => e.actorId)),
-    checkIns: new Set(p.mutedCheckIns.map((e) => e.actorId)),
-    visits: new Set(p.mutedVisits.map((e) => `${e.actorId}|${e.placeKey}`)),
+    people: new Set(p.mutedPeople.map((e) => person(e.actorId))),
+    checkIns: new Set(p.mutedCheckIns.map((e) => person(e.actorId))),
+    visits: new Set(p.mutedVisits.map((e) => `${person(e.actorId)}|${e.placeKey}`)),
     activities: new Set(p.hiddenActivities.map((e) => e.activityId)),
     isEmpty: p.mutedPeople.length + p.mutedCheckIns.length + p.mutedVisits.length + p.hiddenActivities.length === 0
   };
@@ -51,8 +58,8 @@ function compile(prefs) {
 /** Whether a row is muted for this viewer. `viewerId`'s own rows never are. */
 function isMuted(row, compiled, viewerId) {
   if (!row || !compiled || compiled.isEmpty) return false;
-  const actor = String(row.actorId || '');
-  if (viewerId && actor === String(viewerId)) return false;
+  const actor = person(row.actorId);
+  if (viewerId && actor === person(viewerId)) return false;
   if (compiled.activities.has(String(row._id || row.id || ''))) return true;
   if (compiled.people.has(actor)) return true;
   if (row.type !== 'check_in') return false;
@@ -74,7 +81,7 @@ function applyChange(current, { kind, actorId, placeKey, placeName, activityId }
   const at = now.toISOString();
   const actor = str(actorId);
   if (kind !== 'activity' && !actor) throw new ServiceError(400, 'FEED_MUTE_ACTOR', 'Who to mute is missing');
-  if (actor && viewerId && actor === String(viewerId)) {
+  if (actor && viewerId && person(actor) === person(viewerId)) {
     throw new ServiceError(400, 'FEED_MUTE_SELF', "You can't mute your own activity");
   }
   const cap = (list) => list.slice(-MAX_ENTRIES);
