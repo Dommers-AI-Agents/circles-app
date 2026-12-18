@@ -116,8 +116,10 @@ router.route('/me/daily-summary')
 router.route('/me/circles/reorder')
   .put(reorderCircles);
 
+// Super-user only (security audit 2026-12-18): it reads the whole users
+// collection on every call, and no app has ever called it
 router.route('/me/duplicate-connections')
-  .get(checkDuplicateConnections);
+  .get(require('../middleware/requireSuperUser'), checkDuplicateConnections);
 
 router.route('/find-duplicates')
   .post(findDuplicateAccounts);

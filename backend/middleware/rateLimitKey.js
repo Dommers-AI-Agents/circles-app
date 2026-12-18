@@ -12,6 +12,7 @@
 const jwt = require('jsonwebtoken');
 const { ipKeyGenerator } = require('express-rate-limit');
 const { normalizeUserId } = require('../services/idService');
+const { clientIp } = require('./trustedClientIp');
 
 /** The signed-in person's id from a verified session token, or null. */
 function verifiedUid(req) {
@@ -27,7 +28,10 @@ function verifiedUid(req) {
   }
 }
 
-const addressKey = (req) => `ip:${ipKeyGenerator(req.ip || '')}`;
+// The visitor's own address, also when one of our Workers made the request for
+// them (middleware/trustedClientIp): the connector's sign-in page and the
+// store sites would otherwise count every visitor as Cloudflare's address.
+const addressKey = (req) => `ip:${ipKeyGenerator(clientIp(req))}`;
 
 /** Per person when signed in, per address otherwise. */
 function personOrAddressKey(req) {

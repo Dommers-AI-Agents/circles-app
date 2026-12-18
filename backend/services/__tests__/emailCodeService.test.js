@@ -112,4 +112,14 @@ describe('emailCodeService', () => {
     expect(user.id).toBe('half');
     expect(t.auth.created).toEqual([]);
   });
+  // Security audit 2026-12-18: the comparison goes through utils/safeEqual
+  test('a stored hash of another length, or not a string at all, is a wrong code and never a crash', async () => {
+    const t = setup({ users: [{ id: 'u1', email: 'old@example.com' }] });
+    await t.svc.start('old@example.com');
+    const ref = t.db.collection('emailLoginCodes').doc(emailKey('old@example.com'));
+    for (const stored of ['\u00e9'.repeat(64), 'short', 12345, null]) {
+      await ref.update({ codeHash: stored, tries: 0 });
+      await expect(t.svc.verify({ email: 'old@example.com', code: '123456' })).rejects.toMatchObject({ code: 'CODE_INVALID' });
+    }
+  });
 });

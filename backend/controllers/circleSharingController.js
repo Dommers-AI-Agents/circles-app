@@ -17,6 +17,7 @@ const { canViewCircle } = require('../services/visibility');
 const { visibleLocation, circleForViewer } = require('../services/publicProjection');
 const { getInnerCircleGrantorIds } = require('../utils/networkAccess');
 const { buildViewerContext } = require('../services/viewerContext');
+const { circlesForViewer } = require('../services/circleAccess');
 const { normalizeUserId } = require('../services/idService');
 const { getDocsById } = require('../utils/batchGet');
 const { projectPublicUser, publicUserCard, PUBLIC_USER_FIELDS } = require('../services/publicUserProjection');
@@ -375,14 +376,17 @@ const getSharedCircles = async (req, res) => {
     // One batched read (was a request per circle)
     const circleDocs = [...(await require('../utils/batchGet').getDocsById(COLLECTIONS.CIRCLES, circleIds)).values()];
     
-    // Build response with share data
-    const result = circleDocs
-      .filter(doc => doc.exists)
-      .map(doc => {
-        const circle = serializeDoc(doc);
-        circle.activeShares = sharesByCircle[circle._id] || [];
-        return circle;
-      });
+    // Build response with share data. A circle this person shared but does
+    // not own (an editor's share) goes out as any other viewer gets it:
+    // without other people's lists, and `places` narrowed to the ids of
+    // places they may see (circleAccess.circlesForViewer). Their own come
+    // back untouched, at no extra read.
+    const sharedCircles = circleDocs.filter(doc => doc.exists).map(doc => serializeDoc(doc));
+    const someoneElses = sharedCircles.some(circle => normalizeUserId(circle.owner) !== normalizeUserId(userId));
+    const viewable = someoneElses
+      ? await circlesForViewer(sharedCircles, userId, await buildViewerContext(userId))
+      : sharedCircles;
+    const result = viewable.map(circle => ({ ...circle, activeShares: sharesByCircle[circle._id] || [] }));
 
     res.status(200).json({
       success: true,
@@ -490,14 +494,15 @@ const getCirclesSharedWithMe = async (req, res) => {
     const circleDocs = circleSnaps.flatMap(snap => snap.docs);
     const ownersById = await getDocsById(COLLECTIONS.USERS, [...new Set(circleDocs.map(doc => doc.data().owner).filter(Boolean))],
       { fields: OWNER_CARD_FIELDS });
-    const circles = circleDocs.map(doc => {
-      // Someone else's circle: without the lists of other people on it
-      const circle = circleForViewer(serializeDoc(doc), userId);
+    // Someone else's circle: without the lists of other people on it, and
+    // `places` narrowed to the ids of places this viewer may see (the raw
+    // array names every save in the circle, private ones included)
+    const circles = await circlesForViewer(circleDocs.map(doc => serializeDoc(doc)), userId, await buildViewerContext(userId));
+    circles.forEach(circle => {
       const ownerDoc = ownersById.get(circle.owner);
       if (ownerDoc && ownerDoc.exists) {
         circle.ownerDetails = projectPublicUser(serializeDoc(ownerDoc), [], { viewerId: userId });
       }
-      return circle;
     });
 
     res.status(200).json({
@@ -653,8 +658,11 @@ const getMyNetworkCircles = async (req, res) => {
       // card, re-stamped onto each circle so a rename shows at once
       const listed = new Set(circles.map(c => c.id));
       const changedDocs = changedRefs.length ? await db.getAll(...changedRefs) : [];
-      const changed = changedDocs.filter(doc => doc.exists && listed.has(doc.id)).map(doc => {
-        const circle = circleForViewer(serializeDoc(doc), userId);
+      // `places` narrowed to what this viewer may see (circlesForViewer)
+      const changedCircles = changedDocs.filter(doc => doc.exists && listed.has(doc.id)).map(doc => serializeDoc(doc));
+      const changed = (changedCircles.length
+        ? await circlesForViewer(changedCircles, userId, await buildViewerContext(userId))
+        : []).map(circle => {
         circle.ownerDetails = ownersMap.get(circle.owner) || null;
         delete circle.ownerMissing;   // listed means its owner was found
         return circle;
@@ -670,6 +678,12 @@ const getMyNetworkCircles = async (req, res) => {
         owners,
         syncedAt: syncedAt.toISOString()
       });
+    }
+
+    // Each circle's `places` named every save in it, private ones included:
+    // narrowed to the ids of places this viewer may see, by THE place rule
+    if (circles.length > 0) {
+      circles = await circlesForViewer(circles, userId, await buildViewerContext(userId));
     }
 
     res.status(200).json({

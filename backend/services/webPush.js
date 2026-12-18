@@ -64,12 +64,34 @@ const payloadFor = (notification) => ({
   tag: String((notification.data && (notification.data.conversationId || notification.data.placeId)) || notification.type || 'favcircles').slice(0, 64)
 });
 
+// The push services browsers really use. A subscription's endpoint is an
+// address THIS server posts to on every notification, so it is accepted only
+// on one of them: anything else would let a signed-in person point our
+// server at any address, inside our network included (security audit
+// 2026-12-18). Chrome, Edge on Android, Brave, Opera, Samsung Internet: FCM.
+// Firefox: Mozilla. Edge on Windows: WNS. Safari: Apple.
+const PUSH_HOSTS = ['fcm.googleapis.com', 'web.push.apple.com'];
+const PUSH_HOST_SUFFIXES = ['.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com'];
+
+/** Pure: the endpoint's host when it is https on a known push service (no port, no user); '' otherwise. */
+const pushServiceHost = (endpoint) => {
+  let url;
+  try { url = new URL(String(endpoint || '')); } catch (e) { return ''; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return '';
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix)) ? host : '';
+};
+
 /** Pure: a browser's PushSubscription JSON, checked. Throws ServiceError 400. */
 const cleanSubscription = (raw) => {
   const endpoint = raw && typeof raw.endpoint === 'string' ? raw.endpoint.trim() : '';
   const keys = (raw && raw.keys) || {};
-  let host = '';
-  try { host = new URL(endpoint).protocol === 'https:' ? new URL(endpoint).host : ''; } catch (e) { host = ''; }
+  const host = pushServiceHost(endpoint);
+  if (!host && endpoint) {
+    let seen = '';
+    try { seen = new URL(endpoint).host; } catch (e) { seen = 'unreadable'; }
+    console.warn(`🌐 Web push: a subscription on an unknown push service was refused (${String(seen).slice(0, 100)})`);
+  }
   if (!host || endpoint.length > 1000 || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string'
     || keys.p256dh.length > 200 || keys.auth.length > 100) {
     throw new ServiceError(400, 'BAD_SUBSCRIPTION', "That browser's notification details aren't valid.");
@@ -119,6 +141,8 @@ async function sendToUser(userId, notification) {
     const payload = JSON.stringify(payloadFor(notification));
     const results = await Promise.all(mine.docs.map(async (doc) => {
       const { endpoint, keys } = doc.data();
+      // One saved before the rule above existed, on some other host: never posted to
+      if (!pushServiceHost(endpoint)) return false;
       try {
         await webPush().sendNotification({ endpoint, keys }, payload, { TTL: 24 * 60 * 60, urgency: 'normal' });
         return true;
@@ -136,6 +160,6 @@ async function sendToUser(userId, notification) {
 }
 
 module.exports = {
-  COLLECTION, WEB_APP_URL, publicKey, enabled, webPathFor, payloadFor, cleanSubscription,
+  COLLECTION, WEB_APP_URL, publicKey, enabled, webPathFor, payloadFor, cleanSubscription, pushServiceHost,
   subscribe, unsubscribe, removeAllForUser, sendToUser
 };

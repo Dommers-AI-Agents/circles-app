@@ -251,3 +251,26 @@ describe('hiding orders on My Orders (Wes, 2026-12-08)', () => {
     expect(shown.hiddenCount).toBe(2);
   });
 });
+
+// Security audit 2026-12-18: the list saved on the order (`team`) is who was
+// on the store's team when it was placed; notices go to the team as it is now.
+describe('order notices go to the store\u2019s current team', () => {
+  test('a manager removed after the order was placed hears nothing more; one added since does', async () => {
+    const placed = await orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'd', qty: 1 }], pickup: 'asap' });
+    expect((await mockDb.collection('orders').doc(placed.orderId).get()).data().team).toEqual(['owner', 'mgr']);
+    await mockDb.collection('stickerVenues').doc('v1').set({ ...VENUE, managerUserIds: ['newmgr'] });
+    mockPushes.length = 0;
+    await orders.cancel(placed.orderId, 'cust');
+    expect(mockPushes.map((p) => p.uid)).toEqual(['owner', 'newmgr']);
+    expect(mockPushes[0].title).toBe('Order cancelled: Ana');
+  });
+
+  test('"picked up" from the customer reaches the current team only', async () => {
+    const placed = await orders.place({ customerId: 'cust', venueId: 'v1', items: [{ itemId: 'm', qty: 1 }], pickup: 'asap' });
+    await orders.storeAction('v1', placed.orderId, 'ready', { actorId: 'owner' });
+    await mockDb.collection('stickerVenues').doc('v1').set({ ...VENUE, managerUserIds: [] });
+    mockPushes.length = 0;
+    await orders.pickedUp(placed.orderId, 'cust');
+    expect(mockPushes.map((p) => p.uid)).toEqual(['owner']);
+  });
+});

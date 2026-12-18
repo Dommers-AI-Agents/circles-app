@@ -53,6 +53,26 @@ async function invitePreview(userId, token, { db = getFirestore() } = {}) {
   if (!user) return null;
   const coinCode = coinCodeOf(token);
   const coinValid = coinCode ? !!(await require('./scanActionService').coinInviteToken(coinCode, user.id)) : false;
+  const inviteValid = coinValid || verifyInviteToken(typeof token === 'string' ? token : '', user.id);
+  const profilePrivate = user.profilePrivate === true;
+  // A private profile opened by its bare id, with no invite its owner signed
+  // (a guessed or copied id): the first name and photo only, counts at zero
+  // (security audit 2026-12-18). The owner's own card, QR or coin carries the
+  // signed invite, and shows everything as before. Every key stays: the
+  // clip's decoder needs displayName.
+  if (profilePrivate && !inviteValid) {
+    const first = firstNameOf(user);
+    return {
+      userId: user.id,
+      displayName: first || 'Your friend',
+      firstName: first,
+      profilePicture: user.profilePicture || null,
+      placesCount: 0,
+      circlesCount: 0,
+      profilePrivate: true,
+      inviteValid: false
+    };
+  }
   return {
     userId: user.id,
     displayName: (user.displayName || '').trim() || 'Your friend',
@@ -60,8 +80,8 @@ async function invitePreview(userId, token, { db = getFirestore() } = {}) {
     profilePicture: user.profilePicture || null,
     placesCount: Number.isFinite(user.placesCount) ? user.placesCount : null,
     circlesCount: Number.isFinite(user.circlesCount) ? user.circlesCount : null,
-    profilePrivate: user.profilePrivate === true,
-    inviteValid: coinValid || verifyInviteToken(typeof token === 'string' ? token : '', user.id)
+    profilePrivate,
+    inviteValid
   };
 }
 

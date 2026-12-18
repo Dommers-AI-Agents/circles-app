@@ -654,15 +654,22 @@ exports.getOffers = async (req, res) => {
 // @route   GET /api/rewards/nearby-events?lat=&lng=
 // @access  Private
 exports.getNearbyEvents = async (req, res) => {
-  const lat = parseFloat(req.query.lat);
-  const lng = parseFloat(req.query.lng);
-  // Test stores' events reach their own team and super-users only
-  const viewer = { uid: req.user.uid, isSuperUser: req.user.isSuperUser === true };
-  const feed = await nearbyEventsService.getLocalFeed(lat, lng, { viewer }).catch((error) => {
-    console.error('❌ Failed to load nearby events:', error);
-    return { events: [], markets: [], attribution: null };
-  });
-  res.json({ success: true, data: { ...feed, source: 'ticketmaster' } });
+  // Anything thrown outside the service call used to leave the request
+  // hanging; the answer is the same empty lists a source being down gives
+  try {
+    const lat = parseFloat(req.query.lat);
+    const lng = parseFloat(req.query.lng);
+    // Test stores' events reach their own team and super-users only
+    const viewer = { uid: req.user.uid, isSuperUser: req.user.isSuperUser === true };
+    const feed = await nearbyEventsService.getLocalFeed(lat, lng, { viewer }).catch((error) => {
+      console.error('❌ Failed to load nearby events:', error);
+      return { events: [], markets: [], attribution: null };
+    });
+    res.json({ success: true, data: { ...feed, source: 'ticketmaster' } });
+  } catch (error) {
+    console.error('❌ Nearby events failed:', error);
+    if (!res.headersSent) res.status(500).json({ success: false, error: 'Failed to load nearby events' });
+  }
 };
 
 // @desc    Search for the Locals tab: every Ticketmaster listing for the words
@@ -671,15 +678,20 @@ exports.getNearbyEvents = async (req, res) => {
 // @route   GET /api/rewards/nearby-events/search?q=&lat=&lng=
 // @access  Private
 exports.searchNearbyEvents = async (req, res) => {
-  const q = String(req.query.q || '').trim().slice(0, 80);
-  const lat = parseFloat(req.query.lat);
-  const lng = parseFloat(req.query.lng);
-  const viewer = { uid: req.user.uid, isSuperUser: req.user.isSuperUser === true };
-  const result = await nearbyEventsService.searchLocalEvents(q, lat, lng, { viewer }).catch((error) => {
-    console.error('❌ Failed to search events:', error);
-    return { events: [], nearby: true, attribution: null };
-  });
-  res.json({ success: true, data: { query: q, ...result } });
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const lat = parseFloat(req.query.lat);
+    const lng = parseFloat(req.query.lng);
+    const viewer = { uid: req.user.uid, isSuperUser: req.user.isSuperUser === true };
+    const result = await nearbyEventsService.searchLocalEvents(q, lat, lng, { viewer }).catch((error) => {
+      console.error('❌ Failed to search events:', error);
+      return { events: [], nearby: true, attribution: null };
+    });
+    res.json({ success: true, data: { query: q, ...result } });
+  } catch (error) {
+    console.error('❌ Event search failed:', error);
+    if (!res.headersSent) res.status(500).json({ success: false, error: 'Failed to search events' });
+  }
 };
 
 // @desc    Rewards data for a place page: the venue's offers, announcements,

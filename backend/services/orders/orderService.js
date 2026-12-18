@@ -424,9 +424,9 @@ async function act(orderId, action, { by, asGuest = false, venueId, actorId, rea
   });
   // Charge or release money held on the store's account (services/payments)
   if (result.order.payment) {
-    result.order.payment = await orderPayments.settle(result.id, result.order, action, { db, now, notifyTeam: notifyChargeFailed });
+    result.order.payment = await orderPayments.settle(result.id, result.order, action, { db, now, notifyTeam: (id, order) => notifyChargeFailed(id, order, db) });
   }
-  notifyStep(result.id, result.order, action, by);
+  await notifyStep(result.id, result.order, action, by, db);
   return view(result.id, result.order, { forTeam: by === 'store' });
 }
 
@@ -518,14 +518,40 @@ ${o.card ? `<p style="margin:14px 0">✓ <b>Card checked:</b> ${escapeHtml(cardR
   }
 }
 
-/** A held card didn't charge: the counter collects in person. */
-function notifyChargeFailed(orderId, o) {
-  for (const uid of o.team || []) {
-    sendInBackground(uid, { type: 'order_new', title: `Payment didn’t go through: ${o.customerName}`, body: 'Collect payment at the counter for this order.', data: { orderId, venueId: o.venueId, status: o.status } }, 'order_new');
+/**
+ * Who hears about an order on the store's side: the store's team as it is
+ * NOW (owner + managers), read from the store. `o.team` is who was on it
+ * when the order was placed, so a manager removed since kept getting the
+ * customer's name and order in pushes (security audit 2026-12-18).
+ * A store that is gone has nobody to tell. If the store can't be read at
+ * all, the saved list is used: a counter that never hears "cancelled" makes
+ * an order nobody collects.
+ */
+async function currentTeam(db, o) {
+  try {
+    const doc = await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(String(o.venueId || '')).get();
+    return doc.exists ? team({ venueId: doc.id, ...doc.data() }) : [];
+  } catch (error) {
+    console.error('order: could not read the store’s team, using the saved one:', error.message);
+    return Array.isArray(o.team) ? o.team : [];
   }
 }
 
-function notifyStep(orderId, o, action, by = 'store') {
+/** Fire-and-forget: `send(uid)` for each person on the store's current team. */
+function tellTeam(db, o, send) {
+  return currentTeam(db, o)
+    .then((ids) => { for (const uid of ids) send(uid); })
+    .catch((e) => console.error('order: team notice failed', e.message));
+}
+
+/** A held card didn't charge: the counter collects in person. */
+function notifyChargeFailed(orderId, o, db = getFirestore()) {
+  return tellTeam(db, o, (uid) => {
+    sendInBackground(uid, { type: 'order_new', title: `Payment didn’t go through: ${o.customerName}`, body: 'Collect payment at the counter for this order.', data: { orderId, venueId: o.venueId, status: o.status } }, 'order_new');
+  });
+}
+
+function notifyStep(orderId, o, action, by = 'store', db = getFirestore()) {
   const place = o.venueName;
   // Where the money stands for an order paid online, or "Pay at pickup."
   const mode = (o.fulfilment && o.fulfilment.mode) || null;
@@ -553,7 +579,8 @@ function notifyStep(orderId, o, action, by = 'store') {
   if (!notice) return;
   const data = { orderId, venueId: o.venueId, status: o.status };
   if (notice.team) {
-    for (const uid of o.team || []) sendInBackground(uid, { type: 'order_new', title: notice.title, body: notice.body, data }, 'order_cancel');
+    // Returned so the caller can wait for the one store read (it never rejects)
+    return tellTeam(db, o, (uid) => sendInBackground(uid, { type: 'order_new', title: notice.title, body: notice.body, data }, 'order_cancel'));
   } else if (o.customerId) {
     sendInBackground(o.customerId, { type: 'order_update', title: notice.title, body: notice.body, data }, 'order_update');
   } else if (isGuest(o) && o.customer && o.customer.email) {
@@ -582,7 +609,7 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
     const moved = await sweepOne(db, doc.ref, STATUS.PLACED, STATUS.EXPIRED, 'expire', now).catch((e) => { console.error('order sweep:', doc.id, e.message); return null; });
     if (!moved) continue;
     if (moved.payment) moved.payment = await orderPayments.settle(doc.id, moved, 'expire', { db, now });
-    notifyStep(doc.id, moved, 'expire');
+    await notifyStep(doc.id, moved, 'expire', 'store', db);
     expired += 1;
   }
   const closeBy = new Date(now.getTime() - LIMITS.closeReadyAfterHours * 3600000).toISOString();
@@ -591,7 +618,7 @@ async function sweep({ db = getFirestore(), now = new Date() } = {}) {
     const moved = await sweepOne(db, doc.ref, STATUS.READY, STATUS.PICKED_UP, 'picked_up', now).catch((e) => { console.error('order sweep:', doc.id, e.message); return null; });
     if (!moved) continue;
     // A ready order nobody closed was picked up: its held card is charged
-    if (moved.payment) await orderPayments.settle(doc.id, moved, 'picked_up', { db, now, notifyTeam: notifyChargeFailed });
+    if (moved.payment) await orderPayments.settle(doc.id, moved, 'picked_up', { db, now, notifyTeam: (id, order) => notifyChargeFailed(id, order, db) });
     closed += 1;
   }
   // Payments a restart left "on their way" are finished from the provider's state

@@ -94,4 +94,29 @@ async function fetchPublicImage(target, deps = {}) {
   throw new ServiceError(400, 'image_not_found', 'That address redirects too many times.');
 }
 
-module.exports = { isPublicAddress, resolvePublic, fetchPublicImage, MAX_BYTES };
+const headOnce = ({ url, address, family }, timeoutMs) => new Promise((resolve, reject) => {
+  const req = https.request({
+    method: 'HEAD', host: url.hostname, servername: url.hostname, path: `${url.pathname}${url.search}`, port: 443,
+    headers: { 'User-Agent': 'FavCircles-Link-Check/1.0' },
+    // Connect to the address that was checked, whatever DNS says now
+    lookup: (h, opts, cb) => (opts && opts.all ? cb(null, [{ address, family }]) : cb(null, address, family)),
+    timeout: timeoutMs
+  }, (res) => { res.resume(); resolve({ status: res.statusCode, headers: res.headers }); });
+  req.on('timeout', () => { req.destroy(); reject(new ServiceError(400, 'link_timeout', 'That address took too long to answer.')); });
+  req.on('error', () => reject(new ServiceError(400, 'link_not_found', 'That address could not be reached.')));
+  req.end();
+});
+
+/**
+ * The response headers of a HEAD request to an address a person typed, by
+ * the same rules as the picture fetch: https, a public address only, the
+ * connection made to the address that was checked. Redirects are NOT
+ * followed (the answer's own status and headers come back as they are).
+ * @returns {Promise<{status: number, headers: object}>}
+ */
+async function headPublic(target, { timeoutMs = 5000, ...deps } = {}) {
+  const checked = await resolvePublic(target, deps);
+  return (deps.head || headOnce)(checked, timeoutMs);
+}
+
+module.exports = { isPublicAddress, resolvePublic, fetchPublicImage, headPublic, MAX_BYTES };

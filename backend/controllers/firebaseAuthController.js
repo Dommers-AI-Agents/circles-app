@@ -822,6 +822,33 @@ exports.login = async (req, res, next) => {
       });
     }
 
+    // Wrong passwords for ONE email, from any address, on any server copy
+    // (services/wrongTryLimit): after 10 in 15 minutes the email waits out
+    // the window. The try is counted before Firebase is asked, so a burst of
+    // parallel guesses meets the cap too; the right password clears it.
+    // Before the account lookup, so an email with no account answers the same
+    // way as one with (a lock must not tell a guesser which emails are ours).
+    const wrongTries = require('../services/wrongTryLimit');
+    // Two counts: this email from this visitor's address (10), and this
+    // email from anywhere (40), so a stranger's ten guesses don't lock the
+    // real person out but a spread-out attack is still stopped
+    const tryKeys = [
+      ['login-wrong', `${normalizedEmail}|${require('../middleware/trustedClientIp').clientIp(req) || ''}`],
+      ['login-wrong-any', normalizedEmail]
+    ];
+    const tries = await Promise.all(tryKeys.map(([bucket, key]) => wrongTries.take(bucket, key)));
+    const passwordTry = tries.find((t) => !t.allowed) || tries.find((t) => t.count >= t.max) || tries[0];
+    const anyCounted = tries.some((t) => t.count > 0);
+    const giveBackTries = () => Promise.all(tryKeys.map(([bucket, key], i) => (tries[i].count > 0 ? wrongTries.giveBack(bucket, key) : null)));
+    const clearTries = () => Promise.all(tryKeys.map(([bucket, key], i) => (tries[i].count > 0 ? wrongTries.clear(bucket, key) : null)));
+    if (!passwordTry.allowed) {
+      console.log(`🔒 Too many wrong passwords for ${maskEmail(normalizedEmail)}: refused without checking`);
+      return res.status(429).json({
+        success: false,
+        message: 'Too many wrong passwords. Try again in a few minutes, or reset your password.'
+      });
+    }
+
     // Get user by email from Firebase Auth
     let userRecord;
     try {
@@ -875,6 +902,12 @@ exports.login = async (req, res, next) => {
       if (!authResponse.ok) {
         console.log('❌ Firebase authentication failed:', authData.error?.message || 'Unknown error');
         require('../services/securityWatch').note('login_failed', { req, email: normalizedEmail });
+        if (authResponse.status === 429 || authResponse.status >= 500) {
+          // Firebase itself is busy or down: that is not a wrong password
+          if (anyCounted) await giveBackTries();
+        } else if (passwordTry.count >= passwordTry.max) {
+          require('../services/securityWatch').note('login_locked', { req, email: normalizedEmail, ip: require('../middleware/trustedClientIp').clientIp(req) || null, detail: { wrongPasswords: passwordTry.count, minutes: 15 } });
+        }
         console.log('❌ Error details:', JSON.stringify(authData.error || {}));
         return res.status(401).json({
           success: false,
@@ -883,7 +916,10 @@ exports.login = async (req, res, next) => {
       }
 
       console.log('✅ Password verified successfully via Firebase REST API');
+      if (anyCounted) await clearTries();
     } catch (error) {
+      // Firebase could not be asked: that is not a wrong password
+      if (anyCounted) await giveBackTries();
       return sendServiceError(res, error, { log: '❌ Firebase REST API error', fallbackMessage: 'Authentication service error' });
     }
 
@@ -1376,7 +1412,9 @@ async function checkForDuplicateAccounts(user) {
           const isRelay = otherUser.email.includes('@privaterelay.appleid.com');
           duplicateAccounts.push({
             id: otherUser.id,
-            email: otherUser.email,
+            // Someone else's account as far as we know: enough of the address
+            // to recognise your own, never the whole of it
+            email: maskEmail(otherUser.email),
             displayName: otherUser.displayName,
             matchType: isRelay ? 'privateRelay' : 'sameName',
             reason: isRelay
@@ -1397,7 +1435,7 @@ async function checkForDuplicateAccounts(user) {
       if (otherUser.id !== user.id && !duplicateAccounts.find(acc => acc.id === otherUser.id)) {
         duplicateAccounts.push({
           id: otherUser.id,
-          email: otherUser.email,
+          email: otherUser.email ? maskEmail(otherUser.email) : null,
           displayName: otherUser.displayName,
           matchType: 'alternateEmail',
           reason: 'Your email found in alternate emails'

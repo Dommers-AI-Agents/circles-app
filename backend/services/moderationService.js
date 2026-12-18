@@ -112,7 +112,10 @@ function contentRef(contentType, contentId) {
     case 'comment':
       return db.collection(COLLECTIONS.PLACE_COMMENTS).doc(contentId);
     case 'video_comment':
-      return db.collection('videoComments').doc(contentId);
+      // Stored in `video_comments` (videoSocialController, momentDeletion);
+      // this read `videoComments`, a collection nothing writes, so a reported
+      // video comment was never hidden (security audit 2026-12-18)
+      return db.collection(require('./momentDeletion').VIDEO_COMMENTS).doc(contentId);
     case 'dog_post':
       return db.collection(COLLECTIONS.DOG_POSTS).doc(contentId);
     case 'reel':

@@ -339,8 +339,23 @@ async function savePlace(user, body, options = {}) {
     // names its own uploads separately, and only the add-place screen does, so
     // this is the one trustworthy signal. Recorded on the save for the home
     // daily card to read later.
+    // Photo addresses are kept only when they are plain https addresses
+    // (utils/photoUrl): they are shown to other people later. The rest are
+    // dropped silently and counted for the security watchdog.
+    const { isSafePhotoUrl, safePhotoList } = require('../utils/photoUrl');
+    if (Array.isArray(placeData.photos) && placeData.photos.length) {
+      const offered = placeData.photos.length;
+      placeData.photos = safePhotoList(placeData.photos);
+      if (placeData.photos.length < offered) {
+        require('./securityWatch').note('media_url_refused', {
+          uid: user.uid, detail: { where: 'place save photos', dropped: offered - placeData.photos.length }
+        });
+      }
+    } else if (!Array.isArray(placeData.photos)) {
+      placeData.photos = [];
+    }
     let ownPhotoUrls = Array.isArray(body.ownPhotoUrls)
-      ? body.ownPhotoUrls.filter(url => typeof url === 'string' && url.length > 0)
+      ? body.ownPhotoUrls.filter(isSafePhotoUrl)
       : [];
     // Saving a venue we already know: the form reuses the venue's photos and
     // older app builds declare those as the saver's own too. They are not,

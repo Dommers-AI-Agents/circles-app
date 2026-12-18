@@ -87,6 +87,11 @@ exports.addVenueManager = async (req, res) => {
     const managerUserIds = [...current, managerUserId];
     await db.collection(STICKER_COLLECTIONS.STICKER_VENUES).doc(venue.venueId)
       .update({ managerUserIds, updatedAt: new Date().toISOString() });
+    // Not refused, but watched: the account holding this address may never have proved it
+    require('../../services/storeTeamWatch').noteIfUnprovenTeamEmail({
+      req, userId: managerUserId, email, venueId: venue.venueId,
+      venueName: venue.name || venue.placeName || null, role: 'manager'
+    });
     res.json({ success: true, data: { managers: await managerRows(managerUserIds) } });
   } catch (error) {
     console.error('❌ Failed to add venue manager:', error);

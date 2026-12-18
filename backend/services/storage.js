@@ -2,6 +2,25 @@
 const { getStorage } = require('../config/firebase');
 const { v4: uuidv4 } = require('uuid');
 const axios = require('axios');
+const { sniffImageType } = require('../utils/imageSniff');
+
+// What a file is stored as is decided by its BYTES, never by the name the
+// client gave it (security audit 2026-12-18): "x.svg+xml" used to be stored
+// as image/svg+xml and "x.html" under a .html name, and a stored file is
+// served from a link other people open. A picture we recognise gets its real
+// type and extension. Anything else is stored as a plain download
+// (application/octet-stream, which no browser renders); its name keeps a
+// picture extension only when the client's was one.
+const EXT_FOR_TYPE = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' };
+const PICTURE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'gif'];
+
+/** Pure: { contentType, ext } for an upload, from its bytes and (only for the name) its filename. */
+const storedTypeFor = (buffer, filename) => {
+  const seen = sniffImageType(buffer);
+  if (seen) return { contentType: seen, ext: EXT_FOR_TYPE[seen] };
+  const named = String(filename || '').split('.').pop().toLowerCase();
+  return { contentType: 'application/octet-stream', ext: PICTURE_EXTENSIONS.includes(named) ? named : 'bin' };
+};
 
 // Upload image to Firebase Storage
 const uploadImage = async (base64Data, filename) => {
@@ -9,8 +28,9 @@ const uploadImage = async (base64Data, filename) => {
     // Remove data URL prefix if present
     const base64 = base64Data.replace(/^data:image\/\w+;base64,/, '');
     
-    // Generate unique filename
-    const ext = filename.split('.').pop() || 'jpg';
+    // Generate unique filename: type and extension from the bytes (see storedTypeFor)
+    const buffer = Buffer.from(base64, 'base64');
+    const { contentType, ext } = storedTypeFor(buffer, filename);
     const uniqueFilename = `circles/${uuidv4()}.${ext}`;
     
     // Get storage bucket
@@ -48,13 +68,10 @@ const uploadImage = async (base64Data, filename) => {
     const bucket = storage.bucket(bucketName);
     const file = bucket.file(uniqueFilename);
     
-    // Convert base64 to buffer
-    const buffer = Buffer.from(base64, 'base64');
-    
     // Create a write stream
     const stream = file.createWriteStream({
       metadata: {
-        contentType: `image/${ext}`,
+        contentType,
         metadata: {
           firebaseStorageDownloadTokens: uuidv4() // This makes the file publicly accessible with a token
         }
@@ -223,6 +240,7 @@ const downloadAndUploadMultipleImages = async (imageUrls) => {
 };
 
 module.exports = {
+  storedTypeFor,
   uploadImage,
   deleteImage,
   downloadAndUploadImage,

@@ -776,6 +776,9 @@ exports.getVideoCommentReplies = async (req, res) => {
     const replies = [];
     for (const replyDoc of repliesQuery.docs) {
       const reply = serializeDoc(replyDoc);
+      // A reply hidden by reports or removed by moderation is invisible, the
+      // same as a top-level comment (getVideoComments)
+      if (reply.moderationStatus === 'under_review' || reply.moderationStatus === 'removed') continue;
       
       // Get user details and flatten for iOS compatibility
       const userDoc = await db.collection(COLLECTIONS.USERS).doc(reply.userId).get();

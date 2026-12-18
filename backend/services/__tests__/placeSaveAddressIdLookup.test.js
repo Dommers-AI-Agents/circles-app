@@ -58,3 +58,20 @@ it('a real Google id is used as sent, with no extra lookup', async () => {
   await savePlace(MATTI, { ...FORUM, googlePlaceId: 'ChIJ-forum', circleId: 'rome', clientSaveId: 'c2' });
   expect(mockEnrich).not.toHaveBeenCalled();
 });
+
+// Security audit 2026-12-18: photo addresses on a save are plain https
+// addresses or they are dropped (utils/photoUrl); any host is fine.
+it('keeps only plain https photo addresses on a new save', async () => {
+  const OURS = 'https://firebasestorage.googleapis.com/v0/b/b.example/o/circles%2Fa.jpg?alt=media&token=t';
+  const APPLE = 'https://is1-ssl.mzstatic.com/image/thumb/x/600x600bb.jpg';
+  mockDetails.mockResolvedValue({ data: { result: { name: 'Trevi Fountain', types: ['tourist_attraction'] } } });
+  const out = await savePlace(MATTI, {
+    ...FORUM, name: 'Trevi Fountain', address: 'Piazza di Trevi, Rome, Italy', googlePlaceId: 'ChIJ-trevi', circleId: 'rome', clientSaveId: 'c3',
+    photos: [OURS, 'javascript:alert(1)', 'https://evil.example/a.jpg"onerror="x', 'http://plain.example/a.jpg', APPLE, 7],
+    ownPhotoUrls: ['javascript:alert(1)', OURS]
+  });
+  expect(out.status).toBe(201);
+  const saved = (await mockDb.collection('places').where('clientSaveId', '==', 'c3').get()).docs[0].data();
+  expect(saved.photos).toEqual([OURS, APPLE]);
+  expect(saved.ownPhotoUrl).toBe(OURS);
+});

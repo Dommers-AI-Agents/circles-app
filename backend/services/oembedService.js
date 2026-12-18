@@ -26,6 +26,11 @@ class OEmbedService {
     };
   }
 
+  /** The guarded HEAD (a method so a test can replace it). */
+  headPublic(url, options) {
+    return require('../utils/safeImageFetch').headPublic(url, options);
+  }
+
   /**
    * Check if URL is a direct video file
    */
@@ -120,9 +125,14 @@ class OEmbedService {
       
       // Try to fetch basic info with a HEAD request
       let contentLength = null;
+      // The address is whatever a signed-in person typed: asked only when
+      // it is a public https address, on the address that was checked, with
+      // no redirect followed (utils/safeImageFetch). This was a plain
+      // axios.head, which would call anything inside our network too
+      // (security audit 2026-12-18). The size is optional either way.
       try {
-        const response = await axios.head(url, { timeout: 5000 });
-        contentLength = response.headers['content-length'];
+        const response = await this.headPublic(url, { timeoutMs: 5000 });
+        contentLength = response.status === 200 ? response.headers['content-length'] : null;
       } catch (error) {
         console.log('Could not fetch video headers:', error.message);
       }

@@ -19,6 +19,7 @@
 const crypto = require('crypto');
 const { ServiceError } = require('../utils/serviceError');
 const { maskEmail } = require('../utils/text');
+const { safeEqual } = require('../utils/safeEqual');
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_TRIES = 5;
@@ -33,7 +34,9 @@ const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
 const emailKey = (email) => crypto.createHash('sha256').update(email).digest('hex');
 const codeHash = (secret, email, code) =>
   crypto.createHmac('sha256', secret).update(`${email}:${code}`).digest('hex');
-const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// utils/safeEqual: a stored hash that is not a string (or holds a character
+// that is more than one byte) made timingSafeEqual throw here
+const sameHash = (a, b) => safeEqual(a, b);
 /**
  * A tidy display name from an email's local part: "jane.doe+clip2@x" →
  * "Jane Doe", "jsmith88@x" → "Jsmith". "Friend" when nothing usable is left.

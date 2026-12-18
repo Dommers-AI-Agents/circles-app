@@ -355,6 +355,12 @@ exports.verifySubscription = async (req, res) => {
                 ownerSubscriptionEnvironment: environment,
                 lastOwnerReceiptVerification: new Date().toISOString()
             }, { merge: true });
+            // Watchdog row when a Sandbox purchase grants or extends Business (nothing is blocked)
+            require('../services/sandboxEntitlementWatch').noteSandboxEntitlement({
+                req, userId, user: existing, family: 'business', productId: businessEntry.product_id, environment,
+                after: { status: finalStatus, expiry: finalExpiryIso, transactionId: businessEntry.original_transaction_id },
+                before: { status: existing.ownerSubscriptionStatus, expiry: existing.ownerSubscriptionExpiryDate, transactionId: existing.ownerOriginalTransactionId }
+            });
             }
             invalidateUserCache(userId);
 
@@ -448,7 +454,10 @@ exports.verifySubscription = async (req, res) => {
                 originalTransactionId: consumerEntry.original_transaction_id,
                 userId,
                 alreadyHeldHere: existingData.appleOriginalTransactionId === consumerEntry.original_transaction_id,
-                transfer: req.body && req.body.transferSubscription === true,
+                // "Move it here" sent for a Business purchase moves Business only
+                // (the receipt can carry both families)
+                transfer: !!(req.body && req.body.transferSubscription === true)
+                    && !ownerSubscriptionService.isBusinessProduct(productId),
                 isTestAccount: require('../services/hiddenAccounts').isHiddenAccount(existingData)
             });
             if (ownership.action === 'moved') {
@@ -502,6 +511,12 @@ exports.verifySubscription = async (req, res) => {
 
             await userRef.set(updateData, { merge: true });
             invalidateUserCache(userId);
+            // Watchdog row when a Sandbox purchase grants or extends Premium (nothing is blocked)
+            require('../services/sandboxEntitlementWatch').noteSandboxEntitlement({
+                req, userId, user: existingData, family: 'premium', productId: consumerEntry.product_id, environment,
+                after: { status: updateData.subscriptionStatus, expiry: updateData.subscriptionExpiryDate, transactionId: consumerEntry.original_transaction_id },
+                before: { status: existingData.subscriptionStatus, expiry: existingData.subscriptionExpiryDate, transactionId: existingData.appleOriginalTransactionId }
+            });
 
             await consumePendingSubscriptions({
                 scope: 'consumer',
@@ -549,7 +564,15 @@ exports.verifySubscription = async (req, res) => {
 
         // Respond with the family the user just acted on; both families'
         // Firestore state is already up to date regardless.
-        const primary = ownerSubscriptionService.isBusinessProduct(newestOverall.product_id)
+        // A request that names its product is about that family, whichever is
+        // newest on the receipt: a Business purchase blocked on another
+        // account must come back as the Business part so the app can offer
+        // to move it. With no product named, the newest decides, as before.
+        const askedBusiness = productId ? ownerSubscriptionService.isBusinessProduct(productId) : null;
+        const businessFirst = askedBusiness === null
+            ? ownerSubscriptionService.isBusinessProduct(newestOverall.product_id)
+            : askedBusiness;
+        const primary = businessFirst
             ? (businessResponse || consumerResponse)
             : (consumerResponse || businessResponse);
         res.json({ success: true, subscription: primary });
@@ -879,6 +902,12 @@ exports.handleSubscriptionWebhook = async (req, res) => {
             if (Object.keys(updateData).length > 0) {
                 await admin.firestore().collection('users').doc(userId).update(updateData);
                 invalidateUserCache(userId);
+                // Sandbox renewals come every few minutes: only switching Premium ON is noted
+                require('../services/sandboxEntitlementWatch').noteSandboxEntitlement({
+                    userId, user: userData, family: 'premium', productId, environment: notificationEnvironment, via: 'webhook', grantOnly: true,
+                    after: { status: updateData.subscriptionStatus, expiry: updateData.subscriptionExpiryDate },
+                    before: { status: userData.subscriptionStatus, expiry: userData.subscriptionExpiryDate }
+                });
                 console.log(`Updated user ${userId} subscription status via webhook (${notificationType})`);
             }
         }
@@ -992,6 +1021,12 @@ async function handleBusinessWebhook({ notificationType, originalTransactionId, 
     updateData.lastOwnerWebhookReceived = new Date().toISOString();
     await userDoc.ref.update(updateData);
     invalidateUserCache(userDoc.id);
+    // Sandbox renewals come every few minutes: only switching Business ON is noted
+    require('../services/sandboxEntitlementWatch').noteSandboxEntitlement({
+        userId: userDoc.id, user: userData, family: 'business', productId: userData.ownerSubscriptionProductId || null, environment: environment || 'Production', via: 'webhook', grantOnly: true,
+        after: { status: updateData.ownerSubscriptionStatus, expiry: updateData.ownerSubscriptionExpiryDate },
+        before: { status: userData.ownerSubscriptionStatus, expiry: userData.ownerSubscriptionExpiryDate }
+    });
     console.log(`Updated user ${userDoc.id} business subscription via webhook (${notificationType})`);
 }
 

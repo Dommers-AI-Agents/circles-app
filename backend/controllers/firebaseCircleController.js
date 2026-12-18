@@ -438,8 +438,32 @@ exports.createCircle = async (req, res, next) => {
       });
     }
 
-    // Create circle data
-    const circleData = createCircle(req.body, req.user.uid);
+    // Create circle data. The model copies whatever it is handed, so the
+    // request body goes in without the fields that are the server's to set
+    // (security audit 2026-12-18): a caller could create a circle that
+    // already listed other people's place ids, followers and likes, carried
+    // the system-circle flags, or named anyone as guest or editor. A new
+    // circle starts empty; guests and editors are connections only, the same
+    // rule as PUT /circles/:id and the share endpoint.
+    const {
+      owner: _owner, places: _places, placesCount: _placesCount, followers: _followers,
+      likes: _likes, likesCount: _likesCount, commentsCount: _commentsCount, activeShares: _activeShares,
+      isSystemCircle: _system, isCheckInCircle: _checkIn, isFollowedPlacesCircle: _followed,
+      createdAt: _createdAt, updatedAt: _updatedAt,
+      sharedWith: requestedGuests, editors: requestedEditors,
+      ...circleInput
+    } = req.body;
+    try {
+      if (Array.isArray(requestedGuests) && requestedGuests.length) {
+        circleInput.sharedWith = await validateGuestList(req.user.uid, requestedGuests);
+      }
+      if (Array.isArray(requestedEditors) && requestedEditors.length) {
+        circleInput.editors = await validateGuestList(req.user.uid, requestedEditors);
+      }
+    } catch (guestError) {
+      return res.status(400).json({ success: false, code: guestError.code, message: guestError.message });
+    }
+    const circleData = createCircle(circleInput, req.user.uid);
     
     // Add to Firestore
     const circleRef = await db.collection(COLLECTIONS.CIRCLES).add(circleData);

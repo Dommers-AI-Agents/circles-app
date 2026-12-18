@@ -32,7 +32,7 @@ function buildRow(kind, { req = null, uid = null, email = null, ip = null, detai
     urgent: KINDS[kind].urgent === true,
     uid: clip(uid || (req && req.user && req.user.uid), 128),
     email: email ? maskEmail(String(email)) : null,
-    ip: clip(ip || (req && (req.siteClientIp || req.ip)), 64),
+    ip: clip(ip || (req && require('../../middleware/trustedClientIp').clientIp(req)), 64),
     path: req ? clip(String(req.originalUrl || req.url || '').split('?')[0], 200) : null,
     method: req ? clip(req.method, 10) : null,
     agent: req && req.headers ? clip(req.headers['user-agent'], 160) : null,

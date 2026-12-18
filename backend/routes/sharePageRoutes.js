@@ -397,7 +397,9 @@ router.get('/app/widget/:id', async (req, res) => {
     if (post) linkQuery.set('post', post);
     if (daily) linkQuery.set('daily', daily);
     if (post || daily) {
-      const preview = await require('../services/dogParkService').publicPreview({ post: post || null, daily: daily || null });
+      // A failed read shows the widget's ordinary page (it used to leave the request hanging)
+      const preview = await require('../services/dogParkService').publicPreview({ post: post || null, daily: daily || null })
+        .catch((error) => { console.error('Dog Park link preview failed:', error.message); return null; });
       if (preview) {
         title = esc(preview.title);
         blurb = esc(preview.description);

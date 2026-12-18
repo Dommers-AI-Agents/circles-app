@@ -22,7 +22,7 @@ const createRateLimiter = (windowMs, max, message, { keyGenerator = personOrAddr
     handler: (req, res) => {
       console.warn(`🚫 Rate limit exceeded for ${keyGenerator(req)} on ${req.path}`);
       if (String(req.originalUrl || '').startsWith('/api/auth') || String(req.originalUrl || '').startsWith('/api/admin')) {
-        require('../services/securityWatch').note('auth_rate_limited', { req });
+        require('../services/securityWatch').note('auth_rate_limited', { req, ip: require('./trustedClientIp').clientIp(req) || null });
       }
       res.status(429).json({
         success: false,

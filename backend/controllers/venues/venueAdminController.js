@@ -197,6 +197,11 @@ exports.setVenueOwner = async (req, res) => {
     }
 
     await rewardService.assignVenueOwner(venueDoc.id, { ownerUserId, ownerEmail: normalizedEmail });
+    // Not refused, but watched: the account holding this address may never have proved it
+    require('../../services/storeTeamWatch').noteIfUnprovenTeamEmail({
+      req, userId: ownerUserId, email: normalizedEmail, venueId: venueDoc.id,
+      venueName: venueDoc.data().name || venueDoc.data().placeName || null, role: 'owner'
+    });
 
     res.json({
       success: true,

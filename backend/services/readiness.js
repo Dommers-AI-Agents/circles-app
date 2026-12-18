@@ -66,10 +66,16 @@ function describe(result, env = process.env) {
 
 /** GET /readiness: 200 when the database answered, 503 otherwise. */
 async function readinessHandler(req, res) {
-  const result = await checkDatabase();
-  if (!result.ready && result.error) console.error(`🩺 readiness: ${result.database}: ${result.error}`);
-  res.set('Cache-Control', 'no-store');
-  res.status(result.ready ? 200 : 503).json(describe(result));
+  try {
+    const result = await checkDatabase();
+    if (!result.ready && result.error) console.error(`🩺 readiness: ${result.database}: ${result.error}`);
+    res.set('Cache-Control', 'no-store');
+    res.status(result.ready ? 200 : 503).json(describe(result));
+  } catch (error) {
+    // Answered, never left hanging: a probe that gets no answer reads as a timeout
+    console.error(`🩺 readiness: check failed: ${error.message}`);
+    if (!res.headersSent) res.status(503).json({ ready: false, database: 'unknown' });
+  }
 }
 
 const _resetForTests = () => { cached = null; };

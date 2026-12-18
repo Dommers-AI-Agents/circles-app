@@ -70,3 +70,23 @@ test('first names', () => {
   expect(firstNameOf({ displayName: 'Prince Grobhelm' })).toBe('Prince');
   expect(firstNameOf({})).toBeNull();
 });
+
+// Security audit 2026-12-18: a private profile by its bare id shows the
+// first name and photo only; the owner's signed invite shows the whole card.
+test('a private profile opened without a genuine invite: first name and photo, counts at zero', async () => {
+  mockDb.collection('users').doc('wes1').set({ displayName: 'Wes Sgroi', profilePicture: 'https://p/wes.jpg', placesCount: 3, circlesCount: 2, profilePrivate: true });
+  for (const token of [undefined, '', 'x'.repeat(32), 'coin:NOPE']) {
+    expect(await invitePreview('wes1', token)).toEqual({ userId: 'wes1', displayName: 'Wes', firstName: 'Wes', profilePicture: 'https://p/wes.jpg',
+      placesCount: 0, circlesCount: 0, profilePrivate: true, inviteValid: false });
+  }
+  expect(await invitePreview('wes1', signInviteToken('wes1'))).toEqual({ userId: 'wes1', displayName: 'Wes Sgroi', firstName: 'Wes',
+    profilePicture: 'https://p/wes.jpg', placesCount: 3, circlesCount: 2, profilePrivate: true, inviteValid: true });
+  // No name at all: the clip's decoder still gets a displayName
+  mockDb.collection('users').doc('anon').set({ profilePrivate: true });
+  expect((await invitePreview('anon', '')).displayName).toBe('Your friend');
+});
+
+test('a public profile by its bare id is unchanged', async () => {
+  expect(await invitePreview('wes1', undefined)).toEqual({ userId: 'wes1', displayName: 'Wes Sgroi', firstName: 'Wes', profilePicture: 'https://p/wes.jpg',
+    placesCount: 3, circlesCount: 2, profilePrivate: false, inviteValid: false });
+});

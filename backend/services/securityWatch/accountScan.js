@@ -47,8 +47,16 @@ function unprovenStoreOwner(venueId, venue = {}, owner = null, approvedByPerson 
     + 'who never proved that email and has no approved claim for it.';
 }
 
+/** Pure: one Business purchase switched on for more than one account. */
+function sharedBusinessPurchase(transactionId, holders = []) {
+  const distinct = [...new Set(holders.map(String))];
+  if (distinct.length < 2) return null;
+  return `One FavCircles Business purchase (${String(transactionId).slice(0, 8)}…) is live on ${distinct.length} accounts: ${distinct.join(', ')}. `
+    + 'One purchase covers one account; the others are getting Business free.';
+}
+
 /**
- * Runs both checks. deps: db, auth. Returns { findings: string[] (new only), checked: {users, stores} }.
+ * Runs the checks. deps: db, auth. Returns { findings: string[] (new only), checked: {users, stores} }.
  * Reads the users collection in pages of field-masked docs; Auth records
  * only for the few accounts with a password under another id.
  */
@@ -57,17 +65,30 @@ async function scanAccounts({ db, auth, now = Date.now, deadlineMs = 4 * 60 * 10
   const started = now();
   const found = new Map(); // key -> text
   let users = 0;
+  const businessHolders = new Map(); // App Store original transaction -> account ids
   await forEachPage(db.collection('users'), async (docs) => {
     for (const doc of docs) {
       users += 1;
       const user = doc.data() || {};
+      // C. one Business purchase live on more than one account
+      if (user.ownerOriginalTransactionId && !user.mergedInto && ['active', 'trial', 'grace_period'].includes(user.ownerSubscriptionStatus)
+        && user.ownerSubscriptionEnvironment !== 'Sandbox') {
+        const holders = businessHolders.get(user.ownerOriginalTransactionId) || [];
+        holders.push(doc.id);
+        businessHolders.set(user.ownerOriginalTransactionId, holders);
+      }
       const manual = (user.linkedProviders || {}).manual;
       if (!manual || isSameUser(manual, doc.id) || user.mergedInto) continue;
       const record = await auth.getUser(String(manual)).catch(() => null);
       const text = foreignPasswordRecord(doc.id, user, record);
       if (text) found.set(`pw:${doc.id}:${manual}`, text);
     }
-  }, { select: ['email', 'createdAt', 'linkedProviders', 'mergedInto'], deadlineMs: Math.max(1000, deadlineMs - (now() - started)), now });
+  }, { select: ['email', 'createdAt', 'linkedProviders', 'mergedInto', 'ownerOriginalTransactionId', 'ownerSubscriptionStatus', 'ownerSubscriptionEnvironment'], deadlineMs: Math.max(1000, deadlineMs - (now() - started)), now });
+
+  for (const [transaction, holders] of businessHolders) {
+    const text = sharedBusinessPurchase(transaction, holders);
+    if (text) found.set(`biz:${transaction}:${[...holders].sort().join(',')}`, text);
+  }
 
   let stores = 0;
   const venues = await db.collection('stickerVenues').select('name', 'venueName', 'ownerUserId', 'ownerManuallyVerified').get();
@@ -95,4 +116,4 @@ async function scanAccounts({ db, auth, now = Date.now, deadlineMs = 4 * 60 * 10
   return { findings: fresh.map(([, text]) => text), standing: found.size, checked: { users, stores } };
 }
 
-module.exports = { scanAccounts, foreignPasswordRecord, unprovenStoreOwner };
+module.exports = { scanAccounts, foreignPasswordRecord, unprovenStoreOwner, sharedBusinessPurchase };

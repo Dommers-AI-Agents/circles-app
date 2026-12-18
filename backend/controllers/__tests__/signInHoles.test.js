@@ -119,6 +119,113 @@ describe('POST /auth/login: whose password is it', () => {
   });
 });
 
+describe('POST /auth/login: wrong passwords for one email (services/wrongTryLimit)', () => {
+  const LOCKED = { success: false, message: 'Too many wrong passwords. Try again in a few minutes, or reset your password.' };
+  const wrong = () => { global.fetch = jest.fn(async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'INVALID_LOGIN_CREDENTIALS' } }) })); };
+  const right = () => { global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ idToken: 'x' }) })); };
+  const lockRows = () => [...mockDb.rows('rateLimits').values()];
+  const events = (kind) => [...mockDb.rows('securityEvents').values()].filter((row) => row.kind === kind);
+  const own = async (email = 'own@example.com', uid = 'own') => { await users().doc(uid).set({ email }); record(uid, email); };
+
+  test('ten wrong ones answer as before; the eleventh from that address is refused without asking Firebase', async () => {
+    await own();
+    wrong();
+    for (let i = 0; i < 10; i += 1) {
+      expect(await call(controller.login, { email: 'own@example.com', password: `guess${i}` })).toEqual({ status: 401, payload: { success: false, message: 'Invalid credentials' } });
+    }
+    expect(global.fetch).toHaveBeenCalledTimes(10);
+    expect(events('login_failed')).toHaveLength(10);
+    expect(events('login_locked')).toHaveLength(1);
+    expect(events('login_locked')[0].email).toBe('ow***@example.com');
+    right(); // even the right password waits out the window
+    expect(await call(controller.login, { email: 'Own@Example.com ', password: 'p' })).toEqual({ status: 429, payload: LOCKED });
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(events('login_locked')).toHaveLength(1);
+    // The email is nowhere in the counters (this address's, and the any-address one)
+    expect(lockRows()).toHaveLength(2);
+    expect(JSON.stringify([...mockDb.rows('rateLimits').entries()])).not.toContain('own@');
+  });
+
+  test("a stranger's ten guesses don't lock the real person out; forty from many addresses do", async () => {
+    await own();
+    const from = async (ip, password = 'guess') => {
+      let status = 200;
+      const res = { status(code) { status = code; return this; }, json() { return this; } };
+      await controller.login({ body: { email: 'own@example.com', password }, ip, headers: {} }, res, (e) => { throw e; });
+      return status;
+    };
+    wrong();
+    for (let i = 0; i < 10; i += 1) expect(await from('9.9.9.9')).toBe(401);
+    expect(await from('9.9.9.9')).toBe(429);
+    right(); // the real person, at home
+    expect(await from('1.1.1.1', 'p')).toBe(200);
+    wrong(); // spread out: 4 addresses, 10 each
+    for (const ip of ['2.2.2.1', '2.2.2.2', '2.2.2.3', '2.2.2.4']) {
+      for (let i = 0; i < 10; i += 1) expect(await from(ip)).toBe(401);
+    }
+    right();
+    expect(await from('1.1.1.1', 'p')).toBe(429);
+  });
+
+  test('another email is not locked by it, and the window passing opens it again', async () => {
+    await own(); await own('other@example.com', 'other');
+    wrong();
+    for (let i = 0; i < 11; i += 1) await call(controller.login, { email: 'own@example.com', password: 'guess' });
+    right();
+    expect((await call(controller.login, { email: 'other@example.com', password: 'p' })).status).toBe(200);
+    const realNow = Date.now;
+    Date.now = () => realNow() + 15 * 60 * 1000;
+    try {
+      expect((await call(controller.login, { email: 'own@example.com', password: 'p' })).status).toBe(200);
+    } finally { Date.now = realNow; }
+  });
+
+  test('the right password inside the limit clears the count', async () => {
+    await own();
+    wrong();
+    for (let i = 0; i < 9; i += 1) await call(controller.login, { email: 'own@example.com', password: 'guess' });
+    right();
+    expect((await call(controller.login, { email: 'own@example.com', password: 'p' })).status).toBe(200);
+    expect(lockRows()).toHaveLength(0);
+    wrong();
+    for (let i = 0; i < 9; i += 1) expect((await call(controller.login, { email: 'own@example.com', password: 'guess' })).status).toBe(401);
+    expect(events('login_locked')).toHaveLength(0);
+  });
+
+  test('an email with no account answers the same way as one with: ten times 401, then 429', async () => {
+    wrong();
+    for (let i = 0; i < 10; i += 1) {
+      expect(await call(controller.login, { email: 'nobody@example.com', password: 'guess' })).toEqual({ status: 401, payload: { success: false, message: 'Invalid credentials' } });
+    }
+    expect(await call(controller.login, { email: 'nobody@example.com', password: 'guess' })).toEqual({ status: 429, payload: LOCKED });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test('Firebase being unreachable, busy or down is not a wrong password', async () => {
+    await own();
+    global.fetch = jest.fn(async () => { throw new Error('network'); });
+    for (let i = 0; i < 12; i += 1) expect((await call(controller.login, { email: 'own@example.com', password: 'p' })).status).not.toBe(429);
+    expect(lockRows()).toHaveLength(0);
+    for (const status of [429, 500, 503]) {
+      global.fetch = jest.fn(async () => ({ ok: false, status, json: async () => ({ error: { message: 'busy' } }) }));
+      for (let i = 0; i < 12; i += 1) expect((await call(controller.login, { email: 'own@example.com', password: 'p' })).status).toBe(401);
+      expect(lockRows()).toHaveLength(0);
+    }
+    expect(events('login_locked')).toHaveLength(0);
+  });
+
+  test('a database error on the counter lets sign-in through', async () => {
+    await own();
+    const real = mockDb.runTransaction;
+    mockDb.runTransaction = async () => { throw new Error('firestore down'); };
+    try {
+      expect((await call(controller.login, { email: 'own@example.com', password: 'p' })).status).toBe(200);
+      wrong();
+      expect((await call(controller.login, { email: 'own@example.com', password: 'p' })).status).toBe(401);
+    } finally { mockDb.runTransaction = real; }
+  });
+});
+
 describe('setting a first password when a record already holds the address', () => {
   const proven = { email: 'v@example.com', linkedProviders: { apple: 'sub' }, createdAt: '2026-01-01T00:00:00.000Z' };
   test("a stranger's unverified record is replaced by the proven owner's", async () => {

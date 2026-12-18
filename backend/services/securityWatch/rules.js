@@ -26,6 +26,9 @@ const KINDS = {
   store_claim_unproven_email: { urgent: true,
     label: 'A store was handed to an account because it typed the store\'s owner email (never proved)',
     meaning: 'OPEN HOLE. Check that this person is the owner; if not, remove them in Manage Store.' },
+  store_team_unproven_email: {
+    label: 'A store\'s owner or manager was set by email, and that account never proved the email',
+    meaning: 'Someone was put on a store\'s team on purpose, by typing an address. Whoever made the account with that address may not be the person who was meant. Check with the store, and remove them in Manage Store if not.' },
   admin_route_denied: { burst: 5,
     label: 'A signed-in account asked for an admin-only page',
     meaning: 'The app never does this for an ordinary account, so it is someone exploring.' },
@@ -62,6 +65,12 @@ const KINDS = {
   unhandled_rejection: { burst: 3,
     label: 'A request made the server throw where nothing caught it',
     meaning: 'A bug a crafted request can reach. The server stayed up.' },
+  login_locked: { burst: 3,
+    label: 'An email reached 10 wrong passwords in 15 minutes and was locked',
+    meaning: 'Password sign-in for that email waits out the 15 minutes, from every address. Once is a person who forgot; again and again on one email is guessing.' },
+  sandbox_entitlement: {
+    label: 'A test-store (sandbox) purchase unlocked a paid feature on a real account',
+    meaning: 'Expected for App Review and TestFlight testers. Anyone else is using a test Apple ID to get Premium or Business free.' },
   account_scan_finding: { urgent: true,
     label: 'The nightly account check found something',
     meaning: 'See the lines below it.' }

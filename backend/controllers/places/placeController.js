@@ -31,6 +31,7 @@ const { propagateVenueUpdates } = require('../../services/placeVenueSync.js');
 const venueDetails = require('../../services/venueDetailsService');
 const { sendServiceError } = require('../../utils/serviceError');
 const { publicUserSummary } = require('../../services/publicProjection');
+const { isSafePhotoUrl, safePhotoUrls, safePhotoList } = require('../../utils/photoUrl');
 
 const placeSaveService = require('../../services/placeSaveService');
 const { isVerifiedVenueOwner } = placeSaveService;
@@ -905,9 +906,30 @@ exports.updatePlace = async (req, res, next) => {
     // Handle photo operations
     let addedPhotoUrl = null;
     let photoOps = null;
+    // A whole `photos` array sent straight in the body (the apps send
+    // addPhotos / removePhotos): what the save already holds stays as it is,
+    // anything new must be a plain https address (utils/photoUrl)
+    if ('photos' in updateData) {
+      if (Array.isArray(updateData.photos)) updateData.photos = safePhotoList(updateData.photos, place.photos);
+      else delete updateData.photos;
+    }
+    if ('ownPhotoUrl' in updateData && updateData.ownPhotoUrl !== null && !isSafePhotoUrl(updateData.ownPhotoUrl)) {
+      delete updateData.ownPhotoUrl;
+    }
     if (updateData.addPhotos || updateData.removePhotos) {
+      // Only plain https addresses are kept (no quotes, angle brackets,
+      // whitespace or control characters); the rest are dropped silently
+      const offered = Array.isArray(updateData.addPhotos) ? updateData.addPhotos : null;
+      if (offered) {
+        updateData.addPhotos = safePhotoUrls(offered);
+        if (updateData.addPhotos.length < offered.length) {
+          require('../../services/securityWatch').note('media_url_refused', {
+            req, detail: { where: 'place addPhotos', dropped: offered.length - updateData.addPhotos.length }
+          });
+        }
+      }
       photoOps = {
-        added: Array.isArray(updateData.addPhotos) ? updateData.addPhotos.filter((u) => typeof u === 'string') : [],
+        added: Array.isArray(updateData.addPhotos) ? updateData.addPhotos : [],
         removed: Array.isArray(updateData.removePhotos) ? updateData.removePhotos.filter((u) => typeof u === 'string') : []
       };
       console.log('📷 Processing photo operations:', {
@@ -920,7 +942,7 @@ exports.updatePlace = async (req, res, next) => {
       let currentPhotos = place.photos || [];
 
       // Add new photos to the array
-      if (updateData.addPhotos && Array.isArray(updateData.addPhotos)) {
+      if (updateData.addPhotos && Array.isArray(updateData.addPhotos) && updateData.addPhotos.length > 0) {
         console.log('📷 Adding photos:', updateData.addPhotos);
         addedPhotoUrl = updateData.addPhotos[0] || null; // piggy-bank earn ref
         currentPhotos = [...currentPhotos, ...updateData.addPhotos];

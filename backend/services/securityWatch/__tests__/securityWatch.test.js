@@ -1,7 +1,7 @@
 // The security watchdog (Wes, 2026-12-18)
 const rules = require('../rules');
 const watch = require('../index');
-const { foreignPasswordRecord, unprovenStoreOwner } = require('../accountScan');
+const { foreignPasswordRecord, unprovenStoreOwner, sharedBusinessPurchase } = require('../accountScan');
 const { noteProofOnUnprovenAccount } = require('../../emailProof');
 
 const fakeDb = () => {
@@ -99,6 +99,11 @@ describe('nightly account check', () => {
     expect(unprovenStoreOwner('v1', venue, { ...unproven, linkedProviders: { apple: 's' } }, false)).toBeNull();
     expect(unprovenStoreOwner('v1', venue, { ...unproven, createdAt: '2026-01-01T00:00:00.000Z' }, false)).toBeNull();
   });
+});
+
+test('one Business purchase on two accounts is a finding; on one it is not', () => {
+  expect(sharedBusinessPurchase('2000001234', ['a', 'b', 'a'])).toContain('live on 2 accounts: a, b');
+  expect(sharedBusinessPurchase('2000001234', ['a', 'a'])).toBeNull();
 });
 
 describe('the open hole: proof arriving on an account nobody proved', () => {

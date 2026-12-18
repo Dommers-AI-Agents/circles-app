@@ -332,11 +332,24 @@ async function completeFor(oauthReq: AuthRequest, login: any, env: Env, method: 
   return new Response(null, { status: 302, headers: { Location: redirectTo, "Cache-Control": "no-store" } });
 }
 
-async function postFirebaseLogin(idToken: string, env: Env): Promise<{ res: Response; body: any }> {
+/**
+ * Who is signing in, for the backend's limits on wrong passwords and codes:
+ * every call from here reaches it from Cloudflare's address, so without this
+ * all connector users counted as one and a guesser hid among them. The
+ * backend believes the address only with the key the two of us hold
+ * (MCP_CONNECT_KEY, middleware/trustedClientIp); no key or no address = send
+ * nothing, as before.
+ */
+function visitorHeaders(request: Request, env: Env): Record<string, string> {
+  const ip = (request.headers.get("CF-Connecting-IP") || "").trim();
+  return env.MCP_CONNECT_KEY && ip ? { "X-Fc-Mcp-Key": env.MCP_CONNECT_KEY, "X-Fc-Client-Ip": ip } : {};
+}
+
+async function postFirebaseLogin(idToken: string, request: Request, env: Env): Promise<{ res: Response; body: any }> {
   const apiBase = env.FAVCIRCLES_API || DEFAULT_API_BASE;
   const res = await fetch(`${apiBase}/auth/firebase`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...visitorHeaders(request, env) },
     body: JSON.stringify({ idToken }),
   });
   return { res, body: await res.json().catch(() => ({})) };
@@ -364,7 +377,7 @@ async function handleAuthorizePost(request: Request, env: Env): Promise<Response
     const codeApi = env.FAVCIRCLES_API || DEFAULT_API_BASE;
     const codeRes = await fetch(`${codeApi}/mcp-connect/redeem`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Fc-Mcp-Key": env.MCP_CONNECT_KEY },
+      headers: { "Content-Type": "application/json", "X-Fc-Mcp-Key": env.MCP_CONNECT_KEY, ...visitorHeaders(request, env) },
       body: JSON.stringify({ code: connectCode }),
     });
     const codeLogin: any = await codeRes.json().catch(() => ({}));
@@ -397,16 +410,16 @@ async function handleAuthorizePost(request: Request, env: Env): Promise<Response
     if (problems.length) return again(problems.join(" "), signupState);
     loginRes = await fetch(`${apiBase}/auth/register`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...visitorHeaders(request, env) },
       body: JSON.stringify({ email, password, displayName, ...(zipcode ? { zipcode } : {}) }),
     });
     login = await loginRes.json().catch(() => ({}));
   } else if (idToken) {
-    ({ res: loginRes, body: login } = await postFirebaseLogin(idToken, env));
+    ({ res: loginRes, body: login } = await postFirebaseLogin(idToken, request, env));
   } else if (email && password) {
     loginRes = await fetch(`${apiBase}/auth/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...visitorHeaders(request, env) },
       body: JSON.stringify({ email, password }),
     });
     login = await loginRes.json().catch(() => ({}));
@@ -534,7 +547,7 @@ async function handleSocialComplete(request: Request, env: Env): Promise<Respons
     return renderLogin(request, oauthReq, client, env, socialErrorMessage(provider, error || "no_token"));
   }
 
-  const { res, body: login } = await postFirebaseLogin(token, env);
+  const { res, body: login } = await postFirebaseLogin(token, request, env);
   if (!res.ok || !login?.success || !login?.user?._id) {
     logAuth("social_failed", { provider, reason: "backend_rejected", status: res.status, client: oauthReq.clientId });
     return renderLogin(request, oauthReq, client, env,

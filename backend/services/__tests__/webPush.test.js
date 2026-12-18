@@ -1,7 +1,7 @@
 // Browser notifications (services/webPush.js): where a tap lands, what is
 // sent, and which subscriptions are accepted.
 jest.mock('../../config/firebase', () => ({ getFirestore: () => ({}) }));
-const { webPathFor, payloadFor, cleanSubscription } = require('../webPush');
+const { webPathFor, payloadFor, cleanSubscription, pushServiceHost } = require('../webPush');
 
 test('a tap lands where the app would land', () => {
   expect(webPathFor({ type: 'new_message', data: { conversationId: 'c1' } })).toBe('/messages/c1');
@@ -31,4 +31,35 @@ test('only a real https subscription with both keys is kept', () => {
   expect(() => cleanSubscription({ ...good, endpoint: 'not a url' })).toThrow();
   expect(() => cleanSubscription({ endpoint: good.endpoint, keys: { p256dh: 'k' } })).toThrow();
   expect(() => cleanSubscription(null)).toThrow();
+});
+
+// Security audit 2026-12-18: the endpoint is an address this server posts
+// to, so only the push services browsers really use are accepted.
+test('a subscription is kept only on a browser push service', () => {
+  const keys = { p256dh: 'k'.repeat(87), auth: 'a'.repeat(22) };
+  for (const endpoint of [
+    'https://fcm.googleapis.com/fcm/send/abc:def',
+    'https://fcm.googleapis.com/wp/abc',
+    'https://updates.push.services.mozilla.com/wpush/v2/gAAAA',
+    'https://wns2-by3p.notify.windows.com/w/?token=abc',
+    'https://web.push.apple.com/QAbc',
+    'https://api.push.apple.com/3/device/abc'
+  ]) {
+    expect(pushServiceHost(endpoint)).not.toBe('');
+    expect(cleanSubscription({ endpoint, keys })).toEqual({ endpoint, keys });
+  }
+  for (const endpoint of [
+    'https://169.254.169.254/computeMetadata/v1/',
+    'https://metadata.google.internal/x',
+    'https://localhost/push',
+    'https://evil.example/fcm.googleapis.com/send',
+    'https://fcm.googleapis.com.evil.example/send',
+    'https://evilnotify.windows.com/w',
+    'https://user:pw@fcm.googleapis.com/fcm/send/abc',
+    'https://fcm.googleapis.com:8443/fcm/send/abc',
+    'http://fcm.googleapis.com/fcm/send/abc'
+  ]) {
+    expect(pushServiceHost(endpoint)).toBe('');
+    expect(() => cleanSubscription({ endpoint, keys })).toThrow(/aren't valid/);
+  }
 });

@@ -24,11 +24,17 @@ const reply = (req, res, key, value) => {
 exports.getStorefront = async (req, res) => {
   // A store gets its web address the first time its owner opens Manage
   // Store (best-effort: the rest of the screen never waits on it)
-  if (!req.venue.slug && (req.venue.isVirtual !== true || (req.venue.onlineStore && req.venue.onlineStore.status))) {
-    await require('../../services/venueSlugService').ensureSlug(req.venue)
-      .catch((e) => console.warn('Venue slug mint failed:', e.message));
+  try {
+    if (!req.venue.slug && (req.venue.isVirtual !== true || (req.venue.onlineStore && req.venue.onlineStore.status))) {
+      await require('../../services/venueSlugService').ensureSlug(req.venue)
+        .catch((e) => console.warn('Venue slug mint failed:', e.message));
+    }
+    res.json({ success: true, data: storefront.ownerStorefront(req.venue, { isSuperUser: req.user && req.user.isSuperUser === true }) });
+  } catch (error) {
+    // Answered, never left hanging
+    console.error('❌ Failed to load the store page settings:', error);
+    if (!res.headersSent) res.status(500).json({ success: false, error: 'Failed to load storefront' });
   }
-  res.json({ success: true, data: storefront.ownerStorefront(req.venue, { isSuperUser: req.user && req.user.isSuperUser === true }) });
 };
 
 // @route PUT /api/rewards/venues/:venueId/slug   body: { slug }   (primary owner)

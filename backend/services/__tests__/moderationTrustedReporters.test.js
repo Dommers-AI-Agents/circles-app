@@ -27,7 +27,7 @@ const report = (reporterId) => put('reports', `comment_c1_${reporterId}`, {
 });
 
 beforeEach(() => {
-  for (const name of ['users', 'reports', 'placeComments']) mockDb.rows(name).clear();
+  for (const name of ['users', 'reports', 'placeComments', 'video_comments', 'videoComments']) mockDb.rows(name).clear();
   jest.clearAllMocks();
 });
 
@@ -106,5 +106,29 @@ describe('notifyAdmin', () => {
     );
     expect(alertAdmin).toHaveBeenCalledTimes(1);
     expect(alertAdmin.mock.calls[0][0].body).toContain('Trusted reporters (account ≥7 days, not banned): 0');
+  });
+});
+
+// Security audit 2026-12-18: video comments live in `video_comments`; the
+// auto-hide read `videoComments`, which nothing writes, so it never hid one.
+describe('a reported video comment', () => {
+  const { contentRef } = require('../moderationService');
+  test('is looked up where video comments are stored', () => {
+    expect(require('../momentDeletion').VIDEO_COMMENTS).toBe('video_comments');
+    const spy = jest.spyOn(mockDb, 'collection');
+    contentRef('video_comment', 'vc1');
+    expect(spy).toHaveBeenCalledWith('video_comments');
+    spy.mockRestore();
+  });
+
+  test('is hidden once enough trusted people report it', async () => {
+    await put('video_comments', 'vc1', { videoId: 'v1', userId: 'sal', text: 'rude' });
+    for (let i = 0; i < AUTO_HIDE_THRESHOLD; i++) {
+      await put('users', `r${i}`, { createdAt: daysAgo(30) });
+      await put('reports', `video_comment_vc1_r${i}`, { reporterId: `r${i}`, reportedItemType: 'video_comment', reportedItemId: 'vc1', reason: 'spam' });
+    }
+    const result = await applyAutoHideIfNeeded('video_comment', 'vc1');
+    expect(result.hidden).toBe(true);
+    expect((await mockDb.collection('video_comments').doc('vc1').get()).data().moderationStatus).toBe('under_review');
   });
 });
