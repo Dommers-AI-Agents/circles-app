@@ -24,7 +24,8 @@ const LEFT_FAST_MS = 10 * 1000;
  * THE verdict thresholds, in one place. Each check is Healthy at or better
  * than `healthy`, Poor at or worse than `poor`, Watch in between. The verdict
  * is the worst check (any Poor → Poor; else any Watch → Watch; else Healthy).
- * Below `minViewerDays` viewer-days or `minEvents` events in the window, the
+ * Below `minViewers` different people, `minViewerDays` viewer-days or
+ * `minEvents` events in the window (a couple of people's taste isn't a signal), the
  * verdict is "Not enough data yet" (the numbers are still shown).
  *
  * Why these numbers: swiping a short clip away is normal (TikTok-style), so a
@@ -34,6 +35,7 @@ const LEFT_FAST_MS = 10 * 1000;
  * own breakage.
  */
 const VERDICT_RULES = Object.freeze({
+  minViewers: 5,
   minViewerDays: 15,
   minEvents: 150,
   checks: Object.freeze([
@@ -235,8 +237,8 @@ function grade(check, value) {
 /** The plain verdict for a summary. */
 function verdict(summary, rules = VERDICT_RULES) {
   const checks = rules.checks.map((c) => ({ key: c.key, label: c.label, better: c.better, healthy: c.healthy, poor: c.poor, value: summary[c.key], status: grade(c, summary[c.key]) }));
-  if (summary.viewerDays < rules.minViewerDays || summary.events < rules.minEvents) {
-    return { status: 'early', label: 'Not enough data yet', reasons: [`${summary.viewerDays} visits and ${summary.events} reels so far; the verdict starts at ${rules.minViewerDays} visits and ${rules.minEvents} reels.`], checks };
+  if (summary.viewers < rules.minViewers || summary.viewerDays < rules.minViewerDays || summary.events < rules.minEvents) {
+    return { status: 'early', label: 'Not enough data yet', reasons: [`${summary.viewers} ${summary.viewers === 1 ? 'person' : 'people'}, ${summary.viewerDays} visits and ${summary.events} reels so far; the verdict starts at ${rules.minViewers} people, ${rules.minViewerDays} visits and ${rules.minEvents} reels.`], checks };
   }
   const poor = checks.filter((c) => c.status === 'poor');
   const watch = checks.filter((c) => c.status === 'watch');

@@ -95,8 +95,10 @@ describe('reels dashboard metrics', () => {
   });
 
   test('verdict: not enough data, healthy, watch and poor from the one thresholds constant', () => {
-    const base = { viewerDays: 50, events: 600, fastSkipRate: 0.3, leftWithin10sRate: 0.1, reelsPerViewerDay: 12, negativeRate: 0.02, unplayableRate: 0.01 };
+    const base = { viewers: 12, viewerDays: 50, events: 600, fastSkipRate: 0.3, leftWithin10sRate: 0.1, reelsPerViewerDay: 12, negativeRate: 0.02, unplayableRate: 0.01 };
     expect(rm.verdict({ ...base, viewerDays: 3, events: 40 }).status).toBe('early');
+    // two keen people watching every day isn't a signal, however many visits they log
+    expect(rm.verdict({ ...base, viewers: 2, viewerDays: 30, events: 1000 }).status).toBe('early');
     expect(rm.verdict(base).status).toBe('healthy');
     const w = rm.verdict({ ...base, fastSkipRate: 0.55 });
     expect(w.status).toBe('watch');
