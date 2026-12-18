@@ -70,6 +70,9 @@ struct SubscriptionInfo: Codable {
     /// The phone's App Store subscription belongs to another account (2026-11-07)
     var linkedElsewhere: Bool? = nil
     var linkedEmailHint: String? = nil
+    /// "business" when the answer is about FavCircles Business (the store
+    /// owner's subscription); absent for Premium and from older servers
+    var scope: String? = nil
     
     var daysLeftInTrial: Int? {
         guard status == .trial, let trialEnd = trialEndDate else { return nil }

@@ -95,6 +95,23 @@ enum ScanActionCopy {
     static func ownerCodeTaken(_ name: String) -> String { "\(name) is already set up on FavCircles. Here's the store." }
     static func ownerCodeExpired(_ name: String) -> String { "This owner code has run out. Here's \(name)." }
 
+    /// "Who's it for?" before a store setup code is made. What the server does
+    /// (scanActionService.isIntendedOwner, 2026-12-18): only an account that
+    /// has confirmed the code's email is approved at once; a phone number
+    /// approves nobody.
+    static let storeSetupAsk = "Their first name: the phone greets them by it. Their email: the owner is approved at once when they sign in with Apple, Google or an emailed code for that address; anyone else who taps it waits for your approval. Their phone: for your records; a phone number alone never approves anyone. With an email or phone the code never expires, so it can live on a totem. All optional."
+
+    /// The made code's last lines: who gets the store, and how long it works
+    static func storeSetupWhoGetsIt(email: String?, phone: String?) -> String {
+        if let email, !email.isEmpty {
+            return "\(email) is approved at once, signed in with Apple, Google or an emailed code for that address; anyone else waits for your approval. Never expires: fine for a totem."
+        }
+        if let phone, !phone.isEmpty {
+            return "No email on it, so whoever taps it waits for your approval (the phone number is for your records). Never expires: fine for a totem."
+        }
+        return "One use: the first person to sign up gets it. Works for 14 days."
+    }
+
     /// The done alert's extra action after a save
     static let moveButton = "Move to another list"
 

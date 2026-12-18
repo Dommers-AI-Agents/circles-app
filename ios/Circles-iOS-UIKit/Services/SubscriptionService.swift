@@ -27,6 +27,12 @@ class SubscriptionService: ObservableObject {
     // FavCircles Business (store-owner) entitlement — tracked separately from
     // consumer premium; never merged into subscriptionStatus
     @Published private(set) var isBusinessSubscriber = false
+    /// The last Business verify found the purchase on another FavCircles
+    /// account: nothing was applied. Holds what "Move it here" resends.
+    private var businessMove: (emailHint: String?, body: [String: Any])?
+    var businessIsOnAnotherAccount: Bool { businessMove != nil }
+
+    enum BusinessMoveOutcome { case moved, notNow, failed }
 
     private var productIds = [
         SubscriptionProduct.monthlyProductId,
@@ -159,6 +165,8 @@ class SubscriptionService: ObservableObject {
     /// `venueId`: for Business products, the venue this subscription is being
     /// purchased for — each store subscribes separately, and the backend binds
     /// the entitlement to this one venue.
+    /// A Business purchase that turns out to be on another account sets
+    /// `businessIsOnAnotherAccount`; the paywall then calls `offerBusinessMove`.
     func purchase(_ product: SubscriptionProduct, venueId: String? = nil) async throws -> PurchaseResult {
         do {
             // Stamp the purchase with a token derived from the app account, so
@@ -185,7 +193,9 @@ class SubscriptionService: ObservableObject {
                     transaction: transaction,
                     venueId: venueId,
                     attempts: 3,
-                    signedTransaction: verification.jwsRepresentation
+                    signedTransaction: verification.jwsRepresentation,
+                    // The owner paywall asks, once its spinner is gone
+                    asksToMoveBusiness: false
                 )
                 if synced {
                     await transaction.finish()
@@ -215,12 +225,14 @@ class SubscriptionService: ObservableObject {
 
     /// `venueId`: when restoring from a venue's paywall, lets the backend bind
     /// a not-yet-bound business subscription to that venue.
-    func restorePurchases(venueId: String? = nil) async throws {
+    /// `asksToMoveBusiness: false`: the caller (the owner paywall) checks
+    /// `businessIsOnAnotherAccount` and asks itself.
+    func restorePurchases(venueId: String? = nil, asksToMoveBusiness: Bool = true) async throws {
         try await AppStore.sync()
         await updateSubscriptionStatus()
 
         // Sync with backend after restore
-        await syncCurrentSubscriptionWithBackend(venueId: venueId)
+        await syncCurrentSubscriptionWithBackend(venueId: venueId, asksToMoveBusiness: asksToMoveBusiness)
     }
     
     // MARK: - Check Subscription Status
@@ -389,7 +401,8 @@ class SubscriptionService: ObservableObject {
         transaction: Transaction,
         venueId: String? = nil,
         attempts: Int = 1,
-        signedTransaction: String? = nil
+        signedTransaction: String? = nil,
+        asksToMoveBusiness: Bool = true
     ) async -> Bool {
         // The legacy receipt is NOT guaranteed to contain a StoreKit 2 purchase
         // that just happened (especially a brand-new subscription) — the signed
@@ -422,8 +435,10 @@ class SubscriptionService: ObservableObject {
         let isBusinessReceipt = SubscriptionProduct.isBusinessProductId(transaction.productID)
         let totalAttempts = max(1, attempts)
 
+        if isBusinessReceipt { businessMove = nil }
+
         for attempt in 1...totalAttempts {
-            let succeeded = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let answer = await withCheckedContinuation { (continuation: CheckedContinuation<SubscriptionInfo?, Never>) in
                 APIService.shared.request(
                     endpoint: "users/subscription/verify",
                     method: .post,
@@ -433,25 +448,34 @@ class SubscriptionService: ObservableObject {
                     switch result {
                     case .success(let response):
                         Logger.debug("✅ Subscription synced with backend")
-                        // A business receipt must never overwrite the consumer
-                        // premium status shown in the app
-                        if !isBusinessReceipt {
-                            self.updateLocalSubscriptionInfo(response.subscription)
-                            // On another account: say where, and offer to move it here
-                            if response.subscription.linkedElsewhere == true {
-                                SubscriptionMovePrompt.offer(emailHint: response.subscription.linkedEmailHint) {
-                                    self.moveSubscriptionHere(body: body)
-                                }
-                            }
-                        }
-                        continuation.resume(returning: true)
+                        continuation.resume(returning: response.subscription)
                     case .failure(let error):
                         Logger.debug("❌ Failed to sync subscription (attempt \(attempt)/\(totalAttempts)): \(error)")
-                        continuation.resume(returning: false)
+                        continuation.resume(returning: nil)
                     }
                 }
             }
-            if succeeded { return true }
+            if let answer {
+                // A business receipt, or the Business part of the answer (the
+                // server sends the newest purchase's family), must never
+                // overwrite the consumer premium status shown in the app
+                if !isBusinessReceipt && !SubscriptionMoveRule.isBusiness(answer) {
+                    updateLocalSubscriptionInfo(answer)
+                }
+                // On another account: say where, and offer to move it here
+                switch SubscriptionMoveRule.offer(receiptIsBusiness: isBusinessReceipt, answer: answer) {
+                case .premium:
+                    SubscriptionMovePrompt.offer(emailHint: answer.linkedEmailHint) {
+                        self.moveSubscriptionHere(body: body)
+                    }
+                case .business:
+                    businessMove = (answer.linkedEmailHint, body)
+                    if asksToMoveBusiness { offerBusinessMove(from: nil, force: false) }
+                case nil:
+                    break
+                }
+                return true
+            }
             if attempt < totalAttempts {
                 try? await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000)
             }
@@ -459,16 +483,40 @@ class SubscriptionService: ObservableObject {
         return false
     }
 
-    /// "Move it here": the same receipt, with the explicit ask to move it
-    private func moveSubscriptionHere(body: [String: Any]) {
+    /// "Move it here": the same receipt, with the explicit ask to move it.
+    /// `done(true)`: the server answered, and not with "still on another account".
+    private func moveSubscriptionHere(body: [String: Any], family: SubscriptionFamily = .premium, done: ((Bool) -> Void)? = nil) {
         var moved = body
         moved["transferSubscription"] = true
         APIService.shared.request(endpoint: "users/subscription/verify", method: .post, body: moved, requiresAuth: true) {
             (result: Result<SubscriptionResponse, APIError>) in
-            if case .success(let response) = result {
-                self.updateLocalSubscriptionInfo(response.subscription)
+            DispatchQueue.main.async {
+                guard case .success(let response) = result else { done?(false); return }
+                let answer = response.subscription
+                // Business never touches the Premium status shown in the app
+                if family == .premium && !SubscriptionMoveRule.isBusiness(answer) {
+                    self.updateLocalSubscriptionInfo(answer)
+                }
+                done?(SubscriptionMoveRule.offer(receiptIsBusiness: family == .business, answer: answer) == nil)
             }
         }
+    }
+
+    /// The Business purchase is on another account: say where and offer to
+    /// move it here (the Premium prompt, in Business words). `force`: the
+    /// owner just tapped Subscribe or Restore; otherwise once per account.
+    /// The server binds the store itself; callers re-read their venues after `.moved`.
+    func offerBusinessMove(from host: UIViewController?, force: Bool = true, done: ((BusinessMoveOutcome) -> Void)? = nil) {
+        guard let offer = businessMove else { done?(.notNow); return }
+        SubscriptionMovePrompt.offer(family: .business, emailHint: offer.emailHint, force: force, from: host, move: {
+            self.moveSubscriptionHere(body: offer.body, family: .business) { moved in
+                if moved {
+                    self.businessMove = nil
+                    OwnedStoreCache.refresh(force: true)
+                }
+                done?(moved ? .moved : .failed)
+            }
+        }, notNow: { done?(.notNow) })
     }
 
     /// The backend's verifyReceipt consumes the legacy app-receipt file, which
@@ -490,7 +538,7 @@ class SubscriptionService: ObservableObject {
     /// Sync current subscription with backend (called on app launch, login,
     /// and restore). `venueId` lets a venue-scoped restore bind an unbound
     /// business subscription.
-    func syncCurrentSubscriptionWithBackend(venueId: String? = nil) async {
+    func syncCurrentSubscriptionWithBackend(venueId: String? = nil, asksToMoveBusiness: Bool = true) async {
         Logger.debug("🔄 Syncing current subscription with backend...")
 
         // Skip if user is not logged in
@@ -535,7 +583,8 @@ class SubscriptionService: ObservableObject {
 
         if let (transaction, jws) = latestBusiness {
             Logger.debug("🏪 Found active business subscription, syncing with backend...")
-            await syncSubscriptionWithBackend(transaction: transaction, venueId: venueId, signedTransaction: jws)
+            await syncSubscriptionWithBackend(transaction: transaction, venueId: venueId, signedTransaction: jws,
+                                              asksToMoveBusiness: asksToMoveBusiness)
         }
     }
     

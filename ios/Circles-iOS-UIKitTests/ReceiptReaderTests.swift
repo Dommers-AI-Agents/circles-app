@@ -147,6 +147,35 @@ struct SubscriptionMoveTests {
         let info = try JSONDecoder().decode(SubscriptionInfo.self, from: Data(json.utf8))
         #expect(info.linkedElsewhere == true)
         #expect(info.status == .none)
+        #expect(info.scope == nil)
+    }
+
+    /// FavCircles Business on another account (2026-12-18): the same prompt, in Business words
+    @Test func businessIsOfferedOnlyForABusinessAnswerToABusinessPurchase() throws {
+        let json = #"{"scope":"business","status":"none","expiryDate":null,"autoRenewEnabled":false,"productId":null,"venueId":null,"linkedElsewhere":true,"linkedEmailHint":"j•••@gmail.com"}"#
+        let business = try JSONDecoder().decode(SubscriptionInfo.self, from: Data(json.utf8))
+        #expect(business.scope == "business")
+        #expect(business.linkedEmailHint == "j•••@gmail.com")
+        #expect(SubscriptionMoveRule.offer(receiptIsBusiness: true, answer: business) == .business)
+        // The Business part answering a Premium verify: no Premium prompt
+        #expect(SubscriptionMoveRule.offer(receiptIsBusiness: false, answer: business) == nil)
+
+        let premium = try JSONDecoder().decode(SubscriptionInfo.self, from: Data(#"{"status":"none","linkedElsewhere":true,"linkedEmailHint":null}"#.utf8))
+        #expect(SubscriptionMoveRule.offer(receiptIsBusiness: false, answer: premium) == .premium)
+        #expect(SubscriptionMoveRule.offer(receiptIsBusiness: true, answer: premium) == nil)
+
+        // Older servers, test accounts (linkedElsewhere false), and a normal answer: nothing to offer
+        let plain = try JSONDecoder().decode(SubscriptionInfo.self, from: Data(#"{"scope":"business","status":"active"}"#.utf8))
+        #expect(SubscriptionMoveRule.offer(receiptIsBusiness: true, answer: plain) == nil)
+    }
+
+    @Test func businessWords() {
+        #expect(SubscriptionMoveCopy.title(.premium) == "Your subscription is on another account")
+        #expect(SubscriptionMoveCopy.title(.business) == "Your FavCircles Business subscription is on another account")
+        #expect(SubscriptionMoveCopy.message(emailHint: "j•••@gmail.com", family: .business)
+                == "The FavCircles Business subscription on this iPhone is on your other FavCircles account (j•••@gmail.com). Sign in there to use it, or move it to this account. Moving it takes Business off the other account.")
+        #expect(SubscriptionMoveCopy.message(emailHint: nil)
+                == "The App Store subscription on this iPhone is on your other FavCircles account. Sign in there to use it, or move it to this account. Moving it takes Premium off the other account.")
     }
 }
 

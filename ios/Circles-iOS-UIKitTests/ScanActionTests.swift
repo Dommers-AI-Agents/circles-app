@@ -90,6 +90,20 @@ struct ScanActionPlanTests {
         #expect(ScanActionPlan.plan(for: ScanAction(code: "AB7K2MQZ", kind: .friendCoin)) == .nothingLeft)
     }
 
+    /// Only a confirmed email approves at once; a phone number never does (2026-12-18)
+    @Test func storeSetupCopySaysWhoIsApproved() {
+        #expect(ScanActionCopy.storeSetupAsk.contains("a phone number alone never approves anyone"))
+        #expect(!ScanActionCopy.storeSetupAsk.contains("only that account"))
+        let byEmail = ScanActionCopy.storeSetupWhoGetsIt(email: "sal@example.com", phone: "7045550100")
+        #expect(byEmail.hasPrefix("sal@example.com is approved at once"))
+        #expect(byEmail.contains("anyone else waits for your approval"))
+        let byPhone = ScanActionCopy.storeSetupWhoGetsIt(email: nil, phone: "7045550100")
+        #expect(byPhone.contains("whoever taps it waits for your approval"))
+        #expect(!byPhone.contains("at once"))
+        #expect(byPhone.hasSuffix("Never expires: fine for a totem."))
+        #expect(ScanActionCopy.storeSetupWhoGetsIt(email: nil, phone: nil) == "One use: the first person to sign up gets it. Works for 14 days.")
+    }
+
     @Test func storeSetup() {
         let store = { (redeemed: Bool, mine: Bool) in
             ScanAction.Store(venueId: "v1", globalPlaceId: "g1", googlePlaceId: nil, name: "Sal's", address: nil,

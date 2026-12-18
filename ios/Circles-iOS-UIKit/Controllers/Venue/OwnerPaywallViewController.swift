@@ -261,7 +261,10 @@ class OwnerPaywallViewController: BaseViewController {
                             from: self
                         )
                     case .success(_, let backendSynced):
-                        if backendSynced {
+                        if SubscriptionService.shared.businessIsOnAnotherAccount {
+                            // Nothing was unlocked here: say where it is, offer to move it
+                            self.offerToMoveBusinessHere()
+                        } else if backendSynced {
                             AlertPresenter.showSuccess(
                                 title: "Welcome to Business",
                                 message: "Your store tools are unlocked: online ordering, your full menu, announcements, offers, loyalty and the dashboard.",
@@ -297,7 +300,11 @@ class OwnerPaywallViewController: BaseViewController {
         let loading = AlertPresenter.showLoading(message: "Restoring...", from: self)
         Task { @MainActor in
             do {
-                try await SubscriptionService.shared.restorePurchases(venueId: venueId)
+                try await SubscriptionService.shared.restorePurchases(venueId: venueId, asksToMoveBusiness: false)
+                if SubscriptionService.shared.businessIsOnAnotherAccount {
+                    loading.dismiss(animated: true) { self.offerToMoveBusinessHere() }
+                    return
+                }
                 // Apple only knows this Apple ID has A business subscription —
                 // the server knows which store it's bound to. Confirm against
                 // the server before telling the owner this venue is active.
@@ -307,6 +314,24 @@ class OwnerPaywallViewController: BaseViewController {
                 loading.dismiss(animated: true) {
                     self.showError(error)
                 }
+            }
+        }
+    }
+
+    /// The App Store purchase belongs to another FavCircles account
+    /// (2026-12-18): the same "Move it here" prompt as Premium. Moved = the
+    /// server says whether this store is the one it now covers.
+    private func offerToMoveBusinessHere() {
+        SubscriptionService.shared.offerBusinessMove(from: self) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .notNow:
+                break
+            case .failed:
+                AlertPresenter.showError(message: "The subscription couldn't be moved just now. Tap Restore Purchases to try again.", from: self)
+            case .moved:
+                let loading = AlertPresenter.showLoading(message: "Moving...", from: self)
+                self.confirmRestoreAgainstServer(hasAppleSub: true, loading: loading)
             }
         }
     }

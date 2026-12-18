@@ -96,7 +96,7 @@ final class ScanCodeSheetViewController: BaseViewController {
     static func presentStoreSetup(venueId: String?, globalPlaceId: String?, storeName: String, from host: UIViewController) {
         AlertPresenter.showMultiFieldInput(
             title: "Who's it for?",
-            message: "Their first name: the phone greets them by it. Their email or phone: only that account gets the store at once (anyone else who taps it asks, and you approve), and the code never expires, so it can live on a totem. All optional.",
+            message: ScanActionCopy.storeSetupAsk,
             fields: [(placeholder: "First name", keyboardType: .default, initialText: nil),
                      (placeholder: "Owner's email", keyboardType: .emailAddress, initialText: nil),
                      (placeholder: "Owner's mobile", keyboardType: .phonePad, initialText: nil)],
@@ -108,11 +108,10 @@ final class ScanCodeSheetViewController: BaseViewController {
                 return text.isEmpty ? nil : text
             }
             let owner = clean(0), email = clean(1), phone = clean(2)
-            let matched = email != nil || phone != nil
             let sheet = ScanCodeSheetViewController(
                 title: owner.map { "For \($0) at \(storeName)" } ?? "Set up \(storeName)",
                 explainer: "For the owner. They scan it or tap it, see what FavCircles does for \(storeName), sign up and it's theirs. Then the app welcomes them and walks them through everything. "
-                    + (matched ? "Only \(email ?? phone ?? "their") account gets it at once; anyone else asks first. Never expires: fine for a totem." : "One use: the first person to sign up gets it. Works for 14 days.")
+                    + ScanActionCopy.storeSetupWhoGetsIt(email: email, phone: phone)
             ) { done in
                 ScanActionService.shared.createStoreSetup(venueId: venueId, globalPlaceId: globalPlaceId, ownerName: owner,
                                                           ownerEmail: email, ownerPhone: phone, completion: done)
