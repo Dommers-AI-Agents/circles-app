@@ -152,3 +152,13 @@ enum AppleMapItemFormFill {
         return description
     }
 }
+
+// Here, not in PhotoPlaceKind.swift: PhotoPlaceKind is also compiled into the
+// share sheet, which has no PlaceCategory (2026-12-19)
+extension PhotoPlaceKind {
+    /// "Coffee Shop", "Restaurant", "Park" — the small label on a review row
+    static func label(_ item: MKMapItem) -> String {
+        let mapping = AppleMapItemFormFill.categoryMapping(poiCategory: item.pointOfInterestCategory, name: item.name)
+        return mapping.subcategory ?? mapping.category.displayName
+    }
+}

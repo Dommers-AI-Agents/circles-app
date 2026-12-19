@@ -422,3 +422,43 @@ extension ShareAPIClient {
         }.resume()
     }
 }
+
+// MARK: - Photos (2026-12-19: places from a group of shared photos)
+
+extension ShareAPIClient {
+    /// POST /upload/image (base64, under 1 MB) → the file's address in our storage.
+    func uploadImage(_ jpeg: Data, completion: @escaping (String?) -> Void) {
+        var request = URLRequest(url: Self.baseURL.appendingPathComponent("upload/image"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 60
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "image": jpeg.base64EncodedString(), "filename": "photo.jpg"
+        ])
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            var url: String?
+            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), let data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                url = json["url"] as? String
+            }
+            DispatchQueue.main.async { completion(url) }
+        }.resume()
+    }
+
+    /// POST /places/global/:placeId/media → the uploaded photo joins the place.
+    func attachPhoto(placeId: String, mediaUrl: String, title: String, completion: @escaping (Bool) -> Void) {
+        var request = URLRequest(url: Self.baseURL.appendingPathComponent("places/global/\(placeId)/media"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 30
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "mediaType": "photo", "mediaUrl": mediaUrl, "title": title, "description": ""
+        ])
+        URLSession.shared.dataTask(with: request) { _, response, _ in
+            let ok = (response as? HTTPURLResponse).map { (200...299).contains($0.statusCode) } ?? false
+            DispatchQueue.main.async { completion(ok) }
+        }.resume()
+    }
+}

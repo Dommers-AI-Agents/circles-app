@@ -73,8 +73,14 @@ enum PhotoPlaceKind {
         // "… Grill", "… Urgent Care"), and never a home or an office
         if looksResidential(name) { return false }
         if notAPlace.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil { return false }
+        #if SHARE_EXTENSION
+        // The share sheet has no name table (it lives with the app's category
+        // model): there, only places Apple itself categorizes are offered
+        return false
+        #else
         guard let mapping = AppleMapItemFormFill.mapping(forName: name) else { return false }
         return mapping.category != .finance
+        #endif
     }
 
     /// Big places whose map point can sit far from where a photo was taken
@@ -133,9 +139,4 @@ enum PhotoPlaceKind {
         return isPlace(name: item.name, categoryRaw: item.pointOfInterestCategory?.rawValue, isBareAddress: bare)
     }
 
-    /// "Coffee Shop", "Restaurant", "Park" — the small label on a review row
-    static func label(_ item: MKMapItem) -> String {
-        let mapping = AppleMapItemFormFill.categoryMapping(poiCategory: item.pointOfInterestCategory, name: item.name)
-        return mapping.subcategory ?? mapping.category.displayName
-    }
 }

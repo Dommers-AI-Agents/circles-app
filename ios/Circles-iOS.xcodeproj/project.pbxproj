@@ -156,8 +156,13 @@
 		FAB5100000000000000000BF /* Exceptions for "Circles-iOS-UIKit" folder in "Circles-Share" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Logic/BareAddressHeuristic.swift,
+				Logic/PhotoPlaceGrouper.swift,
+				Logic/PhotoPlaceKind.swift,
 				Logic/SharedReelLink.swift,
 				Services/ExtensionMailbox.swift,
+				Services/NearbyPOILookup.swift,
+				Services/PhotoMetadataReader.swift,
 				Services/ImportParsingService.swift,
 			);
 			target = FAB5100000000000000000B3 /* Circles-Share */;
@@ -1194,6 +1199,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.favcircles.circles.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SHARE_EXTENSION";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1220,6 +1226,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.favcircles.circles.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SHARE_EXTENSION";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

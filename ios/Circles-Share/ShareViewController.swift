@@ -156,6 +156,17 @@ final class ShareViewController: UIViewController {
         debugInfo["launchedAt"] = Date().description
 
         client = ShareAPIClient.fromMailbox()
+
+        // Photos (one or a group): places from where they were taken
+        // (2026-12-19). A link or text goes the usual way below.
+        let photoProviders = ((extensionContext?.inputItems as? [NSExtensionItem]) ?? [])
+            .flatMap { $0.attachments ?? [] }
+            .filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+        if !photoProviders.isEmpty {
+            showPhotoSpotsCard(photoProviders)
+            return
+        }
+
         extractSharedItem { [weak self] in
             self?.dumpDebug()
             self?.startResolution()
@@ -609,7 +620,7 @@ final class ShareViewController: UIViewController {
         return words(shared).isDisjoint(with: words(apple)) ? shared : apple
     }
 
-    private static func formatAddress(_ placemark: MKPlacemark) -> String {
+    static func formatAddress(_ placemark: MKPlacemark) -> String {
         let parts = [
             [placemark.subThoroughfare, placemark.thoroughfare]
                 .compactMap { $0 }.joined(separator: " "),
@@ -622,7 +633,7 @@ final class ShareViewController: UIViewController {
 
     /// Compact Apple-POI → backend-category mapping (mirrors the app's
     /// AppleMapsService cascade for the categories a share is likely to hit).
-    private static func category(for poi: MKPointOfInterestCategory?) -> String {
+    static func category(for poi: MKPointOfInterestCategory?) -> String {
         guard let poi = poi else { return "other" }
         switch poi {
         case .restaurant, .bakery, .foodMarket: return "restaurant"
@@ -659,6 +670,22 @@ final class ShareViewController: UIViewController {
         #else
         return groupDefaults?.bool(forKey: "reels.shared") ?? false
         #endif
+    }
+
+    private func showPhotoSpotsCard(_ providers: [NSItemProvider]) {
+        debugInfo["mode"] = "photos"
+        debugInfo["photoCount"] = providers.count
+        dumpDebug()
+        setPlaceCardHidden(true)
+        let spotsCard = PhotoSpotsCardViewController(providers: providers, client: client)
+        spotsCard.onFinish = { [weak self] saved in
+            if saved { self?.doneTapped() } else { self?.cancelTapped() }
+        }
+        addChild(spotsCard)
+        spotsCard.view.frame = view.bounds
+        spotsCard.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(spotsCard.view)
+        spotsCard.didMove(toParent: self)
     }
 
     private func setPlaceCardHidden(_ hidden: Bool) {
