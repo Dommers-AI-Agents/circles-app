@@ -17,10 +17,12 @@ const { withCurrentMomentPlaces } = require('./placeLookup');
 const db = getFirestore();
 
 /**
- * Newest first, every ready moment from the viewer's graph they may see; at
- * least `need` per graph batch are read. Returns { videos, userDoc }.
+ * The viewer's network for anything people share: who they're connected to
+ * or follow (graphIds, themselves included), the tier context for
+ * services/visibility checks, their user doc and the people blocked either
+ * way. Moments and shared reels use this one definition.
  */
-async function visibleNetworkMoments(userId, { need = 20 } = {}) {
+async function viewerNetwork(userId) {
   // Everything that depends only on the viewer, in one round trip
   // (2026-10-12: the feed made ~9 sequential trips, 1-2 s and 5+ s on a
   // cold instance; it now makes 3)
@@ -57,13 +59,23 @@ async function visibleNetworkMoments(userId, { need = 20 } = {}) {
     following: followingIds,
     innerCircleLists
   });
+  const { excludedUserIds } = require('./moderationService');
+  const excluded = excludedUserIds(userDoc.data() || {});
+  return { graphIds: Array.from(allUserIds), viewerCtx, userDoc, excluded };
+}
+
+/**
+ * Newest first, every ready moment from the viewer's graph they may see; at
+ * least `need` per graph batch are read. Returns { videos, userDoc }.
+ */
+async function visibleNetworkMoments(userId, { need = 20 } = {}) {
+  const { graphIds, viewerCtx, userDoc, excluded } = await viewerNetwork(userId);
   const canView = (v) => canViewMoment(v, userId, viewerCtx);
 
   // Fetch recent ready moments from everyone in the viewer's graph, batched for
   // Firestore's 30-value IN limit. Visibility is filtered in JS (Firestore
   // allows only one IN per query, so userId-IN can't be combined with a
   // visibility filter) — over-fetch a little to cover filtered-out items.
-  const graphIds = Array.from(allUserIds);
   const idBatches = [];
   for (let i = 0; i < graphIds.length; i += 30) idBatches.push(graphIds.slice(i, i + 30));
 
@@ -77,10 +89,8 @@ async function visibleNetworkMoments(userId, { need = 20 } = {}) {
       .get()
   )) : [];
 
-  // Blocked users vanish in both directions, and reported content that hit
-  // the auto-hide threshold ('under_review'/'removed') never surfaces.
-  const { excludedUserIds } = require('./moderationService');
-  const excluded = excludedUserIds(userDoc.data() || {});
+  // Blocked users vanish in both directions (viewerNetwork), and reported
+  // content that hit the auto-hide threshold never surfaces.
 
   const seenVideoIds = new Set();
   const videos = [];
@@ -185,4 +195,4 @@ async function decorateMoments(videos, userId, userDoc) {
   });
 }
 
-module.exports = { visibleNetworkMoments, decorateMoments, fetchActivityDataForVideos };
+module.exports = { viewerNetwork, visibleNetworkMoments, decorateMoments, fetchActivityDataForVideos };

@@ -11,6 +11,7 @@ const { foldEvents } = require('./reelEventFolder');
 const { visibleNetworkMoments, decorateMoments } = require('../momentFeedService');
 const clipCounters = require('./reelClipCounters');
 const { sharedCache } = require('../../utils/sharedCache');
+const sharedReels = require('./sharedReelService');
 
 const PROFILES = 'reelProfiles';
 // Hearted YouTube clips, one doc per person and clip (`${uid}_${videoId}`)
@@ -155,10 +156,32 @@ const validOrigin = (lat, lng) => {
     ? { lat: la, lng: lo } : null;
 };
 
-async function getFeed(userId, { lat, lng, cursor, session, limit = PAGE, rng = Math.random, now = Date.now() } = {}) {
+// Reels people in your network shared from Instagram, TikTok or YouTube (Wes,
+// 2026-12-19). Only phones that say they can show them (`kinds=shared`) get
+// them, so older builds never see a kind they can't decode. Up to this many
+// the person hasn't seen yet lead the first page; seen ones stay on the
+// "Shared by your network" screen. SHARED_REELS=false stops them, no release.
+const SHARED_LEAD = 3;
+const sharedEnabled = () => process.env.SHARED_REELS !== 'false';
+const wantsShared = (kinds) => String(kinds || '').split(',').map((k) => k.trim()).includes('shared');
+
+/** Pure (tested): the unseen, unhidden shared reels to lead a page with, as feed items. */
+function sharedLeadItems(network, profile, excluded, max = SHARED_LEAD) {
+  const seen = (profile && profile.seen) || {};
+  const hidden = (profile && profile.hidden) || {};
+  return network
+    .filter((r) => !r.mine && !seen[`s:${r.key}`] && !hidden[`s:${r.key}`] && !excluded.has(`s:${r.key}`))
+    .slice(0, max)
+    .map((r) => ({ key: `s:${r.key}`, kind: 'shared', interests: [], distanceKm: null, why: 'network', shared: r }));
+}
+
+async function getFeed(userId, { lat, lng, cursor, session, limit = PAGE, kinds, rng = Math.random, now = Date.now() } = {}) {
   const pageSize = Math.max(1, Math.min(20, Number(limit) || PAGE));
-  const [stored, catalog, moments] = await Promise.all([
-    readProfile(userId), loadCatalog(), momentCandidates(userId)
+  const withShared = sharedEnabled() && wantsShared(kinds) && !cursor;
+  const [stored, catalog, moments, network] = await Promise.all([
+    readProfile(userId), loadCatalog(), momentCandidates(userId),
+    withShared ? sharedReels.networkSharedReels(userId, { sinceDays: 14, limit: 20 })
+      .catch((e) => { console.warn(`⚠️ [reels] shared: ${e.message}`); return []; }) : []
   ]);
   const profile = stored && Array.isArray(stored.interests) ? stored : { ...(stored || {}), interests: await defaultInterests(userId) };
   const excluded = decodeCursor(cursor);
@@ -179,6 +202,7 @@ async function getFeed(userId, { lat, lng, cursor, session, limit = PAGE, rng = 
     if (c.kind === 'moment') return { ...common, moment: momentById.get(c.momentId) || null };
     return { ...common, videoId: c.videoId, title: c.title, channel: c.channelTitle, durationSec: c.durationSec, place: c.place };
   }).filter((i) => i.kind !== 'moment' || i.moment);
+  items.unshift(...sharedLeadItems(network, stored, new Set(excluded)));
 
   // Clips this person hearted come back hearted
   const ytIds = items.filter((i) => i.kind === 'youtube').map((i) => i.videoId);
@@ -201,13 +225,16 @@ async function getFeed(userId, { lat, lng, cursor, session, limit = PAGE, rng = 
 const bool = (v) => v === true;
 const num = (v, max) => Math.max(0, Math.min(max, Number(v) || 0));
 
+// yt:<clip>, m:<moment>, s:<platform>_<id> (a reel someone shared)
+const EVENT_KEY = /^(yt:[A-Za-z0-9_-]{11}|m:[A-Za-z0-9_-]{1,64}|s:(instagram|tiktok|youtube)_[A-Za-z0-9_-]{1,64})$/;
+
 /** Client events → the folder's shape (clamped; nothing trusted beyond its range). Pure. */
 function cleanEvents(raw) {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, MAX_EVENTS).filter((e) => e && typeof e.key === 'string' && /^(yt:[A-Za-z0-9_-]{11}|m:[A-Za-z0-9_-]{1,64})$/.test(e.key))
+  return raw.slice(0, MAX_EVENTS).filter((e) => e && typeof e.key === 'string' && EVENT_KEY.test(e.key))
     .map((e) => ({
       key: e.key,
-      kind: e.key.startsWith('yt:') ? 'youtube' : 'moment',
+      kind: e.key.startsWith('yt:') ? 'youtube' : e.key.startsWith('s:') ? 'shared' : 'moment',
       interests: cleanInterests(e.interests).slice(0, 3),
       channel: typeof e.channel === 'string' ? e.channel.slice(0, 80) : null,
       dwellMs: num(e.dwellMs, 3600000), watchedMs: num(e.watchedMs, 3600000), durationMs: num(e.durationMs, 600000),
@@ -393,6 +420,6 @@ async function likedClips(userId, { before, limit = 30 } = {}) {
 module.exports = {
   _resetCaches: () => { defaultInterestsCache.clear(); momentCandidatesCache.clear(); clipCounters._reset(); },
   deleteReelData, mergeReelData,
-  getInterests, setInterests, defaultInterests, getFeed, recordEvents, cleanEvents, getSharedClip, sharerFor, likeClip, unlikeClip, likedClips, LIKES,
+  getInterests, setInterests, defaultInterests, getFeed, recordEvents, cleanEvents, sharedLeadItems, wantsShared, getSharedClip, sharerFor, likeClip, unlikeClip, likedClips, LIKES,
   encodeCursor, decodeCursor, youtubeCandidates, PROFILES, EVENTS, INTEREST_IDS
 };

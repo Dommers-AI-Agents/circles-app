@@ -100,6 +100,32 @@ function networkSection(stats, extras) {
   return section(`📍 ${plural(stats.newPlaces, 'new place')} from your network`, `${list(rows)}${more}${top}`);
 }
 
+const PLATFORM_NAMES = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' };
+const names = (people) => {
+  const n = people.map((p) => p.name);
+  if (n.length <= 2) return n.join(' and ');
+  return `${n[0]}, ${n[1]} and ${plural(n.length - 2, 'other')}`;
+};
+
+/** Reels the network shared this week; the button opens all of them in the app. */
+function sharedReelsSection(shared) {
+  if (!shared || !shared.items || !shared.items.length) return '';
+  const all = `${BASE}/app/reels/shared?path=reels/shared`;
+  const rows = shared.items.map((r) => listRow({
+    href: all, image: r.coverUrl, emoji: '🎬',
+    title: r.title || `A reel from ${PLATFORM_NAMES[r.platform] || 'the web'}`,
+    lines: [
+      `Shared by <strong style="color:${TEXT};">${esc(names(r.sharers))}</strong>`,
+      esc([PLATFORM_NAMES[r.platform], r.author].filter(Boolean).join(' · ')),
+      r.note ? `“${esc(r.note)}” — ${esc(r.noteBy)}` : null
+    ]
+  }));
+  const more = shared.total > shared.items.length
+    ? `<p style="margin:12px 0 0 0;font-size:14px;color:${MUTED};">+ ${plural(shared.total - shared.items.length, 'more reel')} in the app.</p>` : '';
+  return section(`🎬 ${plural(shared.total, 'reel')} your network shared`,
+    `${list(rows)}${more}<p style="margin:14px 0 0 0;text-align:center;">${button(all, 'Watch them all')}</p>`);
+}
+
 function coinsSection(stats, fmt) {
   const c = stats.favCoins;
   if (!c || !(c.lifetimeCoins > 0 || c.earnedThisWeek > 0)) return '';
@@ -215,6 +241,7 @@ function renderWeeklyEmail({ user, stats, extras = {}, fmtCoins, now = new Date(
   </td></tr>
   ${glance}
   ${networkSection(stats, extras)}
+  ${sharedReelsSection(extras.sharedReels)}
   ${coinsSection(stats, fmtCoins)}
   ${localsSection(extras.locals)}
   ${whatsNewSection(extras.whatsNew)}
@@ -242,4 +269,5 @@ function subjectFor(stats, fmtCoins) {
   return bits.length ? `Your FavCircles week: ${bits.join(' · ')}` : 'Your FavCircles week';
 }
 
-module.exports = { renderWeeklyEmail, subjectFor, weekRange, CATEGORY_WORDS };
+module.exports = {
+  sharedReelsSection, renderWeeklyEmail, subjectFor, weekRange, CATEGORY_WORDS };

@@ -11,6 +11,12 @@ router.get('/daily-summary', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/app-redirect.html'));
 });
 
+// Reels the network shared this week, from the weekly email (2026-12-19):
+// the app opens Shared by your network; without it, the redirect page
+router.get('/reels/shared', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/app-redirect.html'));
+});
+
 // Generic app redirect handler
 // Can be used for other deep links in the future
 router.get('/open', (req, res) => {

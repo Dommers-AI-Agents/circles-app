@@ -169,16 +169,31 @@ async function localsFor(user) {
   return { events, markets, attribution: feed.attribution || null };
 }
 
+/**
+ * Reels the person's network shared this week (Wes, 2026-12-19: "include this
+ * in the weekly email summary for a user to click to see all reels shared by
+ * their network that week"). The same rule as the app decides who sees what.
+ * { total, items[up to 4] } or null when there were none. SHARED_REELS=false
+ * leaves the section out.
+ */
+async function sharedReelsFor(userId, { networkSharedReels = require('../reels/sharedReelService').networkSharedReels } = {}) {
+  if (process.env.SHARED_REELS === 'false') return null;
+  const all = await networkSharedReels(userId, { sinceDays: 7, limit: 60 });
+  if (!all.length) return null;
+  return { total: all.length, items: all.slice(0, 4) };
+}
+
 /** All the extra sections; any that fails is simply left out. */
 async function gatherExtras(user, stats, { now = new Date(), db = getFirestore() } = {}) {
   const userId = user.id;
   const settle = (p) => p.then((v) => v, (e) => { console.warn(`[weekly-email] section failed for ${userId}: ${e.message}`); return null; });
-  const [own, network, used, storeVersion, locals] = await Promise.all([
+  const [own, network, used, storeVersion, locals, sharedReels] = await Promise.all([
     settle(ownWeek(db, userId, stats.windowStart || new Date(now.getTime() - 7 * 86400000).toISOString())),
     settle(networkPlacesFor(db, userId, stats[NETWORK_PLACES])),
     settle(usedWidgetIds(db, userId)),
     settle(appStoreVersion()),
-    settle(localsFor(user))
+    settle(localsFor(user)),
+    settle(sharedReelsFor(userId))
   ]);
   return {
     own,
@@ -186,10 +201,11 @@ async function gatherExtras(user, stats, { now = new Date(), db = getFirestore()
     widgets: widgetSpotlight({ usedIds: used || new Set(), now }),
     whatsNew: whatsNewFor({ userVersion: user.appVersion || null, storeVersion, now }),
     locals,
+    sharedReels,
     tip: tipFor(now)
   };
 }
 
 module.exports = {
-  NETWORK_PLACES, gatherExtras, compareVersions, whatsNewFor, widgetSpotlight, tipFor, canShowNetworkSave, networkPlacesFor
+  NETWORK_PLACES, gatherExtras, compareVersions, whatsNewFor, widgetSpotlight, tipFor, canShowNetworkSave, networkPlacesFor, sharedReelsFor
 };

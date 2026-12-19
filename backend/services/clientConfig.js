@@ -125,7 +125,12 @@ function buildClientConfig() {
       // One bar that swaps Activity and Reels, the same in both views (Wes,
       // 2026-12-17: "rather than have different looking nav bars"). Off
       // (REELS_SWITCHER=false) puts back the two bars at the next launch.
-      switcher: process.env.REELS_SWITCHER !== 'false'
+      switcher: process.env.REELS_SWITCHER !== 'false',
+      // Reels shared from Instagram, TikTok and YouTube show in Reels for the
+      // sharer's network, and the share sheet offers "Share to your Reels"
+      // (Wes, 2026-12-19). SHARED_REELS=false hides both on every phone at
+      // the next config refresh, and the server stops handing them out.
+      shared: process.env.SHARED_REELS !== 'false'
     },
     // How earning FavCoins looks (Wes, 2026-12-08: the dancing leprechaun
     // read as tacky; coins should feel like real money). One gold coin drops

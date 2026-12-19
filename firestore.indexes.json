@@ -2033,6 +2033,20 @@
       ]
     },
     {
+      "collectionGroup": "sharedReelShares",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "sharedAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "reelLikes",
       "queryScope": "COLLECTION",
       "fields": [
