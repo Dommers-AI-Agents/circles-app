@@ -65,15 +65,19 @@ FRIEND = [
 ]
 GOOGLE = [
     ("b1", "In Google Maps, tap Share", 0, [
-        ("play", "gmaps", 1.0, 5.0),
-        ("play", "gmaps", 5.0, 7.2),
-        ("tap", "gmaps", 8.0, ("row", 366, 696, 106, 50), 1.5),
-        ("play", "gmaps", 9.0, 13.5)]),
+        ("play", "gmaps2", 1.0, 5.0),
+        ("play", "gmaps2", 5.0, 7.2),
+        ("tap", "gmaps2", 8.8, ("row", 366, 696, 106, 50), 1.5),
+        ("play", "gmaps2", 9.3, 12.0)]),
     ("b2", "Pick FavCircles", 0, [
-        ("tap", "gmaps", 13.8, ("ring", 266, 740), 1.5),
-        ("play", "gmaps", 14.3, 16.5)]),
+        ("tap", "gmaps2", 15.8, ("ring", 266, 740), 1.5),
+        ("play", "gmaps2", 16.4, 18.6)]),
     ("b3", "Choose your circle and Save", 0, [
-        ("play", "gmaps", 16.5, 24.2)]),
+        ("play", "gmaps2", 18.6, 23.4),
+        ("tap", "gmaps2", 23.7, ("row", 220, 630, 330, 50), 1.2),
+        ("play", "gmaps2", 24.2, 26.6)]),
+    ("b4", "Done: it's on your map", 0, [
+        ("play", "gmaps2", 26.6, 31.5)]),
 ]
 
 POST_CSS = f"""*{{margin:0;padding:0;box-sizing:border-box}}html,body{{width:1080px;height:1920px;font-family:{FONT};background:#fff;color:#1c1e21}}
@@ -138,6 +142,9 @@ IG_CAP_CSS = CAP_CSS.replace(f"height:{H}px", f"height:{IH}px").replace("margin-
 # Steps whose taps are low on the screen get the caption at the top instead
 TOP_CAPTION = {"a1", "a4", "a5", "a6", "b1", "b2"}
 IG_CAP_TOP_CSS = IG_CAP_CSS.replace("align-items:flex-end", "align-items:flex-start").replace("margin-bottom:190px", "margin-top:200px")
+# Below a centered card (the share extension): under it, not over its buttons
+LOW_CAPTION = {"b3", "b4"}
+IG_CAP_LOW_CSS = IG_CAP_CSS.replace("margin-bottom:190px", "margin-bottom:60px")
 
 
 def step(name, caption, crop_top, pieces):
@@ -152,7 +159,8 @@ def step(name, caption, crop_top, pieces):
     mp3 = f"{BEATS}/{name}.mp3"
     length = max(dur(silent), dur(mp3) + 0.8)
     cap = render_ig(f"cap_{name}", f"<div class=cap>{html.escape(caption)}</div>",
-                    IG_CAP_TOP_CSS if name in TOP_CAPTION else IG_CAP_CSS, transparent=True)
+                    IG_CAP_TOP_CSS if name in TOP_CAPTION else IG_CAP_LOW_CSS if name in LOW_CAPTION else IG_CAP_CSS,
+                    transparent=True)
     crop = "" if crop_top is None else f"crop={W}:{IH}:0:{crop_top},"
     out = f"{OUT}/c_{name}.mp4"
     run(["ffmpeg", "-y", "-v", "error", "-i", silent, "-i", mp3, "-loop", "1", "-t", f"{length:.2f}", "-framerate", "30", "-i", cap,
