@@ -23,7 +23,10 @@ final class VenueDetailsViewController: BaseViewController {
     private var place: Place?
 
     private enum Row: CaseIterable {
-        case name, category, description, phone, website, address
+        case name
+        /// Other names people call the store, found by search (2026-12-19)
+        case aliases
+        case category, description, phone, website, address
         /// The store's social pages; each shows on the place page once set (2026-11-24)
         case instagram, facebook, twitter
 
@@ -95,6 +98,7 @@ final class VenueDetailsViewController: BaseViewController {
     private func richTint(_ row: Row) -> UIColor {
         switch row {
         case .name: return RichStyle.Tint.blue
+        case .aliases: return RichStyle.Tint.indigo
         case .category: return RichStyle.Tint.purple
         case .description: return RichStyle.Tint.teal
         case .phone: return RichStyle.Tint.green
@@ -133,6 +137,11 @@ final class VenueDetailsViewController: BaseViewController {
                 let name = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty, name != place.name else { return }
                 self?.save(["name": name])
+            }
+        case .aliases:
+            prompt(title: "Also known as", placeholder: "The Robot, WR Coffee",
+                   initialText: (place.aliases ?? []).joined(separator: ", "), confirmTitle: "Save") { [weak self] value in
+                self?.save(["aliases": StoreAliasesText.parse(value ?? "")])
             }
         case .category:
             let categories: [PlaceCategory] = [.restaurant, .cafe, .bar, .hotel, .retail, .service, .attraction, .other]
@@ -268,6 +277,10 @@ extension VenueDetailsViewController: UITableViewDataSource, UITableViewDelegate
             config.text = "Name"
             config.secondaryText = place?.name
             config.image = UIImage(systemName: "textformat")
+        case .aliases:
+            config.text = "Also known as"
+            config.secondaryText = StoreAliasesText.display(place?.aliases)
+            config.image = UIImage(systemName: "character.bubble")
         case .category:
             config.text = "Category"
             config.secondaryText = place?.displayCategory

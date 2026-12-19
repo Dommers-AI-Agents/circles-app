@@ -149,6 +149,8 @@ extension CirclesHomeViewController: UISearchBarDelegate {
     /// nearby venue tapped): lookups cancelled, search state back to rest,
     /// the map's filter and the network hits' extra pins gone.
     func endSearch(keepFocus: Bool) {
+        // Ended without a tap: say so once (a tap already reported itself)
+        reportSearchOutcome(tapped: .none, name: nil)
         let hadNetworkHits = !state.networkSearchHits.isEmpty
         cancelRemoteSearch()
         state.clearSearch()
@@ -181,6 +183,20 @@ extension CirclesHomeViewController: UISearchBarDelegate {
         searchBar(searchBar, textDidChange: query)
     }
 
+    /// How the search ended, once (Logic/SearchOutcome → the admin
+    /// dashboard's Search tab): what was typed, what each source found, what
+    /// kind of result was tapped
+    func reportSearchOutcome(tapped: SearchOutcome.Tapped, name: String?) {
+        guard !state.searchReported, !state.searchTextForReport.isEmpty else { return }
+        state.searchReported = true
+        var outcome = SearchOutcome.counting(query: state.searchTextForReport, places: filteredPlaces,
+                                             suggested: suggestedRows, people: searchedUsers.count,
+                                             currentUserId: AuthService.shared.getUserId() ?? "")
+        outcome.tapped = tapped
+        outcome.tappedName = name
+        SearchReportService.send(outcome)
+    }
+
     /// The bar's text as a recent search (a result was tapped, or Search).
     func recordRecentSearch() {
         let text = (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -202,6 +218,11 @@ extension CirclesHomeViewController {
     /// network: the remote lookups are scheduled by the keystroke itself
     /// (scheduleRemoteSearch), and an answer arriving only re-runs this.
     func filterPlaces(searchText: String) {
+        // A new query is a new search to report
+        if searchText != state.searchTextForReport {
+            state.searchTextForReport = searchText
+            state.searchReported = false
+        }
         let interval = Signposts.search.begin("filterPlaces")
         defer { Signposts.search.end(interval) }
         let corpus = searchCorpus()
@@ -227,11 +248,10 @@ extension CirclesHomeViewController {
         // Places named for the query come first, then the ones that only
         // matched on notes/category ("ups" → The UPS Store before a café
         // whose notes mention UPS).
+        // Your saves before your network's inside each (Logic/SearchResultRanker).
         let reference = searchReferenceLocation()
-        let byName = deduped.filter { Place.name($0.name, matches: searchText) }
-        let byNameIds = Set(byName.map(\.id))
-        let entries = DistancePlaceSorter.sorted(byName, from: reference)
-            + DistancePlaceSorter.sorted(deduped.filter { !byNameIds.contains($0.id) }, from: reference)
+        let entries = SearchResultRanker.rank(deduped, query: searchText,
+                                              currentUserId: AuthService.shared.getUserId() ?? "", from: reference)
         var distances: [String: CLLocationDistance] = [:]
         for entry in entries { if let d = entry.distance { distances[entry.place.id] = d } }
         searchDistances = distances

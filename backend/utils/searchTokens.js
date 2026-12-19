@@ -65,7 +65,15 @@ const nameInitials = (name) => {
  * ("usps"). Not their prefixes: "tea" or "bar" would then find every place
  * whose initials start that way.
  */
-const buildVenueSearchTokens = (name) => [...new Set([...buildSearchTokens(name), ...nameInitials(name)])];
+const buildVenueSearchTokens = (name, aliases = []) => {
+  const tokens = new Set([...buildSearchTokens(name), ...nameInitials(name)]);
+  // The owner's nicknames for the store ("The Robot") count like its name
+  for (const alias of Array.isArray(aliases) ? aliases : []) {
+    for (const t of buildSearchTokens(alias)) tokens.add(t);
+    for (const t of nameInitials(alias)) tokens.add(t);
+  }
+  return [...tokens];
+};
 
 /** A query's words (what each stored token list must contain). */
 const queryTokens = (query) => [...new Set(words(query))];

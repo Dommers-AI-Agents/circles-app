@@ -21,7 +21,8 @@ enum SavedPlaceMatcher {
         for item in items {
             guard !seen.contains(key(item)) else { continue }
             // A name, or its initials ("usps" → United States Postal Service); never an address's
-            if fits(tokens, query, name(item)) || NameInitials.matches(name: name(item), query: query) {
+            if fits(tokens, query, name(item)) || NameInitials.matches(name: name(item), query: query)
+                || PlaceAliases.expand(query).map({ Place.nameMatchesExactly(name(item), $0) }) == true {
                 seen.insert(key(item)); byName.append(item)
             } else if fits(tokens, query, address(item)) {
                 seen.insert(key(item)); byAddress.append(item)

@@ -28,6 +28,8 @@ const { SOCIAL_FIELDS, normalizeSocialLink, socialLinksOf } = require('./venueSo
 const db = getFirestore();
 
 const DETAIL_FIELDS = ['name', 'address', 'location', 'category', 'subcategory', 'description', 'phone', 'website', 'openingHours',
+  // Other names people call the store ("The Robot"), found by search (2026-12-19)
+  'aliases',
   // The store's Instagram, Facebook and X links (services/venueSocialLinks)
   ...SOCIAL_FIELDS];
 // The one category list (config/placeCategories.js); home and work are
@@ -111,6 +113,7 @@ const buildDetailUpdates = (fields) => {
     venue.description = String(fields.description || '')
       .split('\n').filter((line) => !/^\s*(Phone|Website):/i.test(line)).join('\n').trim() || null;
   }
+  if (fields.aliases !== undefined) venue.aliases = require('./search/placeAliases').cleanVenueAliases(fields.aliases);
   if (fields.phone !== undefined) venue['googleData.phone'] = String(fields.phone || '').trim() || null;
   if (fields.website !== undefined) venue['googleData.website'] = String(fields.website || '').trim() || null;
   // A handle or an address in, a full link on that network out; blank removes it
@@ -245,6 +248,11 @@ async function applyVenueDetails(globalPlaceId, fields, { doc: given = null } = 
   const located = derivedLocationFields(doc.data(), venue);
   Object.assign(venue, located);
   Object.assign(cache, located);
+  // Search finds the new name, nicknames and category at once (not at the next index sweep)
+  const merged = { ...doc.data(), ...venue };
+  const searchPatch = require('./search/searchIndexRefresh').patchFor(merged);
+  if (venue.searchTokens) searchPatch.searchTokens = require('../utils/searchTokens').buildVenueSearchTokens(merged.name, merged.aliases);
+  Object.assign(venue, searchPatch);
 
   const now = new Date().toISOString();
   await ref.update({ ...venue, updatedAt: now });
@@ -292,6 +300,7 @@ const detailsOf = (globalPlaceId, g) => ({
   category: g.category || null,
   subcategory: g.subcategory || null,
   description: g.description || null,
+  aliases: Array.isArray(g.aliases) ? g.aliases : [],
   phone: (g.googleData || {}).phone || null,
   website: (g.googleData || {}).website || null,
   openingHours: (g.googleData || {}).openingHours || null,

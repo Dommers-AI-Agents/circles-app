@@ -151,6 +151,7 @@
         <button data-tab="people">People</button>
         <button data-tab="web">Web visitors</button>
         <button data-tab="reels">Reels for You</button>
+        <button data-tab="search">Search</button>
         <button data-tab="security">Security</button>
         <button data-tab="money">Money &amp; partners</button>
         <button data-tab="messaging">Email &amp; push</button>
@@ -253,6 +254,20 @@
         <div class="card"><h2>Interests people picked</h2><div class="sub muted" id="reelsPicksNote" style="margin-bottom:8px"></div><div class="scroll"><table id="reelsPicks"></table></div></div>
       </section>
       <section class="card"><h2>Catalog health <span class="muted">(imported YouTube clips)</span></h2><div class="grid kpis" id="reelsCatalog"></div><div class="stamp" id="reelsCatalogNote"></div></section>
+    </div>
+
+    <div id="tab-search" class="hidden">
+      <!-- What people searched for and didn't find (services/search/searchReports; no one's id is kept) -->
+      <div class="grid kpis" id="searchKpis"></div>
+      <div class="stamp" id="searchStamp"></div>
+      <section class="grid two">
+        <div class="card"><h2>Found no places <span class="muted">(fix these first: a nickname, a type word, or a missing place)</span></h2><div class="scroll"><table id="searchNoResults"></table></div></div>
+        <div class="card"><h2>Found places, nothing tapped <span class="muted">(probably the wrong ones)</span></h2><div class="scroll"><table id="searchNotTapped"></table></div></div>
+      </section>
+      <section class="grid two">
+        <div class="card"><h2>Only Apple Maps had it <span class="muted">(places our catalog doesn't know yet)</span></h2><div class="scroll"><table id="searchAppleOnly"></table></div></div>
+        <div class="card"><h2>Most searched</h2><div class="scroll"><table id="searchTop"></table></div></div>
+      </section>
     </div>
 
     <div id="tab-security" class="hidden">

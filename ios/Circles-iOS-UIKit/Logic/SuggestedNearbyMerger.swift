@@ -58,9 +58,32 @@ enum SuggestedNearbyMerger {
             }
             rows.append(.apple(a)); places.append(a); keptKeys.append(.init(a))
         }
+        // Ranked, not only near (Wes, 2026-12-19): the catalog's own groups
+        // first (named for it, then a nickname, then what it is, then a close
+        // spelling), each nearest first; Apple's places after ours.
         let byId = Dictionary(uniqueKeysWithValues: zip(places.map(\.id), rows))
-        return DistancePlaceSorter.sorted(places, from: origin).prefix(cap).compactMap { entry in
+        let sorted = DistancePlaceSorter.sorted(places, from: origin)
+        let ranked = sorted.enumerated().sorted { a, b in
+            let ga = group(of: byId[a.element.place.id]), gb = group(of: byId[b.element.place.id])
+            return ga != gb ? ga < gb : a.offset < b.offset
+        }.map(\.element)
+        return ranked.prefix(cap).compactMap { entry in
             byId[entry.place.id].map { (row: $0, distance: entry.distance) }
+        }
+    }
+
+    /// The order a suggestion's kind of match goes in: lower first
+    static func group(of row: SuggestedRow?) -> Int {
+        guard let row else { return 9 }
+        switch row {
+        case .global(let g):
+            switch g.matchKind {
+            case "name", "alias", nil: return 0
+            case "kind": return 1
+            case "typo": return 2
+            default: return 1
+            }
+        case .apple: return 3
         }
     }
 }

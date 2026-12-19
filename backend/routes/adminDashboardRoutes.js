@@ -78,6 +78,7 @@ router.get('/email-health', c.emailHealth);
 router.get('/email-engagement', c.emailEngagement);
 router.get('/web-visitors', c.webVisitors);
 router.get('/reels', c.reels);
+router.get('/search', c.search);
 router.get('/security', c.security);
 router.get('/instagram', c.instagram);
 router.post('/instagram/post-now', express.json(), c.instagramPostNow);

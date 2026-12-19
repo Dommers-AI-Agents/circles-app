@@ -132,6 +132,11 @@ final class HomeState {
     /// Every search-only field back to rest. The four teardown paths (empty
     /// query, Cancel, a person tapped, a nearby venue tapped) all need exactly
     /// this; one of them forgetting a field is how stale rows survived before.
+    /// The text the current search shows results for, and whether how it
+    /// ended was already reported (SearchOutcome)
+    var searchTextForReport = ""
+    var searchReported = false
+
     func clearSearch() {
         isSearching = false
         isSearchSheetCollapsed = false

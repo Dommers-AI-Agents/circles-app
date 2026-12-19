@@ -264,6 +264,21 @@ gcloud scheduler jobs create http favvy-daily \
   --description="Favvy, FavCircles' own account, saves one public Charlotte place a day" \
   --attempt-deadline=300s
 
+# Search index refresh — every 6 hours. Venues' search fields (name tokens,
+# initials, nicknames, what-it-is words) brought up to date (2026-12-19).
+echo -e "${GREEN}Creating search index refresh job...${NC}"
+gcloud scheduler jobs delete search-index-refresh --location=$REGION --quiet 2>/dev/null || true
+gcloud scheduler jobs create http search-index-refresh \
+  --location=$REGION \
+  --schedule="17 */6 * * *" \
+  --uri="${SERVICE_URL}/api/tasks/search-index-refresh" \
+  --http-method=POST \
+  --oidc-service-account-email=circles-scheduler@circles-app-83b67.iam.gserviceaccount.com \
+  --oidc-token-audience="${SERVICE_URL}" \
+  --time-zone=Etc/UTC \
+  --description="Every 6 hours: venues' search fields (names, initials, nicknames, what-it-is words)" \
+  --attempt-deadline=300s
+
 echo -e "${GREEN}✅ All scheduler jobs created successfully!${NC}"
 echo ""
 echo "View all jobs:"

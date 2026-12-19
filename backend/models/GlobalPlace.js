@@ -12,7 +12,7 @@ const { PLACE_PRIVACY_LEVELS } = require('../services/visibility');
 const { buildVenueSearchTokens } = require('../utils/searchTokens');
 const geofire = require('geofire-common');
 // A venue's name tokens include its initials ("usps" finds United States Postal Service)
-const buildSearchTokens = (name) => buildVenueSearchTokens(name);
+const buildSearchTokens = (name, aliases = []) => buildVenueSearchTokens(name, aliases);
 
 /** Geohash of a GeoJSON point ([lng, lat]), or null — powers distance-first catalog search. */
 const geohashForLocation = (location) => {
@@ -36,6 +36,8 @@ const createGlobalPlace = (placeData) => {
     name: placeData.name,
     nameLower: (placeData.name || '').toLowerCase(), // case-insensitive prefix search
     searchTokens: buildSearchTokens(placeData.name), // word-prefix tokens for array-contains search
+    // What the place IS ("pharmacy", "gas", "brunch"), for search (services/search/venueKinds)
+    kindTokens: require('../services/search/venueKinds').kindTokens(placeData),
     address: placeData.address,
     location: placeData.location, // GeoPoint { type: 'Point', coordinates: [lng, lat] }
     geohash: geohashForLocation(placeData.location), // distance-first search (globalPlaceSearch)

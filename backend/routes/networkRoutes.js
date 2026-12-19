@@ -9,6 +9,7 @@ const {
 } = require('../controllers/circleSharingController');
 const { getNetworkPlacesInViewport, searchNetworkPlaces } = require('../controllers/networkPlacesController');
 const lovedPlaces = require('../controllers/network/lovedPlacesController');
+const searchReport = require('../controllers/network/searchReportController');
 const { protect } = require('../middleware/firebaseAuth');
 
 const router = express.Router();
@@ -19,6 +20,9 @@ router.use(protect);
 // Get network places within a map viewport (center + radius)
 router.route('/places/viewport')
   .get(getNetworkPlacesInViewport);
+
+// How a finished search went, for the admin dashboard's Search tab (no user id kept)
+router.post('/search-report', searchReport.record);
 
 // Network saves whose venue name matches the typed text (home search)
 router.route('/places/search')

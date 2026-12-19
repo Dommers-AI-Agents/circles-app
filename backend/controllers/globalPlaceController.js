@@ -368,6 +368,21 @@ exports.searchGlobalPlaces = async (req, res, next) => {
     // (shared with the network search). The quality limit applies BEFORE the
     // radius filter, as it always has.
     const hasOrigin = Boolean(lat && lng);
+    // Typed text, first page: the ranked search — name, nickname, what the
+    // place is, then close spellings (Wes, 2026-12-19: "search anything").
+    // Browsing a category or paging keeps the plain token search.
+    const typed = typeof query === 'string' && query.trim().length >= 2 && (!category || category === 'all') && offset === 0;
+    if (typed) {
+      const ranked = await globalPlaceSearch.searchGlobalPlacesForText({
+        query,
+        lat: hasOrigin ? parseFloat(lat) : undefined,
+        lng: hasOrigin ? parseFloat(lng) : undefined,
+        radiusKm: parseFloat(radius),
+        limit
+      });
+      const data = ranked.slice(0, limit);
+      return res.status(200).json({ success: true, data, total: data.length, hasMore: false });
+    }
     const places = await globalPlaceSearch.searchGlobalPlaces({
       query,
       category,

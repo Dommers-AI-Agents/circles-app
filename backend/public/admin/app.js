@@ -159,7 +159,7 @@
     }
   });
 
-  const TABS = ['overview', 'daily', 'people', 'web', 'reels', 'security', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
+  const TABS = ['overview', 'daily', 'people', 'web', 'reels', 'search', 'security', 'money', 'messaging', 'instagram', 'approvals', 'kit'];
 
   // Sales kit tab: the list comes from the server (config/salesKit.js), so
   // only a signed-in admin sees it; the files are on favcircles.com
@@ -199,6 +199,7 @@
       if (tab === 'daily') renderDaily(await api(`/admin/dashboard/daily?days=${Math.min(90, Math.max(14, parseInt($('#range').value, 10) || 14))}${f}`));
       if (tab === 'web') renderWeb(await api(`/admin/dashboard/web-visitors?${q()}${f}`));
       if (tab === 'reels') renderReels(await api(`/admin/dashboard/reels${fresh ? '?fresh=true' : ''}`));
+      if (tab === 'search') renderSearch(await api(`/admin/dashboard/search?days=${Math.min(90, Math.max(1, parseInt($('#range').value, 10) || 14))}`));
       if (tab === 'security') renderSecurity(await api(`/admin/dashboard/security?days=${Math.min(90, parseInt($('#range').value, 10) || 7)}`));
       if (tab === 'money') renderMoney(await api(`/admin/dashboard/money?${q()}${f}`));
       if (tab === 'messaging') {
@@ -398,6 +399,25 @@
     tr.insertAdjacentHTML('afterend', `<tr class="web-steps"><td colspan="8"><ol style="margin:4px 0 8px;padding-left:18px;line-height:1.7">${steps}</ol>
       <div class="muted">Visitor ${esc(s.vid.slice(0, 8))} · ${esc(s.lang || '')} · ${new Date(s.start).toLocaleString()}</div></td></tr>`);
   });
+
+  // Search tab: what people looked for and didn't find (services/search/searchReports)
+  function renderSearch(d) {
+    const t = d.totals;
+    const share = (n) => (t.searches ? ` · ${Math.round((n / t.searches) * 100)}% of searches` : '');
+    $('#searchKpis').innerHTML = [
+      kpi('Searches', fmt(t.searches), `last ${d.days} days`),
+      kpi('Found no places', fmt(t.noPlaces), share(t.noPlaces).replace(' · ', '')),
+      kpi('Nothing tapped', fmt(t.nothingTapped), share(t.nothingTapped).replace(' · ', ''))
+    ].join('');
+    $('#searchStamp').textContent = `Since ${d.since} (New York days)${d.capped ? ' · capped at 5,000 rows' : ''} · counted when a search ends · test accounts and who searched are never kept`;
+    const found = (q) => ['own', 'network', 'catalog', 'apple'].map((k) => `${k} ${fmt(q.found[k] || 0)}`).join(' · ');
+    const row = (q, extra) => `<tr><td>${esc(q.query)}</td><td class="num">${fmt(q.searches)}</td><td class="num">${extra}</td><td class="muted">${esc(found(q))}${q.lastTappedName ? ` · last tapped: ${esc(q.lastTappedName)}` : ''}</td></tr>`;
+    const head = (third) => [{ label: 'Typed' }, { label: 'Searches', num: true }, { label: third, num: true }, { label: 'Found' }];
+    table('#searchNoResults', head('No places'), d.noResults.map((q) => row(q, fmt(q.noPlaces))), 'Every search found something.');
+    table('#searchNotTapped', head('Nothing tapped'), d.notTapped.map((q) => row(q, fmt(q.nothingTapped))), 'Nothing yet.');
+    table('#searchAppleOnly', head('Apple results'), d.appleOnly.map((q) => row(q, fmt(q.found.apple || 0))), 'Nothing yet.');
+    table('#searchTop', head('Tapped', true), d.top.map((q) => row(q, fmt(q.searches - (q.nothingTapped || 0)))), 'No searches yet.');
+  }
 
   function kpi(label, value, sub) {
     return `<div class="card kpi"><div class="label">${esc(label)}</div><div class="value">${value}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>`;

@@ -44,6 +44,8 @@ struct GlobalPlace: Codable, Identifiable {
     let createdAt: Date
     let updatedAt: Date
     let deletedAt: Date?
+    /// How a search matched it (servers from 2026-12-19): name | alias | kind | typo
+    var matchKind: String? = nil
     
     enum CodingKeys: String, CodingKey {
         case id = "_id"
@@ -53,6 +55,7 @@ struct GlobalPlace: Codable, Identifiable {
         case totalCircleReferences, totalUserReferences, lastActivityAt
         case dataCompleteness, qualityScore
         case createdAt, updatedAt, deletedAt
+        case matchKind
     }
 }
 

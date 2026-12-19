@@ -350,16 +350,21 @@ extension CirclesHomeViewController: UITableViewDelegate, UITableViewDataSource 
                 guard indexPath.row < places.count else { return }
                 // The search (query, pins, sheet) survives the push and the pop
                 let place = places[indexPath.row]
+                reportSearchOutcome(tapped: IDNormalizer.isSameUser(place.addedBy, AuthService.shared.getUserId() ?? "") ? .own : .network,
+                                    name: place.name)
                 recentSearches.record(RecentSearchItem(kind: .place, id: place.id, title: place.name,
                                                        subtitle: place.address, globalPlaceId: place.globalPlaceId))
                 searchBar.resignFirstResponder()
                 presentDetailForPlace(place)
             case .people:
                 guard indexPath.row < searchedUsers.count else { return }
+                reportSearchOutcome(tapped: .person, name: nil)
                 selectSearchedUser(searchedUsers[indexPath.row])
             case .suggested:
                 guard indexPath.row < visibleSuggestedRows.count else { return }
                 let row = visibleSuggestedRows[indexPath.row]
+                if case .apple(let venue) = row { reportSearchOutcome(tapped: .apple, name: venue.name) }
+                else { reportSearchOutcome(tapped: .catalog, name: row.place.name) }
                 switch row {
                 case .global(let suggestion):
                     let place = suggestion.toLegacyPlace()

@@ -17,7 +17,9 @@ const { getFirestore } = require('../config/firebase');
 const { GLOBAL_COLLECTIONS } = require('../models/GlobalPlace');
 const { serializeQuerySnapshot } = require('../models/FirestoreModels');
 
-const { queryTokens, anchorToken, hasAllTokens, foldText } = require('../utils/searchTokens');
+const { queryTokens, anchorToken, hasAllTokens, foldText, words: nameWordsOf } = require('../utils/searchTokens');
+const placeAliases = require('./search/placeAliases');
+const { nameMatchesLoosely } = require('./search/fuzzyWords');
 
 const tokenize = (query) => queryTokens(query);
 
@@ -40,7 +42,13 @@ const distanceKm = (place, lat, lng) => {
 const isLive = (place) => !place.deletedAt && !place.mergedInto
   && !require('./placeApproval').isHiddenVenue(place);
 
-const stripInternal = ({ searchTokens, nameLower, geohash, ...rest }) => rest; // eslint-disable-line no-unused-vars
+const stripInternal = ({ searchTokens, kindTokens, nameLower, geohash, ...rest }) => rest; // eslint-disable-line no-unused-vars
+
+/** A query word is in the venue's name or in what it is */
+const hasAllTokensAnywhere = (place, tokens) => {
+  const set = new Set([...(place.searchTokens || []), ...(place.kindTokens || [])]);
+  return tokens.every((t) => set.has(t));
+};
 
 // Reads per geohash cell. A cell holds the venues whose names contain the
 // anchor word near the origin — tiny in practice; the cap bounds a dense
@@ -54,13 +62,13 @@ const MAX_PER_CELL = 300;
  * platform-wide top-N by quality and only THEN cut to the radius, so as the
  * catalog grew, local results fell out of the window.
  */
-async function geoSearch(db, { tokens, category, lat, lng, radiusKm, limit }) {
+async function geoSearch(db, { tokens, category, lat, lng, radiusKm, limit, field = 'searchTokens', anchorOverride = null, keep = null }) {
   const bounds = geofire.geohashQueryBounds([lat, lng], radiusKm * 1000);
-  const anchor = tokens.length > 0 ? anchorToken(tokens) : null;
+  const anchor = anchorOverride || (tokens.length > 0 ? anchorToken(tokens) : null);
   const perCell = Math.min(Math.max(limit, 1), MAX_PER_CELL);
   const snaps = await Promise.all(bounds.map(([start, end]) => {
     let q = db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES);
-    q = anchor ? q.where('searchTokens', 'array-contains', anchor) : q.where('category', '==', category);
+    q = anchor ? q.where(field, 'array-contains', anchor) : q.where('category', '==', category);
     return q.orderBy('geohash').startAt(start).endAt(end).limit(perCell).get();
   }));
   const seen = new Set();
@@ -70,7 +78,7 @@ async function geoSearch(db, { tokens, category, lat, lng, radiusKm, limit }) {
       if (seen.has(place.id)) continue;
       seen.add(place.id);
       if (!isLive(place)) continue;
-      if (tokens.length > 1 && !hasAllTokens(place.searchTokens, tokens)) continue;
+      if (keep ? !keep(place) : (tokens.length > 1 && !hasAllTokens(place.searchTokens, tokens))) continue;
       if (anchor && category && category !== 'all' && place.category !== category) continue;
       const km = distanceKm(place, lat, lng);
       if (km > radiusKm) continue;
@@ -83,14 +91,35 @@ async function geoSearch(db, { tokens, category, lat, lng, radiusKm, limit }) {
 }
 
 /** Quality-ranked token/category query — no origin, or nothing nearby. */
-async function qualitySearch(db, { tokens, category, limit, offset }) {
+async function qualitySearch(db, { tokens, category, limit, offset, field = 'searchTokens', anchorOverride = null, keep = null }) {
   let q = db.collection(GLOBAL_COLLECTIONS.GLOBAL_PLACES);
   if (category && category !== 'all') q = q.where('category', '==', category);
-  if (tokens.length > 0) q = q.where('searchTokens', 'array-contains', anchorToken(tokens));
+  const anchor = anchorOverride || (tokens.length > 0 ? anchorToken(tokens) : null);
+  if (anchor) q = q.where(field, 'array-contains', anchor);
   q = q.orderBy('qualityScore', 'desc').limit(limit);
   if (offset > 0) q = q.offset(offset);
   let places = serializeQuerySnapshot(await q.get()).filter(isLive);
-  if (tokens.length > 1) places = places.filter(place => hasAllTokens(place.searchTokens, tokens));
+  if (keep) places = places.filter(keep);
+  else if (tokens.length > 1) places = places.filter(place => hasAllTokens(place.searchTokens, tokens));
+  return places;
+}
+
+/**
+ * One way of matching (by name, by what the place is, by a close spelling):
+ * nearest-first around an origin, else by quality. `field` is the token
+ * list the anchor is looked up in; `keep` decides each candidate.
+ */
+async function searchBy(db, { tokens, lat, lng, radiusKm, limit, field, anchorOverride, keep }) {
+  const hasOrigin = Number.isFinite(lat) && Number.isFinite(lng);
+  if (hasOrigin) {
+    const near = await geoSearch(db, { tokens, lat, lng, radiusKm, limit, field, anchorOverride, keep });
+    if (near.length > 0) return near.map(stripInternal);
+  }
+  let places = (await qualitySearch(db, { tokens, limit, offset: 0, field, anchorOverride, keep })).map(stripInternal);
+  if (hasOrigin) {
+    places = places.map((place) => ({ place, km: distanceKm(place, lat, lng) }))
+      .filter((e) => e.km <= radiusKm).sort((a, b) => a.km - b.km).map((e) => e.place);
+  }
   return places;
 }
 
@@ -174,29 +203,64 @@ async function searchGlobalPlacesByCategories({ categories, lat, lng, radiusKm =
   return perCategory.flat();
 }
 
+// Fewer than this many good matches: also try close spellings
+const TYPO_WHEN_FEWER_THAN = 5;
+
 /**
- * Text search the way the app's own list matches: by name words AND by what
- * the place is. One sorted, de-duplicated list, nearest first with an origin.
+ * Search anything in the box (Wes, 2026-12-19), all free, our own catalog:
+ *   1. the name (and initials, and the owner's nicknames): "usps", "finders"
+ *   2. a well-known nickname's real name: "bofa" → Bank of America
+ *   3. what the place is: "pharmacy", "gas", "brunch", "coffee"
+ *   4. a close spelling, only when the above found little: "starbuks"
+ * Each group nearest-first; a place appears once, in its best group, and
+ * says how it matched (`matchKind`: name | alias | kind | typo).
  */
-async function searchGlobalPlacesForText({ query, lat, lng, radiusKm = 50, limit, db }) {
+async function searchGlobalPlacesForText({ query, lat, lng, radiusKm = 50, limit, db = getFirestore() }) {
+  const tokens = tokenize(query);
+  if (tokens.length === 0) return [];
   const categories = categoriesNamedBy(query);
-  const [byName, byCategory] = await Promise.all([
+  const aliasName = placeAliases.expand(query);
+  const aliasTokens = aliasName ? tokenize(aliasName) : [];
+  const kindKeep = (place) => hasAllTokensAnywhere(place, tokens);
+  const [byName, byAlias, byKind, byCategory] = await Promise.all([
     searchGlobalPlaces({ query, lat, lng, radiusKm, limit, db }),
+    aliasTokens.length ? searchBy(db, { tokens: aliasTokens, lat, lng, radiusKm, limit, field: 'searchTokens' }) : Promise.resolve([]),
+    searchBy(db, { tokens, lat, lng, radiusKm, limit, field: 'kindTokens', keep: kindKeep }).catch((error) => {
+      console.error('[search] by kind failed:', error.message); return [];
+    }),
     categories.length > 0
       ? searchGlobalPlacesByCategories({ categories, lat, lng, radiusKm, limit, db })
       : Promise.resolve([])
   ]);
+
   const seen = new Set();
-  const merged = [];
-  for (const place of [...byName, ...byCategory]) {
-    if (seen.has(place.id)) continue;
-    seen.add(place.id);
-    merged.push(place);
+  const groups = [];
+  const take = (places, matchKind) => {
+    const fresh = [];
+    for (const place of places) {
+      if (seen.has(place.id)) continue;
+      seen.add(place.id);
+      fresh.push({ ...place, matchKind });
+    }
+    groups.push(fresh);
+  };
+  take(byName, 'name');
+  take(byAlias, 'alias');
+  take([...byKind, ...byCategory], 'kind');
+
+  // Close spellings: anchor on the longest word's first three letters (every
+  // name word prefix is indexed), then keep names within a typo or two
+  const found = groups.reduce((n, g) => n + g.length, 0);
+  const longest = anchorToken(tokens);
+  if (found < TYPO_WHEN_FEWER_THAN && longest.length >= 4) {
+    const keep = (place) => nameMatchesLoosely(tokens, nameWordsOf(place.name));
+    const byTypo = await searchBy(db, { tokens, lat, lng, radiusKm, limit, field: 'searchTokens', anchorOverride: longest.slice(0, 3), keep })
+      .catch((error) => { console.error('[search] typo pass failed:', error.message); return []; });
+    take(byTypo, 'typo');
   }
-  if (Number.isFinite(lat) && Number.isFinite(lng)) {
-    merged.sort((a, b) => distanceKm(a, lat, lng) - distanceKm(b, lat, lng));
-  }
-  return merged;
+
+  const hasOrigin = Number.isFinite(lat) && Number.isFinite(lng);
+  return groups.flatMap((g) => (hasOrigin ? g.sort((a, b) => distanceKm(a, lat, lng) - distanceKm(b, lat, lng)) : g));
 }
 
 module.exports = { searchGlobalPlaces, searchGlobalPlacesForText, categoriesNamedBy, tokenize };

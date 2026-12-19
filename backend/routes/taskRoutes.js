@@ -9,6 +9,7 @@ const dogPark = require('../controllers/widgets/dogParkController');
 const tasks = require('../controllers/tasks/scheduledTasksController');
 const orphanUploads = require('../controllers/tasks/orphanUploadsController');
 const momentExpiryTask = require('../controllers/tasks/momentExpiryController');
+const searchIndexTask = require('../controllers/tasks/searchIndexController');
 const ordersSweepTask = require('../controllers/tasks/ordersSweepController');
 const receiptExpiryTask = require('../controllers/tasks/receiptExpiryController');
 const posTokenRefreshTask = require('../controllers/tasks/posTokenRefreshController');
@@ -94,6 +95,8 @@ router.post('/piggy-bank-resolve-claim', verifyCloudScheduler, tasks.piggyBankRe
 router.post('/orphan-uploads', verifyCloudScheduler, orphanUploads.sweep);
 // Every 15 min: disappearing moments past their 24 hours are deleted for good
 router.post('/moments-expire', verifyCloudScheduler, momentExpiryTask.sweep);
+// Venues' search fields (name tokens, initials, nicknames, what-it-is): every 6 hours
+router.post('/search-index-refresh', verifyCloudScheduler, searchIndexTask.refresh);
 // Every 5 min: unanswered order-ahead orders expire, stale ready ones close
 router.post('/orders-sweep', verifyCloudScheduler, ordersSweepTask.sweep);
 router.post('/receipts-expire', verifyCloudScheduler, receiptExpiryTask.sweep);

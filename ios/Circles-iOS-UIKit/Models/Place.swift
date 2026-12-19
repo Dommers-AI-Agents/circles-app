@@ -94,6 +94,8 @@ struct Place: Codable, Identifiable {
     var approvalStatus: String? = nil
     /// The store's Instagram / Facebook / X links, from the venue record (2026-11-24)
     var socialLinks: PlaceSocialLinks? = nil
+    /// Other names the store's team says people call it ("The Robot"); search finds them (2026-12-19)
+    var aliases: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
@@ -112,6 +114,7 @@ struct Place: Codable, Identifiable {
         case isSamplePlace
         case approvalStatus
         case socialLinks
+        case aliases
     }
 
     /// Human-readable origin for imported saves ("Google import"), nil for
@@ -251,6 +254,7 @@ struct Place: Codable, Identifiable {
         self.isSamplePlace = try container.decodeIfPresent(Bool.self, forKey: .isSamplePlace)
         self.approvalStatus = try container.decodeIfPresent(String.self, forKey: .approvalStatus)
         self.socialLinks = try? container.decodeIfPresent(PlaceSocialLinks.self, forKey: .socialLinks)
+        self.aliases = try? container.decodeIfPresent([String].self, forKey: .aliases)
     }
     
     // Manual initializer for creating Place instances in code

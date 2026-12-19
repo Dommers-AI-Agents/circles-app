@@ -21,6 +21,8 @@ extension Place {
         if texts.contains(needle) { return true }
         // Its initials: "usps" → United States Postal Service
         if NameInitials.matches(initials: texts.initials, query: query) { return true }
+        // A nickname: "bofa" → Bank of America
+        if let real = PlaceAliases.expand(query), Self.nameMatchesExactly(name, real) { return true }
 
         // Every query word must appear somewhere it's allowed to, or be
         // within typo distance of a word in the name/category text.
@@ -42,10 +44,23 @@ extension Place {
         guard !needle.isEmpty else { return true }
         if haystack.contains(needle) { return true }
         if NameInitials.matches(name: name, query: query) { return true }
+        if let real = PlaceAliases.expand(query), nameMatchesExactly(name, real) { return true }
         let words = haystack.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
         return needle.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).allSatisfy { token in
             haystack.contains(token) || words.contains { fuzzyMatch(token: token, word: $0) }
         }
+    }
+
+    /// Every word of `words` starts a word of the name (no typos, no nicknames:
+    /// used for a nickname's real name)
+    static func nameMatchesExactly(_ name: String, _ words: String) -> Bool {
+        let nameWords = PlaceSearchText.fold(name).lowercased()
+            .replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "\u{2019}", with: "")
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let wanted = PlaceSearchText.fold(words).lowercased()
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        guard !wanted.isEmpty else { return false }
+        return wanted.allSatisfy { w in nameWords.contains { $0.hasPrefix(w) } }
     }
 
     /// True when `token` is within typo distance of `word`, or of `word`'s

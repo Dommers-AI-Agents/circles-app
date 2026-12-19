@@ -79,7 +79,7 @@ const AUTHORITATIVE_GOOGLE_FIELDS = ['website', 'phone', 'openingHours'];
 // Per-user fields (notes, tags, privacy, photos, ...) are untouched.
 // fetchGlobalSocialMap's projection: everything overlayVenueFields and
 // overlayVenuePhotos read, plus the social counts
-const SOCIAL_MAP_FIELDS = ['likes', 'commentsCount', 'photos', 'googlePlaceId', 'socialLinks', ...VENUE_TOP_FIELDS,
+const SOCIAL_MAP_FIELDS = ['likes', 'commentsCount', 'photos', 'googlePlaceId', 'socialLinks', 'aliases', ...VENUE_TOP_FIELDS,
   ...VENUE_GOOGLE_FIELDS.map(field => `googleData.${field}`)];
 
 const overlayVenueFields = (place, globalData) => {
@@ -107,6 +107,8 @@ const overlayVenueFields = (place, globalData) => {
   });
   // The store's Instagram / Facebook / X links: the venue's only, never a save's
   merged.socialLinks = socialLinksOf(globalData);
+  // Other names the store's team says people call it (search finds them)
+  if (Array.isArray(globalData.aliases) && globalData.aliases.length) merged.aliases = globalData.aliases;
   return merged;
 };
 
