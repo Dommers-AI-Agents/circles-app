@@ -126,6 +126,22 @@
       "video": "/videos/store-regulars.mp4",
       "poster": "/videos/store-regulars-poster.jpg",
       "audience": "store"
+    },
+    {
+      "id": "friend-post-to-map",
+      "title": "Saw it in a friend's post? Save it",
+      "duration": "1:09",
+      "description": "Press and hold the FavCircles icon, tap Add a Place, search the name, pick your circle and add a private note. Then share it with its own card.",
+      "video": "/videos/friend-post-to-map.mp4",
+      "poster": "/videos/friend-post-to-map-poster.jpg"
+    },
+    {
+      "id": "save-from-google-maps",
+      "title": "Save a place from Google Maps",
+      "duration": "0:33",
+      "description": "Found a place in Google Maps? Tap Share, pick FavCircles, choose your circle and Save. It's on your map.",
+      "video": "/videos/save-from-google-maps.mp4",
+      "poster": "/videos/save-from-google-maps-poster.jpg"
     }
   ],
   "collections": [
