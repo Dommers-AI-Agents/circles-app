@@ -20,7 +20,8 @@ enum SavedPlaceMatcher {
         var byAddress: [T] = []
         for item in items {
             guard !seen.contains(key(item)) else { continue }
-            if fits(tokens, query, name(item)) {
+            // A name, or its initials ("usps" → United States Postal Service); never an address's
+            if fits(tokens, query, name(item)) || NameInitials.matches(name: name(item), query: query) {
                 seen.insert(key(item)); byName.append(item)
             } else if fits(tokens, query, address(item)) {
                 seen.insert(key(item)); byAddress.append(item)

@@ -14,6 +14,8 @@ final class MapPlaceCalloutView: UIView {
         let iconColor: UIColor?
         /// Already one of theirs: the card says so and opens it instead
         let isSaved: Bool
+        /// The circle it's saved in: "✓ Saved in Google Imports"
+        var savedIn: String? = nil
     }
 
     var onPrimary: (() -> Void)?
@@ -154,7 +156,7 @@ final class MapPlaceCalloutView: UIView {
         detailLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
         detailLabel.numberOfLines = 1
         if model.isSaved {
-            let saved = NSMutableAttributedString(string: "✓ Saved", attributes: [
+            let saved = NSMutableAttributedString(string: model.savedIn.map { "✓ Saved in \($0)" } ?? "✓ Saved", attributes: [
                 .foregroundColor: UIColor.systemGreen, .font: UIFont.systemFont(ofSize: 14, weight: .semibold)
             ])
             if let detail = model.detail {
@@ -219,7 +221,7 @@ final class MapPlaceCalloutView: UIView {
 
 extension MapPlaceCalloutView.Model {
     /// What MapKit knows about a tapped place, and how far it is from them
-    init(feature: MKMapFeatureAnnotation, userLocation: CLLocation?, isSaved: Bool) {
+    init(feature: MKMapFeatureAnnotation, userLocation: CLLocation?, isSaved: Bool, savedIn: String? = nil) {
         let here = CLLocation(latitude: feature.coordinate.latitude, longitude: feature.coordinate.longitude)
         self.init(
             name: feature.title ?? "This place",
@@ -227,7 +229,8 @@ extension MapPlaceCalloutView.Model {
                                                meters: userLocation.map { $0.distance(from: here) }),
             icon: feature.iconStyle?.image,
             iconColor: feature.iconStyle?.backgroundColor,
-            isSaved: isSaved
+            isSaved: isSaved,
+            savedIn: savedIn
         )
     }
 }

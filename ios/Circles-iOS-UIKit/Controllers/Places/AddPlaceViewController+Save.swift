@@ -134,15 +134,43 @@ extension AddPlaceViewController {
             presentPlaceCreationError(error)
             return
         }
-        let alert = UIAlertController(title: "Similar Place Found", message: duplicate.message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "View Place", style: .default) { [weak self] _ in
-            self?.showExistingPlace(duplicate.placeId)
-        })
-        alert.addAction(UIAlertAction(title: "Add Anyway", style: .default) { [weak self] _ in
-            self?.addAnywayRetry?()
-        })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(alert, animated: true)
+        // Move it here, keep it in both, or open it (Wes, 2026-12-19: the
+        // USPS was in Google Imports and he was saving it to Charlotte NC)
+        let targetName = (selectedCircle ?? userCircles.first { $0.id == selectedCircleId })?.name
+        let choices = duplicate.choices(targetCircleId: selectedCircleId, targetCircleName: targetName)
+        var actions: [(title: String, style: UIAlertAction.Style, handler: () -> Void)] = choices.map { choice in
+            (title: PlaceDuplicate.title(choice), style: .default, handler: { [weak self] in
+                switch choice {
+                case .move: self?.moveExistingSave(duplicate)
+                case .alsoAdd: self?.addAnywayRetry?()
+                case .open: self?.showExistingPlace(duplicate.placeId)
+                }
+            })
+        }
+        actions.append((title: "Cancel", style: .cancel, handler: {}))
+        AlertPresenter.showAlert(title: "Already saved", message: duplicate.question(targetCircleId: selectedCircleId),
+                                 actions: actions, from: self)
+    }
+
+    /// The save they already have moves into the circle they picked (its
+    /// notes, photos and rating go with it), then on as after a save.
+    private func moveExistingSave(_ duplicate: PlaceDuplicate) {
+        let target = selectedCircleId
+        guard !target.isEmpty else { return }
+        beginSaving()
+        PlaceService.shared.movePlaceToCircle(placeId: duplicate.placeId, targetCircleId: target) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.endSaving()
+                switch result {
+                case .success(let place):
+                    NotificationCenter.default.post(name: .placeAddedToCircle, object: nil, userInfo: ["circleId": target, "place": place])
+                    self.finishSave(place)
+                case .failure(let error):
+                    self.showError(error)
+                }
+            }
+        }
     }
 
     /// The user's own photo didn't make it into the save (still uploading,

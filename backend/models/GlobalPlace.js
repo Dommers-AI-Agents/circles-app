@@ -9,9 +9,10 @@ const { PLACE_PRIVACY_LEVELS } = require('../services/visibility');
 // an array-contains query matches "pizza" or "colv" anywhere in the name.
 // Shared with every query tokenizer (utils/searchTokens) so writers and
 // readers fold accents/apostrophes the same way.
-const { buildSearchTokens: buildTokens } = require('../utils/searchTokens');
+const { buildVenueSearchTokens } = require('../utils/searchTokens');
 const geofire = require('geofire-common');
-const buildSearchTokens = (name) => buildTokens(name);
+// A venue's name tokens include its initials ("usps" finds United States Postal Service)
+const buildSearchTokens = (name) => buildVenueSearchTokens(name);
 
 /** Geohash of a GeoJSON point ([lng, lat]), or null — powers distance-first catalog search. */
 const geohashForLocation = (location) => {

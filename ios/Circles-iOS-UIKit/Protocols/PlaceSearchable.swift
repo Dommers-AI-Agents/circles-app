@@ -19,6 +19,8 @@ extension Place {
         // notes and description as whole words — "ups" must not find every
         // "upscale" bistro (PlaceSearchTexts.contains).
         if texts.contains(needle) { return true }
+        // Its initials: "usps" → United States Postal Service
+        if NameInitials.matches(initials: texts.initials, query: query) { return true }
 
         // Every query word must appear somewhere it's allowed to, or be
         // within typo distance of a word in the name/category text.
@@ -39,6 +41,7 @@ extension Place {
         let needle = PlaceSearchText.fold(query)
         guard !needle.isEmpty else { return true }
         if haystack.contains(needle) { return true }
+        if NameInitials.matches(name: name, query: query) { return true }
         let words = haystack.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
         return needle.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).allSatisfy { token in
             haystack.contains(token) || words.contains { fuzzyMatch(token: token, word: $0) }

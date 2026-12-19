@@ -34,7 +34,8 @@ final class MapPOIAddCoordinator {
         let existing = delegate?.poiCoordinator(self, existingPlaceNamed: name, at: coordinate)
 
         let card = MapPlaceCalloutView(
-            model: .init(feature: featureAnnotation, userLocation: mapView.userLocation.location, isSaved: existing != nil),
+            model: .init(feature: featureAnnotation, userLocation: mapView.userLocation.location, isSaved: existing != nil,
+                         savedIn: existing.flatMap { OwnSavesDirectory.shared.circleName(for: $0) }),
             coordinate: coordinate)
         card.onPrimary = { [weak self] in
             guard let self else { return }

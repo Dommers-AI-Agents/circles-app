@@ -38,6 +38,35 @@ const buildSearchTokens = (...texts) => {
   return [...tokens];
 };
 
+/** Small words an initialism usually skips ("Bank of America" → BOA as well as BOFA) */
+const INITIALS_SKIP = new Set(['of', 'the', 'and', 'a', 'an', 'at', 'in', 'on', 'for', 'de', 'la', 'le', 'el', 'y']);
+
+/**
+ * The initials a name is known by (Wes, 2026-12-19: "Usps" never found
+ * "United States Postal Service"). Names of 2+ words give their initials,
+ * with and without the small words ("Bank of America" → boa, bofa); only
+ * 3 to 8 letters count (shorter ones match everything, longer ones nothing).
+ * Pure; the app's search keeps the same rule (Logic/NameInitials).
+ */
+const nameInitials = (name) => {
+  const all = words(String(name || '').replace(/['\u2019`]/g, ''));
+  if (all.length < 2) return [];
+  const out = new Set();
+  for (const list of [all, all.filter((w) => !INITIALS_SKIP.has(w))]) {
+    if (list.length < 2) continue;
+    const initials = list.map((w) => w[0]).join('');
+    if (initials.length >= 3 && initials.length <= 8) out.add(initials);
+  }
+  return [...out];
+};
+
+/**
+ * A venue's tokens: every word prefix of its name, plus its whole initials
+ * ("usps"). Not their prefixes: "tea" or "bar" would then find every place
+ * whose initials start that way.
+ */
+const buildVenueSearchTokens = (name) => [...new Set([...buildSearchTokens(name), ...nameInitials(name)])];
+
 /** A query's words (what each stored token list must contain). */
 const queryTokens = (query) => [...new Set(words(query))];
 
@@ -50,4 +79,4 @@ const hasAllTokens = (stored, tokens) => {
   return tokens.every(t => set.has(t));
 };
 
-module.exports = { foldText, words, buildSearchTokens, queryTokens, anchorToken, hasAllTokens, MAX_WORD };
+module.exports = { foldText, words, buildSearchTokens, buildVenueSearchTokens, nameInitials, queryTokens, anchorToken, hasAllTokens, MAX_WORD };

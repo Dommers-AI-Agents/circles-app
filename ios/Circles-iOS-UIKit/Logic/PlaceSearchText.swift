@@ -89,6 +89,8 @@ struct PlaceSearchTexts {
     let name: String     // substring anywhere
     let prefix: String   // address + category words: word starts
     let words: String    // description + notes: whole words
+    /// The name's initials ("usps"), matched only by the whole query
+    var initials: [String] = []
 
     /// The query (or one query word) appears where it's allowed to.
     func contains(_ needle: String) -> Bool {
@@ -138,7 +140,8 @@ final class PlaceSearchTextCache {
                                      fuzz: PlaceSearchText.fuzzText(for: place),
                                      name: PlaceSearchText.fold(place.name),
                                      prefix: PlaceSearchText.prefixText(for: place),
-                                     words: PlaceSearchText.wordText(for: place))
+                                     words: PlaceSearchText.wordText(for: place),
+                                     initials: NameInitials.initials(of: place.name))
         lock.lock()
         if entries.count >= limit { entries.removeAll(keepingCapacity: true) }
         entries[place.id] = Entry(fingerprint: fingerprint, texts: texts)

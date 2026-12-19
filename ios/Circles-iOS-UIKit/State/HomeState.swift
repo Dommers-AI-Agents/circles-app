@@ -17,7 +17,7 @@ final class HomeState {
     // MARK: - Circles
 
     /// The user's own circles, in profile order (never re-sorted here).
-    var circles: [Circle] = []
+    var circles: [Circle] = [] { didSet { OwnSavesDirectory.shared.update(circles: circles) } }
     /// Circles loaded from connections/followed people (`network/my-network-circles`
     /// plus per-connection fetches). May contain the user's own circles when
     /// they arrive via the network list.
@@ -34,7 +34,12 @@ final class HomeState {
     /// The user's own places only. Changing this notifies the embedded map so
     /// it can center on the user's favorites (see `onUserOwnPlacesChanged`).
     var userOwnPlaces: [Place] = [] {
-        didSet { placesRevision &+= 1; onUserOwnPlacesChanged?(userOwnPlaces) }
+        didSet {
+            placesRevision &+= 1
+            // Every map's "already saved?" check reads this, not its own pins
+            OwnSavesDirectory.shared.update(places: userOwnPlaces)
+            onUserOwnPlacesChanged?(userOwnPlaces)
+        }
     }
     /// True once the server has actually answered about the user's own
     /// places: a full fetch, or circles known to be empty. Only those paths
@@ -168,7 +173,7 @@ final class HomeState {
         if let memo = corpusMemo, memo.revision == placesRevision, memo.context == context {
             return (memo.places, memo.index)
         }
-        let loaded = HomePlaceFilter.apply(Self.dedupe(userOwnPlaces + allPlaces), context: context)
+        let loaded = HomePlaceFilter.apply(Self.dedupe(userOwnPlaces + allPlaces), context: HomePlaceFilter.searchContext(context))
         // The server already decided who may see each hit (it can be a
         // circle shared by someone outside "Everyone"'s author list), so with
         // no person selected only the category chip narrows them.

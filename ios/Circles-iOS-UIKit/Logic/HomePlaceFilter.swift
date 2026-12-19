@@ -76,6 +76,16 @@ struct HomePlaceFilter {
         return place.addedBy
     }
 
+    /// A typed search sees your own circles even when they're hidden from
+    /// the map (Wes, 2026-12-19: "search anything in the box"; the post
+    /// office saved in his hidden Google Imports circle never came up).
+    /// Other people's hidden circles and turned-off origins stay out.
+    static func searchContext(_ context: Context) -> Context {
+        var searching = context
+        searching.hiddenCircleIds.subtract(context.ownCircleIds)
+        return searching
+    }
+
     static func apply(_ input: [Place], context: Context) -> [Place] {
         let places = excludingHiddenOrigins(
             excludingHiddenCircles(input, hiddenIds: context.hiddenCircleIds),

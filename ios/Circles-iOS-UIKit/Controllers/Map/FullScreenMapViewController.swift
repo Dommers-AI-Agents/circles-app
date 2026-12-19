@@ -1657,8 +1657,11 @@ class FullScreenMapViewController: UIViewController, MKMapViewDelegate, UITableV
     // MARK: - Helper Methods for POI Duplicate Detection
     
     private func findExistingPlace(name: String, coordinate: CLLocationCoordinate2D) -> Place? {
-        // Check all places (including filtered and unfiltered)
-        let allPlacesToCheck = viewMode == .allPlaces ? places : filteredPlaces
+        // Your own saves in every circle first, whatever this map is showing
+        // (a search or a hidden circle used to hide them: Wes, 2026-12-19)
+        if let own = OwnSavesDirectory.shared.existingSave(named: name, at: coordinate) { return own }
+        // Then everything this map holds, not only what the filters show
+        let allPlacesToCheck = places
         return POIDuplicateMatcher.existingPlace(named: name, at: coordinate, in: allPlacesToCheck)
     }
     

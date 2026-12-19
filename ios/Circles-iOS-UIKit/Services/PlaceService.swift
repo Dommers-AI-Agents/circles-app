@@ -14,6 +14,10 @@ enum PlaceError: Error, LocalizedError {
     case invalidData
     // The server rejected the request and said why — show its message
     case serverRejected(String)
+    /// "You already have this place in <circle>" (400 DUPLICATE_PLACE): kept
+    /// whole so Add Place can offer Move / Also add / Open (it used to arrive
+    /// as plain words, and Add Place showed a dead-end "Oops", 2026-12-19)
+    case duplicate(PlaceDuplicate)
     case creationFailed
     case updateFailed
     case deleteFailed
@@ -32,6 +36,8 @@ enum PlaceError: Error, LocalizedError {
             return "Invalid place data"
         case .serverRejected(let message):
             return message
+        case .duplicate(let duplicate):
+            return duplicate.summary
         case .creationFailed:
             return "Failed to create place"
         case .updateFailed:
@@ -1465,6 +1471,8 @@ class PlaceService {
     
     private func mapAPIErrorToPlaceError(_ error: APIError) -> PlaceError {
         switch error {
+        case .httpError(_, let data?) where PlaceDuplicate.from(json: data) != nil:
+            return .duplicate(PlaceDuplicate.from(json: data)!)
         case .httpError(let statusCode, _):
             // The server's own explanation always beats a canned status
             // string — e.g. the free tier's "up to 15 places per circle"
