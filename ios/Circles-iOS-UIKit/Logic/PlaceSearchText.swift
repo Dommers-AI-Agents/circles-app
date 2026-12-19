@@ -35,6 +35,14 @@ enum PlaceSearchText {
         var words: [String] = [place.category.displayName, PlaceCategoryGroup.group(for: place.category.rawValue).title]
         if let sub = place.subcategory, !sub.isEmpty { words.append(sub) }
         if place.category == .other, let custom = place.customCategoryId, !custom.isEmpty { words.append(custom) }
+        // What Google says it serves: "brunch" finds the places that serve it
+        // (no place has a brunch category; server: services/search/venueKinds)
+        if let serves = place.serves {
+            let served: [(Bool?, String)] = [(serves.breakfast, "breakfast"), (serves.brunch, "brunch"), (serves.lunch, "lunch"),
+                                             (serves.dinner, "dinner"), (serves.beer, "beer"), (serves.wine, "wine"),
+                                             (serves.vegetarian, "vegetarian veggie")]
+            words.append(contentsOf: served.filter { $0.0 == true }.map(\.1))
+        }
         for tag in place.tags ?? [] where !systemTags.contains(tag) {
             words.append(tag.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " "))
         }
@@ -125,6 +133,9 @@ final class PlaceSearchTextCache {
         h.combine(place.subcategory)
         h.combine(place.customCategoryId)
         h.combine(place.tags)
+        if let serves = place.serves {
+            for flag in [serves.breakfast, serves.brunch, serves.lunch, serves.dinner, serves.beer, serves.wine, serves.vegetarian] { h.combine(flag) }
+        }
         return h.finalize()
     }
 

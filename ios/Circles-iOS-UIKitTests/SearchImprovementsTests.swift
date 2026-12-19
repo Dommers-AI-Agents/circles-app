@@ -81,4 +81,12 @@ struct SearchImprovementsTests {
         #expect(StoreAliasesText.display([]).hasPrefix("Add names"))
         #expect(StoreAliasesText.display(["The Robot"]) == "The Robot")
     }
+
+    @Test func brunchFindsPlacesThatServeIt() {
+        var diner = place("Toast City Diner")
+        diner.serves = PlaceServes(breakfast: true, brunch: true, lunch: nil, dinner: nil, beer: false, wine: nil, vegetarian: nil)
+        #expect(diner.matches(searchQuery: "brunch"))
+        #expect(!diner.matches(searchQuery: "beer"))
+        #expect(!place("Bank of America").matches(searchQuery: "brunch"))
+    }
 }

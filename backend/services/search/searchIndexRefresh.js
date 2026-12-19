@@ -11,7 +11,7 @@ const { GLOBAL_COLLECTIONS } = require('../../models/GlobalPlace');
 const { buildVenueSearchTokens } = require('../../utils/searchTokens');
 const { kindTokens } = require('./venueKinds');
 
-const FIELDS = ['name', 'aliases', 'googleTypes', 'googlePrimaryType', 'applePoiCategory', 'category', 'subcategory', 'searchTokens', 'kindTokens'];
+const FIELDS = ['name', 'aliases', 'googleData.serves', 'googleTypes', 'googlePrimaryType', 'applePoiCategory', 'category', 'subcategory', 'searchTokens', 'kindTokens'];
 const PAGE = 500;
 
 const sameSet = (a, b) => {

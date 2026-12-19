@@ -27,6 +27,10 @@ describe('what a place is', () => {
     expect(words).not.toContain('establishment');
     expect(kindWords({ googleTypes: ['pharmacy'] })).toEqual(expect.arrayContaining(['drugstore', 'rx']));
     expect(kindTokens({ googleTypes: ['pharmacy'] })).toEqual(expect.arrayContaining(['pha', 'pharm', 'pharmacy']));
+    // What Google says it serves: no venue has a "brunch" type (Wes, 2026-12-19)
+    const diner = kindWords({ googleTypes: ['restaurant'], googleData: { serves: { brunch: true, beer: false } } });
+    expect(diner).toContain('brunch');
+    expect(diner).not.toContain('beer');
   });
 });
 

@@ -49,6 +49,13 @@ const SYNONYMS = {
   bus_station: ['bus', 'station'], transit_station: ['transit', 'station']
 };
 
+// What Google says a place serves (googleData.serves): "brunch" finds the
+// 291 places that serve it though none has a brunch type (Wes, 2026-12-19)
+const SERVES_WORDS = {
+  breakfast: ['breakfast'], brunch: ['brunch'], lunch: ['lunch'], dinner: ['dinner'],
+  beer: ['beer'], wine: ['wine'], vegetarian: ['vegetarian', 'veggie']
+};
+
 const stripApple = (s) => String(s || '').replace(/^MKPOICategory/, '');
 // "PostOffice" → "post_office"
 const appleToSnake = (s) => stripApple(s).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
@@ -61,6 +68,8 @@ function kindWords(venue = {}) {
     venue.category, venue.subcategory
   ].filter((t) => typeof t === 'string' && t.trim());
   const out = new Set();
+  const serves = (venue.googleData && venue.googleData.serves) || venue.serves || {};
+  for (const [key, list] of Object.entries(SERVES_WORDS)) if (serves[key] === true) list.forEach((w) => out.add(w));
   for (const type of types) {
     const key = String(type).toLowerCase().replace(/\s+/g, '_');
     for (const w of SYNONYMS[key] || []) out.add(w);
@@ -82,4 +91,4 @@ function kindTokens(venue) {
   return [...tokens].sort();
 }
 
-module.exports = { SYNONYMS, kindTokens, kindWords };
+module.exports = { SERVES_WORDS, SYNONYMS, kindTokens, kindWords };
