@@ -2118,3 +2118,15 @@ exports.getMyPlacesForCheckIn = async (req, res, next) => {
     next(error);
   }
 };
+
+
+// Own saves near the spots a group of shared photos was taken at (2026-12-19),
+// so the share sheet can add photos to a place already saved.
+exports.mySavesNearSpots = async (req, res) => {
+  try {
+    const spots = await require('../../services/photoSpotSaves').ownSavesNearSpots(req.user.uid, (req.body || {}).spots);
+    res.json({ success: true, data: { spots } });
+  } catch (error) {
+    sendServiceError(res, error, { log: 'saves near spots failed', fallbackMessage: 'Could not look up your saved places.' });
+  }
+};

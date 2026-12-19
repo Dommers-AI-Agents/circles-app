@@ -35,21 +35,45 @@ final class PhotoSpotsCardViewController: UIViewController {
         let upload: Data?
     }
 
-    /// One spot: its photos, the places Apple Maps lists there, the pick
+    /// What a spot becomes: a place the person already saved (photos go to
+    /// it), a new place from Apple Maps, or nothing
+    private enum Pick: Equatable {
+        case saved(Int)
+        case new(Int)
+        case none
+    }
+
+    /// One spot: its photos, the person's own saves there, the places Apple
+    /// Maps lists there, the pick
     private final class Spot {
         let photoIds: [Int]
         let center: CLLocationCoordinate2D?
         let uncertainty: Double
+        var saved: [ShareAPIClient.SavedNear] = []
         var candidates: [MKMapItem] = []
         var looked = false
-        var chosen: Int? = 0          // index into candidates; nil = don't add
+        var pick: Pick = .none
         var result: String?
         init(photoIds: [Int], center: CLLocationCoordinate2D?, uncertainty: Double) {
             self.photoIds = photoIds
             self.center = center
             self.uncertainty = uncertainty
         }
-        var place: MKMapItem? { chosen.flatMap { candidates.indices.contains($0) ? candidates[$0] : nil } }
+        /// The new place picked, if any
+        var place: MKMapItem? {
+            if case .new(let i) = pick, candidates.indices.contains(i) { return candidates[i] }
+            return nil
+        }
+        /// The existing save picked, if any
+        var savedPick: ShareAPIClient.SavedNear? {
+            if case .saved(let i) = pick, saved.indices.contains(i) { return saved[i] }
+            return nil
+        }
+        /// Your own save first (Wes, 2026-12-19: "what if the user already has
+        /// the place saved but wants to add the photo"), else Apple's first
+        func pickDefault() {
+            pick = !saved.isEmpty ? .saved(0) : (!candidates.isEmpty ? .new(0) : .none)
+        }
     }
 
     private var photos: [Int: Photo] = [:]
@@ -170,7 +194,12 @@ final class PhotoSpotsCardViewController: UIViewController {
         }
         subtitleLabel.text = "Finding the places…"
         renderList()
-        lookUp(0)
+        let centers = spots.compactMap(\.center)
+        client?.savesNear(centers) { [weak self] lists in
+            guard let self else { return }
+            for (spot, list) in zip(self.spots, lists) { spot.saved = list }
+            self.lookUp(0)
+        }
     }
 
     /// Apple Maps one spot at a time (it throttles bursts)
@@ -186,7 +215,7 @@ final class PhotoSpotsCardViewController: UIViewController {
             guard let self else { return }
             spot.candidates = (try? result.get()) ?? []
             spot.looked = true
-            if spot.candidates.isEmpty { spot.chosen = nil }
+            spot.pickDefault()
             self.renderList()
             self.refreshHeader()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.lookUp(index + 1) }
@@ -277,6 +306,7 @@ final class PhotoSpotsCardViewController: UIViewController {
         photosSwitch.onTintColor = Self.brandBlue
         photosSwitch.addAction(UIAction { [weak self] _ in
             self?.addPhotos = self?.photosSwitch.isOn ?? false
+            self?.renderList()
             self?.refreshHeader()
         }, for: .valueChanged)
         let photosRow = UIStackView(arrangedSubviews: [photosLabel, photosSwitch])
@@ -394,12 +424,19 @@ final class PhotoSpotsCardViewController: UIViewController {
         if !spot.looked {
             name.setTitle("Finding the place…", for: .normal)
             name.isEnabled = false
-        } else if spot.candidates.isEmpty {
+        } else if spot.candidates.isEmpty && spot.saved.isEmpty {
             name.setTitle("No place found here", for: .normal)
             name.isEnabled = false
             detail.text = "Apple Maps lists no business or landmark at this spot, so it's left out."
         } else {
-            if let place = spot.place {
+            if let saved = spot.savedPick {
+                name.setTitle("\(saved.name)  ⌄", for: .normal)
+                name.setTitleColor(.label, for: .normal)
+                let inCircle = saved.circleName.map { "Already saved in \($0)" } ?? "Already saved"
+                detail.text = addPhotos
+                    ? "\(inCircle). Your photos will be added to it."
+                    : "\(inCircle). Turn on \"Also add my photos\" to add these photos to it."
+            } else if let place = spot.place {
                 name.setTitle("\(place.name ?? "Place")  ⌄", for: .normal)
                 name.setTitleColor(.label, for: .normal)
                 detail.text = ShareViewController.formatAddress(place.placemark)
@@ -408,21 +445,30 @@ final class PhotoSpotsCardViewController: UIViewController {
                 name.setTitleColor(.secondaryLabel, for: .normal)
                 detail.text = "Tap to pick a place"
             }
-            var choices: [UIMenuElement] = spot.candidates.enumerated().map { i, item in
-                UIAction(title: item.name ?? "Place", subtitle: ShareViewController.formatAddress(item.placemark),
-                         state: spot.chosen == i ? .on : .off) { [weak self] _ in
-                    spot.chosen = i
-                    self?.renderList()
-                    self?.refreshHeader()
-                }
-            }
-            choices.append(UIAction(title: "Don't add this one", image: UIImage(systemName: "minus.circle"),
-                                    attributes: .destructive, state: spot.chosen == nil ? .on : .off) { [weak self] _ in
-                spot.chosen = nil
+            let choose: (Pick) -> Void = { [weak self] pick in
+                spot.pick = pick
                 self?.renderList()
                 self?.refreshHeader()
-            })
-            name.menu = UIMenu(title: "Which place is this?", children: choices)
+            }
+            var sections: [UIMenuElement] = []
+            if !spot.saved.isEmpty {
+                sections.append(UIMenu(title: "Already in your circles", options: .displayInline, children:
+                    spot.saved.enumerated().map { i, saved in
+                        UIAction(title: saved.name, subtitle: saved.circleName.map { "In \($0) · add photos to it" } ?? "Add photos to it",
+                                 image: UIImage(systemName: "bookmark.fill"),
+                                 state: spot.pick == .saved(i) ? .on : .off) { _ in choose(.saved(i)) }
+                    }))
+            }
+            if !spot.candidates.isEmpty {
+                sections.append(UIMenu(title: spot.saved.isEmpty ? "" : "Save as a new place", options: .displayInline, children:
+                    spot.candidates.enumerated().map { i, item in
+                        UIAction(title: item.name ?? "Place", subtitle: ShareViewController.formatAddress(item.placemark),
+                                 state: spot.pick == .new(i) ? .on : .off) { _ in choose(.new(i)) }
+                    }))
+            }
+            sections.append(UIAction(title: "Don't add this one", image: UIImage(systemName: "minus.circle"),
+                                     attributes: .destructive, state: spot.pick == .none ? .on : .off) { _ in choose(.none) })
+            name.menu = UIMenu(title: "Which place is this?", children: sections)
             name.showsMenuAsPrimaryAction = true
         }
         if let result = spot.result { detail.text = result }
@@ -447,23 +493,36 @@ final class PhotoSpotsCardViewController: UIViewController {
             row.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 10),
             row.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -10)
         ])
-        box.accessibilityLabel = "\(spot.place?.name ?? "No place"), \(spot.photoIds.count) photos"
+        box.accessibilityLabel = "\(spot.savedPick?.name ?? spot.place?.name ?? "No place"), \(spot.photoIds.count) photos"
         return box
     }
 
-    private var chosenSpots: [Spot] { spots.filter { $0.place != nil && $0.result == nil } }
+    /// Spots that become a new place
+    private var newSpots: [Spot] { spots.filter { $0.place != nil && $0.result == nil } }
+    /// Spots whose photos go to a place already saved (only with photos on)
+    private var photoOnlySpots: [Spot] { addPhotos ? spots.filter { $0.savedPick != nil && $0.result == nil } : [] }
+    private var chosenSpots: [Spot] { spots.filter { ($0.place != nil || (addPhotos && $0.savedPick != nil)) && $0.result == nil } }
 
     private func refreshHeader() {
         guard !isSaving, !finished else { return }
-        let count = chosenSpots.count
+        let count = newSpots.count
+        let toSaved = photoOnlySpots.count
         let stillLooking = spots.contains { !$0.looked }
         if !stillLooking {
-            subtitleLabel.text = count == 0
+            let alreadyCount = spots.filter { $0.savedPick != nil }.count
+            subtitleLabel.text = count == 0 && alreadyCount == 0
                 ? "No places to add. Pick one on a photo below, or close."
-                : "\(count) place\(count == 1 ? "" : "s") found. Check each one, then save."
+                : [count > 0 ? "\(count) new place\(count == 1 ? "" : "s")" : nil,
+                   alreadyCount > 0 ? "\(alreadyCount) you already saved" : nil]
+                    .compactMap { $0 }.joined(separator: " · ") + ". Check each one, then save."
         }
-        saveButton.setTitle(count == 0 ? "Save places" : "Save \(count) place\(count == 1 ? "" : "s")", for: .normal)
-        saveButton.isEnabled = count > 0 && selectedCircle != nil && !stillLooking
+        if count > 0 {
+            saveButton.setTitle("Save \(count) place\(count == 1 ? "" : "s")\(toSaved > 0 ? " + photos" : "")", for: .normal)
+        } else {
+            saveButton.setTitle(toSaved > 0 ? "Add photos to \(toSaved) saved place\(toSaved == 1 ? "" : "s")" : "Save places", for: .normal)
+        }
+        // A new place needs a circle; photos for a saved place don't
+        saveButton.isEnabled = !stillLooking && ((count > 0 && selectedCircle != nil) || (count == 0 && toSaved > 0))
         statusLabel.text = addPhotos
             ? "Your photos join each place's page. If the place is private to you, they stay private."
             : "Only the places are saved. Your photos stay on your phone."
@@ -480,25 +539,38 @@ final class PhotoSpotsCardViewController: UIViewController {
     // MARK: - Saving
 
     private func saveTapped() {
-        if finished { onFinish?(savedCount > 0); return }
-        guard let client, let circle = selectedCircle, !isSaving else { return }
+        if finished { onFinish?(savedCount > 0 || photosAdded > 0); return }
+        guard let client, !isSaving else { return }
+        guard let circle = selectedCircle ?? (newSpots.isEmpty ? ShareAPIClient.CircleChoice(id: "", name: "") : nil) else { return }
         isSaving = true
         saveButton.isEnabled = false
         circleButton.isEnabled = false
         photosSwitch.isEnabled = false
         spinner.startAnimating()
-        groupDefaults?.set(circle.id, forKey: Self.lastCircleKey)
+        if !newSpots.isEmpty { groupDefaults?.set(circle.id, forKey: Self.lastCircleKey) }
         let todo = chosenSpots
         saveSpot(todo, at: 0, client: client, circle: circle)
     }
 
     private var savedCount = 0
+    /// Places already saved that got photos
+    private var photoTargets = 0
     private var photosAdded = 0
     private var upgradeHit = false
 
     private func saveSpot(_ todo: [Spot], at index: Int, client: ShareAPIClient, circle: ShareAPIClient.CircleChoice) {
         guard index < todo.count else { return finishSaving(circle: circle) }
         let spot = todo[index]
+        // Already saved: only its photos go up
+        if let saved = spot.savedPick {
+            let uploads = spot.photoIds.compactMap { photos[$0]?.upload }
+            spot.result = "Already saved"
+            uploadPhotos(uploads, at: 0, placeId: saved.id, title: saved.name, spot: spot) { [weak self] in
+                self?.photoTargets += 1
+                self?.saveSpot(todo, at: index + 1, client: client, circle: circle)
+            }
+            return
+        }
         guard let item = spot.place, !upgradeHit else {
             saveSpot(todo, at: index + 1, client: client, circle: circle)
             return
@@ -540,7 +612,7 @@ final class PhotoSpotsCardViewController: UIViewController {
                            done: @escaping () -> Void) {
         guard index < uploads.count, let client else {
             let added = uploads.count
-            if added > 0, spot.result == "Saved ✓" || spot.result?.hasPrefix("Already") == true {
+            if added > 0, spot.result == "Saved ✓" || spot.result?.hasPrefix("Already") == true, spot.result?.hasSuffix("photos added") == false {
                 spot.result = (spot.result ?? "") + " · photos added"
                 renderList()
             }
@@ -562,9 +634,12 @@ final class PhotoSpotsCardViewController: UIViewController {
         isSaving = false
         finished = true
         spinner.stopAnimating()
-        titleLabel.text = savedCount > 0 ? "Saved ✓" : "Nothing saved"
-        var line = "\(savedCount) place\(savedCount == 1 ? "" : "s") in \(circle.name)"
-        if photosAdded > 0 { line += " · \(photosAdded) photo\(photosAdded == 1 ? "" : "s") added" }
+        titleLabel.text = savedCount > 0 || photosAdded > 0 ? "Saved ✓" : "Nothing saved"
+        var parts: [String] = []
+        if savedCount > 0 { parts.append("\(savedCount) place\(savedCount == 1 ? "" : "s") in \(circle.name)") }
+        if photoTargets > 0 { parts.append("photos added to \(photoTargets) saved place\(photoTargets == 1 ? "" : "s")") }
+        var line = parts.isEmpty ? "Nothing was saved" : parts.joined(separator: " · ")
+        if photosAdded > 0 { line += " · \(photosAdded) photo\(photosAdded == 1 ? "" : "s") in all" }
         if upgradeHit { line += ". Some didn't fit: upgrade in FavCircles for bigger circles." }
         subtitleLabel.text = line
         statusLabel.text = nil

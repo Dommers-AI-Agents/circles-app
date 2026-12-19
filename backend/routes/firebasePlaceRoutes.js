@@ -60,6 +60,10 @@ router.route('/')
 router.route('/batch')
   .post(getPlacesByMultipleCircles);
 
+// Own saves near photo spots (share sheet, 2026-12-19)
+router.route('/my-saves-near')
+  .post(require('../controllers/places/placeController').mySavesNearSpots);
+
 // Get all user's places for check-in
 router.route('/my-places')
   .get(getMyPlacesForCheckIn);

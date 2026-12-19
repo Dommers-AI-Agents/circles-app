@@ -1,4 +1,5 @@
 import Foundation
+import CoreLocation
 
 /// Minimal API client for the Share Extension — reads the session token from
 /// the App Group auth mirror (ExtensionAuthMailbox) and talks to the two
@@ -459,6 +460,46 @@ extension ShareAPIClient {
         URLSession.shared.dataTask(with: request) { _, response, _ in
             let ok = (response as? HTTPURLResponse).map { (200...299).contains($0.statusCode) } ?? false
             DispatchQueue.main.async { completion(ok) }
+        }.resume()
+    }
+}
+
+// MARK: - Own saves near photo spots (2026-12-19)
+
+extension ShareAPIClient {
+    struct SavedNear {
+        let id: String
+        let name: String
+        let circleName: String?
+        let address: String?
+        let meters: Int
+    }
+
+    /// POST /places/my-saves-near → per spot (same order), the person's own
+    /// saves within a short walk, nearest first. Empty lists on any failure.
+    func savesNear(_ spots: [CLLocationCoordinate2D], completion: @escaping ([[SavedNear]]) -> Void) {
+        var request = URLRequest(url: Self.baseURL.appendingPathComponent("places/my-saves-near"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 20
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "spots": spots.map { ["lat": $0.latitude, "lng": $0.longitude] }
+        ])
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            var result = Array(repeating: [SavedNear](), count: spots.count)
+            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), let data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let lists = (json["data"] as? [String: Any])?["spots"] as? [[[String: Any]]] {
+                for (i, list) in lists.enumerated() where i < result.count {
+                    result[i] = list.compactMap { row in
+                        guard let id = row["id"] as? String, let name = row["name"] as? String else { return nil }
+                        return SavedNear(id: id, name: name, circleName: row["circleName"] as? String,
+                                         address: row["address"] as? String, meters: row["meters"] as? Int ?? 0)
+                    }
+                }
+            }
+            DispatchQueue.main.async { completion(result) }
         }.resume()
     }
 }
