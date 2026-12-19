@@ -244,9 +244,18 @@ async function searchGlobalPlacesForText({ query, lat, lng, radiusKm = 50, limit
     }
     groups.push(fresh);
   };
-  take(byName, 'name');
+  // A name with every typed word as a whole word ("Gas Station" for "gas")
+  // or as its initials beats one that only starts with the letters
+  // ("Gastrolounge"): those go after what-it-is matches
+  const wholeWords = (place) => {
+    const nameWords = nameWordsOf(place.name);
+    const initials = require('../utils/searchTokens').nameInitials(place.name);
+    return tokens.every((t) => nameWords.includes(t) || initials.includes(t));
+  };
+  take(byName.filter(wholeWords), 'name');
   take(byAlias, 'alias');
   take([...byKind, ...byCategory], 'kind');
+  take(byName, 'name');
 
   // Close spellings: anchor on the longest word's first three letters (every
   // name word prefix is indexed), then keep names within a typo or two

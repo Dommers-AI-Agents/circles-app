@@ -105,4 +105,14 @@ describe('ranked search', () => {
     const out = await search(db, 'pizza');
     expect(out.every((p) => p.matchKind === 'name')).toBe(true);
   });
+
+  test('a whole word in the name, then what it is, then names that only start with it', async () => {
+    await seed(db, {
+      prefix: venue('Pisco Gastrolounge', 0.001, { category: 'restaurant', googleTypes: ['restaurant'] }),
+      station: venue('Circle K - Gas Station', 0.05, { googleTypes: ['gas_station'] }),
+      chevron: venue('Chevron', 0.02, { googleTypes: ['gas_station'] })
+    });
+    const out = await search(db, 'gas');
+    expect(out.map((p) => [p.id, p.matchKind])).toEqual([['station', 'name'], ['chevron', 'kind'], ['prefix', 'name']]);
+  });
 });
