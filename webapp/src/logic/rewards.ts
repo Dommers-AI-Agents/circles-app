@@ -10,7 +10,7 @@ export const pointsText = (n: number): string => `${n} ${pointsWord(n)}`;
 // ---- a scanned link or a typed code
 
 const CODE = /^[A-Z0-9]{6}$/;
-const HOSTS = ['api.favcircles.com', 'favcircles.com', 'www.favcircles.com', 'app.favcircles.com', 'localhost'];
+const HOSTS = ['api.favcircles.com', 'favcircles.com', 'www.favcircles.com', 'my.favcircles.com', 'app.favcircles.com', 'localhost'];
 
 /**
  * A FavCircles store link (https://api.favcircles.com/s/<code>?t=&c=&ref=)

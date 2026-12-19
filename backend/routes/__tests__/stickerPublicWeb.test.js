@@ -89,7 +89,7 @@ const getAs = (path, headers) => new Promise((resolve, reject) => {
 test('on the QR host the store page moves to the web app host, so the sign-in is shared; uncounted there', async () => {
   const res = await getAs('/s/win123?c=ABCDEF', { 'user-agent': ANDROID, host: 'api.favcircles.com' });
   expect(res.status).toBe(302);
-  expect(res.location).toBe('https://app.favcircles.com/s/WIN123?c=ABCDEF');
+  expect(res.location).toBe('https://my.favcircles.com/s/WIN123?c=ABCDEF');
   expect(mockStats).not.toHaveBeenCalled();
   const iphone = await getAs('/s/WIN123', { 'user-agent': IPHONE, host: 'api.favcircles.com' });
   expect(iphone.status).toBe(200);

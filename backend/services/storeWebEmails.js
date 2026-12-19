@@ -6,7 +6,7 @@
 const { escapeHtml: esc } = require('../utils/text');
 
 // The web app's host: the store page and the web app share one sign-in there
-const WEB_APP_URL = 'https://app.favcircles.com';
+const { WEB_APP_URL } = require('../config/webAppHost');
 const STOP_PREFIX = 'store:';
 const INK = '#1B1E24';
 const GOLD = '#F6C945';

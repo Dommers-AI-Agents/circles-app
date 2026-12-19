@@ -10,7 +10,7 @@
 
 const SITE = 'https://favcircles.com';
 const APP_STORE = 'https://apps.apple.com/us/app/favcircles/id6746807095';
-const WEB_APP = 'https://app.favcircles.com';
+const WEB_APP = 'https://my.favcircles.com';
 
 const APP = {
   '@type': 'MobileApplication',

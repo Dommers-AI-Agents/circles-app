@@ -2,7 +2,7 @@
 
 > FavCircles is a free iPhone app for keeping the places you love and seeing the ones the people you know love. You save restaurants, shops, bars, parks and anything else to your own personal map, organize them into "circles" you name yourself (Date Night, Best Coffee, Weekend Trips…), and see your friends' and family's maps, so you can skip reviews by strangers. It also has Moments (short videos and photos from places), the Locals tab (nearby specials and events), free Widgets (mini-apps for everyday life) and store Rewards. Local businesses use it for loyalty points, announcements and online pickup ordering.
 
-Download (iPhone, free): https://apps.apple.com/us/app/favcircles/id6746807095 — on Android or a computer, use the full web app at https://app.favcircles.com.
+Download (iPhone, free): https://apps.apple.com/us/app/favcircles/id6746807095 — on Android or a computer, use the full web app at https://my.favcircles.com.
 
 ## For people
 

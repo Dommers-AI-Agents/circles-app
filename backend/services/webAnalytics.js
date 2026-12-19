@@ -2,7 +2,7 @@
 //
 // Our own web visitor analytics (Wes, 2026-12-07: "build an in-house
 // tracker"). public/t.js runs on every web page we serve (favcircles.com,
-// the share/landing pages, app.favcircles.com, store sites) and posts page
+// the share/landing pages, the web app (my.favcircles.com), store sites) and posts page
 // views, clicks and "left the page" beats to POST /public/t
 // (routes/webTrackRoutes). Each one is one row in `webEvents`.
 // The admin dashboard's "Web visitors" tab reads them through report().
@@ -27,7 +27,9 @@ const DAY = 86400000;
 const ID = /^[a-z0-9]{8,32}$/;
 const TYPES = new Set(['view', 'click', 'leave']);
 const OUR_HOST = /(^|\.)favcircles\.com$/i;
-const PRIVATE_HOSTS = new Set(['app.favcircles.com']);
+const { ALL_WEB_APP_HOSTS } = require('../config/webAppHost');
+const WEB_APP_HOSTS = new Set(ALL_WEB_APP_HOSTS);
+const PRIVATE_HOSTS = WEB_APP_HOSTS;
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|okhttp|scrapy|phantom|selenium|puppeteer|playwright/i;
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -105,7 +107,7 @@ function classifyClick(href = '', { host = '', tag = '' } = {}) {
   const uh = u.hostname.toLowerCase();
   if (/^(apps|itunes)\.apple\.com$|^testflight\.apple\.com$|^appclip\.apple\.com$/.test(uh)) return 'app_store';
   if (/^play\.google\.com$/.test(uh)) return 'play_store';
-  if (uh === 'app.favcircles.com' && uh !== String(host).toLowerCase()) return 'web_app';
+  if (WEB_APP_HOSTS.has(uh) && !WEB_APP_HOSTS.has(String(host).toLowerCase())) return 'web_app';
   if (uh === String(host).toLowerCase()) return 'internal';
   if (OUR_HOST.test(uh)) return 'our_site';
   return 'outbound';
@@ -238,7 +240,7 @@ const median = (xs) => {
 };
 const top = (map, n, sortBy = 'views') => [...map.values()].sort((a, b) => (b[sortBy] || 0) - (a[sortBy] || 0)).slice(0, n);
 const hostGroup = (h) => (h === 'favcircles.com' || h === 'www.favcircles.com' ? 'favcircles.com'
-  : h === 'app.favcircles.com' ? 'Web app' : h === 'api.favcircles.com' ? 'Share & landing pages'
+  : WEB_APP_HOSTS.has(h) ? 'Web app' : h === 'api.favcircles.com' ? 'Share & landing pages'
     : h === 'order.favcircles.com' ? 'Ordering pages' : OUR_HOST.test(h) ? 'Store sites' : h);
 const KIND_LABEL = {
   app_store: 'App Store', play_store: 'Play Store', web_app: 'Web app', outbound: 'Link out', our_site: 'Our other site',
@@ -289,7 +291,7 @@ function summarize(rows, { now = new Date(), days = 30 } = {}) {
 
   const visitors = new Set(views.map((r) => r.vid));
   const appStoreVisitors = new Set(clicks.filter((c) => c.kind === 'app_store').map((c) => c.vid));
-  const webAppVisitors = new Set(views.filter((r) => r.host === 'app.favcircles.com').map((r) => r.vid));
+  const webAppVisitors = new Set(views.filter((r) => WEB_APP_HOSTS.has(r.host)).map((r) => r.vid));
   const bounces = sessionRows.filter((s) => s.views === 1 && s.ms < 10000).length;
   const sessionMs = sessionRows.map((s) => s.ms).filter((x) => x > 0);
   const totals = {

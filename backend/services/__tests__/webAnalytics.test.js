@@ -69,6 +69,9 @@ describe('privacy', () => {
     expect(tap.label).toBe('');
     const chosen = w.normalizeHit({ ...base, t: 'click', url: 'https://app.favcircles.com/', label: 'add_place', dt: 1, href: '' }, ctx);
     expect(chosen.label).toBe('add_place');
+    // Its new address too (config/webAppHost)
+    const moved = w.normalizeHit({ ...base, t: 'view', url: 'https://my.favcircles.com/messages/abc', title: 'Chat with Jane' }, ctx);
+    expect(moved.title).toBe('');
   });
   test('keyed pages keep no title; ?t= (order and invite tokens) never lands', () => {
     const rsvp = w.normalizeHit({ ...base, t: 'view', url: 'https://api.favcircles.com/rsvp/guestKey123?t=abc', title: "Brittany's birthday" }, ctx);
@@ -91,6 +94,8 @@ describe('classifiers', () => {
   test('clicks', () => {
     expect(w.classifyClick('itms-apps://apps.apple.com/app/id1')).toBe('app_store');
     expect(w.classifyClick('https://app.favcircles.com/login', { host: 'favcircles.com' })).toBe('web_app');
+    expect(w.classifyClick('https://my.favcircles.com/login', { host: 'favcircles.com' })).toBe('web_app');
+    expect(w.classifyClick('https://my.favcircles.com/map', { host: 'my.favcircles.com' })).toBe('internal');
     expect(w.classifyClick('https://favcircles.com/faq.html', { host: 'favcircles.com' })).toBe('internal');
     expect(w.classifyClick('https://api.favcircles.com/watch', { host: 'favcircles.com' })).toBe('our_site');
     expect(w.classifyClick('https://www.instagram.com/favcircles', { host: 'favcircles.com' })).toBe('outbound');

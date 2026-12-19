@@ -4,7 +4,7 @@
 // is shown on the store's own address only.
 //
 // The same page used to render wherever /order/<slug> was asked for:
-// api.favcircles.com (the admin dashboard's origin), app.favcircles.com (the
+// api.favcircles.com (the admin dashboard's origin), my.favcircles.com (the
 // web app's origin, where the signed-in session lives) and the shared
 // order.favcircles.com. A page an owner wrote has no business on an origin
 // that belongs to someone else's session, however carefully it is cleaned

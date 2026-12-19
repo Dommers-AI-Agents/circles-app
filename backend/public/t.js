@@ -1,7 +1,7 @@
 /* FavCircles web visitor tracker (Wes, 2026-12-07: "build an in-house tracker").
  *
  * One small script on every web page we serve: favcircles.com, the share and
- * landing pages on api.favcircles.com, the web app (app.favcircles.com) and
+ * landing pages on api.favcircles.com, the web app (my.favcircles.com) and
  * every store's own site (<slug>.favcircles.com). It reports to our own
  * server (POST <script's origin>/public/t), never to a third party.
  *
@@ -11,7 +11,7 @@
  * scrolled. No cookies: an anonymous random visitor id lives in localStorage,
  * a session id in sessionStorage (new after 30 idle minutes). Links between
  * our own hosts carry the two ids (_fcv/_fcs) so one visit across
- * favcircles.com → app.favcircles.com stays one visit.
+ * favcircles.com → my.favcircles.com stays one visit.
  *
  * Opt out (for us, while testing): open any page with ?fc_track=off. Back on
  * with ?fc_track=on.
@@ -25,7 +25,8 @@
   var ENDPOINT = origin + '/public/t';
   var OUR_HOST = /(^|\.)favcircles\.com$/i;
   var IDLE_MS = 30 * 60 * 1000;
-  var PRIVATE = location.hostname === 'app.favcircles.com';
+  // The web app (config/webAppHost) and its old address keep no page titles
+  var PRIVATE = location.hostname === 'my.favcircles.com' || location.hostname === 'app.favcircles.com';
 
   function store(kind) { try { return window[kind]; } catch (e) { return null; } }
   var ls = store('localStorage');

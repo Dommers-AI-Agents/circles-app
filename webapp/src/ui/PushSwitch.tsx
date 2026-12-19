@@ -32,7 +32,7 @@ export function PushSwitch() {
           <strong>Notifications in this browser</strong><br />
           <span className="small muted">
             {state === 'blocked'
-              ? "They're blocked for this site. Allow notifications for app.favcircles.com in your browser's site settings, then come back."
+              ? `They're blocked for this site. Allow notifications for ${location.hostname} in your browser's site settings, then come back.`
               : 'New messages, followers, comments and news from stores you follow.'}
           </span>
         </span>

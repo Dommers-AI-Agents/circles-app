@@ -1,4 +1,4 @@
-// The web app's service worker (served at /sw.js on app.favcircles.com by
+// The web app's service worker (served at /sw.js on my.favcircles.com by
 // backend/routes/webAppRoutes.js). It does one job: show a notification the
 // server pushed (backend/services/webPush.js) and open the right screen when
 // it is tapped. It caches nothing, so a deploy is never held back by it.

@@ -1,5 +1,5 @@
 // backend/services/webPush.js
-// Browser notifications for the web app (app.favcircles.com), 2026-11-26.
+// Browser notifications for the web app (my.favcircles.com, config/webAppHost), 2026-11-26.
 // A browser's subscription is NOT a device token: it lives in its own
 // collection (webPushSubscriptions), never in users.deviceTokens. Email
 // rules read deviceTokens to decide who has the app (emailFallback
@@ -15,7 +15,7 @@ const { ServiceError } = require('../utils/serviceError');
 
 const COLLECTION = 'webPushSubscriptions';
 const MAX_PER_USER = 10;
-const WEB_APP_URL = 'https://app.favcircles.com';
+const { WEB_APP_URL } = require('../config/webAppHost');
 
 const db = () => getFirestore();
 const publicKey = () => process.env.WEB_PUSH_PUBLIC_KEY || null;

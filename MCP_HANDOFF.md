@@ -24,7 +24,8 @@ Why: `favcircles.com` DNS is already on Cloudflare (free plan), so hosting + TLS
   - `favcircles.com` A → `107.180.50.217` (DNS only)
   - `mail.favcircles.com` A → `107.180.50.217` (DNS only)
   - `api.favcircles.com` CNAME → `ghs.googlehosted.com` (DNS only)  ⚠️ verify: is the real backend API here or on the GoDaddy box?
-  - `app.favcircles.com` CNAME → `ghs.googlehosted.com` (DNS only)
+  - `my.favcircles.com` CNAME → `ghs.googlehosted.com` (DNS only): the web app
+  - `app.favcircles.com` CNAME → `ghs.googlehosted.com` (DNS only): its old address, forwards to my
 - **Action for Claude Code:** confirm the actual backend API base URL and auth mechanism before wiring tools. The `ghs.googlehosted.com` CNAMEs suggest some subdomains are on Google hosting — clarify with the user which host serves the data API.
 
 ## Transport & spec decisions (already made)

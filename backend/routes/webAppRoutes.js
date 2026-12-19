@@ -1,5 +1,5 @@
 // backend/routes/webAppRoutes.js
-// FavCircles in a browser, at app.favcircles.com (Wes, 2026-11-26: no
+// FavCircles in a browser, at my.favcircles.com (config/webAppHost; Wes, 2026-11-26: no
 // Android app; "go ahead and build phase 1, 2, 3"). The app is a single
 // page built from /webapp into public/app (committed, because the Cloud Run
 // image is built from backend/ alone). On the app's host this serves that
@@ -15,7 +15,8 @@ const path = require('path');
 const fs = require('fs');
 
 const APP_DIR = path.join(__dirname, '..', 'public', 'app');
-const DEFAULT_HOST = 'app.favcircles.com';
+const { WEB_APP_HOST: DEFAULT_HOST, LEGACY_WEB_APP_HOSTS } = require('../config/webAppHost');
+const LEGACY_HOSTS = new Set(LEGACY_WEB_APP_HOSTS);
 
 /** Hosts the app answers on. WEB_APP_HOSTS adds more (a local run: "localhost"). */
 const appHosts = () => new Set([DEFAULT_HOST, ...String(process.env.WEB_APP_HOSTS || '').split(',')]
@@ -59,8 +60,32 @@ const MANIFEST = {
   ]
 };
 
+/**
+ * Pure: the web app's old address (app.favcircles.com) forwards its screens
+ * and store pages to the new one, path and query kept. Its /api, /sw.js and
+ * script files keep answering, so a tab already open there still works.
+ */
+const legacyHostRedirect = ({ method, host, urlPath, query = '' }) => {
+  if (!webAppEnabled() || (method !== 'GET' && method !== 'HEAD')) return null;
+  const name = String(host || '').split(':')[0].toLowerCase();
+  if (!LEGACY_HOSTS.has(name)) return null;
+  const p = String(urlPath || '/');
+  if (!isWebAppPath(p) && !/^\/s\//.test(p) && p !== '/manifest.webmanifest') return null;
+  return `https://${DEFAULT_HOST}${p}${query}`;
+};
+
 function webApp(req, res, next) {
   const host = String(req.headers.host || '').split(':')[0].toLowerCase();
+  const queryAt = req.originalUrl.indexOf('?');
+  const moved = legacyHostRedirect({ method: req.method, host, urlPath: req.path, query: queryAt >= 0 ? req.originalUrl.slice(queryAt) : '' });
+  if (moved) return res.redirect(301, moved);
+  if (LEGACY_HOSTS.has(host) && webAppEnabled() && req.path === '/sw.js') {
+    const worker = path.join(APP_DIR, 'sw.js');
+    if (!fs.existsSync(worker)) return next();
+    res.type('application/javascript');
+    res.set('Cache-Control', 'no-cache');
+    return res.sendFile(worker);
+  }
   if (!webAppEnabled() || !appHosts().has(host) || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
   if (req.path === '/manifest.webmanifest') {
     res.type('application/manifest+json');
@@ -137,6 +162,6 @@ function sharedLinksToWebApp(req, res, next) {
 }
 
 module.exports = {
-  webApp, sharedLinksToWebApp, sharedLinkRedirect, appLinkPath, isWebAppPath, servesWebApp, appHosts, webAppEnabled,
+  webApp, sharedLinksToWebApp, sharedLinkRedirect, legacyHostRedirect, appLinkPath, isWebAppPath, servesWebApp, appHosts, webAppEnabled,
   APP_PATHS, APP_DIR, DEFAULT_HOST
 };

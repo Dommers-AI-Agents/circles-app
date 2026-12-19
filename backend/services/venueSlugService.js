@@ -34,6 +34,7 @@ const RESERVED = new Set([
   'static', 'assets', 'health', 'order', 'orders', 'favcircles', 'www', 'demo', 'test', 'menu',
   'favicon.ico', 'robots.txt', 'well-known', 'login', 'signup',
   // The addresses shared links carry (2026-12-17, middleware/storeSiteHost SHARE_LABELS)
+  'my', // the web app, config/webAppHost (shorter than MIN anyway)
   'reels', 'reel', 'places', 'circles', 'friends', 'friend', 'moments', 'moment', 'widget', 'people', 'apps'
 ]);
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])?$/;

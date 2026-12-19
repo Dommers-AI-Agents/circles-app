@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "FavCircles in a browser (app.favcircles.com), for phones with no iOS app. Built into backend/public/app, which the backend serves.",
+  "description": "FavCircles in a browser (my.favcircles.com), for phones with no iOS app. Built into backend/public/app, which the backend serves.",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",

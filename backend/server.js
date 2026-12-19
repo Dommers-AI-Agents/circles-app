@@ -117,7 +117,9 @@ const corsOptions = {
       'https://www.favcircles.com',
       'https://api.favcircles.com', // the admin dashboard, served by this server
       'https://order.favcircles.com', // store ordering pages (routes/orderWebRoutes)
-      'https://app.favcircles.com', // the web app (routes/webAppRoutes): browsers send Origin even for its own files and calls
+      // the web app (config/webAppHost, routes/webAppRoutes), and its old address:
+      // browsers send Origin even for its own files and calls
+      ...require('./config/webAppHost').ALL_WEB_APP_HOSTS.map((host) => `https://${host}`),
       'capacitor://localhost', // iOS app
       'ionic://localhost', // iOS app alternative
       'http://localhost' // iOS app WebView
@@ -247,7 +249,7 @@ app.use('/public/app/assets', express.static(path.join(__dirname, 'public', 'app
 // Serve static files from public directory
 app.use('/public', express.static(path.join(__dirname, 'public')));
 
-// FavCircles in a browser: app.favcircles.com serves the web app for its
+// FavCircles in a browser: my.favcircles.com serves the web app for its
 // own paths (routes/webAppRoutes); everything else falls through
 app.use(require('./routes/webAppRoutes').webApp);
 // A shared place / circle / profile link on a phone that can't have the iOS

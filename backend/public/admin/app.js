@@ -351,7 +351,7 @@
       kpi('Time per visit', dur(t.medianSessionMs), 'median, while the page was on screen'),
       kpi('Left right away', pct(t.bounceRate), 'one page, under 10 seconds'),
       kpi('Tapped App Store', fmt(t.appStoreVisitors), `${pct(t.appStoreRate)} of visitors · ${fmt(t.appStoreClicks)} taps`),
-      kpi('Used the web app', fmt(t.webAppVisitors), 'app.favcircles.com')
+      kpi('Used the web app', fmt(t.webAppVisitors), 'my.favcircles.com')
     ].join('');
     $('#webStamp').textContent = `Numbers as of ${new Date(d.loadedAt).toLocaleTimeString()} · refreshed every 5 minutes · robots and our own ?fc_track=off browsers aren't counted${d.note ? ` · ${d.note}` : ''}`;
     lineChart('chartWeb', d.byDay.map((r) => short(r.day)), [
