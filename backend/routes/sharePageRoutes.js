@@ -46,8 +46,8 @@ router.get('/connect/:userId', async (req, res) => {
   const safeName = inviterName
     ? inviterName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     : null;
-  const ogTitle = safeName ? `Connect with ${safeName} on Circles` : 'Join me on Circles';
-  const heading = safeName ? `${safeName} invited you to Circles` : 'Opening Circles…';
+  const ogTitle = safeName ? `Connect with ${safeName} on FavCircles` : 'Join me on FavCircles';
+  const heading = safeName ? `${safeName} invited you to FavCircles` : 'Opening FavCircles…';
   // The App Clip's card (join, connect, see their map) instead of the App
   // Store, once the clip build that opens /connect is live (Wes, 2026-12-03;
   // CLIP_FRIEND_INVITE=1, with scripts/publish-friend-invite-clip-card.js)
@@ -59,8 +59,8 @@ router.get('/connect/:userId', async (req, res) => {
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${ogTitle}</title>
 <meta property="og:title" content="${ogTitle}">
-<meta property="og:description" content="Share and discover favorite places together on Circles.">
-<meta property="og:site_name" content="Circles">
+<meta property="og:description" content="Share and discover favorite places together on FavCircles.">
+<meta property="og:site_name" content="FavCircles">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://api.favcircles.com/connect/${userId}">
 ${clipBanner}
@@ -124,8 +124,8 @@ router.get('/place/:placeId', async (req, res) => {
 
   const esc = (s) => String(s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const ogTitle = name ? `${esc(name)} on Circles` : 'A favorite place on Circles';
-  const heading = name ? esc(name) : 'Opening Circles…';
+  const ogTitle = name ? `${esc(name)} on FavCircles` : 'A favorite place on FavCircles';
+  const heading = name ? esc(name) : 'Opening FavCircles…';
   const deepLink = `circles://place/${placeId}${ref ? `?ref=${ref}` : ''}`;
 
   // On a computer there is no app to open (Wes, 2026-12-04: "if i click that
@@ -149,8 +149,8 @@ router.get('/place/:placeId', async (req, res) => {
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${ogTitle}</title>
 <meta property="og:title" content="${ogTitle}">
-<meta property="og:description" content="${address ? esc(address) + ' · ' : ''}Saved and recommended on Circles — favorite places from people you trust.">
-<meta property="og:site_name" content="Circles">
+<meta property="og:description" content="${address ? esc(address) + ' · ' : ''}Saved and recommended on FavCircles — favorite places from people you trust.">
+<meta property="og:site_name" content="FavCircles">
 <meta property="og:type" content="website">
 ${photoUrl ? `<meta property="og:image" content="${esc(photoUrl)}">` : ''}
 <meta property="og:url" content="https://api.favcircles.com/place/${placeId}">
@@ -159,8 +159,8 @@ ${photoUrl ? `<meta property="og:image" content="${esc(photoUrl)}">` : ''}
 <div>${photoUrl ? `<img src="${esc(photoUrl)}" alt="" style="width:96px;height:96px;border-radius:16px;object-fit:cover;margin-bottom:16px">` : ''}
 <h1 style="margin:0 0 4px">${heading}</h1>
 ${address ? `<p style="margin:0 0 16px;opacity:.85">${esc(address)}</p>` : ''}
-<p>See it — and who recommends it — in the Circles app:</p>
-<a href="${appStoreUrl}" style="background:#fff;color:#3182CE;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Download Circles</a>
+<p>See it — and who recommends it — in the FavCircles app:</p>
+<a href="${appStoreUrl}" style="background:#fff;color:#3182CE;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Download FavCircles</a>
 ${webUrl ? `<p style="margin:18px 0 0"><a href="${esc(webUrl)}" style="color:#fff;font-weight:600">${webIsStore ? 'Visit this store’s website' : 'Open it on the web'}</a></p>` : ''}</div>
 <meta name="fc-app-link" content="${String(`${deepLink}`).replace(/"/g, '&quot;')}">
 <meta name="fc-store-url" content="${appStoreUrl}">
@@ -316,15 +316,15 @@ router.get('/user/:userId', async (req, res) => {
 
   const esc = (s) => String(s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const ogTitle = name ? `${esc(name)} on Circles` : 'A profile on Circles';
-  const heading = name ? esc(name) : 'Opening Circles…';
+  const ogTitle = name ? `${esc(name)} on FavCircles` : 'A profile on FavCircles';
+  const heading = name ? esc(name) : 'Opening FavCircles…';
 
   res.send(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${ogTitle}</title>
 <meta property="og:title" content="${ogTitle}">
-<meta property="og:description" content="Follow their favorite places on Circles — recommendations from people you trust.">
-<meta property="og:site_name" content="Circles">
+<meta property="og:description" content="Follow their favorite places on FavCircles — recommendations from people you trust.">
+<meta property="og:site_name" content="FavCircles">
 <meta property="og:type" content="profile">
 ${photoUrl ? `<meta property="og:image" content="${esc(photoUrl)}">` : ''}
 <meta property="og:url" content="https://api.favcircles.com/user/${userId}">
@@ -333,7 +333,7 @@ ${photoUrl ? `<meta property="og:image" content="${esc(photoUrl)}">` : ''}
 <div>${photoUrl ? `<img src="${esc(photoUrl)}" alt="" style="width:96px;height:96px;border-radius:48px;object-fit:cover;margin-bottom:16px">` : ''}
 <h1 style="margin:0 0 16px">${heading}</h1>
 <p>See their circles and favorite places in the app:</p>
-<a href="${appStoreUrl}" style="background:#fff;color:#3182CE;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Download Circles</a></div>
+<a href="${appStoreUrl}" style="background:#fff;color:#3182CE;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Download FavCircles</a></div>
 <meta name="fc-app-link" content="${String(`circles://user/${userId}`).replace(/"/g, '&quot;')}">
 <meta name="fc-store-url" content="${appStoreUrl}">
 <script src="/public/landing.js"></script>
