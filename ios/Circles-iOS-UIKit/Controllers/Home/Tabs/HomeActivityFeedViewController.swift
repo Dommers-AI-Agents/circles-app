@@ -349,6 +349,7 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
         reelsBar.onModify = { [weak self] in self?.reelsViewController.presentInterestsSheet() }
         reelsBar.onExpand = { [weak self] in self?.expandReels() }
         reelsBar.onLiked = { [weak self] in self?.reelsViewController.presentLikedReels() }
+        reelsBar.onNetworkShared = { [weak self] in self?.reelsViewController.presentNetworkShared() }
         reelsBar.homeOpensOnReels = { ReelsForYouPreference.opensHomeOnReels }
         reelsBar.onSetHomeDefault = { [weak self] reels in
             self?.reelsViewController.setHomeFirst(reels)
@@ -433,6 +434,25 @@ final class HomeActivityFeedViewController: BaseViewController, HomeContentTab {
     func closeReels() {
         guard isViewLoaded, showingReels, !reelsAreFullScreen else { return }
         showReels(false)
+    }
+
+    /// The weekly email's "Watch them all" (/app/reels/shared): the reels,
+    /// with Shared by your network over them (DeepLinkCoordinator).
+    func openNetworkSharedReels() {
+        loadViewIfNeeded()
+        guard reelsSetUp else {
+            // Reels for You is off on this phone: the list still opens, and a
+            // reel opens in its own app
+            let list = SharedReelsNetworkViewController()
+            list.onOpen = { reels, index in
+                guard reels.indices.contains(index), let url = URL(string: reels[index].url) else { return }
+                UIApplication.shared.open(url)
+            }
+            present(UINavigationController(rootViewController: list), animated: true)
+            return
+        }
+        if !showingReels { showReels(true) }
+        DispatchQueue.main.async { [weak self] in self?.reelsViewController.presentNetworkShared() }
     }
 
     /// A shared reel link: the reels open on that clip (DeepLinkCoordinator).

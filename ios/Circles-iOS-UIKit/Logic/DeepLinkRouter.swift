@@ -59,6 +59,9 @@ enum DeepLinkDestination: Equatable {
     /// `circles://reel/<videoId>`. Opens Reels for You on that clip first
     /// (Wes, 2026-12-15: "bring the user back to circles to watch it").
     case reel(videoId: String, fromUserId: String?)
+    /// Reels the network shared this week — `/app/reels/shared` (the weekly
+    /// email) or `circles://reels/shared`. Opens Shared by your network.
+    case sharedReels
     /// A texted workout — `/app/workout/<token>` or `circles://workout/<token>`.
     /// Opens it in the Workouts widget (view, copy as a routine, try the widget).
     case workout(token: String)
@@ -143,6 +146,8 @@ struct DeepLinkRouter {
                 return parts.count >= 3 ? .quote(id: parts[2]) : nil
             case "reel":
                 return parts.count >= 3 ? .reel(videoId: parts[2], fromUserId: query(url, "from")) : nil
+            case "reels":
+                return parts.count >= 3 && parts[2] == "shared" ? .sharedReels : nil
             case "workout":
                 return parts.count >= 3 ? .workout(token: parts[2]) : nil
             case "postcard":
@@ -209,6 +214,7 @@ struct DeepLinkRouter {
         case "me": return .meTab
         // Weekly summary email "See my FavCoins" — the Piggy Bank tab
         case "create-wallet", "rewards/piggy-bank": return .piggyBank
+        case "reels/shared": return .sharedReels
         default: return nil
         }
     }
@@ -245,6 +251,8 @@ struct DeepLinkRouter {
             return .quote(id: hostPathId)
         case "reel" where !hostPathId.isEmpty:
             return .reel(videoId: hostPathId, fromUserId: query(url, "from"))
+        case "reels" where hostPathId == "shared":
+            return .sharedReels
         case "workout" where !hostPathId.isEmpty:
             return .workout(token: hostPathId)
         case "postcard" where !hostPathId.isEmpty:

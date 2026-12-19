@@ -31,6 +31,16 @@ final class ReelRailView: UIStackView {
         likeButton.accessibilityValue = liked ? "Liked" : nil
     }
 
+    /// A reel whose player has its own sound control (a shared reel's embed)
+    func setSoundHidden(_ hidden: Bool) { soundButton.isHidden = hidden }
+
+    /// A shared reel has no FavCircles heart (it's another app's video; the
+    /// platform's own like is inside its player)
+    func setLikeHidden(_ hidden: Bool) { likeButton.isHidden = hidden }
+
+    /// A shared reel has no "Not for me": Hide is in More (it's a friend's pick)
+    func setNotForMeHidden(_ hidden: Bool) { notForMeButton.isHidden = hidden }
+
     func setMuted(_ muted: Bool) {
         soundButton.setImage(symbol(muted ? "speaker.slash" : "speaker.wave.2"), for: .normal)
         soundButton.accessibilityLabel = muted ? "Turn sound on" : "Turn sound off"

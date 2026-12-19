@@ -240,6 +240,8 @@ final class DeepLinkCoordinator: SceneCoordinator {
             navigateToWidget(id: "quotes", quoteId: id)
         case .reel(let videoId, let fromUserId):
             navigateToSharedReel(videoId: videoId, fromUserId: fromUserId)
+        case .sharedReels:
+            navigateToNetworkSharedReels()
         case .workout(let token):
             navigateToWidget(id: "workouts", workoutPostId: token)
         case .postcardShare(let token):
@@ -505,6 +507,7 @@ final class DeepLinkCoordinator: SceneCoordinator {
             case .widget(let id): self.navigateToWidget(id: id)
             case .quote(let id): self.navigateToWidget(id: "quotes", quoteId: id)
             case .reel(let videoId, let fromUserId): self.navigateToSharedReel(videoId: videoId, fromUserId: fromUserId)
+            case .sharedReels: self.navigateToNetworkSharedReels()
             case .workout(let token): self.navigateToWidget(id: "workouts", workoutPostId: token)
             case .postcardOrder(let id): self.navigateToWidget(id: "postcard", postcardOrderId: id)
             case .motivationSend(let lineId): self.navigateToWidget(id: "motivation", motivationLineId: lineId, motivationSend: true)
@@ -820,6 +823,22 @@ final class DeepLinkCoordinator: SceneCoordinator {
         nav.popToRootViewController(animated: false)
         home.showHomeTab(.activity)
         home.activityTab.openSharedReel(videoId: videoId, fromUserId: fromUserId)
+    }
+
+    /// The weekly email's "Watch them all": Shared by your network over the reels.
+    private func navigateToNetworkSharedReels() {
+        guard AuthService.shared.isLoggedIn,
+              let tabBar = window?.rootViewController as? CirclesTabBarController else {
+            UserDefaults.standard.set("shared-reels", forKey: "pendingDeepLink")
+            return
+        }
+        tabBar.presentedViewController?.dismiss(animated: false)
+        tabBar.selectedIndex = 0
+        guard let nav = tabBar.viewControllers?.first as? UINavigationController,
+              let home = nav.viewControllers.first as? CirclesHomeViewController else { return }
+        nav.popToRootViewController(animated: false)
+        home.showHomeTab(.activity)
+        home.activityTab.openNetworkSharedReels()
     }
 
     private func navigateToHomeTab(_ segment: HomeContentSegment) {

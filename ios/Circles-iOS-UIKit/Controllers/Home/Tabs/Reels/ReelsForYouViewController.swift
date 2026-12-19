@@ -101,6 +101,7 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         ])
         collectionView.register(YouTubeReelCell.self, forCellWithReuseIdentifier: YouTubeReelCell.reuseId)
         collectionView.register(MomentReelCell.self, forCellWithReuseIdentifier: MomentReelCell.reuseId)
+        collectionView.register(SharedReelCell.self, forCellWithReuseIdentifier: SharedReelCell.reuseId)
         collectionView.dataSource = self
         collectionView.currentPage = { [weak self] in
             guard let self, !self.items.isEmpty else { return nil }
@@ -275,6 +276,7 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         for cell in collectionView.visibleCells {
             (cell as? YouTubeReelCell)?.player?.pause()
             (cell as? MomentReelCell)?.pause()
+            (cell as? SharedReelCell)?.stop()
         }
         pool.pauseAll()
     }
@@ -385,6 +387,13 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
                 } else {
                     moment.pause()
                 }
+            } else if let shared = cell as? SharedReelCell {
+                if isCurrent {
+                    AudioSessionManager.shared.beginPlayback()
+                    shared.play()
+                } else {
+                    shared.stop()
+                }
             }
         }
     }
@@ -443,11 +452,23 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         }
     }
 
-    private func putFirst(_ item: ReelItem) {
+    /// From "Shared by your network": these reels first, starting at the one
+    /// tapped, then the person's own stream.
+    func showSharedReels(_ reels: [SharedReel], startAt index: Int) {
+        loadViewIfNeeded()
+        hasLoadedOnce = true
+        let ordered = Array(reels[max(0, min(index, reels.count - 1))...]) + Array(reels[..<max(0, min(index, reels.count))])
+        putFirst(ordered.map(ReelItem.shared))
+    }
+
+    private func putFirst(_ item: ReelItem) { putFirst([item]) }
+
+    private func putFirst(_ first: [ReelItem]) {
+        guard !first.isEmpty else { return }
         endSession()
         pauseAll()
-        items.removeAll { $0 == item }
-        items.insert(item, at: 0)
+        items.removeAll { first.contains($0) }
+        items.insert(contentsOf: first, at: 0)
         currentIndex = 0
         consecutiveFailures = 0
         pendingSkipKey = nil
@@ -517,6 +538,9 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         case .youtube:
             guard let videoId = item.videoId else { return }
             ReelsService.shared.setLiked(videoId: videoId, liked: isLiked)
+        case .shared:
+            // No FavCircles heart on another app's video (the rail hides it)
+            break
         case .moment:
             guard let moment = item.moment else { return }
             let done: (Result<Void, APIError>) -> Void = { _ in }
@@ -582,6 +606,19 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         pauseAll()
         present(nav, animated: true)
         AnalyticsService.shared.logEvent("reels_liked_opened", parameters: [:])
+    }
+
+    /// Shared by your network (2026-12-19): this week's reels from the
+    /// people you follow; tapping one plays the list from there.
+    func presentNetworkShared() {
+        let list = SharedReelsNetworkViewController()
+        list.onOpen = { [weak self] reels, index in self?.showSharedReels(reels, startAt: index) }
+        list.onClosed = { [weak self] in self?.playCurrent() }
+        let nav = UINavigationController(rootViewController: list)
+        nav.presentationController?.delegate = self
+        endSession()
+        pauseAll()
+        present(nav, animated: true)
     }
 
     /// Players cued for the reels around the current one; Moments buffered.
@@ -706,6 +743,10 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
         case .moment:
             guard let url = item.moment.flatMap({ URL(string: "\(ShareLinks.base)/video/\($0.id)") }) else { return }
             activityItem = ShareAddress.branded(url)
+        case .shared:
+            // The original reel's own link (it's someone else's video)
+            guard let url = item.shared.flatMap({ URL(string: $0.url) }) else { return }
+            activityItem = url
         }
         let sheet = UIActivityViewController(activityItems: [activityItem], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = cell
@@ -730,6 +771,27 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
                 self.presentContentModerationSheet(contentType: "reel", contentId: videoId, ownerId: "", ownerName: nil, sourceView: cell)
                 self.removeCurrent(message: "Thanks. You won't see it again.")
             }))
+        case .shared:
+            guard let shared = item.shared else { return }
+            actions.append((title: SharedReelEmbed.openTitle(platform: shared.platform), style: .default, handler: { [weak self] in
+                self?.openOriginal(shared)
+            }))
+            if shared.mine == true {
+                actions.append((title: "Remove my share", style: .destructive, handler: { [weak self] in
+                    ReelsService.shared.removeShare(key: shared.key)
+                    self?.removeCurrent(message: "Removed. Your network won't see it from you.")
+                }))
+            }
+            actions.append((title: "Hide this reel", style: .default, handler: { [weak self] in
+                ReelsService.shared.hideShared(key: shared.key)
+                self?.session?.notForMe = true
+                self?.removeCurrent(message: "Hidden. You won't see it again.")
+            }))
+            actions.append((title: "Report this reel", style: .destructive, handler: { [weak self] in
+                ReelsService.shared.reportShared(key: shared.key, reason: nil)
+                self?.session?.reported = true
+                self?.removeCurrent(message: "Thanks. We'll take a look, and you won't see it again.")
+            }))
         case .moment:
             guard let moment = item.moment else { return }
             actions.append((title: "Show fewer from \(moment.user?.displayName ?? "this friend") here", style: .default, handler: { [weak self] in
@@ -744,6 +806,14 @@ final class ReelsForYouViewController: BaseViewController, UIAdaptivePresentatio
             }))
         }
         AlertPresenter.showActionSheet(title: nil, message: nil, actions: actions, from: self, sourceView: cell)
+    }
+
+    /// The reel in its own app (TikTok always; Instagram and YouTube from More)
+    private func openOriginal(_ shared: SharedReel) {
+        guard let url = URL(string: shared.url) else { return }
+        endSession(strong: true)
+        UIApplication.shared.open(url)
+        AnalyticsService.shared.logEvent("reels_shared_opened_original", parameters: ["platform": shared.platform])
     }
 
     private func openPlace(for item: ReelItem) {
@@ -817,6 +887,22 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
                 self.session?.setDuration(seconds: duration)
             }
             return cell
+        case .shared:
+            let cell = collectionView.dequeueReusableCell(withReuseIdentifier: SharedReelCell.reuseId, for: indexPath) as! SharedReelCell
+            cell.configure(item)
+            cell.rail.onAction = { [weak self, weak cell] action in
+                guard let self, let cell else { return }
+                self.handle(action, for: item, cell: cell)
+            }
+            cell.onOpenOriginal = { [weak self] in
+                guard let self, let shared = item.shared else { return }
+                self.openOriginal(shared)
+            }
+            cell.onPlaying = { [weak self] in
+                guard let self, self.isCurrent(item) else { return }
+                self.session?.didStartPlaying(at: Date())
+            }
+            return cell
         case .moment:
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: MomentReelCell.reuseId, for: indexPath) as! MomentReelCell
             cell.configure(item, muted: muted)
@@ -841,6 +927,10 @@ extension ReelsForYouViewController: UICollectionViewDataSource, UICollectionVie
             }
             return cell
         }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        (cell as? SharedReelCell)?.stop()
     }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {

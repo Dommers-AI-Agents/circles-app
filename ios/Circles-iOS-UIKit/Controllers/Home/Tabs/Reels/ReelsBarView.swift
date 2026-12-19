@@ -11,6 +11,8 @@ final class ReelsBarView: UIView {
     var onExpand: (() -> Void)?
     /// Liked reels (the clips this person hearted)
     var onLiked: (() -> Void)?
+    /// Shared by your network (2026-12-19)
+    var onNetworkShared: (() -> Void)?
     /// Hold the bar: "Home opens on" Activity or Reels (the switcher look only)
     var onSetHomeDefault: ((_ reels: Bool) -> Void)?
     var homeOpensOnReels: (() -> Bool)?
@@ -42,8 +44,19 @@ final class ReelsBarView: UIView {
     private lazy var likedButton: UIButton = {
         let button = UIButton.iconButton(systemName: "heart", pointSize: 16)
         button.tintColor = Constants.Colors.primary
-        button.addAction(UIAction { [weak self] _ in self?.onLiked?() }, for: .touchUpInside)
         button.accessibilityLabel = "Liked reels"
+        // With reels shared by the network on (2026-12-19), the heart offers
+        // both lists; otherwise it opens Liked reels as before
+        if ReelsForYouPreference.sharedOnServer {
+            button.menu = UIMenu(children: [
+                UIAction(title: "Liked reels", image: UIImage(systemName: "heart")) { [weak self] _ in self?.onLiked?() },
+                UIAction(title: "Shared by your network", image: UIImage(systemName: "person.2")) { [weak self] _ in self?.onNetworkShared?() }
+            ])
+            button.showsMenuAsPrimaryAction = true
+            button.accessibilityLabel = "Liked reels and reels shared by your network"
+        } else {
+            button.addAction(UIAction { [weak self] _ in self?.onLiked?() }, for: .touchUpInside)
+        }
         return button
     }()
     private let gradient = CAGradientLayer()

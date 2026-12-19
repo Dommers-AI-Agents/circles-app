@@ -14,6 +14,8 @@ enum PendingLink: Equatable {
     case quote(id: String)
     /// "reel:<videoId>" or "reel:<videoId>:<fromUserId>": Reels for You on a shared clip
     case reel(videoId: String, fromUserId: String?)
+    /// "shared-reels": Shared by your network (the weekly email, 2026-12-19)
+    case sharedReels
     /// "workout:<token>": a texted workout, opened in the Workouts widget
     case workout(token: String)
     /// "widget:<id>": the Widgets segment with one widget's page open
@@ -138,6 +140,7 @@ enum PendingLinkParser {
         case "add-place", "me": return .openPath(link)
         case "check-in": return .quickCheckIn
         case "messages": return .messages
+        case "shared-reels": return .sharedReels
         default: break
         }
 

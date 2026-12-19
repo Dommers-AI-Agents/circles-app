@@ -202,7 +202,9 @@ async function getFeed(userId, { lat, lng, cursor, session, limit = PAGE, kinds,
     if (c.kind === 'moment') return { ...common, moment: momentById.get(c.momentId) || null };
     return { ...common, videoId: c.videoId, title: c.title, channel: c.channelTitle, durationSec: c.durationSec, place: c.place };
   }).filter((i) => i.kind !== 'moment' || i.moment);
-  items.unshift(...sharedLeadItems(network, stored, new Set(excluded)));
+  // Second, not first: Reels still opens on a clip that plays by itself
+  // (a shared Instagram reel waits for a tap, a TikTok opens TikTok)
+  items.splice(Math.min(1, items.length), 0, ...sharedLeadItems(network, stored, new Set(excluded)));
 
   // Clips this person hearted come back hearted
   const ytIds = items.filter((i) => i.kind === 'youtube').map((i) => i.videoId);

@@ -156,6 +156,7 @@
 		FAB5100000000000000000BF /* Exceptions for "Circles-iOS-UIKit" folder in "Circles-Share" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Logic/SharedReelLink.swift,
 				Services/ExtensionMailbox.swift,
 				Services/ImportParsingService.swift,
 			);

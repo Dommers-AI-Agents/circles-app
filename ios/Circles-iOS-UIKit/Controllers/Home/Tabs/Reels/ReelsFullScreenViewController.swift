@@ -34,6 +34,14 @@ final class ReelsFullScreenViewController: BaseViewController {
         return button
     }()
 
+    /// Shared by your network (2026-12-19), when the server has it on
+    private lazy var networkButton: UIButton = {
+        let button = UIButton.glassCircleButton(systemName: "person.2", accessibilityLabel: "Reels shared by your network")
+        button.addAction(UIAction { [weak self] _ in self?.reels.presentNetworkShared() }, for: .touchUpInside)
+        button.isHidden = !ReelsForYouPreference.sharedOnServer
+        return button
+    }()
+
     init(reels: ReelsForYouViewController) {
         self.reels = reels
         super.init(nibName: nil, bundle: nil)
@@ -52,6 +60,7 @@ final class ReelsFullScreenViewController: BaseViewController {
         view.addSubview(closeButton)
         view.addSubview(modifyButton)
         view.addSubview(likedButton)
+        view.addSubview(networkButton)
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             // Between the status bar and the home indicator: the captions and
@@ -65,7 +74,9 @@ final class ReelsFullScreenViewController: BaseViewController {
             modifyButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
             modifyButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -14),
             likedButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
-            likedButton.trailingAnchor.constraint(equalTo: modifyButton.leadingAnchor, constant: -10)
+            likedButton.trailingAnchor.constraint(equalTo: modifyButton.leadingAnchor, constant: -10),
+            networkButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
+            networkButton.trailingAnchor.constraint(equalTo: likedButton.leadingAnchor, constant: -10)
         ])
         reels.didMove(toParent: self)
     }

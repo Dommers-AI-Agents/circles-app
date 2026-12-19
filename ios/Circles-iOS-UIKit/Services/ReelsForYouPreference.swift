@@ -30,6 +30,16 @@ enum ReelsForYouPreference {
 
     static var isOn: Bool { onServer && onThisPhone }
 
+    /// Reels shared from Instagram, TikTok and YouTube (2026-12-19): the
+    /// server's `reels.shared`. Missing = off; debug builds show them for testing.
+    static var sharedOnServer: Bool {
+        #if DEBUG
+        return ClientConfigService.shared.config.reels?.shared ?? true
+        #else
+        return ClientConfigService.shared.config.reels?.shared ?? false
+        #endif
+    }
+
     // MARK: One bar for both views (Wes, 2026-12-17)
 
     /// "Rather than have different looking nav bars to swap between reels and

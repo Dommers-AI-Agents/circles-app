@@ -100,7 +100,7 @@ test('the network sees each reel once with every sharer it may see, newest first
   expect(await svc.networkSharedReels('me', { deps: net })).toEqual([]);
 });
 
-test('three reports hide a reel from everyone and tell the admin, once per person', async () => {
+test('every report reaches the admin, once per person; three hide the reel from everyone', async () => {
   mockDb.collection('sharedReels').doc('instagram_R9').set({ status: 'active', reportCount: 0 });
   const alertAdmin = jest.fn();
   await svc.reportReel('x', 'instagram_R9', 'spam', { alertAdmin });
@@ -109,7 +109,9 @@ test('three reports hide a reel from everyone and tell the admin, once per perso
   expect((await mockDb.collection('sharedReels').doc('instagram_R9').get()).data()).toMatchObject({ reportCount: 2, status: 'active' });
   await svc.reportReel('z', 'instagram_R9', null, { alertAdmin });
   expect((await mockDb.collection('sharedReels').doc('instagram_R9').get()).data().status).toBe('under_review');
-  expect(alertAdmin).toHaveBeenCalledTimes(1);
+  // One alert per new report (never for the same person twice); the third says it's hidden
+  expect(alertAdmin).toHaveBeenCalledTimes(3);
+  expect(alertAdmin.mock.calls[2][0]).toMatchObject({ key: 'shared-reel-instagram_R9-hidden' });
 });
 
 describe('in Reels for You', () => {

@@ -59,6 +59,10 @@ struct ClientConfig: Codable, Equatable {
         var forYou: Bool?
         /// One bar that swaps Activity and Reels (2026-12-17). Missing = off.
         var switcher: Bool? = nil
+        /// Reels shared from Instagram, TikTok and YouTube (2026-12-19): in
+        /// the stream, on "Shared by your network", and the share sheet's
+        /// "Share to your Reels". Missing = off (an older server has no such reels).
+        var shared: Bool? = nil
     }
 
     /// The place page's row of tiles under the photo (2026-12-04). Missing = on.
@@ -164,6 +168,14 @@ final class ClientConfigService {
         } else {
             current = .builtIn
         }
+        publishToExtensions(current)
+    }
+
+    /// The share sheet runs outside the app: it reads the switches it needs
+    /// from the App Group (2026-12-19: "Share to your Reels").
+    static let sharedReelsGroupKey = "reels.shared"
+    private func publishToExtensions(_ config: ClientConfig) {
+        UserDefaults(suiteName: ExtensionAuthMailbox.appGroupId)?.set(config.reels?.shared ?? false, forKey: Self.sharedReelsGroupKey)
     }
 
     var config: ClientConfig {
@@ -184,6 +196,7 @@ final class ClientConfigService {
             if let data = try? JSONEncoder().encode(envelope.data) {
                 UserDefaults.standard.set(data, forKey: Self.cacheKey)
             }
+            self.publishToExtensions(envelope.data)
         }
     }
 

@@ -448,6 +448,15 @@ final class ShareViewController: UIViewController {
         debugInfo["sharedText"] = sharedText ?? "nil"
         debugInfo["seedName"] = seedName
 
+        // An Instagram reel, a TikTok or a YouTube Short: share it to the
+        // network's Reels (2026-12-19), unless the server has that off
+        if !reelCardDeclined, sharedReelsOn,
+           let reel = SharedReelLink.reelURL(in: sharedURL) ?? SharedReelLink.reelURL(in: sharedText) {
+            spinner.stopAnimating()
+            showReelCard(url: reel.url, platform: reel.platform, seedName: seedName)
+            return
+        }
+
         // A Google Maps LIST link shared in its long form (placelists / !11m)
         if Self.isGoogleListURL(sharedURL) {
             enterListMode()
@@ -638,6 +647,50 @@ final class ShareViewController: UIViewController {
     /// Shared Google Maps LIST links redirect to
     /// /maps/@/data=!4m3!11m2!2s<listId>!3e3 (or /maps/placelists/list/<id>);
     /// a single place never carries the !11m entity-list segment.
+    // MARK: Reels (2026-12-19)
+
+    /// "Save a place from it instead" was tapped: the normal place card
+    private var reelCardDeclined = false
+
+    /// The app's copy of the server switch (reels.shared, via the App Group)
+    private var sharedReelsOn: Bool {
+        #if DEBUG
+        return groupDefaults?.object(forKey: "reels.shared") as? Bool ?? true
+        #else
+        return groupDefaults?.bool(forKey: "reels.shared") ?? false
+        #endif
+    }
+
+    private func setPlaceCardHidden(_ hidden: Bool) {
+        [card, backdropTitleLabel, backdropSubtitleLabel].forEach { $0.isHidden = hidden }
+    }
+
+    private func showReelCard(url: String, platform: SharedReelLink.Platform, seedName: String) {
+        debugInfo["mode"] = "reel"
+        dumpDebug()
+        let reelCard = ReelShareCardViewController(url: url, platform: platform,
+                                                   sharedTitle: seedName.isEmpty ? nil : seedName, client: client)
+        reelCard.onFinish = { [weak self] shared in
+            if shared { self?.doneTapped() } else { self?.cancelTapped() }
+        }
+        reelCard.onSavePlaceInstead = { [weak self, weak reelCard] in
+            guard let self, let reelCard else { return }
+            reelCard.willMove(toParent: nil)
+            reelCard.view.removeFromSuperview()
+            reelCard.removeFromParent()
+            self.setPlaceCardHidden(false)
+            self.reelCardDeclined = true
+            self.startResolution()
+        }
+        // Only the reel card shows (the place card and its headline wait behind)
+        setPlaceCardHidden(true)
+        addChild(reelCard)
+        reelCard.view.frame = view.bounds
+        reelCard.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(reelCard.view)
+        reelCard.didMove(toParent: self)
+    }
+
     static func isGoogleListURL(_ urlString: String?) -> Bool {
         guard let raw = urlString, !raw.isEmpty else { return false }
         let decoded = raw.removingPercentEncoding ?? raw

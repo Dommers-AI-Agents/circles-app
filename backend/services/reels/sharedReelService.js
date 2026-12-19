@@ -247,20 +247,31 @@ async function reportReel(userId, rawKey, reason, deps = {}) {
   const reelRef = db().collection(REELS).doc(key);
   const reportRef = reelRef.collection('reports').doc(userId);
   let hiddenNow = false;
+  let count = 0;
+  let reel = null;
   await db().runTransaction(async (tx) => {
-    const [reel, mine] = await Promise.all([tx.get(reelRef), tx.get(reportRef)]);
-    if (!reel.exists) throw new ServiceError(404, 'not_found', 'Reel not found.');
+    const [reelSnap, mine] = await Promise.all([tx.get(reelRef), tx.get(reportRef)]);
+    if (!reelSnap.exists) throw new ServiceError(404, 'not_found', 'Reel not found.');
     if (mine.exists) return;
-    const count = (reel.data().reportCount || 0) + 1;
+    reel = reelSnap;
+    count = (reel.data().reportCount || 0) + 1;
     hiddenNow = count >= HIDE_AT_REPORTS && reel.data().status === 'active';
     tx.set(reportRef, { reason: clip(reason, 200) || null, at: new Date().toISOString() });
     tx.update(reelRef, { reportCount: count, ...(hiddenNow ? { status: 'under_review' } : {}) });
   });
   await hideReel(userId, key);
-  if (hiddenNow) {
+  // Every new report reaches the admin (the app says "We'll take a look");
+  // the alert de-dupes per reel. Three hide it from everyone meanwhile.
+  if (reel) {
     const alertAdmin = deps.alertAdmin || require('../adminAlerts').alertAdmin;
-    Promise.resolve(alertAdmin({ key: `shared-reel-${key}`, title: 'A shared reel was reported',
-      body: `${key} reached ${HIDE_AT_REPORTS} reports and is hidden until you look at it.` })).catch(() => {});
+    const what = [reel.data().platform, reel.data().author, reel.data().url].filter(Boolean).join(' · ');
+    Promise.resolve(alertAdmin({
+      key: `shared-reel-${key}${hiddenNow ? '-hidden' : ''}`,
+      title: hiddenNow ? 'A shared reel is hidden after reports' : 'A shared reel was reported',
+      body: hiddenNow
+        ? `${what} reached ${HIDE_AT_REPORTS} reports and is hidden until you look at it.`
+        : `${what}: report ${count}${reason ? ` (${clip(reason, 120)})` : ''}. Three hide it from everyone.`
+    })).catch(() => {});
   }
   return { reported: true };
 }

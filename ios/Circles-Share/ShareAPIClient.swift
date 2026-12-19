@@ -351,3 +351,74 @@ struct ShareAPIClient {
         }.resume()
     }
 }
+
+// MARK: - Reels shared from Instagram, TikTok and YouTube (2026-12-19)
+
+extension ShareAPIClient {
+    struct ReelPreview {
+        let key: String
+        let platform: String
+        let title: String?
+        let author: String?
+        let coverUrl: String?
+        let playsHere: Bool
+        /// Already shared by this person: their audience and note come back
+        let yourVisibility: String?
+        let yourNote: String?
+    }
+
+    /// GET /reels/shared/preview?url= → the reel's caption, account and cover.
+    func previewReel(url: String, completion: @escaping (ReelPreview?) -> Void) {
+        var components = URLComponents(url: Self.baseURL.appendingPathComponent("reels/shared/preview"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "url", value: url)]
+        guard let requestURL = components?.url else { return completion(nil) }
+        var request = URLRequest(url: requestURL)
+        request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 20
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            var preview: ReelPreview?
+            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), let data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let body = json["data"] as? [String: Any],
+               let reel = body["reel"] as? [String: Any],
+               let key = reel["key"] as? String, let platform = reel["platform"] as? String {
+                let yours = body["yourShare"] as? [String: Any]
+                preview = ReelPreview(key: key, platform: platform, title: reel["title"] as? String,
+                                      author: reel["author"] as? String, coverUrl: reel["coverUrl"] as? String,
+                                      playsHere: reel["playsHere"] as? Bool ?? true,
+                                      yourVisibility: yours?["visibility"] as? String, yourNote: yours?["note"] as? String)
+            }
+            DispatchQueue.main.async { completion(preview) }
+        }.resume()
+    }
+
+    /// POST /reels/shared → shared with the chosen audience. `true` = done.
+    func shareReel(url: String, note: String, visibility: String, title: String?,
+                   completion: @escaping (Result<Bool, Error>) -> Void) {
+        var request = URLRequest(url: Self.baseURL.appendingPathComponent("reels/shared"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 30
+        var body: [String: Any] = ["url": url, "note": note, "visibility": visibility]
+        // What the share sheet itself knew, for when the platform's page can't be read
+        if let title, !title.isEmpty { body["clientMeta"] = ["title": title] }
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            let result: Result<Bool, Error>
+            if let error {
+                result = .failure(error)
+            } else if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+                let updated = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                    .flatMap { $0["data"] as? [String: Any] }?["updated"] as? Bool ?? false
+                result = .success(updated)
+            } else {
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let message = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["message"] as? String
+                result = .failure(NSError(domain: "ShareAPIClient", code: status,
+                                          userInfo: [NSLocalizedDescriptionKey: message ?? "Couldn't share that reel (\(status))."]))
+            }
+            DispatchQueue.main.async { completion(result) }
+        }.resume()
+    }
+}
