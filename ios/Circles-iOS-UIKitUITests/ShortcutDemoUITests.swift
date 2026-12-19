@@ -21,11 +21,14 @@ import XCTest
 ///   `pinch:<scale>[,<velocity>]`              pinch the first map (scale > 1 zooms in)
 ///   `press:<x>,<y>[,<seconds>]`               long-press a point, 0–1 of the screen
 ///   `swipe:up|down|left|right` / `dump`       swipe the app / list its elements
+///   `use:safari|favcircles|<bundle id>`       which app the next commands touch
 ///   `wait:<seconds>` / `mark:<name>` / `end`
 /// Skipped unless SHORTCUT_DEMO=1. Run with `-parallel-testing-enabled NO`.
 final class ShortcutDemoUITests: XCTestCase {
     private let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("shortcut-demo", isDirectory: true)
-    private let app = XCUIApplication()
+    private let favcircles = XCUIApplication()
+    /// The app taps, typing and dumps go to (`use:safari` / `use:favcircles`)
+    private lazy var app = favcircles
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     override func setUp() {
@@ -59,6 +62,9 @@ final class ShortcutDemoUITests: XCTestCase {
             verb = String(line[..<colon]); arg = String(line[line.index(after: colon)...])
         } else { verb = line; arg = "" }
         switch verb {
+        case "use":
+            app = arg == "favcircles" ? favcircles
+                : XCUIApplication(bundleIdentifier: arg == "safari" ? "com.apple.mobilesafari" : arg)
         case "launch": app.launch()
         case "activate": app.activate()
         case "home": XCUIDevice.shared.press(.home)
